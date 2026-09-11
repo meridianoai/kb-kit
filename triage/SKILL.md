@@ -1,0 +1,231 @@
+---
+name: llm-wiki-triage
+description: >-
+  La porta d'ingresso del materiale di un'istanza LLM-wiki multi-persona: staging unico a livello
+  umbrella, tre decisioni in ordine (se il materiale debba entrare affatto, per quale audience,
+  con quale sensibilità), deposito nello strato 0 del function repo giusto, una voce di journal,
+  una PR. Engine multi-tenant installato per-utente, che non conosce nessuna istanza: i repo di
+  destinazione, lo strato curato, i domini di scrittura, il branch e il journal li inietta un
+  manifest `triage.json` scritto dall'host. Propose-first, con un umano che conferma prima di ogni
+  scrittura.
+when_to_use: Quando qualcuno ha un file in mano e non sa dove va; quando serve decidere se un materiale debba entrare affatto, prima ancora di dove; quando una cartella di staging va smaltita dentro i repo di un'istanza costruita su questo kit; quando serve decidere l'audience di un documento prima ancora della sua collocazione. NON per costruire relazioni tipizzate da materiale già entrato (quella è la pipeline di ingestion) né per misurare cosa non è ancora stato indicizzato.
+---
+
+# llm-wiki-triage
+
+Il materiale entra da una porta sola e ne esce come PR. Sette passi, e le due decisioni che
+questa skill non prende da sola sono l'ingresso e l'audience: le propone e le fa confermare.
+
+Le regole di merito — cosa atterra dove, quale soglia di sensibilità vale, cosa dice la voce di
+journal — vivono nel `CLAUDE.md` del function repo di destinazione, che le porta per esteso
+perché è self-contained. **Quel file è la copia che comanda**: quello che segue le ripete perché
+un motore che rimandasse soltanto sarebbe inutile a chi lo esegue, ma dove le due divergono ha
+ragione il `CLAUDE.md` del repo in cui stai per scrivere. È il motivo per cui il passo «Leggi la
+destinazione» non è facoltativo, e la ragione per cui la **soglia** di sensibilità non è ripetuta
+qui: quella non ha una forma generica, e riscriverla significherebbe inventarla.
+
+## Prima di cominciare
+
+Leggi `triage.json` dell'istanza (il contratto sta in `references/manifest.md`). Se non c'è,
+fermati e chiedi: senza manifest non sai quali repo esistono né cosa ciascuno accetta, e
+indovinarlo è esattamente la decisione costosa e irreversibile che il triage esiste per non
+prendere a intuito.
+
+Una sessione di triage gira **dalla root dell'umbrella** e scrive nei function repo in cui
+atterra. È un'eccezione dichiarata alla regola per cui il lavoro su un repo si fa da una
+sessione aperta in quel repo, e la merita per una proprietà, non per il mestiere: **sa quali
+repo tocca prima di toccarne il primo**, perché sceglierli è ciò che fa. L'eccezione vale per
+qualunque lavoro abbia quella proprietà, e non si estende a quello che si incontra per strada:
+se in un function repo c'è dell'altro da fare, quello è lavoro suo e ricade nella regola
+generale.
+
+## 1. Discover
+
+Elenca cosa c'è nello staging: `_triage/` nella root dell'umbrella, dove è gitignored.
+Per ciascun file: nome, tipo, dimensione, e per i testuali le prime righe. Non aprire niente in
+scrittura.
+
+## 2. Deve entrare?
+
+**Prima di decidere dove va, si decide se deve entrare.** Le decisioni del triage sono tre, e
+questa viene per prima: un materiale di audience ovvia e non riservato passa gli altri due assi
+senza che niente lo fermi, anche quando non dovrebbe entrare affatto.
+
+Il passo non si chiama «ammissione» apposta. In questo kit quella parola è già la porta dello
+**strato curato** — «chi lo aggiorna quando cambia?» — e le due imperniano entrambe sul fatto che
+il materiale non cambi, quindi lo stesso nome le renderebbe illeggibili tutte e due.
+
+> **Congelato, vale ancora?**
+
+Un **documento** congelato continua a dire una cosa vera, e resta leggibile e verificabile per
+anni: entra, e le sue revisioni le governa il rilevamento della deriva. Un **registro** il cui
+valore è **essere corrente** — chi è stato contattato, a che stadio sta una trattativa, quale
+richiesta è aperta — congelato non vale niente: il sistema che lo tiene ne è il proprietario, e
+una copia qui sarebbe stantia il giorno dopo, con due fonti che divergono in silenzio.
+
+**Il test che viene in mente da solo non funziona**: *qualcuno lo aggiorna là, e la sua modifica
+non passa da una PR*. È vero di **ogni** sorgente, compresa quella da cui l'istanza importa per
+decisione esplicita: come criterio escluderebbe tutto.
+
+**Un secondo segnale, quando il primo lascia dubbi**: il materiale ha una **macchina a stati** che
+un altro strumento possiede — fasi di una pipeline, stato di un ticket, avanzamento di una
+pratica? Allora quello strumento ne è il proprietario.
+
+**Non è lo strumento a decidere, è la specie del materiale**: nello stesso strumento convivono le
+due specie. **E l'esclusione è del registro, non del contenitore**: sotto il ramo che tiene un
+registro ci stanno documenti, e quelli entrano come qualunque altro. Chi esclude il ramo intero
+li perde senza accorgersene, perché non li ha mai elencati.
+
+**Al posto di un registro entrano due cose diverse**: uno **snapshot datato**, quando è l'evidenza
+di una decisione che la kb tiene — congelato in `_raw/` come ogni altro originale, non «tanto per
+averlo»; e il **derivato** che afferma qualcosa su quel materiale — un caso, una lezione, una
+metrica — e che lo **cita** invece di copiarlo. Mai il registro.
+
+Un file che non passa questa domanda **resta nello staging** e non entra: finisce nella voce di
+journal del passo «Log e commit» fra i considerati e non entrati, con il motivo, e lì il motivo
+deve bastare da solo, perché non c'è nessun file da andare a leggere.
+
+## 3. Classify
+
+Per ogni file, **due assi separati che non si decidono insieme**:
+
+- **audience** → quale function repo. Si sceglie fra i `repos` del manifest, e la scelta è
+  vincolata dall'access matrix dell'istanza. È la decisione che può sbagliare in modo costoso e
+  irreversibile: un file entrato nel repo sbagliato resta nella history di quel repo.
+- **sensibilità** → in chiaro o sotto pattern cifrato. Si decide contro la soglia che il repo
+  di destinazione dichiara nel proprio `CLAUDE.md`, mai contro una soglia che ti inventi qui.
+
+**Un audio non ancora trascritto non si classifica: ci si ferma.** A fermare è il secondo asse,
+non il primo: la **sensibilità** si decide contro il contenuto, e il contenuto di un audio non si
+legge. L'audience invece di solito si sa dalla provenienza, ed è ciò che permette alla fermata di
+dire a chi rivolgersi. **La classe non è un'estensione**: è il materiale il cui contenuto è
+parlato e non si legge, quindi una registrazione di schermo narrata ci ricade come ci ricade un
+file audio puro, e un video muto no.
+
+**Cosa fare**: il file **resta nello staging**, non entra, e si produce una richiesta a chi
+possiede il repo candidato — stesso protocollo del passo «Propose», e stessa cautela, la
+richiesta nomina la destinazione e mai il contenuto. Trascrivere sta a monte e non è un mestiere
+di questa skill; cosa deve essere vero del derivato perché entri lo porta per esteso il
+`CLAUDE.md` del repo di destinazione, che è la copia che comanda.
+
+La richiesta è concreta perché il manifest porta tre decisioni che l'istanza ha già preso, in
+`repos[].audio` (il contratto sta in `references/manifest.md`): se l'audio di quel repo può
+uscire dal perimetro, quale harness lo trascrive e con quale account, e dove vive l'elenco dei
+termini di dominio del repo. Se quell'oggetto nel manifest non c'è, la fermata resta e la domanda
+va a chi possiede il repo: sono decisioni dell'istanza, non cose da indovinare adesso.
+
+Sulla sensibilità, le due precisazioni che tengono la regola dalla parte giusta:
+
+- il dubbio che fa fermare è quello che **resta dopo aver guardato il file**. «Non l'ho
+  classificato» non è un dubbio, è il passo saltato;
+- quando il dubbio resta non si cifra per prudenza: **si chiede a chi possiede il repo**. Un
+  «nel dubbio cifra» applicato dopo aver classificato scarta il risultato della propria misura,
+  e cifrare uno strato intero per proteggere un file su undici è successo davvero.
+
+Il rimedio per-file è il suffisso `.secret.`, e vale anche sui binari. Se stai per proporre un
+pattern di cartella, fermati: quello è il pattern largo, e costa a tutti quelli che quella
+cartella devono leggerla.
+
+## 4. Propose
+
+Presenta il piano **prima di scrivere**: per ogni file, destinazione, path finale, nome, e se
+va in chiaro o cifrato. Un umano conferma. Niente scritture prima della conferma.
+
+**Il piano elenca anche i file che non entrano**, con il motivo, accanto a quelli che entrano.
+Sono la parte del piano che l'umano è più in grado di smentire, perché sa cose sul materiale che
+lo staging non dice; e se restano fuori dal piano non le vede finché non compaiono nel journal,
+cioè dopo.
+
+Se la destinazione giusta è un repo che non hai in clone, **ci si ferma**: si produce una
+richiesta all'owner invece di depositare «intanto» altrove. La richiesta **nomina la
+destinazione e mai il contenuto** — la root è l'handbook clonato da ogni onboardato, cioè
+l'audience più larga.
+
+## 5. Leggi la destinazione, e solo dopo scrivi
+
+Per **ciascun** repo in cui atterri, prima di scrivere: il suo `CLAUDE.md` e la sua skill
+operativa. Non è cerimonia — è la condizione a cui l'eccezione di «Prima di cominciare» esiste.
+Una sessione
+che scrive in un repo senza averne caricato le direttive applica solo quelle che si ricorda di
+andare a cercare, e dall'interno non ha modo di accorgersi di quali le mancano.
+
+Poi, **prima di ogni scrittura sotto un path che potrebbe essere cifrato**, i due passi che
+verificano di avere la chiave **di quel pattern** — non «di questo repo»: la chiave è per
+pattern, e un clone sbloccato con la sola chiave root deposita in chiaro sotto il pattern di
+una chiave con nome. Funzionano su un path che non esiste ancora, ed è la proprietà che ne fa
+una porta invece che un rilevatore a cose fatte:
+
+```sh
+f=$(git check-attr filter -- "$dest" | sed 's/.*: //')
+[ "$f" = unspecified ] || git config --get "filter.$f.clean" >/dev/null
+```
+
+Se il secondo passo fallisce, **non depositare**: il rifiuto è sul deposito, non sulla
+sessione. Chi ha la chiave di un'area e non quella di un'altra dello stesso repo può triaggiare
+la prima.
+
+## 6. Apply
+
+Il materiale che viene da fuori atterra in `_raw/`, **sempre**, mai direttamente nello strato
+curato. La cura — estratto, sintesi, scheda — è un file **nuovo** che linka
+l'originale: il confronto con lo strato 0 è il criterio principale di ogni review di fedeltà, e
+se l'originale non entra non c'è contro cosa verificare.
+
+**Con una deroga, per il materiale che non è versionabile**, e per l'audio è il caso normale
+perché l'audio è grande: lì in `_raw/` entra il **manifest del lotto** — somma di controllo,
+casa canonica e quanto basta a riconoscere l'originale trovato là — e il derivato sta accanto a
+quello, che prende il posto dell'originale come oggetto della review. Il `CLAUDE.md` del repo di
+destinazione la porta per esteso, insieme al limite che ha: il manifest non è l'audio, quindi
+quella review verifica che l'originale sia ritrovabile, non il testo contro il parlato.
+
+Dopo aver depositato sotto un pattern cifrato, la verifica che conclude, sul blob nell'indice e
+non sul file:
+
+```bash
+while IFS= read -r -d '' f; do
+  git check-attr filter -- "$f" | grep -q 'filter: git-crypt' || continue
+  [ "$(git cat-file -p ":$f" | head -c 9 | tr -d '\0')" = GITCRYPT ] || echo "IN CHIARO: $f"
+done < <(git diff --cached --name-only --diff-filter=d -z)
+```
+
+Vuole `bash`, e nessuno dei quattro accorgimenti è cosmetico. `check-attr` in testa restringe ai
+path che dichiarano un filtro git-crypt (per sottostringa, così prende anche le chiavi con
+nome): senza, il comando urla su ogni file legittimamente in chiaro, che con una soglia stretta
+sono quasi tutti. `--diff-filter=d` toglie le cancellazioni, su cui `git cat-file` esce `fatal:`
+e il file finirebbe fra quelli in chiaro. Senza `-z`, git cita i path non-ASCII, il loop non li
+vede e il controllo esce «zero file in chiaro» avendone esaminati zero, cioè un verde vuoto.
+Senza `tr`, il confronto fallisce su tutti i file, perché il magic di git-crypt comincia con un
+byte nullo. Il primo passo riduce il rumore e non garantisce niente: a decidere è il secondo.
+
+## 7. Log e commit
+
+Una voce nel journal del repo di destinazione (`journal` del manifest), `op` `seed`, **una per
+sessione e per repo**, con l'elenco dei file. Non una per file: il dettaglio per file sta nel
+diff del commit, e git è la fonte della provenienza, che non si duplica. Se un giro atterra in
+due repo, sono due voci, una per repo.
+
+**La stessa voce porta anche i file dello staging che non sono entrati**, uno per riga, con il
+motivo, e con il path in `_raw/` quando il file è entrato lì e si è deliberatamente deciso di
+non promuoverlo a curato — una decisione presa, non l'assenza di una decisione: la cura è un
+momento separato dal deposito, e la maggior parte dello strato 0 sta legittimamente lì senza un
+curato che la riassuma. Qui non c'è duplicazione da temere, è il caso opposto: git registra ciò
+che è entrato e non può registrare ciò che non è entrato, quindi senza questa riga il triage
+successivo ridecide da capo senza sapere che quel file era già stato valutato.
+
+La voce dice anche di aver letto il `CLAUDE.md` di quel repo (passo «Leggi la destinazione»). È
+una **dichiarazione, non una misura** — la scrive la stessa sessione che doveva leggere — e vale
+perché lascia una traccia dove non ce n'era nessuna.
+
+Commit sul branch di persona (`branch` del manifest) e PR. `main` non si tocca.
+
+## Cosa fare quando il flusso incontra un caso non deciso
+
+Due ce ne sono, e sono note: **rilanciare sullo stesso file** (su cosa si riconosce, e cosa
+farne) e **se a un binario d'ufficio che congela una decisione vada affiancata una trascrizione
+diffabile**, sempre in `_raw/`, e con quale fedeltà. Quel binario non diventa un curato: non
+cambia più, quindi è una fonte, e il `CLAUDE.md` del repo di destinazione lo dice. **Per l'audio
+la seconda non è aperta**, ed è una classe diversa: lì il derivato è la condizione d'ingresso e
+non una scelta, e i suoi vincoli stanno nel `CLAUDE.md` del repo di destinazione. Non inventare
+una regola sul momento: fai la cosa che ti sembra giusta, **scrivi nella voce di journal cosa hai fatto e
+perché**, e segnalalo a chi mantiene l'istanza. Una risposta improvvisata che resta nei file
+diventa una seconda casa della decisione, ed è peggio del buco.

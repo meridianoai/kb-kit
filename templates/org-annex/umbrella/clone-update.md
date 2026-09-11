@@ -1,0 +1,715 @@
+# Aggiornare un clone che hai già — cosa fare dopo un `git pull`
+
+`onboarding.md` è primo impianto: si esegue una volta, sul clone appena fatto. Questo file è
+l'altro momento, quello che si ripete: hai già i cloni, sono passati dei giorni, e a monte
+qualcosa è cambiato.
+
+**Non ricopia `onboarding.md`.** Dove i due si sovrappongono, qui c'è la condizione e lì la
+procedura: i rimandi sono per numero di passo, e quella resta la loro casa.
+
+<!-- kit:normativo -->
+**Ogni passo di questa procedura porta la propria verifica, e la verifica deve poter dire di
+no.** Non è una regola di stile. «Copia l'hook» non si può controllare; «confronta i due file e
+devono coincidere» sì. Un passo che dice cosa fare invece di cosa guardare lascia passare un
+clone rotto senza distinguersi da uno che ha funzionato, e chi rilegge la procedura non vede la
+differenza: si vede solo eseguendola.
+
+Da cui la seconda metà, che è quella che si dimentica: **un comando che non ha guardato niente
+non è un esito**. Una lista vuota, un `grep` che non trova, uno strumento che non è installato
+escono tutti come «a posto». Dove un passo qui sotto può finire così, lo dice, e dice cosa
+fare invece di leggerlo come un via libera.
+<!-- /kit:normativo -->
+
+**Su quali nodi si esegue: su tutti quelli su cui hai un clone**, non una volta sola. Quello
+che questa procedura sistema non viaggia con il `pull`: l'attivazione degli hook e il guard su
+`main` sono per clone, `git-crypt unlock` è per clone, la configurazione per-clone è
+gitignored, le skill si installano per utente sul nodo, e i symlink dipendono dalla
+piattaforma. Un `pull` porta il contenuto e nessuna di queste.
+
+**Come si esegue.** Dalla cartella dell'umbrella, e **tenendo a schermo l'output del passo 4**:
+i passi 6 e 10 lo rileggono, e a schermo è l'unico posto in cui sta. Il resto no: quello che i
+passi 1 e 2 si passano è un file, e sta dentro la directory di git di questo clone apposta,
+così un terminale chiuso non lo porta via — e finché il passo 2 non l'ha consumato, rilanciare
+il passo 1 non lo sovrascrive.
+
+**Un dettaglio dei comandi che sembra ridondante e non lo è.** I repo si enumerano chiedendoli a
+`find`, non con un `for` su un glob. La forma breve — `for d in . */` — in `bash` funziona, e in
+`zsh` **muore** con `no matches found: */` quando non c'è nessuna sottocartella **visibile**.
+
+Non è un caso di laboratorio: è un umbrella appena clonato, senza ancora nessun function repo e
+senza `hooks/`, cioè il clone che ha più bisogno di questa procedura. Misurato — con la forma
+breve, in `zsh`, su un clone così, **muore il primo comando del passo 1** e non ne arriva a
+termine nemmeno uno; con `find`, tutti. Se ti viene voglia di accorciarla, questo è il motivo per
+cui è scritta così.
+
+**L'ordine non è arbitrario**: prima si porta a casa il contenuto, poi si guarda se i controlli
+che lo presidiano sono ancora quelli giusti. Invertirlo fa lavorare con hook vecchi senza
+saperlo. Ma il passo 5 sta dove sta apposta: è il primo che *esegue* i controlli appena
+arrivati, e va fatto prima di fidarsi di loro per il resto della giornata.
+
+---
+
+## 1. Registra dove sei, poi porta a casa i repo uno per uno
+
+L'umbrella e ogni function repo sono cloni indipendenti: non sono submodule, e un `pull`
+nell'umbrella non li tocca.
+
+```sh
+PRIMA="$(git rev-parse --git-dir)/clone-update-prima.txt"
+if [ -f "$PRIMA" ] && [ -s "$PRIMA" ]; then
+  echo "-- registro gia' scritto da un giro interrotto: NON lo sovrascrivo --"
+  cat "$PRIMA"
+else
+  find . -maxdepth 2 -name .git | sed 's|/\.git$||' | sort | while IFS= read -r d; do
+    printf '%s\t%s\n' "$d" "$(git -C "$d" rev-parse HEAD)"; done > "$PRIMA"
+fi
+find . -maxdepth 2 -name .git | sed 's|/\.git$||' | sort | while IFS= read -r d; do
+  printf '%s ' "$d"; git -C "$d" pull --ff-only; done
+```
+
+Il file sta dentro la directory di git di questo clone, non in `.local/` e non in `/tmp`, e
+sono due scelte con un motivo ciascuna: il passo 2 lo rilegge, quindi deve sopravvivere a un
+terminale chiuso; e il passo 8 elenca ciò che vive in `.local/` per capire cosa è rimasto
+indietro, quindi uno scratch messo lì si presenterebbe a quel passo come configurazione da
+smaltire.
+
+**E per lo stesso motivo il registro non si riscrive se c'è già.** Rilanciare il primo comando
+è la prima cosa che fa chi si è distratto a metà, o chi riapre il terminale e non ricorda a che
+punto era: a quel punto il pull è già passato, quindi riscrivere il registro ci metterebbe gli
+sha di **adesso** e il passo 2 finirebbe per confrontare `HEAD` con sé stesso. Uscirebbe come
+«non c'è niente da rileggere», che è la conclusione opposta a quella vera e non si distingue in
+nessun modo da un giro riuscito. Se il registro c'è, quello che contiene è esattamente ciò che
+al passo 2 serve: il comando lo dice e lo stampa invece di toccarlo. A rimuoverlo è il passo 2,
+quando l'ha consumato.
+
+La guardia è `[ -f ] && [ -s ]` e non `[ -e ]`: un registro **vuoto** lo lascia scrivere. È il
+residuo di un passo 1 lanciato dalla cartella sbagliata — il `find` non ha trovato nessun
+`.git`, il file è nato vuoto — e conservarlo rimetterebbe in piedi lo stesso identico difetto
+da un altro stato. `[ -s ]` da solo non basta, perché è vero anche su una directory.
+
+**Verifica**, e ha la stessa forma dell'azione apposta, così non va ricostruita a mano:
+
+```sh
+find . -maxdepth 2 -name .git | sed 's|/\.git$||' | sort | while IFS= read -r d; do
+  printf '%s ' "$d"; git -C "$d" status -sb | head -1; done
+```
+
+Ogni riga deve avere questa forma, **senza** la parola `behind`:
+
+```
+. ## main...origin/main
+./admin ## main...origin/main
+```
+
+Un `ahead` è il tuo lavoro e non è un problema. Se un repo è rimasto indietro, il `--ff-only`
+ha rifiutato: hai commit locali che divergono, e quel repo va sistemato prima di proseguire.
+
+**Se non stampa nessuna riga** non vuol dire «niente da aggiornare»: vuol dire che nessuna
+cartella qui dentro contiene un `.git`, cioè che non sei nella cartella dell'umbrella.
+
+**Se una riga non nomina `origin` affatto**, quel clone non ha un upstream configurato: il
+`pull` non ha aggiornato niente e il confronto non è stato fatto.
+
+## 2. Rileggi ciò che il pull ha cambiato nell'handbook
+
+Le regole con cui lavori stanno in file che il pull può aver riscritto. Chi prosegue con una
+sessione aperta prima del pull continua con quelle di ieri, e nessuno glielo dice.
+
+```sh
+PRIMA="$(git rev-parse --git-dir)/clone-update-prima.txt"
+if [ -f "$PRIMA" ] && [ -s "$PRIMA" ]; then
+  ok=1
+  while IFS="$(printf '\t')" read -r d sha; do
+    printf '== %s (da %s)\n' "$d" "$sha"
+    git -C "$d" diff --stat "$sha"..HEAD -- CLAUDE.md README.md onboarding.md clone-update.md \
+      || ok=0
+  done < "$PRIMA"
+  if [ "$ok" = 1 ]; then rm -f "$PRIMA"
+  else echo "-- registro NON rimosso: un repo che elenca non ha risposto --"; fi
+else
+  echo "-- nessun registro in $PRIMA --"
+fi
+```
+
+**Verifica**, e sono quattro esiti:
+
+- **righe di diffstat sotto una o più intestazioni `==`**: quei file sono cambiati e vanno
+  **riletti prima di proseguire** — questo compreso;
+- **le intestazioni `==` senza niente sotto**: nessuno di quei file è cambiato **da quando il
+  passo 1 ha scritto il registro**, e questo sì che è un esito, perché il registro è stato
+  scritto **prima** del pull. La precisazione non è pedanteria: se hai già portato a termine un
+  giro e lo stai rifacendo, quello che il giro prima ti aveva mostrato non ricompare, ed è
+  giusto così — ma è quella la ragione dell'elenco vuoto, non «a monte non è mai cambiato
+  niente». **Se questo file è arrivato con il `pull` che hai appena fatto, l'handbook sarà
+  fra questi**: per leggerlo hai dovuto pullarlo, e quel `pull` è proprio quello che il passo 2
+  ti avrebbe raccontato. Su un clone che il runbook ce l'aveva già, e dal giro dopo, non
+  succede;
+- **`-- registro NON rimosso: ... --`**: il confronto è incompleto e **non** va letto. Sopra c'è
+  un `fatal:` che dice su quale repo: o quel clone non c'è più, oppure non sei nella radice
+  dell'umbrella, che è dove i path del registro sono relativi. Il registro resta dov'è apposta,
+  così rilanciare da lì lo trova ancora. Se quel repo invece non tornerà, il registro va tolto a
+  mano (`rm "$PRIMA"`), altrimenti il passo 1 continuerà a dire che c'è un giro interrotto;
+- **`-- nessun registro in ... --`**: il passo non ha guardato niente, e non va letto come
+  «niente da rileggere». Il path che stampa dice **dove** ha cercato, ed è la prima cosa da
+  guardare, perché le cause sono tre e chiedono cose diverse: il passo 1 non è girato; oppure
+  questo passo è già girato e la risposta è quella che ti ha dato allora; oppure sei dentro un
+  altro repo, e il registro dell'umbrella sta nella directory di git dell'umbrella, non in
+  quella del repo in cui sei.
+
+Si usa lo sha registrato al passo 1 e non `ORIG_HEAD`: `ORIG_HEAD` lo scrive un `pull` che ha
+mosso `HEAD`, quindi su un repo già aggiornato resta quello di un'operazione precedente e il
+confronto esce contro un punto qualunque del passato.
+
+**Il registro viene rimosso qui**, e non è pulizia: esiste solo nella finestra fra il passo 1 e
+questo. Lasciarlo lì farebbe ripartire il giro successivo da un punto di settimane fa e farebbe
+dire al passo 1, ogni volta, che c'è un giro interrotto che non c'è. Gli sha compaiono
+nell'intestazione per la stessa ragione: dopo la rimozione sono l'unica traccia del punto da
+cui il confronto è partito, e bastano a rifarne uno a mano.
+
+## 3. È nato un function repo che non hai?
+
+La repo map nel `README.md` dell'umbrella è la lista buona. **I path che porta descrivono il
+layout di un nodo e non sono il termine di paragone**: quello che si confronta è l'ultimo
+segmento, cioè il nome della cartella.
+
+**Quale riga sia l'umbrella lo dice la tabella, non il tuo nodo**: è la riga il cui path è la
+**radice** di tutti gli altri, perché i function repo stanno una cartella sotto. È una
+proprietà del confronto fra le righe, e non cambia da nodo a nodo. Il criterio comodo —
+«l'umbrella è la cartella in cui sei» — non regge: la tua cartella può chiamarsi diversamente
+dall'ultimo segmento che la repo map le dà, e allora le righe senza cartella sono **due** e
+indistinguibili, quella dell'umbrella e il repo che manca davvero.
+
+```sh
+QUI=$(git remote get-url origin 2>/dev/null || true)
+while [ "${QUI%/}" != "$QUI" ]; do QUI=${QUI%/}; done
+QUI=${QUI%.git}; QUI=${QUI##*/}; QUI=${QUI##*:}
+echo "-- repo map: che repo, in che cartella --"
+sed -n 's/^|[[:space:]]*`\([^`]*\)`[[:space:]]*|[[:space:]]*`\([^`]*\)`.*/\1 \2/p' README.md \
+  | awk -v qui="$QUI" '{ nome[NR]=$1; $1=""; sub(/^ /, ""); sub(/\/+$/, ""); path[NR]=$0 }
+    END {
+      if (NR == 0) exit
+      for (i = 1; i <= NR; i++) {
+        radice = 1
+        for (j = 1; j <= NR; j++)
+          if (j != i && substr(path[j], 1, length(path[i]) + 1) != path[i] "/") radice = 0
+        if (radice) { quante++; qual = i }
+      }
+      if (quante != 1)      print "NON CONCLUDE: nessuna riga fa da radice a tutte le altre"
+      else if (qui == "")   print "NON CONCLUDE: non ho letto il nome di questo clone"
+      else if (nome[qual] != qui)
+        print "NON CONCLUDE: radice della mappa " nome[qual] ", questo clone si chiama " qui
+      else conferma = qual
+      for (i = 1; i <= NR; i++) {
+        cartella = path[i]; sub(/.*\//, "", cartella)
+        if (i == conferma) printf "%-22s UMBRELLA (il repo in cui sei)\n", nome[i]
+        else               printf "%-22s %s\n", nome[i], cartella
+      }
+    }'
+echo "-- cloni presenti qui dentro --"
+find . -mindepth 2 -maxdepth 2 -name .git | sed 's|^\./||; s|/\.git$||' | sort
+```
+
+**Perché il `sed` pretende i backtick in tutte e due le colonne**, invece di prendere la
+seconda e basta: il `README.md` ha più di una tabella, e le altre hanno anch'esse token fra
+backtick nella seconda colonna — nomi di file, non di repo. Con la forma larga la prima lista
+esce con dentro roba come `index.md`, e la verifica qui sotto manda a **clonare repo che non
+esistono**, senza distinguersi da un passo riuscito. Le due colonne fra backtick sono la forma
+della repo map e di nessun'altra tabella di quel file.
+
+E il delimitatore di quel `sed` **non è** `|`, che nel markdown è il separatore di colonna:
+usarlo come delimitatore fa uscire `unknown option to 's'` invece di una lista.
+
+**La prima colonna si stampa, e non è decorazione**: è il **nome del repo**, che non è il nome
+della cartella e non si deduce da quello. Serve a due cose, e la prima è confermare il
+marcatore.
+
+**Il nome di questo clone si chiede all'`origin`, non alla cartella.** La cartella è
+esattamente ciò che questo passo ha smesso di usare come criterio, e l'`origin` è l'unico
+posto sul nodo dove il nome del repo sta scritto. Senza quel confronto il marcatore direbbe
+soltanto «questa riga è la radice **di quello che sono riuscito a leggere**», che su una mappa
+letta a metà è una frase vera e inutile.
+
+**Verifica**: la riga marcata `UMBRELLA` è il repo in cui sei — confrontato, non dedotto —
+quindi nella seconda lista non comparirà ed è normale. Ogni **altra** riga deve avere la sua
+cartella nella seconda lista.
+
+**Se esce una riga `NON CONCLUDE`, il passo non ha concluso niente** e il confronto non vale.
+Sono tre, e non dicono la stessa cosa:
+
+- **`nessuna riga fa da radice a tutte le altre`**: un repo della mappa sta fuori
+  dall'umbrella, oppure due righe portano lo stesso path, oppure — ed è il caso che si vede
+  meno — la riga dell'umbrella non è stata estratta e quelle che restano sono sorelle;
+- **`radice della mappa <X>, questo clone si chiama <Y>`**: la riga che risulta radice non è
+  questo repo, e quasi sempre vuol dire che **una riga non è stata estratta** — una delle due
+  prime colonne non è tutta fra backtick — quindi la radice di ciò che resta è un'altra. È il
+  ramo che conta di più: senza, il repo che manca verrebbe marcato `UMBRELLA` e dichiarato
+  normale, che è il guasto di partenza in un'altra forma;
+- **`non ho letto il nome di questo clone`**: `origin` non ha risposto. O non sei nella
+  cartella dell'umbrella, o questo clone non ha un remote.
+
+In tutti e tre leggi la tabella a occhio e dillo a chi mantiene il `README.md`.
+
+**Se la prima lista esce vuota, il passo non è stato eseguito**: la repo map non ha entrambe le
+prime due colonne fra backtick, cioè l'estrazione non ha combaciato con niente. Leggila a occhio
+e dillo a chi mantiene il `README.md`. Una lista vuota qui non è «non è nato niente».
+
+**La riga senza cartella** è un repo da clonare **dentro** l'umbrella, ed è un clone nuovo a
+tutti gli effetti. **Il suo URL non sta scritto in nessuno dei due documenti, e non serve che
+ci stia**: ha la stessa forma di quello di questo clone, che è l'unico posto sul nodo dove
+forge, protocollo e org sono già scritti giusti. Quello che cambia è l'ultimo segmento, cioè il
+nome del repo. Vale finché l'`origin` di questo clone punta al repo dell'org: se punta a un tuo
+fork o a un mirror, la forma è quella del fork e l'URL composto è sbagliato.
+
+```sh
+MANCA='<nome-del-repo>'   # la prima colonna della riga senza cartella, es. kb-infra
+DOVE='<cartella>'         # quella che il comando qui sopra le ha messo accanto, es. infra
+ORIGIN=$(git remote get-url origin 2>/dev/null || true)
+while [ "${ORIGIN%/}" != "$ORIGIN" ]; do ORIGIN=${ORIGIN%/}; done
+FINE=''; case "$ORIGIN" in *.git) FINE='.git' ;; esac
+case "$MANCA$DOVE" in
+  *'<'*) echo "segnaposto non sostituiti: non ho composto nessun URL" ;;
+  *) case "$ORIGIN" in
+       '')  echo "nessun origin: o non sei nell'umbrella, o questo clone non ha un remote" ;;
+       */*) printf "git clone '%s' './%s'\n" "${ORIGIN%/*}/$MANCA$FINE" "$DOVE" ;;
+       *)   printf 'origin senza «/» (%s): non ho composto nessun URL\n' "$ORIGIN" ;;
+     esac ;;
+esac
+```
+
+**Stampa il comando invece di eseguirlo**, perché l'URL lo guardi prima di creare un clone, e
+quello che esce si esegue com'è: per questo i due operandi escono **fra apici**, che è ciò che
+rende incollabile anche una cartella con uno spazio dentro — senza, quella riga darebbe tre
+operandi e un `Too many arguments`.
+
+**E i due segnaposto stanno fra apici** per un'altra ragione: `<` e `>` sono operatori di
+redirezione, in `bash` come in `zsh`, e senza apici il blocco non si parsa affatto, quindi non
+parte nemmeno il ramo che sta lì per accorgersene.
+
+**I due rami dell'`origin` che non compongono niente dicono cose diverse**, e la differenza è
+quella fra un clone e la cartella sbagliata: `nessun origin` vuol dire che non c'è niente da cui
+copiare la forma — o non sei nell'umbrella, o quel clone non ha un remote; `origin senza «/»`
+vuol dire che il remote c'è ma non ha la forma da cui si ricava un vicino, e allora l'URL va
+chiesto a chi mantiene la repo map.
+
+**Il `.git` finale si tiene se c'è**, così l'URL composto ha la stessa forma di quello che
+questo clone usa già ed è confrontabile a occhio. Non serve a farlo esistere: su un path locale
+`git` risolve da sé `<nome>` in `<nome>.git`.
+
+**Poi su quel clone servono i passi 7, 8 e 9 di `onboarding.md`** — `git-crypt unlock` se tiene
+materiale cifrato (7), l'attivazione degli hook su quel clone (8) e il guard su `main` (9).
+Nessuno dei tre si propaga da un altro repo. **Non «la fase 2 per intero»**: quella arriva fino
+al 12, e gli ultimi tre non riguardano il clone appena fatto — il 10 è la convenzione dei
+branch, l'11 l'installazione per-utente delle skill, che è la stessa cosa che dice il passo 11
+di questo documento, e il 12 la porta d'ingresso del materiale, che vive nella root
+dell'umbrella e non in un function repo.
+
+**E sul clone appena fatto vanno guardate quattro cose che nessun errore ti dirà.** Della fase 1
+di `onboarding.md` serve anche il passo **2**, e la fase 2 non lo contiene:
+l'identità git di questi repo è agganciata a un **path**, con un `includeIf` su una cartella. Un
+clone finito fuori da quella cartella non riceve quella configurazione, e non succede niente di
+visibile: committi nei repo dell'org con l'identità del tuo `--global`, e te ne accorgi da una PR.
+Il termine di paragone è l'umbrella, che quella configurazione ce l'ha per definizione.
+
+```sh
+NUOVO='./<cartella-appena-clonata>'
+if [ ! -e "$NUOVO/.git" ]; then
+  echo "-- $NUOVO non e' un clone: niente qui sotto ha misurato niente --"
+else
+  for r in . "$NUOVO"; do
+    printf -- '-- %s --\n' "$r"
+    for k in user.email commit.gpgsign; do
+      printf '  %-16s %s\n' "$k" \
+        "$(git -C "$r" config --show-origin "$k" || echo '(NON impostata)')"
+    done
+  done
+  git -C "$NUOVO" check-attr text eol -- README.md
+  git -C "$NUOVO" ls-files -s | awk -F'\t' '$1 ~ /^120000 /{print $2}' | while IFS= read -r f; do
+    printf 'symlink versionato: %-24s %s\n' "$f" \
+      "$([ -L "$NUOVO/$f" ] && echo ok || echo 'ARRIVATO COME FILE DI TESTO')"
+  done
+fi
+```
+
+**Il segnaposto va fra apici, e non è pignoleria**: `<` e `>` sono operatori di redirezione, in
+`bash` come in `zsh`. Senza apici il blocco **non si parsa affatto** — `syntax error`, e in uno
+script non parte nemmeno la guardia che sta sulla riga dopo. Con gli apici la riga regge, e se
+scordi di sostituirla la guardia scatta e ti stampa il segnaposto.
+
+Il ramo in testa esiste perché non sostituire quel valore **non** dà un errore solo. Misurato,
+senza quel ramo: `user.email` risponde `NON impostata`, cioè dice una cosa falsa; `check-attr`
+muore con un `fatal:`; e la sonda sui symlink stampa il `fatal:` di `git` ma **esce 0 senza
+nessuna riga**, che è la stessa risposta di un repo che symlink non ne versiona. Tre esiti
+diversi, e nessuno dei tre si presenta come «non ho misurato».
+
+**Si chiede `--show-origin` e non il solo valore**, ed è la differenza fra misurare e sembrare di
+farlo: due valori **uguali** non dicono che l'`includeIf` copre il clone nuovo, dicono solo che
+rispondono uguale — e rispondono uguale anche su un nodo dove quella regola non esiste e a
+parlare è il tuo `--global`. È il caso della porta accanto, non uno di laboratorio. Il file da
+cui la risposta arriva lo distingue; il valore no.
+
+**E si cicla sulle due chiavi una per una, invece di chiederle insieme** con
+`--show-origin --get-regexp`: quella forma stampa una riga per ogni chiave **impostata** e tace
+su quelle che non lo sono, quindi una chiave assente sparisce dall'output invece di dirlo. Il
+ciclo costa due righe e risponde `(NON impostata)`, che è un esito.
+
+**Verifica**, e i due blocchi si leggono uno contro l'altro, guardando **il file** prima del
+valore:
+
+- **identità**: `user.email` deve arrivare, nei due blocchi, **dallo stesso file**, e quel file
+  dev'essere quello che l'`includeIf` include — non il tuo `~/.gitconfig`. Se il clone nuovo
+  risponde dal tuo globale mentre l'umbrella risponde dal file dell'org, quel clone è **fuori**
+  dalla cartella coperta: o lo sposti dentro, o adatti il passo 2 di `onboarding.md`, e fino ad
+  allora non committarci. Se rispondono tutti e due **dal tuo globale**, l'`includeIf` su questo
+  nodo non c'è affatto — il passo 2 non è mai stato fatto — e i due valori uguali non sono un via
+  libera: è la forma che questo passo esiste per non far leggere come tale. `NON impostata` da
+  tutte e due le parti è la stessa cosa, vista da un nodo che non ha nessuna identità git;
+- **firma**: vale solo se l'org la richiede, e a dirlo è il blocco `## Conventions` del
+  `CLAUDE.md` dell'umbrella — dove, se c'è ancora il segnaposto del template al posto della
+  risposta, non è «non la richiede»: è che nessuno l'ha dichiarato, e vale il ramo del passo 10.
+  Se la richiede, `commit.gpgsign` dev'essere `true` da tutte e due le parti, e la configurazione
+  è il passo **3** di `onboarding.md`, che sta in fase 1 accanto al passo 2; se non la richiede,
+  `(NON impostata)` da tutte e due è la risposta giusta e non un difetto. Sta accanto all'identità
+  perché sta nello **stesso file** incluso per path: le due si perdono insieme, ed è ciò che
+  rende una cartella sbagliata cara più di quanto sembri;
+- **fine riga**: `check-attr` deve rispondere `text: auto` **e** `eol: lf`. Un `unspecified` su
+  `eol` vuol dire che quel repo non normalizza ancora: segnalalo, e finché non è sistemato
+  committaci con `core.autocrlf=false`. È l'unica delle quattro che parla del repo e non del tuo
+  nodo, e infatti è la stessa domanda per chiunque lo cloni;
+- **symlink versionati**: `ARRIVATO COME FILE DI TESTO` vuol dire che su questo nodo
+  `core.symlinks` non è attivo (`onboarding.md`, prerequisiti di piattaforma): il file esiste,
+  contiene un path, e quello che doveva trovare non lo trova nessuno. **Se non stampa nessuna
+  riga** quel repo non versiona symlink, ed è un esito legittimo — non una conferma.
+
+Il perimetro finisce qui, e non è per fretta: questo passo verifica lo stato che **questa
+procedura ha appena creato**, non tutto ciò che l'onboarding ha impostato una volta sul nodo.
+Riverificare tutto a ogni giro, su tutti i cloni, vorrebbe dire ricopiare `onboarding.md`, che è
+il vincolo che questo documento si dà in apertura.
+
+## 4. Guarda **come** sono attivi gli hook, perché decide cosa il pull ha aggiornato
+
+```sh
+find . -maxdepth 2 -name .git | sed 's|/\.git$||' | sort | while IFS= read -r d; do
+  printf '%s hooksPath=%s\n' "$d" "$(git -C "$d" config --get core.hooksPath || echo '(nessuno)')"
+  ls -1 "$d/.git/hooks/" 2>/dev/null | grep -v '\.sample$' | sed "s|^|  $d/.git/hooks/|"
+done
+```
+
+Tieni a schermo questo output: serve anche ai passi 6 e 10.
+
+- **`hooksPath` risponde qualcosa**: il passo 1 ha aggiornato anche gli hook, perché sono file
+  tracciati della cartella che git guarda. **Ma non è finita**, e sono le due cose dei passi 5 e
+  6: lo slot `.git/hooks/` resta popolato e **accecato** (git guarda una directory sola), e il
+  guard su `main` non è tracciato, quindi nessun pull lo aggiorna mai.
+- **`hooksPath` non risponde niente**: sei sulla strada della copia in `.git/hooks/`, e la copia
+  **non** si aggiorna da sola.
+
+  **Verifica** in quel caso: `diff .git/hooks/pre-commit hooks/pre-commit`, **eseguito dentro
+  quel repo**, perché i due path sono relativi alla sua radice. Lanciato dalla cartella
+  dell'umbrella confronta gli hook dell'umbrella, che è un altro repo e spesso è sull'altra
+  strada: risponde `No such file or directory` e non ha misurato niente. Se i due file
+  differiscono, il file committato è nuovo e quello che gira è vecchio — e nessuno strumento lo
+  dice, perché quelli che confrontano la tua copia col template guardano il primo. Ricopia se lo
+  slot è del kit, oppure riallinea a mano le righe se lo slot è tuo: la procedura è il passo 8 di
+  `onboarding.md`, che resta la sua casa.
+
+  Se `diff` non stampa niente ed esce 0, i due coincidono. Se dice che uno dei due non esiste,
+  **non è «il ramo non si applica»**, e i due versi vogliono cose opposte. Manca
+  `.git/hooks/pre-commit`: con `hooksPath` vuoto quel repo al commit non esegue niente, ed è il
+  passo 8 di `onboarding.md` da fare lì. Manca `hooks/pre-commit`: quel repo non porta gli hook
+  del kit, il confronto non si può fare, e quello che c'è nello slot **gira lo stesso** — è roba
+  tua o di un altro strumento, e non c'è niente da riallineare a un template.
+
+## 5. Lancia la catena una volta e **leggi l'exit code**
+
+È il passo che trova subito un hook arrivato col pull e che su questo nodo non gira. Un guard
+che non parte non si distingue da uno che ha guardato e non ha trovato niente, se non
+guardandone l'uscita. Il modo `tree` è di sola lettura e non tocca niente:
+
+```sh
+find . -maxdepth 2 -name .git | sed 's|/\.git$||' | sort | while IFS= read -r d; do
+  out=$( cd "$d" && bash hooks/privacy-precheck.sh tree 2>&1 ); rc=$?
+  printf '%s exit=%s | %s\n' "$d" "$rc" "$(printf '%s\n' "$out" | head -1)"
+done
+```
+
+**Verifica**, e i codici vogliono dire cose diverse:
+
+- **0**: la passata è andata. La riga accanto dice **cosa** ha risposto: se dice che non c'era
+  niente da scansionare, quello 0 non ha guardato niente e non è un verde;
+- **1**: un detector ha parlato. Non è un guasto del clone: è materiale da sistemare, e il
+  messaggio dice quale layer;
+- **3**: **il guard ha rifiutato la propria esecuzione.** È il caso che questo passo esiste per
+  trovare: un'utility di sistema che si comporta diversamente su questo nodo, oppure una
+  dichiarazione del repo che non torna, e da quel momento su quel repo non passa nessun commit.
+  Il rifiuto parla dello strumento, non di un leak. Rilancia quel solo comando senza redirezione
+  per leggere la diagnosi per intero, e segnalala a chi ti ha onboardato: è materia di chi
+  mantiene gli hook, non di questo clone;
+- **127 o «file non trovato»**: quel repo non ha `hooks/`, cioè non ha mai eseguito il passo 8 di
+  `onboarding.md`. Non è un guasto arrivato col pull, ma nemmeno un via libera.
+
+Se vuoi sapere se un **commit** passerebbe, e non solo se l'audit dell'albero gira, la catena si
+esercita da un indice usa e getta. Vale un repo alla volta: eseguilo **dentro il repo in cui stai
+per committare**, non dalla root per tutti.
+
+```sh
+IDX=$(mktemp -u); GIT_INDEX_FILE=$IDX git read-tree HEAD
+GIT_INDEX_FILE=$IDX git add -A .
+GIT_INDEX_FILE=$IDX bash hooks/kit-precommit.sh; echo "exit=$?"
+rm -f "$IDX"
+```
+
+`0` passerebbe, `1` verrebbe rifiutato. L'indice sta **fuori** dal repo apposta, e `git status
+-s` deve rispondere identico prima e dopo: se non lo fa, quel comando ha toccato il tuo indice
+vero e va capito perché prima di andare avanti.
+
+**E la stessa insidia della prima parte vale anche qui, in una forma che si vede meno.** L'indice
+usa e getta parte da `HEAD`, quindi su un working tree pulito non c'è nessuna differenza da dare
+in pasto alla catena: la risposta è `nothing to scan`, exit 0, e **non ha misurato niente**. Ha
+senso solo dove hai davvero delle modifiche da committare, ed è lì che va rilanciato. Su un
+albero pulito quello 0 dice «non c'era niente da guardare», non «passerebbe».
+
+## 6. Il guard su `main`: la sonda dice che c'è, non che è aggiornato
+
+**Il guard è generato sul clone e non è tracciato**, quindi nessun pull lo aggiorna, su nessuna
+delle due strade del passo 4. È l'unico file di quella cartella con questa proprietà, ed è
+proprio quello che il ramo «`hooksPath` è impostato» fa credere già aggiornato.
+
+**Verifica, prima parte**: la sonda del passo 9 di `onboarding.md`. Non si ricopia qui, e va
+eseguita in ogni repo: deve stampare **per intero** la frase discriminante ed uscire 1. Un
+`No such file or directory` sul path che git guarda davvero vuol dire che su quel repo il guard
+non c'è affatto, ed è il passo 9 di `onboarding.md` che va rifatto lì.
+
+**Verifica, seconda parte, ed è quella che manca a chi si ferma alla sonda**: rilancia
+l'installer che ti ha dato chi ti ha onboardato — lo stesso del passo 9 di `onboarding.md`.
+Rilanciarlo su un clone già protetto è innocuo e risponde `invariato:` se il guard è aggiornato,
+`aggiornato:` se la tua copia era indietro. È così che si sa non solo *se* c'è, ma se è la
+versione giusta.
+
+**Vuole il path del repo come argomento**, anche dentro il repo, e senza path **non fa niente**:
+
+```sh
+INSTALLER=~/percorso/dell/installer   # lo stesso del passo 9 di `onboarding.md`
+
+find . -maxdepth 2 -name .git | sed 's|/\.git$||' | sort | while IFS= read -r d; do
+  out=$(bash "$INSTALLER" "$d" 2>&1 || true)
+  printf '%s\n' "$out" | grep -E '^(installed|invariato|aggiornato|sovrascritto|rifiutato|skip)' \
+    || printf 'NESSUN ESITO: %s\n' "$d"
+done
+```
+
+**Deve uscire una riga per ogni repo**, e i repo sono l'umbrella **più** ogni function repo:
+il `find` è quello del passo 1, che include la cartella in cui sei. Su un nodo con tre function
+repo sono quattro righe, non tre. Il guard su `main` serve anche all'umbrella.
+
+Le quattro parti che sembrano ornamentali non lo sono. Il `grep` serve perché l'installer stampa
+anche il proprio blocco di verifica, una volta per repo: senza, gli esiti annegano. Il `2>&1`
+perché `rifiutato:` e `skip` escono su **stderr**, quindi fuori dal filtro finirebbero a schermo
+ma non nel conto, e mancherebbero proprio le righe che dicono che qualcosa non è andato. Il
+`|| true` perché l'installer esce diverso da zero **quando rifiuta**, e sotto `set -euo pipefail`
+il ciclo si fermerebbe lì: i repo dopo sparirebbero dall'elenco senza che niente lo dica. Il ramo
+`NESSUN ESITO` perché un repo che non produce nessuna riga di esito è il caso che il conto da
+solo non distingue da un repo assente.
+
+**Il `grep` qui è in pipeline e nella sonda del passo 9 di `onboarding.md` no, ed è voluto.** Là
+davanti al `grep` ci sarebbe il guard, che esce 1 proprio quando funziona: sotto `pipefail` la
+pipeline risponderebbe 1 anche a guard presente, ed è per questo che lì si usa un `case`. Qui
+davanti al `grep` c'è un `printf`, che esce sempre 0, perché l'uscita dell'installer è già stata
+assorbita dal `|| true` una riga sopra. È lo stato di `grep` che decide, ed è quello che si vuole
+leggere.
+
+Una riga `rifiutato:` arriva qui **senza** le **otto** righe di spiegazione che l'installer le
+stampa accanto, che il `grep` scarta: rilancialo su quel solo repo per leggerle, perché è lì che
+sta la distinzione fra «quell'hook protegge altro» e «è una variante di questo guard», e le due
+vogliono azioni opposte.
+
+**Se l'installer lanciato senza path ti risponde stampando quel blocco e uscendo 0**, è una copia
+indietro: quel testo si legge come una conferma e non ha guardato nessun repo. Chiedine una
+aggiornata a chi te l'ha data prima di leggere questa verifica come fatta.
+
+**Se l'installer su questo nodo non ce l'hai**, la seconda verifica non è stata eseguita: la
+sonda ti ha detto che un guard risponde, e la domanda sulla versione va a chi te l'ha fornito.
+Non leggerla come «è aggiornato».
+
+## 7. File cifrati: quali sono, e i due casi della chiave che si confondono
+
+```sh
+find . -maxdepth 2 -name .git | sed 's|/\.git$||' | sort | while IFS= read -r d; do
+  printf '%s  pattern nel .gitattributes: %s   chiave in questo clone: %s\n' "$d" \
+    "$(grep -ql 'filter=git-crypt' "$d/.gitattributes" 2>/dev/null && echo si || echo no)" \
+    "$([ -d "$d/.git/git-crypt" ] && echo si || echo no)"
+  ( cd "$d" && git-crypt status -e 2>&1 | head -20 )
+done
+```
+
+**Le due colonne vengono prima dell'elenco perché l'elenco da solo non risponde a niente**:
+`git-crypt status -e` non stampa nulla sia su un repo che non tiene segreti, sia su un repo che
+li tiene e in cui oggi nessun file corrisponde al pattern. Un silenzio che vuol dire due cose
+opposte non è un esito.
+
+**Verifica**, e sono tre combinazioni:
+
+- **pattern `no`**: quel repo non dichiara file cifrati. Non c'è niente da fare, ed è normale;
+- **pattern `si`, chiave `si`**: questo clone è sbloccato. Conferma aprendo uno dei file elencati
+  e leggendolo: se lo leggi, l'accesso è completo;
+- **pattern `si`, chiave `no`**: questo clone **non** può leggere i file cifrati di quel repo. Se
+  sei già key holder è `git-crypt unlock`, cioè il passo 7 di `onboarding.md`, che vale anche
+  dopo il primo impianto. Se non lo sei ancora, è lo stato normale e i blob restano illeggibili:
+  non modificarli e non committarli.
+
+**Dove sta la chiave, e perché il path conta.** Da `git-crypt` 0.6 in poi la chiave di questo
+clone vive in `.git/git-crypt/`, dentro la directory di git; le versioni precedenti usavano
+`.git-crypt/` nella working tree. Guardare il posto sbagliato dà un `no` su un clone sbloccato,
+cioè manda a rifare un `unlock` già fatto. Da non confondere con `.git-crypt/keys/`, che è
+un'altra cosa ancora: sono le chiavi dei key holder, committate, e ci sono in tutti i cloni.
+
+**Se `git-crypt` non è installato su questo nodo** l'elenco esce con «command not found»: le due
+colonne restano vere — sono `grep` e una directory — ma l'elenco dei file non l'hai avuto.
+
+**I due casi della chiave nuova sono opposti e si confondono.** Una `.gpg` comparsa sotto
+`.git-crypt/keys/` è **un altro** key holder aggiunto, e non chiede niente a te. `unlock` serve
+solo se il key holder nuovo **sei tu**.
+
+## 8. La configurazione per-clone che il pull può aver mandato in pensione
+
+È la categoria che **nessuno strumento vede**, per costruzione: quei file sono gitignored, quindi
+il confronto col template è verde qualunque cosa ci sia sul tuo clone. Un giro può aver ritirato
+un file per-clone, o averne reso obbligatorio uno nuovo, e il tuo clone resta com'era.
+
+Due elenchi, e la verifica è come si leggono insieme.
+
+```sh
+if [ -f hooks/privacy-precheck.sh ]; then
+  sed -n '1,20p' hooks/privacy-precheck.sh          # cosa dichiara di leggere
+  git ls-files --others --ignored --exclude-standard -- hooks/ .local/   # cosa c'e' qui
+else
+  echo "-- niente hooks/privacy-precheck.sh in questo repo --"
+fi
+```
+
+**Se esce la riga `-- niente hooks/privacy-precheck.sh in questo repo --`** il secondo elenco non
+compare, ed è voluto: la verifica qui sotto smista quell'elenco **contro** la prima lista, e
+senza la prima lista non smista niente. Il ramo parla del **file**, non della cartella, e i due
+casi mandano nello stesso posto, che non è questo passo: quel repo non porta gli hook del kit —
+`hooks/` assente del tutto, o presente senza quel file — e la domanda va a chi te li ha dati. Non
+è il passo 8 di `onboarding.md` da rifare: quel passo **attiva** una cartella che arriva col
+clone, non la crea, e puntargli `core.hooksPath` accecherebbe `.git/hooks/` per eseguire una
+directory che non c'è. Senza il ramo, `sed` uscirebbe `can't read
+hooks/privacy-precheck.sh` e il secondo comando stamperebbe la sua lista come se niente fosse.
+
+Il primo comando legge l'**intestazione** del file, che nomina i propri path per iscritto. Non
+usare l'output di `privacy-precheck.sh tree` per questo: le righe che dicono cosa ha letto le
+stampa **solo** un repo che dichiara un proprio `.kit-tier`, quindi su un repo senza quel file
+esce la sola riga del verdetto e non c'è niente da cui dedurre alcunché.
+
+**Verifica**, e il secondo elenco si legge riga per riga in tre casi:
+
+- **`hooks/pre-push`** è il guard su `main` del passo 6, non configurazione del privacy guard.
+  Compare qui perché è gitignored, ed è la riga che **non** va toccata: applicare alla lettera
+  «via ciò che non serve» significherebbe rimuovere il guard che hai appena verificato;
+- un file che la **prima** lista nomina: è ancora letto, lascialo dov'è;
+- un file che la prima lista **non** nomina e che non è `hooks/pre-push`: non lo legge più
+  nessuno. L'intestazione spesso dice anche perché — un giro l'ha ritirato — e in quel caso la
+  ricetta per migrare sta nella voce `ISTANZE` di quel giro, che è il passo 9.
+
+E la direzione opposta, che è quella che passa inosservata: **un file che la prima lista dichiara
+necessario e che il secondo elenco non contiene**. Lì il guard gira senza ciò che gli serve, e il
+suo verdetto vale meno di quanto sembri.
+
+**Se il secondo comando non stampa niente**, su questo clone non c'è nessun file per-clone: è un
+esito legittimo solo se la prima lista non ne dichiara nessuno come necessario.
+
+## 9. Solo se su questo nodo hai anche il clone del kit
+
+Se non ce l'hai, questo passo non è tuo: quello che serve arriva da chi ti ha onboardato, e non
+si aggira correggendo qui la copia di un documento che il kit rigenera.
+
+Se ce l'hai: pullalo, poi lancia lo strumento di confronto col template su ciascun repo dell'org
+e leggi le voci `ISTANZE` del suo changelog. Sono **due** cose, e la seconda si dimentica: il
+changelog **e il tracker del kit**. Il changelog dice cosa è cambiato e cosa rifare; il tracker
+dice cosa è **noto e non ancora corretto**, che è ciò che nessun file spedito può dirti. Se
+questa org ha scritto da qualche parte con che cadenza si assorbe un giro del kit, quella è
+un'aggiunta sua e sta dove l'ha messa: qui c'è cosa si guarda, non ogni quanto.
+
+**Verifica**: lo strumento risponde `0 divergenze` su ogni repo, e le voci `ISTANZE` più recenti
+della tua copia sono state lette.
+
+**Da dove partire nella lettura.** Lo strumento stampa **tutte** le voci ogni volta, e nessun
+file registra dove eri arrivato. Il solo appiglio che esiste è la **versione nel footer dei tuoi
+documenti derivati** — `onboarding.md` e questo: le voci datate dopo la più vecchia delle due
+sono quelle che non hai assorbito.
+
+E va detto cosa quell'appiglio **non** garantisce, o si legge come un marcatore: la versione si
+muove quando cambia quel documento, non a ogni giro. Un giro che non ha toccato nessuno dei due
+la lascia ferma, quindi la data è un **pavimento** — sotto ci sono sicuramente voci nuove, sopra
+può essercene qualcuna lo stesso. Nel dubbio si legge una voce in più.
+
+**E «nessun file registra dove eri arrivato» è una scelta, non una cosa che manca.** La regola
+sta nel `CLAUDE.md` dell'umbrella, blocco «La deriva dal kit non si annota: si rimisura», insieme
+alla misura che l'ha decisa e ai gradi contro cui vale. Qui basta la conseguenza per questo
+passo: **non cercare un foglio da aggiornare e non scriverne uno**, neanche come tabella dentro
+un altro documento o come voce di backlog. Rilancia lo strumento e leggi il suo output.
+
+Il passo 8 di questa stessa procedura è l'altra metà, quella su cui lo strumento non può dire
+niente: lì i file sono gitignored per costruzione, quindi il verde non è una risposta.
+
+## 10. Cosa puoi fare da questo nodo, e da cosa dipende
+
+Il ruolo di questo nodo è dichiarato nel blocco `## Node ownership` del `CLAUDE.md`
+dell'umbrella, che il passo 2 ti ha già detto se è cambiato. Su un nodo che non è il primary una
+sessione agente non riceve i permessi di scrittura sui file.
+
+**Se quel blocco porta ancora i segnaposto del template** — un nome di nodo fra parentesi
+angolari invece di un nome vero — non ha una risposta da darti: non è che sei primary, è che
+nessuno l'ha mai dichiarato. Segnalalo a chi ti ha onboardato invece di dedurlo.
+
+Che «da shell e da editor si lavora normalmente» sia vero **dipende da questo clone**, e il
+passo 4 ha già stampato da cosa: se lo slot `.git/hooks/pre-commit` ospita un blocker che
+rifiuta ogni commit, quella frase è vera solo perché `core.hooksPath` lo sta accecando. Tolto
+`hooksPath`, non lo è più.
+
+**Verifica**: nell'output del passo 4, per ogni repo, guarda le due righe insieme — cosa risponde
+`hooksPath` e cosa c'è nello slot. Sono i due pezzi della stessa risposta, e guardarne uno solo
+la dà sbagliata in tutte e due le direzioni.
+
+## 11. Le skill installate per-utente
+
+Le skill "engine" si installano per-utente sul tuo nodo, mai copiate dentro i repo dell'org
+(passo 11 di `onboarding.md`). Come le hai installate decide se questo giro le ha aggiornate:
+
+```sh
+find ~/.claude/skills -mindepth 1 -maxdepth 1 2>/dev/null | sort | while IFS= read -r s; do
+  n=$(basename "$s")
+  if [ ! -L "$s" ]; then printf '%-24s copia: nessun pull la tocca\n' "$n"; continue; fi
+  t=$( cd "$s" 2>/dev/null && pwd -P )
+  if [ -z "$t" ]; then printf '%-24s symlink ROTTO: non punta a niente di raggiungibile\n' "$n"
+  else printf '%-24s symlink, contenuto puntato tracciato: %s\n' "$n" \
+         "$(git -C "$t" ls-files --error-unmatch . >/dev/null 2>&1 && echo si || echo NO)"
+  fi
+done
+```
+
+**Verifica**, e sono tre esiti, non due:
+
+- **symlink, contenuto tracciato `si`**: si è aggiornata con il pull del clone in cui vive;
+- **symlink, contenuto tracciato `NO`**: **non** si aggiorna, e questo è il caso che sembra a
+  posto e non lo è. Un link non fa niente da solo: ad aggiornare è il `pull` del repo che
+  possiede quei file, e se quei file non sono tracciati da nessuno non li aggiorna nessuno.
+  Vale come una copia;
+- **copia**: resta indietro, va reinstallata dalla sua sorgente.
+
+Se il ciclo non stampa niente, su questo nodo non hai installato nessuna skill e non c'è niente
+da aggiornare.
+
+**Dove punta il symlink si chiede con `cd` e `pwd -P`, non con `readlink -f`**: quella flag è
+un'estensione GNU e sui BSD più vecchi, macOS compreso, non c'è. Dove manca, la variabile resta
+vuota — e `git -C ""` **non fallisce**: git tratta la stringa vuota come «non cambiare
+directory», quindi la domanda finirebbe per essere posta alla cartella in cui sei, che è un repo,
+e **ogni** skill uscirebbe «tracciata». Un verde per tutte, che è la direzione peggiore.
+
+---
+Questo documento è la copia, dentro questo repo, del template
+`org-annex/umbrella/clone-update.md` del kit di architettura dell'org, che è documentazione
+interna e non viaggia con questi repo. Versione **2026-09-08**: la data è quella della revisione
+del template, il suffisso distingue più revisioni nello stesso giorno.
+
+Serve a chi mantiene la copia per sapere da dove viene; a te che leggi non chiede niente.

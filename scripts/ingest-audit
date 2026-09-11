@@ -1,0 +1,84 @@
+#!/usr/bin/env bash
+# ingest-audit — audit on-demand di un repo con overlay LLM-wiki:
+#   (1) domini mai ingeriti  = marker "(non ancora indicizzato)" in index.md
+#   (2) pendenze incrementali = git diff --name-only <ultimo coverage>..HEAD
+#       sui path di strato 0/1 (esclusi overlay, harness e meta)
+# Uso: ingest-audit [<repo-path>]   (default: cwd; risale sempre alla root del repo)
+# Exit: 0 ok (anche con pendenze, elencate), 2 repo non valido/non onboardato, 3 watermark rotto.
+# Nota di design: le esclusioni pathspec sono TOP-LEVEL only (tools/, concepts/, ...):
+# una cartella dati che si chiamasse "tools" in profondità NON viene esclusa, di proposito.
+set -euo pipefail
+
+# `CDPATH` neutralizzato UNA volta per tutto lo script, e non davanti a una `cd` sola: con
+# quella variabile nell'ambiente OGNI `cd` con un operando relativo puo' risolvere altrove, e
+# `cd` ne stampa il path risolto su stdout. Vale per l'argomento, e vale per le `cd` interne:
+# `git rev-parse --git-common-dir` dalla root risponde `.git`, cioe' un relativo, e bash cerca
+# in CDPATH ogni operando la cui prima componente non sia `.` o `..`. Misurato: `cd .git` con
+# CDPATH impostato finisce in un `.git` di un'altra directory. (#288)
+unset CDPATH
+
+REPO="${1:-.}"
+# Un argomento che comincia per `-` non e' un path e non arriva a `cd`: `cd -` non fallisce,
+# e' la scorciatoia per $OLDPWD, quindi la guardia sotto non scatta e l'audit lavora su un repo
+# che NESSUNO HA NOMINATO. `cd -- "$REPO"` non basta: sotto bash disarma `--help` e `-P`, non
+# `-`. Questo script non ha un parser di opzioni — l'uso e' `ingest-audit [<repo-path>]` — e
+# proprio per questo qualunque cosa cominci per `-` e' un argomento sbagliato, non una flag.
+# (#288)
+case "$REPO" in
+  -*) echo "ingest-audit: '$REPO' non è un path (questo comando non prende opzioni)" >&2; exit 2;;
+esac
+# Il gemello del primo buco della #291, verificato ESEGUENDO e non dedotto dalla somiglianza:
+# qui non c'e' un ciclo di parsing, ma `ingest-audit <a> <b>` auditava `<a>` e buttava `<b>`
+# senza dire niente. Il verso e' l'opposto di quello del gate - li' vinceva l'ultimo, qui il
+# primo - e l'osservabile e' lo stesso: un argomento che chi lo digita crede di aver dato, e
+# che non fa niente. L'uso e' `ingest-audit [<repo-path>]`, quindi un secondo operando e' un
+# errore di chi chiama, non una forma da indovinare. Sta DOPO la guardia qui sopra e non
+# prima: con l'ordine invertito `ingest-audit --merg <repo>` accuserebbe `<repo>` di essere
+# di troppo invece di nominare la flag che non esiste. (#291)
+[ "$#" -le 1 ] || { echo "ingest-audit: argomento di troppo: '$2' (questo comando prende un solo path)" >&2; exit 2; }
+cd "$REPO" 2>/dev/null || { echo "ingest-audit: path non valido: $REPO" >&2; exit 2; }
+top=$(git rev-parse --show-toplevel 2>/dev/null) || { echo "ingest-audit: '$REPO' non è dentro un repo git" >&2; exit 2; }
+cd "$top"
+
+if [[ ! -f index.md || ! -f log.md ]]; then
+  echo "ingest-audit: index.md/log.md non trovati: repo non ancora onboardato all'overlay" >&2
+  echo "  (scaffold: templates/org-annex/function-repo/)" >&2
+  exit 2
+fi
+
+head_sha=$(git rev-parse --short HEAD 2>/dev/null || echo "no-commit")
+echo "== ingest-audit: $(basename "$(pwd)") @ ${head_sha} =="
+echo
+echo "-- Domini mai ingeriti (marker in index.md) --"
+grep -n "non ancora indicizzato" index.md || echo "(nessuno)"
+echo
+
+last_sha=$(grep -oE "^coverage: [0-9a-f]{7,40}" log.md | tail -1 | awk '{print $2}' || true)
+if [[ -z "${last_sha}" ]]; then
+  echo "-- Nessun watermark 'coverage:' in log.md --"
+  echo "   Primo ingest non ancora eseguito (o log non conforme): considera pendente"
+  echo "   tutto lo strato 0/1 elencato in index.md."
+  exit 0
+fi
+
+if ! git cat-file -e "${last_sha}^{commit}" 2>/dev/null; then
+  echo "-- Watermark ${last_sha} non presente nella history (rebase? shallow clone?) --" >&2
+  exit 3
+fi
+
+echo "-- File di strato 0/1 cambiati dopo il watermark ${last_sha:0:7} --"
+pending=$(git -c core.quotepath=false diff --name-only "${last_sha}"..HEAD -- . \
+  ':(exclude)index.md' ':(exclude)log.md' \
+  ':(exclude)people' ':(exclude)orgs' ':(exclude)concepts' \
+  ':(exclude).claude' ':(exclude).agents' ':(exclude).git-crypt' \
+  ':(exclude)tools' ':(exclude)credentials' \
+  ':(exclude)CLAUDE.md' ':(exclude)README.md' \
+  ':(exclude).gitattributes' ':(exclude).gitignore' \
+  ':(exclude).mcp.json' ':(exclude)harness.json' ':(exclude)secrets.md')
+if [[ -z "$pending" ]]; then
+  echo "(nessuno: overlay allineato)"
+else
+  echo "$pending"
+  echo
+  echo "→ lancia l'ingest sul repo (prompt minimale) e chiudi con 'coverage: <HEAD>'."
+fi

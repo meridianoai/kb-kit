@@ -1,0 +1,26 @@
+# .refs-allow - DERIVATO da packaging/build-kb-kit, non si scrive a mano.
+../.claude/skills                              # riferimento che il kit di sviluppo dichiara accettato: non e' un file di questo repository
+.claude/settings.json                          # esiste nel kit di sviluppo, fuori dal perimetro distribuito
+.claude/skills/org-block/                      # convenzione di layout di un'istanza, descritta nel kit di sviluppo
+.git-crypt/keys/                               # riferimento che il kit di sviluppo dichiara accettato: non e' un file di questo repository
+.git/git-crypt/                                # riferimento che il kit di sviluppo dichiara accettato: non e' un file di questo repository
+.git/hooks/                                    # riferimento che il kit di sviluppo dichiara accettato: non e' un file di questo repository
+.git/info/exclude                              # riferimento che il kit di sviluppo dichiara accettato: non e' un file di questo repository
+.git/review-gate.lock                          # riferimento che il kit di sviluppo dichiara accettato: non e' un file di questo repository
+.local/privacy-denylist.txt                    # prerequisito per-clone del guard (gitignored): non e' mai un file tracciato
+adr/0001-architettura-llm-wiki.md              # esiste nel kit di sviluppo, fuori dal perimetro distribuito
+adr/0005-intake-triage.md                      # esiste nel kit di sviluppo, fuori dal perimetro distribuito
+adr/0009-layer-zero-placement.md               # esiste nel kit di sviluppo, fuori dal perimetro distribuito
+adr/0010-personal-kb-adoption.md               # esiste nel kit di sviluppo, fuori dal perimetro distribuito
+adr/0011-audio-derivative-contract.md          # esiste nel kit di sviluppo, fuori dal perimetro distribuito
+conventions/LLM-WIKI.md                        # riferimento che il kit di sviluppo dichiara accettato: non e' un file di questo repository
+design/interlink-pollination-portability.md    # riferimento che il kit di sviluppo dichiara accettato: non e' un file di questo repository
+hooks/pre-push                                 # riferimento che il kit di sviluppo dichiara accettato: non e' un file di questo repository
+hooks/privacy-patterns.local                   # riferimento che il kit di sviluppo dichiara accettato: non e' un file di questo repository
+org-annex/umbrella/clone-update.md             # riferimento che il kit di sviluppo dichiara accettato: non e' un file di questo repository
+org-annex/umbrella/onboarding.md               # riferimento che il kit di sviluppo dichiara accettato: non e' un file di questo repository
+penfieldlabs/obsidian-wikilink-types           # riferimento che il kit di sviluppo dichiara accettato: non e' un file di questo repository
+scripts/dev/                                   # esiste nel kit di sviluppo, fuori dal perimetro distribuito
+scripts/tests/                                 # esiste nel kit di sviluppo, fuori dal perimetro distribuito
+tools/llm-wiki.py                              # riferimento che il kit di sviluppo dichiara accettato: non e' un file di questo repository
+wiki/sources/                                  # riferimento che il kit di sviluppo dichiara accettato: non e' un file di questo repository

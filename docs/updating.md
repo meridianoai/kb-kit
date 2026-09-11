@@ -1,0 +1,33 @@
+# Aggiornare un'istanza quando il kit cambia
+
+Alcuni riferimenti di questa pagina puntano a materiale del repository di sviluppo del kit
+(decisioni di progettazione, registro completo delle modifiche, quaderno di lavorazione): non
+viaggiano con questo repository, per una scelta di perimetro dichiarata, non per un rimando
+rotto. **Lo stesso vale per un numero nella forma `#NNN`**: è una segnalazione sul registro di
+quel repository, e sta qui per dire che il punto è aperto e ha una casa, non per mandarti a
+leggerla.
+
+Il kit cambia; le istanze non si aggiornano da sole. Il giro è sempre lo stesso:
+
+1. `git pull` del kit, poi **`CHANGELOG.md`**: dice cosa è cambiato e quali voci
+   richiedono un'azione (marcate ISTANZE).
+2. `scripts/template-check <istanza>`: file mancanti, righe normative dei dotfile assenti,
+   documento derivato da una versione precedente, copia di `hooks/` indietro. Fino a
+   `0 divergenze`.
+3. Rigenera i file derivati che il changelog indica e risostituisci i placeholder. Quali
+   siano non è scritto qui: sono i markdown del template che portano un footer di versione,
+   e si chiedono con `grep -rlE '[Vv]ersione[^*]*\*\*[0-9]{4}-[0-9]{2}-[0-9]{2}' templates/`.
+4. `scripts/refs-audit <istanza>`: fino a `0 avvisi` e `0 voci inutili`.
+5. Se il repo ha un workflow a branch, passa dal gate prima di mergiare (`docs/gate.md`).
+
+I passi 2 e 4 sono deterministici e gratuiti: falli anche quando pensi di non aver toccato
+niente, perché è così che ci si accorge di aver toccato qualcosa.
+
+**Un'istanza non tiene nessun documento della propria deriva**, ed è una decisione dichiarata
+(ADR 0002, addendum 2026-09-08): il record è l'output del passo 2, che si rifà invece di essere
+aggiornato. Un foglio scritto a mano decadrebbe **anche su un repo fermo**, perché a muoversi è
+il lato kit: misurato su due repo con **zero commit** fra il 2026-09-03 e il 2026-09-08, il cui
+conteggio è cambiato lo stesso perché il 2026-09-05 il kit ha cominciato a spedire
+`.deixis-rules` nel template del function repo. Ciò che quel passo NON sa dire sono le voci
+`ISTANZE (manuale)` del changelog, che non ha modo di segnare come lette: è la `#244`, e non si
+chiude scrivendo il foglio.

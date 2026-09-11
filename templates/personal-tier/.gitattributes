@@ -1,0 +1,31 @@
+# Fine riga: normalizza a LF nel repo, cosi' un client Windows non riscrive interi file
+# al primo commit. I pattern cifrati sono -text: la conversione eol non deve toccare i
+# blob git-crypt.
+* text=auto eol=lf
+
+# Strato 0: gli originali non passano per la normalizzazione. Un export grezzo arrivato
+# con CRLF e' evidenza, e riscriverlo e' una modifica come un'altra. Aggiungi qui le
+# estensioni degli export che vivono fuori da _raw/ (es. *.tsv, *.csv, *.zone).
+_raw/** -text
+
+# Binari: git li riconosce da solo con un'euristica sul contenuto, ma un documento
+# ufficiale scansionato e' evidenza e la sua integrita' non si affida a un'euristica.
+*.pdf  -text
+*.png  -text
+*.jpg  -text
+*.jpeg -text
+*.zip  -text
+*.xlsx -text
+*.docx -text
+
+# git-crypt: le due convenzioni trasversali valgono ovunque. Aggiungi una riga per ogni
+# cartella di dominio che deve stare cifrata a riposo (in un tier personale tipicamente
+# finance/, health/). Il suffisso e' `.secret.` e l'estensione resta quella vera, cosi' il
+# rimedio per-file vale anche sui binari: `contratto.secret.pdf` e' coperto,
+# `contratto.secret` no.
+*.secret.* filter=git-crypt diff=git-crypt -text
+secrets.md filter=git-crypt diff=git-crypt -text
+<domain>/** filter=git-crypt diff=git-crypt -text
+
+# Overlay journal, se il tier ne ha uno: append-only, i conflitti in coda si risolvono da soli
+log.md merge=union

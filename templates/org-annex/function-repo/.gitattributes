@@ -1,0 +1,36 @@
+# Fine riga: normalizza a LF nel repo, cosi' un client Windows non riscrive
+# interi file al primo commit. I pattern cifrati sono -text: la conversione
+# eol non deve toccare i blob git-crypt.
+* text=auto eol=lf
+
+# Strato 0: gli originali non passano per la normalizzazione. Un export grezzo arrivato
+# con CRLF e' evidenza, e riscriverlo e' una modifica come un'altra. Aggiungi qui le
+# estensioni degli export che vivono fuori da _raw/ (es. *.tsv, *.zone, *.csv).
+_raw/** -text
+
+# Binari: git li riconosce da solo con un'euristica sul contenuto, ma un documento
+# ufficiale scansionato e' evidenza e la sua integrita' non si affida a un'euristica.
+# Aggiungi qui le estensioni che il tuo dominio versiona davvero.
+*.pdf  -text
+*.png  -text
+*.jpg  -text
+*.jpeg -text
+*.zip  -text
+*.xlsx -text
+*.docx -text
+
+# Domini dati cifrati (un pattern per dominio)
+<domain>/** filter=git-crypt diff=git-crypt -text
+# Secrets. Il suffisso e' `.secret.` e l'estensione resta quella vera: il pattern non
+# e' markdown-only apposta, perche' altrimenti un binario sensibile (un .xlsx, un .pdf)
+# non ha nessun rimedio per-file e l'unica uscita diventa cifrare la cartella che lo
+# contiene, cioe' il pattern largo che costa a tutti quelli che quella cartella devono
+# leggerla. Misurato con commit veri su git-crypt 0.7.0: prende `nota.secret.md`,
+# `foglio.secret.xlsx` e `doc.secret.pdf` a qualunque profondita', e NON prende
+# `secretario.md`. Il punto finale serve: `contratto.secret`, senza estensione dopo il
+# suffisso, resta IN CHIARO.
+*.secret.* filter=git-crypt diff=git-crypt -text
+secrets.md filter=git-crypt diff=git-crypt -text
+.mcp.json filter=git-crypt diff=git-crypt -text
+# Overlay journal: append-only multi-writer
+log.md merge=union

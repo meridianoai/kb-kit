@@ -1,0 +1,27 @@
+# Solo testo versionato. I binari dello strato 0 restano locali al nodo: l'artefatto
+# durevole cross-nodo e' il .md estratto (ADR 0001, Decisione 3). Aggiungi un'eccezione
+# esplicita per i binari che vuoi davvero versionare (es. i PDF di un CV).
+*
+!*/
+!*.md
+!*.txt
+!*.rst
+!.gitignore
+!.gitattributes
+!.git-crypt/**
+
+# Harness del tier: la skill e il symlink per i runtime dello standard aperto. Il symlink
+# non e' ne' una directory ne' un .md, quindi senza questa riga non verrebbe versionato.
+!.claude/**
+!.agents/skills
+
+# La dichiarazione di tier, che il privacy guard legge e che e' committata per costruzione:
+# il tier e' una proprieta' del repo, non della macchina. Serve perche' qui sopra si versiona
+# per eccezione: senza questa riga il `*` la ingoia, `git add` la rifiuta e il guard rifiuta
+# ogni commit dicendo che non e' tracciata.
+!.kit-tier
+
+# Per-nodo, mai committati. Vanno DOPO le eccezioni: l'ultima regola che matcha vince,
+# e `!*.md` da sola rimetterebbe dentro CLAUDE.local.md.
+CLAUDE.local.md
+.local/

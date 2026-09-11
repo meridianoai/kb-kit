@@ -1,0 +1,28 @@
+# .deixis-rules — quali file di questo repo sono strato curato.
+# Lo legge `scripts/deixis-audit`, che la sintassi la spiega nella propria docstring.
+#
+# Questo kit non ha un overlay e non ha uno strato curato proprio: e' tooling — script,
+# prompt, ADR, changelog, template — e la sua prosa usa i deittici legittimamente, perche'
+# un ADR e una voce di changelog portano la propria data. Un `.deixis-rules` che dichiarasse
+# `adr/` o `docs/` produrrebbe centinaia di rilievi su testo corretto, che e' esattamente il
+# rumore contro cui ADR 0008 D5 metteva in guardia.
+#
+# Quello che il kit HA, e che qui si dichiara, e' il testo che **spedisce dentro lo strato
+# curato di un'istanza**: i due documenti dell'umbrella che non sono ne' harness/meta ne'
+# procedura. Li' il registro vale, perche' quel testo lo legge chi non era presente quando e'
+# stato scritto, ed e' il kit a scriverlo per tutti.
+#
+# NON si dichiarano, e ognuno per una ragione diversa:
+#
+#   - `onboarding.md` e i `README.md`/`CLAUDE.md`: harness/meta, cioe' fuori dallo strato
+#     curato gia' per la classificazione del gate;
+#   - `clone-update.md`: e' una PROCEDURA, e li' «adesso», «ieri» e «oggi» non hanno bisogno
+#     del momento in cui il testo e' stato scritto — hanno bisogno del momento in cui si
+#     ESEGUE, che il lettore ha per definizione («gli sha di adesso», «continua con quelle di
+#     ieri», «oggi nessun file corrisponde al pattern»). Misurato: dichiararlo produce tre
+#     rilievi, tutti e tre su usi corretti. La clausola di ADR 0008 D3 questo caso non lo
+#     nomina, ed e' la `#504`;
+#   - `index.md` e `log.md` dei template: dominio di scrittura degli agenti, e il journal
+#     porta la propria data nel prefisso.
+templates/org-annex/umbrella/access-matrix.md
+templates/org-annex/umbrella/company-profile.md

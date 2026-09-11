@@ -1,0 +1,1256 @@
+#!/usr/bin/env python3
+"""frontmatter-audit - il frontmatter contro le regole che il repo dichiara.
+
+Il kit spediva due strumenti e nessuno dei due guardava il frontmatter: `refs-audit`
+valuta i token fra backtick e i link markdown, `template-check` confronta la forma dei
+file contro il template. Un `source:` inventato passava pulito da entrambi (#382).
+
+  frontmatter-audit [<repo-path>]
+
+Le regole NON stanno qui: stanno in `.frontmatter-rules` nella radice del repo audito.
+Questo strumento non sa che cosa sia un'ontologia, quali chiavi contino, ne' chi siano gli
+owner leciti; li chiede al repo. Senza quel file non c'e' niente da controllare, e lo dice
+invece di uscire pulito: un controllo che evapora in silenzio si legge come un pass.
+
+## `.frontmatter-rules`
+
+Una riga per regola, `#` commento (a inizio riga o preceduto da spazio):
+
+    <glob>  required  <chiave>...            # ognuna presente e non vuota
+    <glob>  resolve   <chiave>...            # ogni valore risolve a un path versionato
+    <glob>  enum      <chiave> <valore>...   # ogni valore fra quelli elencati
+    <glob>  fresh     <chiave>...            # ogni valore e' una data, e non e' piu' vecchia
+                                             # dell'ultima modifica del file
+
+Il `<glob>` si confronta col path relativo alla radice del repo con la SINTASSI dei pattern
+di `.gitignore`, che e' quella che chi scrive un glob si aspetta:
+
+    (nessuna barra)  combacia col NOME del file a qualunque profondita': `*.md` prende
+                     anche `wiki/a.md`, e `SKILL.md` anche `a/b/SKILL.md`. Una barra in coda
+                     non conta come barra.
+    *          un segmento, `/` escluso        `wiki/*` NON prende `wiki/_raw/x.md`
+    **         zero o piu' segmenti, MA solo quando e' una componente INTERA:
+               `wiki/**` prende tutto sotto `wiki/`, `**/SKILL.md` prende anche `SKILL.md`
+               alla radice, e `a/**/b` prende anche `a/b`. Attaccato ad altro non lo e':
+               `wiki/**.md` vale `wiki/*.md`, come dice `git check-ignore`.
+    ?          un carattere, `/` escluso
+
+Non e' un dettaglio di comodo: con `*` che attraversa le barre - cioe' `fnmatch` nudo - un
+`wiki/*` si porta dentro `wiki/_raw/`, che ADR 0001 D3 colloca proprio li' e che l'ontologia
+tiene FUORI dal grafo. Ogni originale dello strato 0 sarebbe diventato un rilievo "senza
+frontmatter", su ogni giro, e a un controllo che ha sempre torto si risponde spegnendolo.
+Misurato con un test, non dedotto.
+
+**La sintassi e' quella di `.gitignore`, la regola no**, e la differenza sta in una riga:
+git ignora tutto cio' che sta sotto una DIRECTORY ignorata, quindi per lui `wiki/*` prende
+`wiki/sub/c.md` passando per `wiki/sub/`. Qui un glob non pota un albero: seleziona file, uno
+per uno. E' l'unica divergenza, e' voluta, ed e' proprio cio' che tiene `<area>/_raw/` fuori
+dal perimetro di una regola scritta sull'area - con la potatura tornerebbe il difetto che
+questa semantica ha appena tolto. Un test la confronta forma per forma con `git check-ignore`
+e dichiara quella divergenza come tale.
+
+Le classi di caratteri (`[abc]`) non sono modellate, e un `[` in un glob fa uscire 2 invece
+di essere preso alla lettera: un glob che combacia con meno di quello che chi lo ha scritto
+crede e' un perimetro piu' piccolo, cioe' meno rilievi, in silenzio.
+
+Un file versionato che nessun glob combacia e' FUORI PERIMETRO: non viene aperto. Un file
+in perimetro deve avere un frontmatter leggibile, o e' un rilievo.
+
+`resolve`, `enum` e `fresh` NON implicano `required`: una chiave assente non ha valori, e
+nessuno dei suoi valori manca di risolvere. Se la chiave deve esserci, dichiarala anche in
+`required`. Sono quattro vincoli ortogonali apposta, e la stessa chiave puo' comparire in
+piu' di uno.
+
+## `fresh`: una data di revisione che il proprio file ha gia' superato
+
+`updated:` e `last_reviewed:` affermano quando il documento e' stato rivisto, e un file che
+entra in un commit senza che quel valore si muova afferma il falso su se stesso. Nessuno
+strumento lo guardava: lo trovava il reviewer del gate, al prezzo di un giro. Misurato sui
+repo che usano questo kit: 458 eventi (commit, file, chiave datata), **133 con una data
+piu' vecchia del commit che li portava**, in 78 commit distinti e 29 file.
+
+La data di riferimento di un file e' una sola cosa, e dipende da uno stato che si chiede a
+git invece di dedurlo dal diff:
+
+    il file ha modifiche non committate  ->  OGGI
+    il file e' pulito                    ->  la data dell'ultimo commit che lo ha toccato,
+                                             ESCLUSI i rename puri
+
+La prima meta' e' quella che serve nella lista di chiusura, dove il controllo gira **prima**
+del commit: li' il file e' modificato e la sua data deve essere di oggi. La seconda prende
+cio' che e' gia' passato, cioe' un file fermo la cui data e' piu' vecchia dell'ultima
+modifica che ha ricevuto.
+
+Un RENAME PURO non e' una modifica e non sposta quella data: il documento e' stato spostato,
+non rivisto, e chiedergli la data del commit che lo ha spostato vuol dire chiedere di
+scrivere che e' stato rivisto il giorno in cui e' stato mosso (#507). Il file si segue sotto
+il nome vecchio. Un rename CON modifiche invece la sposta, ed e' per questo che il filtro e'
+`R100` e non `R`.
+
+CONTRO CHE COSA VALE, perche' non e' «l'ultimo commit che ne ha cambiato il contenuto»: vale
+contro cio' che git classifica come rename puro, e ci sono due spostamenti che non lo sono.
+Uno SCAMBIO di due nomi (`a`->`tmp`, `b`->`a`, `tmp`->`b`) git lo rende come due `M`, senza
+nessun `R`; e un cambio di MODO - un `chmod +x` - e' un `M` con lo stesso blob. Tutti e due
+spostano ancora la data. Misurati; non sono correggibili a questo strato, perche' la lettera
+di stato e' l'unica cosa che questa passata ha in mano, e la direzione dell'errore resta il
+rumore. Restano quindi delimitazioni della promessa, non difetti nascosti.
+
+Il rilievo e' su `<`, non su `!=`: una data **piu' recente** dell'ultima modifica non e' la
+classe di difetto che questa direttiva prende - un documento puo' essere stato riletto senza
+essere toccato - mentre una piu' vecchia lo e' sempre. Un valore che non e' una data e'
+comunque un rilievo: dichiarare `fresh` su una chiave vuol dire dichiarare che porta una
+data.
+
+`FRONTMATTER_AUDIT_TODAY` sostituisce «oggi» ed esiste per il banco: senza, un test che
+semina una data fissa cambia esito col calendario. Un valore che non e' una data fa uscire 2
+invece di essere ignorato, o il seam diventa un modo di spegnere la direttiva in silenzio.
+
+Una regola il cui glob non combacia con nessun file versionato esce `INUTILE`, come le voci
+morte di `.refs-allow`: una regola che non copre niente presidia niente.
+
+## Le due forme di `source:`, che sono il motivo per cui questo file esiste
+
+Un parser che legge solo cio' che segue `source:` sulla stessa riga riproduce il falso da
+cui la #382 nasce: nella forma a lista YAML il valore sta sulle righe successive e la riga
+`source:` e' vuota PER COSTRUZIONE, quindi "vuoto" e "lista" diventano indistinguibili.
+Qui ogni valore e' una LISTA di stringhe - uno scalare e' una lista di uno - e le due forme
+collassano prima di qualunque controllo. Cio' che resta distinto e' l'unica distinzione che
+serve: nessun valore (assente o vuoto) contro almeno un valore.
+
+## Cosa il parser sa leggere, e cosa rifiuta invece di indovinare
+
+Legge: scalari nudi e quotati (anche continuati sulle righe rientrate che seguono, che e'
+il modo normale con cui YAML manda a capo un valore lungo), liste a blocco (`- voce`), liste
+in linea (`[a, b]`, `[]`, virgola finale compresa), scalari a blocco (`|` conserva gli
+a-capo, `>` li piega in spazi), righe vuote e commenti - anche in mezzo alle voci di una lista.
+
+Di uno scalare a blocco si distinguono lo stile (`|` conserva gli a-capo, `>` li piega), le
+righe vuote interne (in un blocco piegato una riga vuota vale un a-capo) e il chomping: `-`
+toglie l'a-capo finale, l'assenza di indicatore ne lascia uno, `+` li lascia tutti. La
+conseguenza pratica sta scritta qui perche' sorprende: **un `source: |` non risolve**, e non e'
+un difetto - il valore che YAML rende porta un a-capo in coda, e un path con un a-capo in coda
+non e' quel path. Per un path la forma giusta e' `source: |-`, o nessun blocco affatto.
+
+I null di YAML (`null`, `Null`, `NULL`, `~`) valgono ASSENZA di valore, non la stringa che li
+scrive: `name: null` non fornisce un nome, e `required` lo dice. Fra virgolette invece sono la
+stringa, come vuole YAML. Un `\r` di fine riga non conta: un file con terminatori CRLF si legge come
+uno con LF.
+
+Rifiuta, e il rifiuto e' un RILIEVO e non un silenzio: mapping annidati, mapping in linea
+(`{...}`), ancore, alias e tag YAML - anche dentro una voce di lista, non solo sulla riga
+della chiave - liste annidate, voci di lista senza valore, valori quotati che non si chiudono
+o che portano del testo dopo la virgoletta, chiavi duplicate, frontmatter non chiuso, e
+qualunque riga che non sia una di quelle forme.
+
+Le sequenze di escape delle virgolette doppie si validano contro l'elenco chiuso di YAML e poi
+si ESPANDONO: `resolve` ed `enum` confrontano il valore, quindi leggerlo diverso da come lo
+legge YAML vuol dire dare un verdetto su un'altra stringa. Per la stessa ragione il commento
+si taglia PRIMA di classificare il valore e con lo scanner che salta le virgolette: il
+commento sposta dove finisce il testo, quindi `[ok #]` non e' una lista chiusa e
+`[ok, due] # nota` lo e'.
+
+E rifiuta uno scalare PIANO che non e' uno scalare piano valido: uno che comincia con un
+carattere che YAML riserva (`,]}#%@` piu' l'accento grave, la barra verticale e il maggiore;
+`-`, `?` e `:` solo se seguiti da uno spazio o da soli, cosi' `-5` e `1:30` restano valori),
+uno che contiene i due punti seguiti da uno spazio o che finisce coi due punti, e uno che
+contiene un tab. Fra virgolette nessuna delle tre si applica, ed e' la via d'uscita.
+
+## Che cosa questo strumento promette di YAML, e che cosa no
+
+**Non e' un validatore YAML, e non ci si puo' appoggiare come tale.** La promessa e' piu'
+stretta e ha una direzione sola: cio' che questo parser consegna a `required`, `resolve` ed
+`enum` e' un valore che un parser YAML leggerebbe allo stesso modo, oppure e' un rilievo. Non
+promette di intercettare ogni documento invalido: promette di non dare mai un VERDETTO su un
+valore che ha letto a modo suo.
+
+**E la promessa e' limitata da cio' che il banco copre, non da cio' che questa docstring
+afferma.** Non e' una riserva di comodo: una promessa senza un modo di falsificarla si difende
+a parole e cresce a ogni giro di review. Qui il modo c'e' ed e' un comando, e ogni volta che
+il banco ha guadagnato un asse - il valore, il prodotto degli indicatori, i tab, il rientro -
+lo ha guadagnato perche' una divergenza era passata proprio di li'. Chi trova una forma che
+questa docstring non copre non ha trovato una contraddizione: ha trovato un caso che al banco
+manca, e la correzione e' aggiungerlo.
+
+**E il divario si MISURA invece di essere argomentato**: `.local/bench-382-yaml-differenziale.py`
+passa le stesse forme a questo parser e a uno di riferimento - e i glob a `git check-ignore` -
+e conta le discordanze nelle due direzioni. Accettare cio' che il riferimento rifiuta e' un
+difetto sempre, e li' il conto deve essere ZERO. Rifiutare cio' che il riferimento accetta e'
+un difetto solo se non e' dichiarato, e le forme dichiarate sono queste, ognuna col proprio
+perche' scritto sopra: mapping in linea, ancore, tag, una sequenza al posto del mapping di
+testa, la chiave duplicata, la chiave esplicita `?:`, e la potatura per directory dei glob. Il banco pretende anche che ogni divergenza dichiarata sia PRODOTTA dai suoi casi: una
+dichiarazione che nessun caso esercita e' una scusa, non un limite.
+
+Sta fuori dalla suite perche' la suite e' ermetica e lui di dipendenze ne ha due. Un file in perimetro il cui frontmatter non si legge
+non e' un file pulito: e' un file su cui le regole del repo non sono state applicate, ed e'
+la stessa cosa che la #382 rimprovera agli strumenti che c'erano.
+
+Limite dichiarato: i file cifrati sono leggibili solo su un nodo che ha la chiave. Altrove
+restano blob, e lo strumento li conta nella riga di riepilogo invece di lasciarli fuori -
+`0 rilievi` accanto a `12 non leggibili` non e' lo stesso verdetto di `0 rilievi` accanto a
+`0 non leggibili` (la specie della #266).
+
+Exit: 0 pulito, 1 almeno un rilievo, 2 uso o regole illeggibili, 3 nessuna regola
+dichiarata (NON HO GUARDATO: non e' un pass).
+
+Le **regole inutili non cambiano l'exit code**, come le voci inutili di `refs-audit`: stanno
+nella riga di riepilogo e basta. Chi incatena su `&&` legge quindi "pulito" anche con delle
+regole che non presidiano niente, e la riga va guardata. E' dichiarato qui perche' la lista
+di chiusura di questo kit chiede zero rilievi **e** zero regole inutili, cioe' chiede piu' di
+quanto l'exit code sappia dire.
+"""
+import datetime, os, re, subprocess, sys
+
+# `una_riga`, `_escape` e `CTRL` sono una di CINQUE copie: le altre stanno in `refs-audit`,
+# `template-check`, `index-audit` e `deixis-audit`, e la suite le presidia tutte nello stesso test
+# (`test_la_classe_CTRL_copriva_meno_di_quello_su_cui_splitlines_spezza`). Duplicare e
+# presidiare entrambe le copie e' la scelta che il kit ha gia' preso per le prime due, non
+# una distrazione di qui: estrarle in un modulo condiviso e' una decisione di merito, ed e' la
+# #456. `tracked_all` e `in_repo` piu' sotto sono nella stessa condizione, in quattro copie.
+CTRL = re.compile(r"[\x00-\x1f\x7f\u0085\u2028\u2029]")
+
+
+def _escape(m):
+    c = ord(m.group())
+    return ("\\x%02x" % c) if c <= 0xFF else ("\\u%04x" % c)
+
+
+def una_riga(testo):
+    """Un testo reso stampabile su UNA riga sola, e ricostruibile.
+
+    Vale per i path E per cio' che si legge dai file del repo audito - un valore di
+    frontmatter, un glob di `.frontmatter-rules` - che sono controllati esattamente quanto
+    un nome di file: un U+2028 dentro un valore fabbrica una riga di riepilogo falsa, cioe'
+    proprio la riga da cui si legge il verdetto. Il backslash si escapa PRIMA di tutto il
+    resto, o un separatore vero e la sua grafia letterale collidono."""
+    return CTRL.sub(_escape, testo.replace("\\", "\\\\"))
+
+
+def esci_uso(messaggio):
+    """Un errore d'uso esce 2, e lo esce davvero.
+
+    `sys.exit("<messaggio>")` stampa su stderr ed esce 1, che qui e' il codice di "ho
+    trovato dei rilievi": un file di regole malformato diventerebbe indistinguibile da un
+    repo col frontmatter rotto, per chi legge l'exit code. E' il difetto che la #24 descrive
+    su `template-check` ("dichiara Exit: 2 uso e non esce mai 2"), e non si rispedisce in
+    uno strumento nuovo."""
+    print(messaggio, file=sys.stderr)
+    sys.exit(2)
+
+
+def ref_label(repo):
+    """Ref su cui si sta misurando: senza, un risultato letto da qualcun altro non e'
+    interpretabile."""
+    br = subprocess.run(["git", "-C", repo, "rev-parse", "--abbrev-ref", "HEAD"],
+                        capture_output=True, text=True)
+    sha = subprocess.run(["git", "-C", repo, "rev-parse", "--short", "HEAD"],
+                         capture_output=True, text=True)
+    b = br.stdout.strip() or "?"
+    s = sha.stdout.strip() or "?"
+    return "%s (%s)" % ("HEAD staccato" if b == "HEAD" else b, s)
+
+
+def tracked_all(repo):
+    """I path VERSIONATI, chiesti con `-z` e non a righe: `git ls-files` senza `-z` CITA i
+    path che contengono byte non-ASCII, virgolette, backslash, tab o newline, e una riga
+    citata non e' il path (#153). `os.fsdecode` invece di `text=True` perche' un nome di
+    file puo' non essere UTF-8 e git lo accetta (#320)."""
+    out = subprocess.run(["git", "-C", repo, "ls-files", "-z"], capture_output=True)
+    if out.returncode != 0:
+        esci_uso("frontmatter-audit: non e' un repo git: %s" % una_riga(repo))
+    return [os.fsdecode(p) for p in out.stdout.split(b"\0") if p]
+
+
+def in_repo(versionati):
+    """Insieme dei path versionati, file E directory. Non `os.path.exists`: in un org-annex
+    i function repo sono cloni annidati e gitignored, quindi esistono sul disco di chi li ha
+    tutti e non esistono per chi ha solo questo repo, e la domanda e' la seconda."""
+    paths = set()
+    for f in versionati:
+        paths.add(f)
+        parti = f.split("/")
+        for i in range(1, len(parti)):
+            paths.add("/".join(parti[:i]))
+    return paths
+
+
+# ---------------------------------------------------------------- il frontmatter
+
+APRE = re.compile(r"^---[ \t]*$")
+CHIUDE = re.compile(r"^(?:---|\.\.\.)[ \t]*$")
+CHIAVE = re.compile(r"^([A-Za-z_][A-Za-z0-9_.\-]*):(?:[ \t](.*))?$")
+VOCE = re.compile(r"^[ \t]*-(?:[ \t]+(.*))?$")
+# L'indicatore di uno scalare a blocco: al piu' UNA cifra di rientro (1-9, lo zero non
+# esiste) e al piu' UN indicatore di chomping, nei due ordini. `|0` e `|12` non sono YAML
+# e `|2-` lo e': la forma vecchia (`[+-]?[0-9]*`) sbagliava in tutti e due i versi
+# (rilievo del gate, giro 4, misurato con un parser di riferimento). La CIFRA si accetta e
+# non si applica: dice di quanto e' rientrato il blocco, e qui il rientro non si modella -
+# e' una divergenza dichiarata, non una dimenticanza.
+BLOCCO = re.compile(r"^[|>](?:[1-9][-+]?|[-+][1-9]?)?$")
+COMMENTO = re.compile(r"(?:^|[ \t])#")
+# I caratteri che YAML riserva e che uno scalare PIANO non puo' avere in testa. `-`, `?`
+# e `:` non ci sono perche' li' la regola e' un'altra (vietati solo se seguiti da uno
+# spazio, o da soli): `-5` e `1:30` sono scalari legittimi.
+_INDICATORI_VIETATI = ",]}#%@`|>"
+
+
+class Nonmodellato(Exception):
+    """Una forma che il parser NON legge. Si solleva invece di indovinare: un valore letto a
+    caso e' peggio di un valore non letto, perche' il primo produce un verdetto.
+
+    Porta la RIGA con se': la lega chi conosce la posizione del valore, cioe' il chiamante,
+    perche' al punto in cui si intercetta l'indice del ciclo e' gia' andato avanti di un
+    numero di righe che dipende dal ramo. Un rilievo che nomina la riga sbagliata manda a
+    guardare un'altra riga, che e' peggio che non nominarne nessuna."""
+
+
+# Gli escape che YAML ammette dentro le virgolette doppie. Elenco chiuso: `\q` non e' YAML, e
+# accettarlo vuol dire dare un verdetto su un valore che nessun parser leggerebbe (rilievo del
+# gate, giro 4). `x`, `u` e `U` vogliono rispettivamente 2, 4 e 8 cifre esadecimali.
+_ESCAPE_SEMPLICI = "0abtnvfre \"/\\N_LP\t"
+_ESCAPE_ESADECIMALI = {"x": 2, "u": 4, "U": 8}
+# La resa di ciascun escape semplice. Quelli che rendono se stessi (`"`, `/`, `\\`, lo spazio)
+# non stanno qui: `dict.get` col carattere come default li copre.
+_RESE_SEMPLICI = {"0": "\0", "a": "\a", "b": "\b", "t": "\t", "\t": "\t", "n": "\n",
+                  "v": "\v", "f": "\f", "r": "\r", "e": "\x1b", "N": "\x85", "_": "\xa0",
+                  "L": "\u2028", "P": "\u2029"}
+
+
+def _escape_validi(dentro):
+    """None se gli escape sono tutti leciti, altrimenti quello che non lo e'."""
+    i = 0
+    while i < len(dentro):
+        if dentro[i] != "\\":
+            i += 1
+            continue
+        c = dentro[i + 1:i + 2]
+        if c in _ESCAPE_ESADECIMALI:
+            cifre = dentro[i + 2:i + 2 + _ESCAPE_ESADECIMALI[c]]
+            if len(cifre) < _ESCAPE_ESADECIMALI[c] or any(x not in "0123456789abcdefABCDEF"
+                                                          for x in cifre):
+                return "\\" + c + cifre
+            i += 2 + _ESCAPE_ESADECIMALI[c]
+            continue
+        if c == "" or c not in _ESCAPE_SEMPLICI:
+            return "\\" + c
+        i += 2
+    return None
+
+
+def _taglia_commento(v):
+    """Il valore senza il commento YAML in coda, saltando cio' che sta fra virgolette.
+
+    Serve PRIMA di classificare il valore, non solo dentro `scalare()`: il commento sposta
+    dove finisce il testo, quindi `[ok #]` non e' una lista chiusa (YAML la rifiuta) e
+    `[ok, due] # nota` lo e' (YAML l'accetta). Guardare la `]` prima di togliere il commento
+    sbagliava in tutti e due i versi, e il secondo era un rilievo su YAML valido (rilievo del
+    gate, giro 5)."""
+    i, q = 0, None
+    while i < len(v):
+        c = v[i]
+        if q is not None:
+            if q == '"' and c == "\\":
+                i += 2
+                continue
+            if c == q:
+                if q == "'" and v[i + 1:i + 2] == "'":
+                    i += 2
+                    continue
+                q = None
+            i += 1
+            continue
+        if c in "\"'":
+            q = c
+            i += 1
+            continue
+        if c == "#" and (i == 0 or v[i - 1] in " \t"):
+            return v[:i].rstrip()
+        i += 1
+    return v
+
+
+def _blocco_valore(indicatore, righe, rientro):
+    """Il valore di uno scalare a blocco, reso come lo rende YAML.
+
+    Tre cose che la prima stesura sbagliava, e tutte e tre cambiano il valore che arriva a
+    `resolve` e a `enum`: le righe venivano ripulite una per una (perdendo il rientro relativo
+    che `|` conserva), le righe VUOTE sparivano (in un blocco piegato una riga vuota vale un
+    a-capo, quindi `a`, vuota, `b` fa `a\nb` e non `a b`), e il chomping non veniva applicato
+    affatto. Le tre rese sono misurate contro un parser di riferimento, non lette dalla specifica
+    (rilievo del gate, giro 6, dopo che il giro 2 ne aveva corretta una sola).
+
+    Il `rientro` arriva da chi chiama, perche' e' lui a dover sapere DOVE il blocco finisce:
+    una riga rientrata meno non ne fa parte. Vale la cifra dell'indicatore se c'e' - e allora si
+    APPLICA, quindi con `|1` e il contenuto rientrato di due il valore porta uno spazio in testa
+    a ogni riga - altrimenti il rientro della prima riga non vuota."""
+    stile = indicatore[0]
+    chomp = "".join(c for c in indicatore[1:] if c in "-+")
+    if rientro is None:
+        return ""
+    corpo = [r[rientro:] if len(r) > rientro else "" for r in righe]
+    vuote_in_coda = 0
+    while corpo and not corpo[-1].strip():
+        corpo.pop()
+        vuote_in_coda += 1
+    if not corpo:
+        return ""
+    if stile == "|":
+        valore = "\n".join(corpo)
+    else:
+        # La piegatura di YAML, dedotta MISURANDO il prodotto indicatori x corpi e non letta
+        # dalla specifica: fra due righe di contenuto il separatore e' uno spazio solo se non
+        # c'e' nessuna riga vuota in mezzo E nessuna delle due e' piu' rientrata. Altrimenti
+        # sono a-capo, tanti quante le righe vuote piu' uno se una delle due e' rientrata.
+        # Le prime due stesure sbagliavano proprio qui, in due direzioni opposte.
+        pezzi, vuote = [], 0
+        for r in corpo:
+            if not r.strip():
+                vuote += 1
+                continue
+            rientrata = r[:1] in (" ", "\t")
+            testo = r if rientrata else r.strip()
+            if not pezzi:
+                pezzi.append((rientrata, testo))
+                continue
+            prima_rientrata = pezzi[-1][0]
+            if vuote == 0 and not rientrata and not prima_rientrata:
+                sep = " "
+            else:
+                sep = "\n" * (vuote + (1 if rientrata or prima_rientrata else 0) or 1)
+            pezzi.append((rientrata, sep + testo))
+            vuote = 0
+        valore = "".join(t for _, t in pezzi)
+    if chomp == "-":
+        return valore
+    # `clip` (nessun indicatore) tiene UN a-capo finale, `+` li tiene tutti. Il blocco qui
+    # finisce sempre con un a-capo, perche' dopo di lui c'e' almeno la riga che chiude il
+    # frontmatter.
+    return valore + ("\n" * (vuote_in_coda + 1) if chomp == "+" else "\n")
+
+
+def _piega(righe):
+    """Le righe di uno scalare piano multiriga, piegate come le piega YAML: unite con uno
+    spazio, e una riga vuota vale un a-capo."""
+    fuori, precedente = [], None
+    for r in righe:
+        if not r.strip():
+            fuori.append("\n")
+            precedente = "vuota"
+            continue
+        if precedente == "testo":
+            fuori.append(" ")
+        fuori.append(r.strip())
+        precedente = "testo"
+    return "".join(fuori)
+
+
+def _pezzi_flow(dentro):
+    """Le voci di una lista in linea, spezzate sulle virgole FUORI dalle virgolette.
+
+    Uno `split(",")` nudo spezzava anche dentro un valore quotato, e la prima stesura se ne
+    difendeva rifiutando quella forma - che pero' e' YAML valido, quindi era un rilievo su un
+    documento corretto. Con lo scanner delle virgolette gia' scritto per il commento, il caso
+    si legge invece di essere dichiarato fuori portata."""
+    pezzi, corrente, q, i = [], [], None, 0
+    while i < len(dentro):
+        c = dentro[i]
+        if q is not None:
+            corrente.append(c)
+            if q == '"' and c == "\\" and i + 1 < len(dentro):
+                corrente.append(dentro[i + 1])
+                i += 2
+                continue
+            if c == q:
+                if q == "'" and dentro[i + 1:i + 2] == "'":
+                    corrente.append("'")
+                    i += 2
+                    continue
+                q = None
+            i += 1
+            continue
+        if c in "\"'":
+            q = c
+            corrente.append(c)
+            i += 1
+            continue
+        if c == ",":
+            pezzi.append("".join(corrente))
+            corrente = []
+            i += 1
+            continue
+        corrente.append(c)
+        i += 1
+    if q is not None:
+        raise Nonmodellato("lista in linea con una virgoletta che non si chiude: %s"
+                           % una_riga(dentro))
+    pezzi.append("".join(corrente))
+    return pezzi
+
+
+def _decodifica(dentro):
+    """Le sequenze di escape di una stringa fra virgolette doppie, espanse.
+
+    Non e' una rifinitura: `resolve` ed `enum` confrontano il valore, quindi un valore letto
+    diverso da come lo leggerebbe YAML e' un verdetto dato su un'altra stringa - e la promessa
+    di questo strumento e' esattamente il contrario (rilievo del gate, giro 5). Gli escape sono
+    gia' stati validati da `_escape_validi()`, quindi qui non ci sono forme impreviste."""
+    fuori, i = [], 0
+    while i < len(dentro):
+        if dentro[i] != "\\":
+            fuori.append(dentro[i])
+            i += 1
+            continue
+        c = dentro[i + 1]
+        if c in _ESCAPE_ESADECIMALI:
+            n = _ESCAPE_ESADECIMALI[c]
+            fuori.append(chr(int(dentro[i + 2:i + 2 + n], 16)))
+            i += 2 + n
+            continue
+        fuori.append(_RESE_SEMPLICI.get(c, c))
+        i += 2
+    return "".join(fuori)
+
+
+def _chiude_quote(v):
+    """L'indice della virgoletta che chiude quella in posizione 0, o -1.
+
+    Le due grafie hanno regole di escape diverse e vanno trattate diverse: fra virgolette
+    doppie `\\` protegge il carattere dopo, fra singole la sola escape di YAML e' `\'\'`,
+    che vale un apostrofo. Un `it''s` letto con la regola delle doppie chiuderebbe alla
+    seconda virgoletta e lascerebbe `s'` fuori."""
+    q = v[0]
+    i = 1
+    while i < len(v):
+        c = v[i]
+        if q == '"' and c == "\\":
+            i += 2
+            continue
+        if c == q:
+            if q == "'" and v[i + 1:i + 2] == "'":
+                i += 2
+                continue
+            return i
+        i += 1
+    return -1
+
+
+def scalare(v):
+    """Un valore scalare YAML nella misura in cui questo strumento lo modella.
+
+    Il commento si taglia SOLO su un `#` a inizio valore o preceduto da spazio, che e' la
+    regola di YAML per gli scalari nudi: tagliare su ogni `#` troncherebbe in silenzio un
+    path che ne contiene uno, ed e' la specie della #399.
+
+    Un valore quotato si chiude, e cio' che segue la chiusura puo' essere solo un commento:
+    `"x.md" e altro` non e' YAML valido, e accettarlo alla lettera vorrebbe dire consegnare
+    a `resolve` un path che nessuno ha scritto. Le sequenze di escape delle virgolette doppie
+    si validano contro l'elenco chiuso di YAML e poi si ESPANDONO: `resolve` ed `enum`
+    confrontano il valore, quindi leggerlo diverso da come lo legge YAML sarebbe un verdetto
+    dato su un'altra stringa."""
+    v = v.strip()
+    if v[:1] in ("&", "*", "!", "{", "["):
+        raise Nonmodellato("forma YAML non modellata: %s" % una_riga(v))
+    if v[:1] in ("\"", "'"):
+        j = _chiude_quote(v)
+        if j < 0:
+            raise Nonmodellato("valore quotato che non si chiude: %s" % una_riga(v))
+        resto = v[j + 1:].strip()
+        if resto and not resto.startswith("#"):
+            raise Nonmodellato("testo dopo la virgoletta di chiusura: %s" % una_riga(v))
+        dentro = v[1:j]
+        if v[0] == "'":
+            return dentro.replace("''", "'")
+        cattivo = _escape_validi(dentro)
+        if cattivo is not None:
+            raise Nonmodellato("escape che YAML non ammette dentro le virgolette doppie: %s"
+                               % una_riga(cattivo))
+        return _decodifica(dentro)
+    v = _taglia_commento(v).strip()
+    # Uno scalare PIANO ha delle regole, e non rispettarle non e' una sfumatura: era la strada
+    # per cui del testo che nessun parser YAML accetta usciva pulito da qui, cioe' il contrario
+    # della promessa che una forma non letta e' un rilievo (rilievo del gate, giro 3).
+    #
+    # Le tre regole sotto sono quelle che un differenziale contro un parser di riferimento ha
+    # mostrato mancanti, non quelle che sembravano probabili: un carattere indicatore in testa,
+    # i due punti seguiti da spazio (o in fondo), e il tab. Fra virgolette non si applicano, e
+    # infatti il ramo delle virgolette e' tornato prima.
+    if v[:1] in _INDICATORI_VIETATI or (v[:1] in "-?:" and (len(v) == 1 or v[1] in " \t")):
+        raise Nonmodellato("uno scalare piano non puo' cominciare cosi': %s" % una_riga(v))
+    if ": " in v or v.endswith(":"):
+        raise Nonmodellato("uno scalare piano non puo' contenere i due punti seguiti da uno "
+                           "spazio: %s (fra virgolette si')" % una_riga(v))
+    if "\t" in v:
+        raise Nonmodellato("uno scalare piano non puo' contenere un tab: %s" % una_riga(v))
+    # I null di YAML sono l'ASSENZA di un valore, non la stringa che li scrive: `name: null`
+    # non fornisce un nome. Senza questa riga passavano `required` come qualunque altra
+    # stringa non vuota, cioe' una chiave obbligatoria si soddisfaceva dichiarando che non
+    # c'e' (rilievo del gate, giro 1). Vale solo per lo scalare NUDO: `"null"` fra virgolette
+    # e' la stringa, e infatti questa riga sta dopo il ramo delle virgolette, che ritorna
+    # prima.
+    return "" if v in ("null", "Null", "NULL", "~") else v
+
+
+def _indent(riga):
+    return len(riga) - len(riga.lstrip(" \t"))
+
+
+def _val(testo, riga):
+    """`scalare()` con la riga attaccata al rifiuto."""
+    try:
+        return scalare(testo)
+    except Nonmodellato as e:
+        e.riga = riga
+        raise
+
+
+def frontmatter(testo):
+    """(valori, problema, riga).
+
+    `valori` e' `chiave -> lista di stringhe`: uno scalare e' una lista di uno, e le due
+    forme di `source:` collassano qui. `problema` non-None vuol dire che il frontmatter non
+    e' stato letto, e allora `valori` e' None: le regole del repo su quel file non sono
+    state applicate, e va detto invece di contarlo pulito."""
+    if testo.startswith("\ufeff"):
+        testo = testo[1:]
+    # Il `\r` si toglie qui e non si lascia al chiamante. Chi apre il file in modo testo lo
+    # perde da solo (universal newlines), ma questa funzione la chiama anche la suite con una
+    # stringa in mano, e una funzione che si comporta diversamente a seconda di come e'
+    # arrivato il testo e' una trappola: un CRLF faceva uscire "frontmatter assente" su un
+    # file che apre con `---` (rilievo di una lente, misurato).
+    righe = [r[:-1] if r.endswith("\r") else r for r in testo.split("\n")]
+    if not righe or not APRE.match(righe[0]):
+        return None, "frontmatter assente (il file non apre con `---`)", 1
+    fine = None
+    for i in range(1, len(righe)):
+        if CHIUDE.match(righe[i]):
+            fine = i
+            break
+    if fine is None:
+        return None, "frontmatter non chiuso: nessun `---` dopo il primo", 1
+    corpo = righe[1:fine]
+    valori = {}
+    i = 0
+    try:
+        while i < len(corpo):
+            riga = corpo[i]
+            n = i + 2  # riga nel file: +1 per l'indice da zero, +1 per il `---` di apertura
+            if not riga.strip() or riga.lstrip().startswith("#"):
+                i += 1
+                continue
+            if "\t" in riga[:len(riga) - len(riga.lstrip(" \t"))]:
+                # YAML vieta il tab nel RIENTRO (dentro un valore invece si puo'). La guardia
+                # sta qui e non nei tre rami che consumano righe rientrate, perche' e' una
+                # proprieta' della riga e non del ramo che la legge: metterla nei rami vuol
+                # dire scriverla tre volte e dimenticarla nel quarto che verra' (rilievo del
+                # gate, giro 7).
+                return None, "un tab non e' rientro valido in YAML", n
+            m = CHIAVE.match(riga)
+            if not m:
+                return None, ("riga che non e' una chiave ne' una voce di lista: %s"
+                              % una_riga(riga.strip())), n
+            chiave, inline = m.group(1), _taglia_commento((m.group(2) or "").strip()).strip()
+            if chiave in valori:
+                return None, "chiave duplicata: `%s`" % chiave, n
+            i += 1
+            if inline == "":
+                voci = []
+                colonna = None
+                while i < len(corpo):
+                    if "\t" in corpo[i][:len(corpo[i]) - len(corpo[i].lstrip(" \t"))]:
+                        return None, "un tab non e' rientro valido in YAML", i + 2
+                    # Una riga vuota o un commento fra due voci non chiudono la lista: sono
+                    # YAML valido, e la docstring dichiara di leggerli. Senza queste due
+                    # righe la lista finiva li' e le voci dopo diventavano righe orfane, cioe'
+                    # un rilievo su un documento corretto (rilievo del gate, giro 1).
+                    if not corpo[i].strip() or corpo[i].lstrip().startswith("#"):
+                        i += 1
+                        continue
+                    mv = VOCE.match(corpo[i])
+                    if mv is not None:
+                        # Le voci di UNA lista stanno tutte alla stessa colonna. Una voce piu'
+                        # rientrata apre una lista ANNIDATA, e senza questo controllo veniva
+                        # appiattita nella lista di sopra: la voce vuota che la apre finiva fra
+                        # i valori come stringa vuota, e da li' passava `resolve` per un'altra
+                        # strada. Cioe' un frontmatter strutturalmente rotto usciva pulito -
+                        # la specie della #382 spostata dentro la lista (rilievo di due lenti).
+                        if colonna is None:
+                            colonna = _indent(corpo[i])
+                        elif _indent(corpo[i]) != colonna:
+                            return None, ("lista annidata sotto `%s:`: non si legge qui"
+                                          % chiave), i + 2
+                        contenuto = (mv.group(1) or "").strip()
+                        if not contenuto:
+                            return None, ("voce di lista senza valore sotto `%s:`: o e' una "
+                                          "lista annidata, o e' un valore che non c'e'"
+                                          % chiave), i + 2
+                        voci.append(_val(contenuto, i + 2))
+                        i += 1
+                        continue
+                    if corpo[i][:1] in (" ", "\t") and corpo[i].strip():
+                        return None, ("forma non modellata sotto `%s:` (un mapping annidato non "
+                                      "si legge qui): %s"
+                                      % (chiave, una_riga(corpo[i].strip()))), i + 2
+                    break
+                valori[chiave] = voci
+            elif BLOCCO.match(inline):
+                # Il rientro del blocco si stabilisce PRIMA di consumarne le righe, perche' e'
+                # lui a dire dove il blocco finisce: una riga rientrata MENO non fa parte del
+                # blocco, e YAML la rifiuta come struttura. Consumarla lo stesso e affettarla
+                # produceva un valore che nessun parser rende (rilievo del gate, giro 9, che e'
+                # il seguito di quello del giro 8: li' il controllo guardava la sola prima riga).
+                cifra = "".join(c for c in inline[1:] if c.isdigit())
+                if cifra:
+                    rientro = int(cifra)
+                else:
+                    rientro = None
+                    for j in range(i, len(corpo)):
+                        if not corpo[j].strip():
+                            continue
+                        if corpo[j][:1] in (" ", "\t"):
+                            rientro = len(corpo[j]) - len(corpo[j].lstrip(" \t"))
+                        break
+                blocco = []
+                while i < len(corpo):
+                    r = corpo[i]
+                    if "\t" in r[:len(r) - len(r.lstrip(" \t"))]:
+                        return None, "un tab non e' rientro valido in YAML", i + 2
+                    if not r.strip():
+                        blocco.append(r)
+                        i += 1
+                        continue
+                    if rientro is None or len(r) - len(r.lstrip(" ")) < rientro:
+                        break
+                    blocco.append(r)
+                    i += 1
+                unito = _blocco_valore(inline, blocco, rientro)
+                valori[chiave] = [unito] if unito else []
+            elif inline.startswith("["):
+                if not inline.endswith("]"):
+                    return None, "lista in linea non chiusa su `%s:`" % chiave, n
+                dentro = inline[1:-1].strip()
+                pezzi = _pezzi_flow(dentro) if dentro else []
+                # YAML ammette UNA virgola finale in una collezione in linea - `[alfa,]` vale
+                # `['alfa']`, misurato con un parser vero - e senza questa riga quella virgola
+                # fabbricava un valore vuoto, cioe' un rilievo su una lista corretta (rilievo
+                # del gate, giro 2). Le altre forme con un pezzo vuoto - `[a,,b]`, `[,]` - non
+                # sono YAML valido (misurate: ParserError), quindi si rifiutano invece di
+                # indovinare quale delle due era.
+                if pezzi and not pezzi[-1].strip():
+                    pezzi = pezzi[:-1]
+                if any(not x.strip() for x in pezzi):
+                    return None, ("lista in linea con un valore vuoto su `%s:`: non e' YAML "
+                                  "valido" % chiave), n
+                for x in pezzi:
+                    nudo = _taglia_commento(x).strip()
+                    if nudo[:1] not in ("\"", "'") and any(c in nudo for c in "[]{}"):
+                        return None, ("in una lista in linea uno scalare piano non puo' "
+                                      "portare `[`, `]`, `{` o `}`: %s" % una_riga(nudo)), n
+                valori[chiave] = [_val(x, n) for x in pezzi]
+            else:
+                # Uno scalare piano puo' continuare sulle righe RIENTRATE che seguono: e' la
+                # forma normale con cui YAML manda a capo un valore lungo, e rifiutarla
+                # sarebbe un rilievo su un documento che non ha niente che non va. Le righe
+                # si uniscono con uno spazio, come fa il folding di YAML.
+                # Uno scalare piano multiriga si PIEGA come un blocco `>`: le righe si
+                # uniscono con uno spazio e una riga vuota vale un a-capo. Fermarsi alla
+                # prima riga vuota faceva diventare un rilievo la riga rientrata dopo, cioe'
+                # un rilievo su YAML valido (rilievo del gate, giro 7).
+                righe_scalare = [inline]
+                j = i
+                while j < len(corpo):
+                    if not corpo[j].strip():
+                        j += 1
+                        continue
+                    if corpo[j][:1] not in (" ", "\t"):
+                        break
+                    if "\t" in corpo[j][:len(corpo[j]) - len(corpo[j].lstrip(" \t"))]:
+                        return None, "un tab non e' rientro valido in YAML", j + 2
+                    righe_scalare.extend(corpo[i:j])
+                    righe_scalare.append(corpo[j].strip())
+                    i = j = j + 1
+                valori[chiave] = [_val(_piega(righe_scalare), n)]
+    except Nonmodellato as e:
+        return None, str(e), getattr(e, "riga", i + 1)
+    return valori, None, 0
+
+
+# ---------------------------------------------------------------- le regole del repo
+
+DIRETTIVE = ("required", "resolve", "enum", "fresh")
+
+
+# Il valore e' una data e NIENT'ALTRO: niente coda, niente timestamp. La stesura precedente
+# ammetteva un `[T ]` dopo la data e poi validava la sola data catturata, quindi
+# `2026-09-01Tnot-a-time` passava pulito - una coda qualunque bastava, e la promessa scritta
+# accanto («ammette un timestamp ISO e nient'altro») era falsa. Rilievo del gate.
+#
+# La coda non si e' ristretta, si e' TOLTA: sui quattro repo che usano questo kit i valori
+# datati sono trentasei e sono **tutti** date nude, zero timestamp. Ammettere una forma che
+# nessuno scrive costa una validazione parziale e un buco, e non serve a nessuno.
+DATA = re.compile(r"^(\d{4}-\d{2}-\d{2})$")
+
+
+def oggi():
+    """La data di oggi, o il seam del banco.
+
+    Un valore non-data qui esce 2 e non viene ignorato: un seam che si puo' sbagliare in
+    silenzio e' un modo di spegnere `fresh` senza che nessuno lo dichiari."""
+    v = os.environ.get("FRONTMATTER_AUDIT_TODAY")
+    if v is None:
+        return datetime.date.today().isoformat()
+    # La forma non basta, e questa e' la TERZA volta che la stessa specie compare in questo
+    # giro: `2026-13-45` la rispetta e non e' una data, quindi il seam avrebbe spostato «oggi»
+    # a un valore piu' grande di qualunque data vera - cioe' spento la direttiva in silenzio,
+    # che e' proprio cio' che la validazione esiste per impedire. Rilievo del gate, e le altre
+    # due occorrenze erano il valore di `updated` e la data nel nome di un file.
+    try:
+        datetime.date.fromisoformat(v.strip())
+    except ValueError:
+        esci_uso("frontmatter-audit: FRONTMATTER_AUDIT_TODAY non e' una data "
+                 "YYYY-MM-DD: %s" % una_riga(v))
+    return v.strip()
+
+
+def date_riferimento(repo, versionati):
+    """{path: data} - a che data il frontmatter datato di quel file deve essere allineato.
+
+    Due stati e non uno, e la distinzione la fa git, non il diff:
+
+      - file con modifiche non committate (staged o no) -> OGGI. E' lo stato in cui il
+        controllo gira nella lista di chiusura, prima del commit;
+      - file pulito -> la data dell'ultimo commit che lo ha toccato, esclusi i rename puri:
+        quelli spostano il path e non il documento, e il file si segue sotto il nome che
+        aveva prima (#507). «Rename puro» e' cio' che git classifica `R100`, e l'intestazione
+        dice contro quali spostamenti la promessa non vale.
+
+    Un repo senza `HEAD` non ha commit: li' ogni file versionato e' nello stato «modificato»,
+    perche' non e' ancora stato portato da nessun commit. Senza questa riga la mappa sarebbe
+    vuota e ogni `fresh` tacerebbe su un repo appena inizializzato, che e' un controllo che
+    evapora invece di dire NON HO GUARDATO.
+
+    La storia si interroga in UNA passata: `git log --name-status` stampa dal piu' recente,
+    quindi la prima occorrenza utile di un path e' la sua ultima modifica. Un `git log -1` per
+    file darebbe la stessa risposta al prezzo di un processo per file, e `--follow` - che
+    risponde alla domanda giusta sui rename - vale per un path alla volta."""
+    ora = oggi()
+    ha_head = subprocess.run(["git", "-C", repo, "rev-parse", "--verify", "--quiet", "HEAD"],
+                             capture_output=True).returncode == 0
+    if not ha_head:
+        return {rel: ora for rel in versionati}
+    # Le due interrogazioni si controllano, e un fallimento esce 2 invece di proseguire. Senza,
+    # sbagliavano in due direzioni opposte e tutte e due mute: un `git diff` che fallisce
+    # lasciava `sporchi` vuoto, cioe' spegneva la direttiva su un albero modificato e faceva
+    # uscire 0; un `git log` che fallisce lasciava la mappa vuota, cioe' faceva cadere OGNI
+    # file sul fallback «oggi» e fabbricava un rilievo per file. Una misura che non e' stata
+    # presa non diventa un verdetto, in nessuna delle due direzioni.
+    p = subprocess.run(["git", "-C", repo, "-c", "core.quotepath=false",
+                        "diff", "--name-only", "-z", "HEAD", "--"],
+                       capture_output=True)
+    if p.returncode != 0:
+        esci_uso("frontmatter-audit: `git diff` non ha risposto (uscita %d), quindi `fresh` "
+                 "non sa quali file sono modificati: %s"
+                 % (p.returncode, una_riga(p.stderr.decode("utf-8", "replace").strip())))
+    sporchi = {os.fsdecode(x) for x in p.stdout.split(b"\0") if x}
+    # `-m` e non `git log` nudo: senza, un commit di MERGE non stampa nessun nome di file, e
+    # ne seguono due difetti opposti. Un file introdotto solo dentro un merge non compare mai
+    # nella mappa, cade sul fallback «oggi» e prende un rilievo che nomina come «ultima
+    # modifica» una data che nessuno ha misurato; e un file riscritto nella RISOLUZIONE di un
+    # merge tiene la data del commit precedente, cioe' non viene controllato affatto. Con `-m`
+    # il merge si srotola su ogni parent e i file toccati compaiono.
+    # Quello che `-m` COSTA, e non e' gratis: il diff di un merge contro un parent contiene tutto
+    # cio' che l'altro lato ha cambiato, quindi ogni file toccato da uno dei due rami risulta
+    # modificato anche dal merge, che quel documento non l'ha rivisto. E' la specie della #507 su
+    # un bacino piu' largo - tocca ogni `--no-ff`, cioe' il workflow che il kit prescrive - ed e'
+    # la #515, con la strada preferita (l'intersezione dei diff contro TUTTI i parent invece
+    # dell'unione) e la misura da fare prima.
+    # Un clone SHALLOW non ha la storia, e `git log` gli elenca l'intero albero come
+    # aggiunto dal commit innestato: ogni file eredita la data del tip e ogni data piu' vecchia
+    # diventa un rilievo. Misurato su un `--depth 1`: cinque file corretti, cinque rilievi. E'
+    # lo stato di default di una checkout in CI, quindi non e' un caso di laboratorio. Una
+    # misura che non si puo' prendere non diventa un verdetto: si dice e si esce.
+    if subprocess.run(["git", "-C", repo, "rev-parse", "--is-shallow-repository"],
+                      capture_output=True, text=True).stdout.strip() == "true":
+        esci_uso("frontmatter-audit: `fresh` non si puo' misurare su un clone shallow: senza "
+                 "la storia ogni file risulta modificato dal commit innestato. Approfondisci "
+                 "il clone (`git fetch --unshallow`) o togli le direttive `fresh`.")
+    # `-z`, e non e' un di piu': `core.quotepath=false` toglie la citazione dei byte non-ASCII
+    # e NON quella delle virgolette, del backslash e dei caratteri di controllo, che git cita
+    # sempre. Un path citato non combacia con quello che `ls-files -z` restituisce, la chiave
+    # manca e il file cade sul fallback «oggi» - cioe' un rilievo su un documento corretto, che
+    # afferma per giunta una data che nessuno ha misurato. E' la classe della #153, che la
+    # docstring di `tracked_all` in questo stesso file gia' enuncia.
+    #
+    # `--date=short-local` e non `--date=short`: il secondo rende la data nel fuso registrato
+    # NEL COMMIT, mentre «oggi» viene dall'orologio di chi audita, e il confronto era quindi
+    # fra due orologi diversi. Misurato: un commit con offset `+12:00` audito dall'Europa dava
+    # un rilievo su un `updated` che, sull'orologio di chi audita, era proprio il giorno della
+    # modifica. Con `-local` i due lati stanno sullo stesso orologio.
+    #
+    # Quello che questo NON toglie, e va detto perche' non e' un difetto da correggere: a
+    # granularita' di giorno il verdetto dipende comunque dal fuso, perche' lo stesso istante
+    # cade in due giorni diversi ai due lati di un cambio data. Cambia il senso: prima era
+    # un'incoerenza fra due orologi, adesso e' la risposta - coerente - alla domanda «in che
+    # giorno, qui, quel file e' stato toccato l'ultima volta».
+    #
+    # `--name-status` e non `--name-only`, e `-M` sulla riga di comando. Senza la lettera di
+    # stato un RENAME PURO e' indistinguibile da una modifica, quindi il commit che ha solo
+    # spostato un path diventa «l'ultima modifica del file» e il documento prende un rilievo
+    # vero rispetto alla regola e falso rispetto a cio' che la data afferma - cioe' proprio la
+    # classe di rilievo vero e inconseguente che questa direttiva esiste per togliere al
+    # reviewer (#507). `-M` esplicito perche' `diff.renames=false` nel repo audito spegne il
+    # rilevamento, e senza rilevamento un rename puro torna a essere `D`+`A`: il difetto
+    # riapparirebbe in funzione della configurazione di chi audita. Misurato sul banco.
+    #
+    # `diff.renameLimit` non lo riporta: quel limite governa la fase INESATTA, mentre `R100`
+    # esce dalla passata per hash che la precede. Se la fase inesatta salta, un rename CON
+    # modifiche degrada a `D`+`A`, che qui e' l'esito giusto - il file risulta toccato. La
+    # direzione dell'errore resta quindi il rumore e non il silenzio, che e' la ragione per
+    # cui il filtro e' `R100` e non `R`: escludere i rename in blocco toglierebbe anche quelli
+    # con modifiche. Misurato sui repo che usano il kit, sui `.md`: 25 rename puri contro 13
+    # con modifiche, e sul banco un byte cambiato in ventimila righe esce gia' `R099`.
+    p = subprocess.run(["git", "-C", repo, "-c", "core.quotepath=false", "log", "-m", "-M",
+                        "--date=short-local", "--format=%x01%ad", "--name-status", "-z"],
+                       capture_output=True)
+    if p.returncode != 0:
+        esci_uso("frontmatter-audit: `git log` non ha risposto (uscita %d), quindi `fresh` "
+                 "non sa quando i file sono stati modificati: %s"
+                 % (p.returncode, una_riga(p.stderr.decode("utf-8", "replace").strip())))
+    # I path che git stampa sono relativi alla RADICE del repo, quelli di `git ls-files` alla
+    # directory da cui si interroga. Invocato su una sottodirectory che ha un
+    # `.frontmatter-rules` suo, senza questo taglio nessuna chiave combaciava e OGNI file
+    # cadeva sul fallback: un muro di rilievi sicuri di se' su un albero a posto.
+    pref = subprocess.run(["git", "-C", repo, "rev-parse", "--show-prefix"],
+                          capture_output=True, text=True).stdout.strip()
+    # Con `-z` e `--name-status` il flusso e' `\x01<data>\0\n<STATO>\0<path>\0...`: si spezza
+    # sui NUL, si toglie l'a-capo che il primo stato porta in testa, e un pezzo che comincia
+    # con `\x01` e' una data. `splitlines()` qui non si puo' usare: spezzerebbe su un a-capo
+    # DENTRO un nome. `R` e `C` portano DUE path - vecchio e nuovo - e ogni altro stato uno.
+    #
+    # Un `R100` non e' una modifica, e il commit che lo porta non si salta e basta: saltarlo
+    # lascerebbe il file senza nessuna voce nella mappa, perche' indietro nella storia il suo
+    # path di oggi non esiste, e il fallback «oggi» fabbricherebbe un rilievo che nomina una
+    # data che nessuno ha misurato. Si SEGUE invece il file sotto il nome vecchio, che e' la
+    # risposta alla domanda vera: quando e' stato modificato il documento, non il path. Costa
+    # una passata sola, mentre `--follow` vale per un path alla volta.
+    #
+    # La mappa `traccia` sta in coordinate RADICE del repo e non in quelle della directory
+    # interrogata: un rename che porta un file DENTRO il prefisso ha il nome vecchio fuori, e
+    # tagliando prima di tracciare quella meta' di storia sparirebbe.
+    vers = set(versionati)
+
+    def rel_di(praw):
+        """Il path di `praw` relativo alla directory interrogata, o None se non e' un file
+        versionato del perimetro."""
+        if pref:
+            if not praw.startswith(pref):
+                return None
+            praw = praw[len(pref):]
+        return praw if praw in vers else None
+
+    ultima = {}
+    traccia = {}   # path che il file aveva allora -> path che ha oggi, entrambi dalla radice
+    data = None
+    pezzi = [z.lstrip("\n") for z in os.fsdecode(p.stdout).split("\0")]
+    i = 0
+    while i < len(pezzi):
+        z = pezzi[i]
+        i += 1
+        if not z:
+            continue
+        if z.startswith("\x01"):
+            data = z[1:]
+            continue
+        if data is None:
+            continue
+        # `C` non e' raggiungibile con questa riga di comando - `-M` senza `-C` sopprime il
+        # rilevamento delle copie, misurato: con `diff.renames=copies` nel repo audito esce
+        # `M`+`A` e non `C100` - ma il campo si legge lo stesso, perche' costa un carattere e
+        # una riga di comando che cambiasse smetterebbe di desincronizzare il parser invece di
+        # farlo in silenzio.
+        n = 2 if z[0] in "RC" else 1
+        paths = pezzi[i:i + n]
+        i += n
+        if len(paths) != n or not all(paths):
+            continue
+        praw = traccia.get(paths[-1], paths[-1])
+        rel = rel_di(praw)
+        if rel is None or rel in ultima:
+            continue
+        if z == "R100":
+            traccia[paths[0]] = praw
+        else:
+            ultima[rel] = data
+    return {rel: (ora if rel in sporchi else ultima.get(rel, ora)) for rel in versionati}
+
+
+def glob_re(pat):
+    """Un glob alla `.gitignore` tradotto in regex: `*` non attraversa `/`, `**` si'.
+
+    Scritto a mano e non preso da `fnmatch`, che con `*` attraversa le barre, ne' da
+    `glob.translate`, che esiste solo da Python 3.13 mentre il kit dichiara 3.8. Le venti
+    righe sono il prezzo della semantica giusta, e la semantica giusta e' cio' che tiene
+    `<area>/_raw/` fuori dal perimetro di una regola scritta sull'area."""
+    out, i, n = [], 0, len(pat)
+    # `.gitignore`: un pattern SENZA barre (una in coda non conta) combacia col nome del file
+    # a QUALUNQUE profondita'. Ancorarlo alla radice restringe il perimetro in silenzio -
+    # `*.md` avrebbe guardato i soli file di primo livello - ed e' la direzione in cui un
+    # errore non si fa notare, perche' produce MENO rilievi (rilievo del gate, giro 1,
+    # verificato contro `git check-ignore`).
+    if "/" not in pat.rstrip("/"):
+        out.append(r"(?:[^/]+/)*")
+    elif pat.startswith("/"):
+        # Una barra IN TESTA ancora alla radice e non fa parte del nome: `/README.md` e' il
+        # README della radice. Presa alla lettera non combaciava con niente, perche' nessun
+        # path relativo comincia con una barra (rilievo del gate, giro 4, misurato contro
+        # `git check-ignore`). Un glob che non combacia con niente esce INUTILE, quindi qui il
+        # difetto era visibile - ma la riga che lo dice accusa la regola di essere morta,
+        # mentre a essere morto era lo strumento.
+        i = 1
+    while i < n:
+        c = pat[i]
+        if c == "*":
+            if pat[i:i + 2] == "**":
+                # `**` vale piu' segmenti SOLO se e' una componente intera, cioe' se ha una
+                # barra (o un bordo del pattern) da tutte e due le parti. Altrove git dice
+                # che "gli altri asterischi consecutivi sono asterischi normali", e la
+                # differenza non e' teorica: `wiki/**.md` per git NON prende `wiki/sub/b.md`,
+                # e trattandolo come `.*` il perimetro cresceva senza che niente lo dicesse -
+                # cioe' il difetto che questa semantica esiste per non avere, rimesso in una
+                # forma piu' stretta (misurato contro `git check-ignore`, rilievo di una lente).
+                prima_ok = i == 0 or pat[i - 1] == "/"
+                dopo = pat[i + 2:i + 3]
+                if prima_ok and dopo == "/":
+                    # `a/**/b` combacia anche con `a/b`: zero segmenti in mezzo e' il caso
+                    # che serve a `**/SKILL.md` per prendere anche `SKILL.md` alla radice.
+                    out.append(r"(?:[^/]+/)*")
+                    i += 3
+                elif prima_ok and dopo == "":
+                    out.append(r".*")
+                    i += 2
+                else:
+                    out.append(r"[^/]*")
+                    i += 2
+            else:
+                out.append(r"[^/]*")
+                i += 1
+        elif c == "?":
+            out.append(r"[^/]")
+            i += 1
+        else:
+            out.append(re.escape(c))
+            i += 1
+    return re.compile("".join(out) + r"\Z")
+
+
+
+def leggi_regole(path):
+    """[(glob, direttiva, argomenti, riga)], oppure esce 2 dicendo cosa non ha capito.
+
+    Una regola che non si legge non si salta: un file di regole in parte ignorato produce
+    un perimetro piu' piccolo di quello dichiarato, cioe' meno rilievi, cioe' il verde che
+    questo strumento esiste per non dare."""
+    regole = []
+    try:
+        with open(path, encoding="utf-8") as fh:
+            righe = list(enumerate(fh, 1))
+    except (OSError, UnicodeDecodeError) as e:
+        # Senza questa guardia una directory chiamata `.frontmatter-rules`, o un byte non
+        # UTF-8 dentro, uscivano con una traceback e codice 1 - cioe' col codice che qui
+        # vuol dire "ho trovato dei rilievi". E' il difetto che il commento di `esci_uso()`
+        # dichiara di non voler rispedire, nella funzione accanto a cui quel commento sta
+        # (rilievo di una lente).
+        esci_uso("frontmatter-audit: .frontmatter-rules non si legge (%s: %s)"
+                 % (e.__class__.__name__, e))
+    else:
+        for n, riga in righe:
+            m = COMMENTO.search(riga)
+            if m:
+                riga = riga[:m.start()]
+            campi = riga.split()
+            if not campi:
+                continue
+            if len(campi) < 3:
+                esci_uso("frontmatter-audit: .frontmatter-rules:%d: servono almeno "
+                         "<glob> <direttiva> <argomento>: %s" % (n, una_riga(riga.strip())))
+            glob, direttiva, argomenti = campi[0], campi[1], campi[2:]
+            if direttiva not in DIRETTIVE:
+                esci_uso("frontmatter-audit: .frontmatter-rules:%d: direttiva sconosciuta "
+                         "'%s' (le sole sono: %s)"
+                         % (n, una_riga(direttiva), ", ".join(DIRETTIVE)))
+            if "[" in glob or "]" in glob:
+                esci_uso("frontmatter-audit: .frontmatter-rules:%d: le classi di caratteri "
+                         "non sono modellate in un glob: %s" % (n, una_riga(glob)))
+            if direttiva == "enum" and len(argomenti) < 2:
+                esci_uso("frontmatter-audit: .frontmatter-rules:%d: `enum` vuole la chiave "
+                         "e almeno un valore lecito" % n)
+            regole.append((glob, direttiva, argomenti, n))
+    return regole
+
+
+def main():
+    # Un nome di file puo' non essere UTF-8, e `os.fsdecode` lo consegna come surrogato: su
+    # uno stdout strict il `print` morirebbe sul file su cui c'e' un rilievo da dare.
+    sys.stdout.reconfigure(errors="backslashreplace")
+    repo = sys.argv[1] if len(sys.argv) > 1 else "."
+    if len(sys.argv) > 2:
+        esci_uso("frontmatter-audit: argomento di troppo: %s (l'uso e' "
+                 "`frontmatter-audit [<repo-path>]`)" % una_riga(sys.argv[2]))
+    # Un argomento che comincia per `-` non e' un path, e questo comando non prende opzioni:
+    # senza questa riga finirebbe a `git -C -qualcosa`, che sbaglia dicendo un'altra cosa.
+    if repo.startswith("-"):
+        esci_uso("frontmatter-audit: '%s' non e' un path (questo comando non prende opzioni)"
+                 % una_riga(repo))
+
+    versionati = tracked_all(repo)
+    print("== frontmatter-audit: %s @ %s =="
+          % (una_riga(os.path.basename(os.path.abspath(repo))), una_riga(ref_label(repo))))
+    rules_path = os.path.join(repo, ".frontmatter-rules")
+    if not os.path.exists(rules_path):
+        print("NON HO GUARDATO: nessun `.frontmatter-rules` nella radice del repo.")
+        print("  Le chiavi obbligatorie, i path da risolvere e i valori leciti li dichiara")
+        print("  il repo, non questo strumento. Senza quel file non c'e' niente da")
+        print("  controllare, e questo NON e' un verdetto pulito.")
+        sys.exit(3)
+    regole = leggi_regole(rules_path)
+    if not regole:
+        print("NON HO GUARDATO: `.frontmatter-rules` non dichiara nessuna regola.")
+        print("  Il file c'e' ma e' vuoto (o tutto commenti): non e' un verdetto pulito.")
+        sys.exit(3)
+
+    dentro = in_repo(versionati)
+
+    def risolve(dal_file, valore):
+        """Un valore risolve se e' un path versionato letto dalla radice del repo OPPURE
+        dalla directory del file che lo dichiara: ADR 0001 D3 colloca gli originali sia a
+        tier-root sia in `<area>/_raw/`, quindi le due letture esistono entrambe sul campo.
+        E' la stessa doppia risoluzione che `refs-audit` fa sui token fra backtick.
+
+        Un valore VUOTO non risolve, e la riga che lo dice sta per prima perche' senza di
+        essa risolveva sempre, per DUE strade indipendenti: `os.path.normpath("")` restituisce
+        `"."`, che l'insieme dei versionati contiene per costruzione, e
+        `os.path.join(<cartella del file>, "")` da' la cartella del file, che e' versionata
+        perche' il file ci vive dentro. Cioe' un `source:` che non punta a niente usciva
+        pulito, che e' esattamente il difetto per cui questo strumento esiste (rilievo di due
+        lenti, trovato indipendentemente)."""
+        if not valore.strip():
+            return False
+        for cand in (valore, os.path.join(os.path.dirname(dal_file), valore)):
+            p = os.path.normpath(cand).rstrip("/")
+            if p in dentro or p == ".":
+                return True
+        return False
+
+    # Il perimetro si costruisce una volta: quali regole toccano un file, e quali regole non
+    # ne toccano nessuno. La seconda meta' e' INUTILE, che e' l'unica cosa che distingue una
+    # regola che presidia da una che non combacia con niente.
+    per_file = {}
+    coperte = set()
+    # Le regex si compilano una volta sola e non dentro il doppio ciclo: su un repo con
+    # qualche migliaio di file versionati la differenza si sente, e il confronto e' lo stesso.
+    compilate = [glob_re(g) for g, _, _, _ in regole]
+    for rel in versionati:
+        for idx, rx in enumerate(compilate):
+            if rx.match(rel):
+                per_file.setdefault(rel, []).append(idx)
+                coperte.add(idx)
+
+    # Le date di riferimento costano una passata sulla storia: si calcolano solo se il repo
+    # ha dichiarato almeno un `fresh`. Un repo che non lo dichiara non paga niente.
+    # `oggi()` si invoca comunque, anche senza nessuna regola `fresh`: e' li' che il seam viene
+    # validato, e la docstring promette che un valore illecito esce 2 «o il seam diventa un modo
+    # di spegnere la direttiva in silenzio». Senza questa riga la promessa valeva solo dove una
+    # regola `fresh` esisteva gia', cioe' proprio dove non serviva.
+    oggi()
+    riferimenti = (date_riferimento(repo, versionati)
+                   if any(d == "fresh" for _, d, _, _ in regole) else {})
+
+    rilievi = illeggibili = 0
+    non_letti = []
+    for rel in sorted(per_file):
+        try:
+            with open(os.path.join(repo, rel), encoding="utf-8") as fh:
+                testo = fh.read()
+        except (OSError, UnicodeDecodeError) as e:
+            illeggibili += 1
+            non_letti.append((rel, "%s: %s" % (e.__class__.__name__, e)))
+            continue
+        valori, problema, n = frontmatter(testo)
+        if problema:
+            print("RILIEVO %s:%d  %s" % (una_riga(rel), n, problema))
+            rilievi += 1
+            continue
+        for idx in per_file[rel]:
+            _, direttiva, argomenti, _ = regole[idx]
+            if direttiva == "required":
+                for chiave in argomenti:
+                    if not [v for v in valori.get(chiave, []) if v.strip()]:
+                        print("RILIEVO %s  `%s`: chiave obbligatoria assente o senza valore"
+                              % (una_riga(rel), una_riga(chiave)))
+                        rilievi += 1
+            elif direttiva == "resolve":
+                for chiave in argomenti:
+                    for v in valori.get(chiave, []):
+                        if not risolve(rel, v):
+                            print("RILIEVO %s  `%s`: il valore non risolve a un path "
+                                  "versionato del repo: %s"
+                                  % (una_riga(rel), una_riga(chiave),
+                                     una_riga(v) or "(vuoto)"))
+                            rilievi += 1
+            elif direttiva == "fresh":
+                atteso = riferimenti.get(rel)
+                for chiave in argomenti:
+                    for v in valori.get(chiave, []):
+                        m = DATA.match(v.strip())
+                        if m:
+                            # La forma non basta: `2026-13-45` la rispetta ed e' maggiore di
+                            # qualunque data vera, quindi non produrrebbe MAI un rilievo. Una
+                            # data impossibile e' un valore sbagliato, non una data futura.
+                            try:
+                                datetime.date.fromisoformat(m.group(1))
+                            except ValueError:
+                                m = None
+                        if not m:
+                            print("RILIEVO %s  `%s`: `fresh` dichiara che questa chiave porta "
+                                  "una data, e il valore non lo e': %s"
+                                  % (una_riga(rel), una_riga(chiave),
+                                     una_riga(v) or "(vuoto)"))
+                            rilievi += 1
+                        elif atteso and m.group(1) < atteso:
+                            print("RILIEVO %s  `%s`: %s e' piu' vecchia dell'ultima modifica "
+                                  "del file (%s)"
+                                  % (una_riga(rel), una_riga(chiave), m.group(1), atteso))
+                            rilievi += 1
+            else:
+                chiave, leciti = argomenti[0], argomenti[1:]
+                for v in valori.get(chiave, []):
+                    if v not in leciti:
+                        print("RILIEVO %s  `%s`: valore non dichiarato lecito dal repo: %s "
+                              "(leciti: %s)"
+                              % (una_riga(rel), una_riga(chiave), una_riga(v) or "(vuoto)",
+                                 ", ".join(una_riga(x) for x in leciti)))
+                        rilievi += 1
+
+    inutili = [r for i, r in enumerate(regole) if i not in coperte]
+    for glob, direttiva, _, n in inutili:
+        print("INUTILE .frontmatter-rules:%d  `%s %s`: nessun file versionato combacia con "
+              "questo glob, quindi la regola non presidia niente"
+              % (n, una_riga(glob), direttiva))
+    if illeggibili:
+        # La causa NON si nomina: si nomina l'errore che il sistema ha dato. La prima
+        # stesura diceva "cifrati senza chiave, o binari", cioe' due cause fra le tante che
+        # quell'`except` intercetta, e sbagliava su tre casi veri e diversi - un file in
+        # latin-1, un symlink versionato che punta a un bersaglio assente, un file a
+        # permessi 000. Un avviso che attribuisce il problema a una condizione che nessuno
+        # ha controllato e' un difetto, non un dettaglio di forma (rilievo di una lente).
+        print("NOTA    %d file in perimetro non letti, con l'errore accanto:" % illeggibili)
+        for rel, motivo in non_letti:
+            print("        %s: %s" % (una_riga(rel), una_riga(motivo)))
+        print("        Su questo nodo non sono stati controllati. Il conteggio sta nella riga")
+        print("        di riepilogo apposta: '0 rilievi' accanto a un conteggio non nullo non")
+        print("        e' lo stesso verdetto di '0 rilievi' accanto a zero.")
+    print("-- frontmatter-audit: %d rilievi, %d regole inutili (%d file in perimetro, "
+          "%d non leggibili) --" % (rilievi, len(inutili), len(per_file), illeggibili))
+    sys.exit(1 if rilievi else 0)
+
+
+if __name__ == "__main__":
+    main()

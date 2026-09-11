@@ -1,0 +1,50 @@
+# .deixis-rules — quali file di questo repo sono strato curato, cioè testo che NON porta con
+# sé la propria data.
+#
+# Lo legge `deixis-audit` del kit di architettura dell'org, che non viaggia con questo repo:
+# la sintassi la spiega la propria intestazione. Senza questo file lo strumento esce 3
+# stampando NON HO GUARDATO, non 0.
+#
+#   <prefisso>/     i `.md` versionati sotto quel prefisso, a QUALUNQUE profondità
+#   <path>          quel file esatto, qualunque sia l'estensione
+#
+# Presidia il terzo vincolo del registro di `CLAUDE.md` («nessun deittico che abbia bisogno del
+# momento in cui è stato scritto»), che prima lo applicava solo il reviewer del gate, una
+# parola alla volta e al prezzo di un giro.
+#
+# **SU UN REPO APPENA ISTANZIATO QUESTO FILE NON DICHIARA NIENTE, e lo strumento esce 3.** Non
+# è un difetto tuo e non c'è niente da correggere: un function repo appena nato uno strato
+# curato in chiaro non ce l'ha ancora — il dominio dati è git-crypt, e le cartelle di pagine
+# nascono col primo ingest. È lo stesso stato in cui `index-audit` esce 3 sull'umbrella, e si
+# legge allo stesso modo: NON HO GUARDATO, che non è un pass. Diventa 0 quando dichiari la
+# prima area.
+#
+# QUANDO NASCE UN'AREA CURATA, il suo prefisso si aggiunge qui — **dopo** la passata
+# sull'esistente e non prima. Uno standard non blocca su un corpus che lo precede: dichiarare
+# un'area prima di averla riletta produce un elenco di rilievi su testo che nessuno ha ancora
+# guardato, cioè un controllo che si smette di eseguire.
+#
+# LA DICHIARAZIONE È POSITIVA: un'area curata che nessuna voce dichiara non viene guardata, e
+# nessuna cifra lo dice. È lo stesso contratto del prefisso di `.index-rules`, e si paga allo
+# stesso modo, aggiungendo la riga quando la cartella nasce.
+#
+# COSA NON SI DICHIARA, e ognuno per una ragione diversa:
+#
+#   - `index.md` e `log.md`: sono l'overlay, dominio di scrittura degli agenti, e il journal
+#     porta la propria data nel prefisso di ogni voce;
+#   - `_raw/`: è congelato, riproduce e non afferma;
+#   - `README.md`, `CLAUDE.md`, `tools/`, `credentials/` e i dotfile di configurazione: sono
+#     harness/meta, cioè fuori dallo strato curato già per la classificazione che il review
+#     gate fa dei file toccati;
+#   - le PROCEDURE, cioè i documenti che dicono come si esegue qualcosa. Lì «adesso», «ieri» e
+#     «oggi» non hanno bisogno del momento in cui il testo è stato scritto: hanno bisogno del
+#     momento in cui si **esegue**, che il lettore ha per definizione.
+#
+# UN FILE DATATO NEL NOME NON SI TOGLIE DAL PERIMETRO: lo strumento lo esenta da sé e lo conta
+# nella riga di riepilogo. Un audit, un verbale, uno snapshot portano la data prima che il
+# lettore apra il file.
+#
+# Esempi da scommentare quando l'area esiste davvero:
+#
+# <area>/
+# BACKLOG.md

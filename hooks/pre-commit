@@ -1,0 +1,93 @@
+#!/usr/bin/env bash
+kit_main() {
+# Tutto il corpo sta dentro `kit_main` per le ragioni scritte in `gate-lock-precheck.sh`: un
+# taglio dentro il corpo diventa un errore di sintassi, e git rifiuta il commit su qualunque
+# uscita non-zero di questo hook. Qui la catena finisce: il ricevente di QUESTO file e' git, che
+# non e' del kit e non si puo' guardare le spalle da solo. Resta scoperto il taglio che riduce il
+# file al solo shebang: valido, inerte, e non vuoto, quindi nemmeno un `[ -s ]` lo prenderebbe.
+# Le cifre stanno nel CHANGELOG e nell'ADR, non qui: il denominatore e' `wc -l` di questo file, e
+# scriverlo qui dentro lo falsifica nell'atto di scriverlo. (#277)
+# Slot pre-commit. Activate per-clone with:  git config core.hooksPath hooks
+#
+# Questo file non contiene controlli: li tiene tutti `kit-precommit.sh`. Git tiene UN hook
+# per evento, quindi questo slot e' condiviso con il repo che lo riceve, e il kit non puo'
+# rivendicarlo: se il tuo repo ha gia' un `pre-commit` suo NON ricopiarci sopra questo,
+# aggiungi al tuo le righe
+#
+#     [ -f hooks/kit-precommit.sh ] && [ -s hooks/kit-precommit.sh ] || {
+#       echo "commit rifiutato: hooks/kit-precommit.sh manca, e' vuoto o non e' un file" >&2; exit 1
+#     }
+#     rc=0
+#     bash hooks/kit-precommit.sh || rc=$?
+#     [ "$rc" -le 1 ] || echo "commit rifiutato: i controlli del kit sono usciti $rc, fuori dal loro contratto (0 si, 1 no): prova 'bash -n hooks/kit-precommit.sh'" >&2
+#     [ "$rc" -eq 0 ] || exit 1
+#
+# e tieni i tuoi controlli dove sono. Copia questo file solo se lo slot e' libero.
+# Sono le stesse due cose che questo file fa qui sotto, e servono per la stessa ragione: una
+# copia VUOTA di quel file fa uscire 0 a `bash` e il `|| exit 1` non scatterebbe, e un codice
+# fuori dal suo contratto non vuol dire «ha rifiutato lui». Senza, valgono per una sola delle
+# due strade di attivazione. (#277)
+set -uo pipefail
+
+# L'entry point si nomina RELATIVO ALLA ROOT, non accanto a questo file. Git esegue gli
+# hook dalla root del working tree (misurato: cwd = root, $0 = .git/hooks/pre-commit), e
+# questo slot puo' vivere in due posti: in `hooks/`, quando il clone ha `core.hooksPath`
+# impostato, oppure in `.git/hooks/`, quando NON ce l'ha perche' li' c'era gia' qualcosa
+# che `hooksPath` accecherebbe (#30). Risolvendo accanto a se', nel secondo caso cercava
+# `.git/hooks/kit-precommit.sh`, che non e' dove sta il file committato: ogni commit veniva
+# rifiutato. Relativo alla root funziona in tutte e due, ed e' anche il nome che i messaggi
+# qui sotto stampano, quindi ce n'e' uno solo da tenere in testa.
+# Il caso da cui nasce la condizione qui sotto: un file VUOTO e' un file, quindi passava il solo
+# `-f`, e `bash` su un file vuoto esce 0, quindi nemmeno il `|| exit 1` scattava. Misurato: con
+# `hooks/kit-precommit.sh` vuoto e un'esca vera staged, il commit veniva creato con l'esca
+# dentro, senza una riga a schermo e senza che nessuno dei tre layer avesse guardato. E' la
+# forma piu' comune di copia fallita - un `cp` interrotto, un `>` che tronca - e non la prende
+# nessun'altra difesa: il corpo di quel file sta dentro una funzione apposta perche' un taglio
+# INTERNO diventi un errore di sintassi, ma di un file vuoto non c'e' niente da leggere. (#277)
+# `-f` E `-s`: il primo non basta perche' un file vuoto e' un file, e il secondo da solo nemmeno,
+# perche' `-s` e' VERO su una DIRECTORY - misurato: con una directory chiamata
+# `hooks/kit-precommit.sh` si prendeva il ramo «eseguilo» e a schermo restava solo `Is a
+# directory` di bash, dove prima parlava il kit. Un criterio che restringe da una parte puo'
+# allargare dall'altra, e va provato nei due versi. (#277, review)
+if [ -f hooks/kit-precommit.sh ] && [ -s hooks/kit-precommit.sh ]; then
+  # Il contratto di `kit-precommit.sh` e' «0 si puo' committare, 1 no», e `|| exit 1` ne
+  # implementa uno solo: qualunque altro codice si legge come «ha rifiutato, la diagnosi l'ha
+  # stampata lui», e non e' vero. E' la stessa regola che quel file applica ai propri due
+  # produttori, qui applicata a lui: un contratto a N esiti dichiarati ne ha sempre N+1. Il wrap
+  # rende questo ramo il caso NORMALE di una copia troncata, invece di uno raro: prima quasi
+  # tutti i troncamenti passavano in silenzio, adesso quasi tutti finiscono qui, quindi lasciarlo
+  # muto sarebbe stato peggio di prima. (#277, review)
+  bash hooks/kit-precommit.sh
+  rc=$?
+  case "$rc" in
+    0) ;;
+    1) exit 1 ;;
+    *)
+      echo "commit rifiutato: hooks/kit-precommit.sh, dove stanno i controlli del kit, e' uscito" >&2
+      echo "                  $rc, che non e' fra i codici del suo contratto (0 si puo'" >&2
+      echo "                  committare, 1 no). Non si sa quindi se abbiano girato, e QUESTO" >&2
+      echo "                  rifiuto non viene da loro: viene dal codice di uscita." >&2
+      if [ "$rc" -eq 2 ]; then
+        echo "                  2 e' il codice con cui bash esce quando lo script che sta" >&2
+        echo "                  eseguendo ha un errore di sintassi: la riga qui sopra e' di" >&2
+        echo "                  bash, non di un controllo, e non e' un errore del tuo commit." >&2
+      fi
+      echo "                  Cosa guardare: 'bash -n hooks/kit-precommit.sh' dice se quel file" >&2
+      echo "                  e' valido, e il confronto con la copia del kit dice se e' intero." >&2
+      exit 1 ;;
+  esac
+else
+  # Rifiuta invece di avvisare: se quel file non c'e' o non si puo' usare non gira NESSUN
+  # controllo, e un commit che passa con un avviso su stderr e' il modo in cui una protezione
+  # sparisce in silenzio. Il nome e' relativo alla root: git esegue gli hook da li', e stampare
+  # "$HERE" porterebbe a schermo utente e filesystem di chi committa.
+  # Il messaggio nomina TUTTI E TRE gli stati che la condizione guarda: da quando accanto a
+  # `-f` c'e' `-s`, quel ramo copre anche il file vuoto e quello che file non e' (una directory
+  # passa `-s`). Un messaggio che ne nomina due su tre manda a cercare la cosa sbagliata nel
+  # terzo caso, ed e' la specie che questi due blocchi hanno passato a togliere. (#277, gate)
+  echo "commit rifiutato: hooks/kit-precommit.sh manca, e' vuoto o non e' un file, e li'" >&2
+  echo "                  stanno i controlli del kit, quindi non ne sta girando nessuno." >&2
+  echo "                  Copialo dalla cartella hooks/ del kit e ricommitta." >&2
+  exit 1
+fi
+}; kit_main "$@"

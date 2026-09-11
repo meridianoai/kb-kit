@@ -1,0 +1,2 @@
+# .refs-ignore - DERIVATO: token che un path non sono.
+nat/PREROUTING  # catena iptables citata nel changelog: non e' un path, e non esce da nessun perimetro

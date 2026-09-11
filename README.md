@@ -1,0 +1,170 @@
+# kb-kit
+
+Motore e template per istanziare una **LLM-wiki** (pattern Karpathy) e un **company brain**,
+riusabili su contesti diversi: kb personale, brain di community, company brain aziendale. Non è
+contenuto: è un toolkit, distribuito sotto BUSL 1.1 (vedi «Licenza»).
+
+Questo repository è **generato**: contiene solo la parte del kit che serve a chi lo installa. Le
+decisioni di progettazione, il registro completo delle modifiche e il quaderno di lavorazione non
+viaggiano fin qui, e da questo repository non c'è modo di dedurne l'esistenza.
+
+## Cosa contiene
+
+- `CHANGELOG.md` — cosa è cambiato in questo repository e cosa devi rifare sulla tua istanza. Da
+  leggere dopo ogni aggiornamento: `scripts/template-check` dice **che** sei indietro, questo file
+  dice **di quanto** e **perché**. Parte dal primo rilascio di kb-kit: vedi la testa del file.
+- **docs/updating.md** — il giro completo per aggiornare un'istanza quando kb-kit cambia.
+- `docs/adoption.md`, `docs/gate.md`, `docs/onboarding-owner.md` — guide d'uso: come adottare il
+  kit, come funziona il review gate, come si fa onboarding lato owner.
+- `ontology/ontology.md` — tipi di nota, relazioni tipizzate, allineamento schema.org/SKOS/FOAF,
+  file riservati.
+- `templates/org-annex/` — scheletro del company-brain per org: umbrella-handbook + function-repo
+  (overlay, harness, skill, git-crypt). Guida di istanziazione nel suo README.
+- `templates/personal-tier/` — scheletro dell'harness di un tier mono-audience. Guida nel suo
+  README.
+- `scripts/` — gli strumenti che confrontano un'istanza col template, verificano i riferimenti, il
+  frontmatter, i deittici, l'indice, e il review gate. Ogni strumento ha l'uso nella propria
+  intestazione.
+- `ingestion/` (skill `llm-wiki-ingest`) — il motore di ingestion: novelty deterministica →
+  linker LLM confinato allo staging via CLI tipizzata → verifier che promuove nel registry
+  append-only.
+- `triage/` (skill `llm-wiki-triage`) — la porta d'ingresso del materiale: staging unico → tre
+  decisioni in ordine (se entra, per quale audience, con quale sensibilità) → deposito → PR.
+- `.kb-kit-source` — da quale commit del kit di sviluppo e con quale versione questo repository è
+  stato generato.
+
+## Che cosa questo repository non porta
+
+Le decisioni di progettazione, il registro completo delle modifiche, il quaderno di lavorazione,
+la suite di test e gli strumenti con cui il kit si sviluppa restano nel repository di sviluppo. Un
+documento spedito che rimanda a uno di quelli lo dice in una riga in testa: non è un rimando rotto,
+è una scelta di perimetro.
+
+La selezione non è una lista scritta a mano, è una regola, ed è questa — la stessa che il
+generatore applica, letta sull'albero del repository di sviluppo:
+
+```sh
+git ls-files -- ':!adr/*' ':!.claude/*' ':!packaging/*' ':!scripts/dev/*' ':!*/tests/*' \
+  ':!docs/rules-evidence.md' ':!CLAUDE.md' ':!ROADMAP.md' ':!README.md' ':!LICENSE' \
+  ':!CLA.md' ':!CONTRIBUTING.md' ':!AUTHORS.md' ':!CHANGELOG.md' ':!.refs-allow' ':!.refs-ignore'
+```
+
+Serve a rispondere a una domanda sola: se un file che ti aspettavi qui non c'è, questa riga dice
+perché. La forma dell'esclusione dei test è la parte che inganna: `':!*/tests/*'` esclude,
+`':!**/tests/'` non esclude niente.
+
+## Da dove si comincia
+
+- Un **brain di org** (azienda, community, brand), con più persone che scrivono:
+  `templates/org-annex/README.md` è la guida passo-passo.
+- Un **tier personale** (una sola audience, nessuna governance multi-persona):
+  `templates/personal-tier/README.md`.
+- Solo la **pipeline di ingestion** su una kb che hai già: `ingestion/README.md`.
+- Far **entrare materiale** in un'istanza già costruita: `triage/README.md`.
+- Capire il modello prima di istanziare: `ontology/ontology.md`.
+
+## Installazione
+
+### Canale 1 — marketplace di plugin di Claude Code
+
+```sh
+claude plugin marketplace add meridianoai/kb-kit
+claude plugin install  kb@kb-kit
+claude plugin update   kb@kb-kit
+claude plugin details  kb@kb-kit
+```
+
+**Usa sempre la forma qualificata `kb@kb-kit`**: se hai già installato un altro plugin di nome
+`kb` da un'altra marketplace, un secondo comando `install kb` senza la marketplace può scacciare
+il primo in silenzio. La forma qualificata disambigua **i comandi**, non il caricatore: se i due
+`kb` restano davvero distinti dopo l'installazione si verifica con `claude plugin list`.
+
+**Autenticazione**: la sorgente **meridianoai/kb-kit** prova SSH e ricade su HTTPS coi credential
+helper del tuo `git`. Il refresh automatico in background **disabilita i credential helper**,
+quindi su un repository privato in HTTPS l'aggiornamento automatico non autentica da solo. Due
+rimedi, in ordine di comodità:
+
+1. una chiave SSH configurata per `github.com`, cosicché la prima prova basti (che il refresh in
+   background la usi non è misurato: la documentazione parla dei soli credential helper);
+2. un gesto a mano quando l'aggiornamento fallisce: `claude plugin update kb@kb-kit` da un
+   terminale, dove i credential helper sono attivi.
+
+Non c'è un terzo rimedio scritto qui: incorporare un token in una regola `insteadOf` della
+configurazione globale di git lo lascerebbe in chiaro sul disco, e non è un comando che questo
+repository abbia eseguito.
+
+**Cosa non funziona dalla copia installata da questo canale**, e non è un difetto degli strumenti:
+è che la copia non è un clone git.
+
+- `git pull` non è il gesto di aggiornamento: usa `claude plugin update kb@kb-kit`.
+- I cinque strumenti di audit (`refs-audit`, `frontmatter-audit`, `deixis-audit`, `index-audit`,
+  `ingest-audit`) rifiutano di partire se il **bersaglio** è la copia installata. Funzionano
+  normalmente lanciati **contro un tuo repository** (la loro destinazione d'uso vera), anche
+  eseguiti dalla copia installata.
+- `scripts/template-check` invece **parte**, e può dare un verdetto pulito su un'istanza a cui
+  manca un file che il kit spedisce in `hooks/`: dalla copia installata non sa quali file spedisce
+  in `hooks/`, perché non è un clone git. È un difetto noto, tracciato su questo registro: finché
+  resta aperto, lancia `template-check` da un clone git di kb-kit (canale 2), non dalla copia
+  installata.
+
+### Canale 2 — clone diretto
+
+```sh
+git clone git@github.com:meridianoai/kb-kit.git
+# Codex e gli host dello standard aperto: nessun gesto, se si lavora dentro il clone.
+# Per averle disponibili ovunque, il gesto per-utente, con ENTRAMBE le skill:
+KIT=~/percorso/del/clone-kb-kit
+for r in ~/.claude/skills ~/.agents/skills; do
+  mkdir -p "$r"
+  ln -sfn "$KIT/skills/llm-wiki-ingest" "$r/llm-wiki-ingest"
+  ln -sfn "$KIT/skills/llm-wiki-triage" "$r/llm-wiki-triage"
+done
+# La verifica: che l'agente la TROVI, non che il link ci sia.
+for r in ~/.claude/skills ~/.agents/skills; do
+  for s in llm-wiki-ingest llm-wiki-triage; do
+    [ -r "$r/$s/SKILL.md" ] && echo "$r/$s: trovata" || echo "$r/$s: NON trovata"
+  done
+done
+```
+
+Su un clone con `core.symlinks=false` (tipicamente Windows senza il permesso per i symlink) tutti
+i percorsi di scoperta di sopra si rompono: è un limite noto, non misurato oltre a questo.
+
+Un effetto che vale la pena sapere: **.claude-plugin/plugin.json** non è inerte per Codex, che lo
+legge e usa il suo `name` come spazio dei nomi — le due skill compaiono come `kb:llm-wiki-ingest`
+e `kb:llm-wiki-triage` da qualunque cwd, anche fuori dal clone, per il solo fatto che il clone
+esista e il gesto sopra sia stato fatto. Su Claude Code, che le carica come skill utente, restano
+senza prefisso.
+
+### Cowork
+
+In Cowork il kit arriva per la via del plugin. Le skill installate a mano nella tua home non
+vengono lette. Che gli strumenti a riga di comando del kit (`template-check`, i cinque audit, il
+review gate, gli hook) girino dentro Cowork **non è misurato**: se ti servono, usali su una
+postazione con Claude Code o Codex.
+
+## Aggiornare la tua istanza quando kb-kit cambia
+
+Il giro completo, passo per passo, è in **docs/updating.md**. In breve: `CHANGELOG.md` dice cosa è
+cambiato, `scripts/template-check <istanza>` fino a `0 divergenze`, `scripts/refs-audit <istanza>`
+fino a `0 avvisi` e `0 voci inutili`.
+
+## Segnalare un difetto
+
+Apri una issue su questo repository con **.github/ISSUE_TEMPLATE/defect.md**: quale comando hai
+eseguito, che cosa è uscito, che cosa ti aspettavi, quale versione (`.kb-kit-source`). **Non
+incollare contenuto del tuo repository nella segnalazione senza averlo riletto**: questo kit non
+porta nessuno scrubber per il corpo di una issue, e nessuno strumento lo controlla al posto tuo.
+
+## Contribuire
+
+Nessuno dei file di contribuzione (`AUTHORS.md`, `CLA.md`, `CONTRIBUTING.md`) viaggia fin qui: i
+difetti si segnalano su questo registro; per scrivere codice si chiede accesso al repository di
+sviluppo e si accetta il CLA prima.
+
+## Licenza
+
+Business Source License 1.1 (`LICENSE`): uso libero per scopi non commerciali (ricerca,
+sperimentazione, valutazione fino a 30 giorni, organizzazioni non profit), uso in produzione per
+chi ha una membership corrente. kb-kit ha una propria serie di versioni: non è la stessa opera del
+repository di sviluppo, che non viaggia fin qui.

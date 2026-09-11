@@ -1,0 +1,615 @@
+# Template org-annex — istanziare un company-brain per una nuova org
+
+> Questo README resta nel kit: e' la guida di istanziazione, non un file che viaggia
+> dentro l'istanza. Solo i file elencati nei passi vengono copiati.
+
+Scheletro del company-brain di un'org (azienda, community, brand), estratto da
+un'istanza reale validata sul campo (pilota 2026-07: 3 ingest a freddo + review gate).
+Architettura: ADR 0001 (tre strati) + ADR 0002 (distribuzione multi-persona).
+
+Struttura: un repo **umbrella "handbook"** condiviso con tutti gli onboardati (zero
+segreti) + un repo per **funzione**, ciascuno self-contained (contenuto + harness +
+credenziali), con git-crypt per-repo.
+
+## Quante case servono, e come si decide
+
+Il passo 1 chiede di creare `kb-meta` piu' un repo per ogni funzione iniziale, e non dice quante
+siano. Senza un criterio ogni istanza lo ri-deriva da capo, e sbaglia in un modo che nessuno
+strumento segnala: un repo di troppo e' un muro nel grafo, uno di meno e' un perimetro che mente.
+
+**Il vincolo che rende la domanda non ovvia e' di questo kit, e non compare in nessun framework
+di processo.** L'overlay e' **per function repo**, e i riferimenti fra repo sono seam espliciti
+`repo + path` che nessuno strumento risolve: **ogni repo e' un muro nel grafo**, un punto dove
+l'indicizzazione si ferma e chi legge salta a mano. Un'istanza che ragioni solo con un framework
+di processo — APQC, Porter, una capability map — **sovra-partiziona per costruzione**, perche'
+quei framework di grafi non parlano e sono scritti per organizzazioni che quelle funzioni le
+hanno come cose distinte. Tredici categorie applicate a un'azienda di tre persone producono
+confini che esistono nel framework e non nell'azienda.
+
+**Il numero giusto di repo e' il minimo che soddisfa tre condizioni**, e non uno per categoria. Le
+tre sono le sole per cui valga la pena **esaminare** un repo nuovo: un **proprietario** diverso,
+un'**audience** diversa, un **regime** diverso (altra soglia di sensibilita', consegna separata). Se
+non ne cambia nessuna la domanda non si pone: la casa e' una **cartella** dentro un repo che esiste
+gia', costa zero e non spezza il grafo. Quale delle tre **obblighi** ad aprirlo lo dice il capoverso
+qui sotto, ed e' la riga che decide.
+
+**Le tre non sono simmetriche, ed e' la riga che decide.** Proprietario e regime li regge anche
+una cartella: chi mantiene una sottocartella lo si dichiara, e un pattern di `.gitattributes`
+cifra un path, non un repo. L'audience no, perche' **git concede accesso per repo**: due materiali
+che devono essere visti da due insiemi di persone diversi non possono stare nello stesso repo,
+qualunque cosa dica la loro collocazione dentro di esso. Quindi **l'audience e' l'unica delle tre
+che obbliga ad aprire un repo**; le altre due sono ragioni per valutarlo, non per farlo.
+
+**Il volume non e' fra le tre**, ed e' la trappola in cui cade per prima l'analisi che si mette a
+contare i file. Un materiale voluminoso puo' essere lo specchio di un sistema che ha gia' il suo
+record altrove, e allora non giustifica niente perche' non deve nemmeno entrare: la domanda su
+cosa non entra affatto la porta il blocco «Ingresso di materiale» del `CLAUDE.md` di function
+repo.
+
+**Il framework serve come vocabolario, non come unita' di partizione.** Ancorare i nomi a uno
+standard ha due vantaggi reali: un confine contestato si discute contro un riferimento invece che
+contro un'opinione, e chi arriva riconosce le categorie senza che gliele spieghino. Quello che non
+fa e' dire quante case aprire.
+
+**Due domande, in quest'ordine, quando due funzioni restano candidate.**
+
+1. *Quale funzione smette di funzionare se questo materiale sparisce?* Se la risposta e' «nessuna,
+   ma sarebbe un peccato», e' contesto e non materiale di quella funzione.
+2. *Nessuna risponde?* Ci si ferma e si apre una decisione, non si deposita «intanto» nel repo
+   piu' vicino. Un file entrato nel repo sbagliato resta nella history di quel repo, e l'unica
+   uscita e' ricrearlo altrove lasciando l'originale dov'era.
+
+Sono le stesse due che il blocco `## Perimetro` del `CLAUDE.md` di function repo spedisce a ogni
+istanza. **Il perimetro va dichiarato li' e non solo nell'handbook dell'org**, e la ragione e'
+meccanica: il reviewer del review gate ha davanti quel file, quindi e' l'unico posto in cui una
+riga di perimetro diventa citabile.
+
+### Il nome di una funzione si prova contro due vocabolari
+
+Quello del **mestiere** e quello del **dominio dell'istanza**, e il secondo puo' bocciare il
+candidato migliore del primo. Un default spedito senza questa avvertenza fa adottare il nome
+sbagliato proprio alle istanze il cui dominio collide, cioe' quelle che se ne accorgeranno piu'
+tardi.
+
+Il caso misurato sta sulla categoria commerciale, e quello che vale non e' il nome scelto: e' il
+**modo** in cui i due candidati migliori sono caduti.
+
+- **`commercial` e' caduto per una collisione esterna.** Ha la provenienza migliore sulla carta —
+  il *Chief Commercial Officer* unifica sales, marketing, pricing e business development — ma
+  nell'ambito in cui una SaaS vende, «Commercial» indica un **segmento di mercato**: l'handbook
+  pubblico di GitLab definisce *Commercial Sales* come la vendita per mid-market e SMB,
+  contrapposta a *Enterprise*. Un repo cosi' chiamato si legge come «il team che vende alle PMI».
+- **`field` e' caduto per una collisione interna**, ed e' il caso piu' istruttivo perche' aveva la
+  provenienza **migliore di tutte**: e' l'ombrello con cui lo stesso handbook tiene insieme
+  Enterprise Sales, Commercial Sales, Customer Success, Channel Partners, Alliances e Field
+  Operations. E' inutilizzabile in un'istanza il cui prodotto e' la gestione di interventi **sul
+  campo**, dove quella parola e' gia' vocabolario di dominio.
+
+**Le due provenienze, con la fonte e la data**, perche' e' quello che questa sezione chiede a
+chiunque proponga un nome: <https://handbook.gitlab.com/handbook/sales/commercial/> per il primo,
+<https://handbook.gitlab.com/handbook/sales/> per il secondo, entrambe consultate il 2026-08-25.
+Una provenienza scritta come «l'handbook di una nota azienda» non e' verificabile, quindi non e'
+una provenienza: e' un'opinione con un testimone.
+
+**La collisione interna si misura contro il corpus, e prima del documento che la discute.** Ogni
+affermazione del tipo «questo nome non compare» diventa falsa nel momento in cui la si scrive:
+va dichiarata insieme al corpus su cui e' stata fatta e al momento in cui e' stata fatta.
+
+### Il set di default, e perche' oggi ha una voce sola
+
+Un set di default e' un **default**, non la struttura giusta per tutti: si adotta finche' le tre
+condizioni non dicono altro, e ogni voce porta la provenienza del proprio nome, cosi' chi la
+contesta discute contro un riferimento.
+
+| categoria | nome di default | provenienza |
+|---|---|---|
+| commerciale (vendita, marketing, pricing, partnership) | `gtm` | *go-to-market*, termine di mestiere diffuso; scelto dopo che `commercial` e `field` sono caduti per collisione |
+
+**La voce e' una sola apposta.** Le altre non sono state misurate da nessuna istanza, e un elenco
+scritto a tavolino sarebbe l'unica parte di questo kit che nessuno puo' smentire: quando
+un'istanza chiude la scelta di un nome con le sue alternative scartate, quella voce entra qui con
+la sua provenienza. Gli esempi del passo 1 (`marketing`, `brand`, `admin`) restano esempi, non
+default: non hanno avuto quel giro.
+
+**Il difetto residuo di `gtm`, dichiarato invece che taciuto**: e' un acronimo, quindi non porta
+con se' la propria definizione, che e' cio' che una convenzione di naming di solito chiede. Si
+paga una volta, nella prima riga del `README.md` di quel repo. E in una lettura larga
+«go-to-market» comprende anche il prodotto, quindi il **Perimetro** di quel repo deve dire
+esplicitamente che il prodotto non e' suo.
+
+**La condizione che fa crescere il set, e va letta prima di copiarlo.** Quante funzioni servano
+dipende dallo **stadio** dell'org, non dalla sua dimensione: con **un prodotto solo** la strategia
+di prodotto e' la strategia dell'azienda e la discovery di prodotto e' la discovery che conta,
+quindi un repo a parte per la strategia non ha oggetto. **Con due oggetti da far crescere quella
+conclusione cade**, e il repo che prima non aveva oggetto ce l'ha. E' la condizione da rileggere
+quando l'org cambia stadio: senza, la domanda torna ogni sei mesi e ogni volta si risponde da
+capo.
+
+## Passi di istanziazione
+
+1. Crea la GitHub org (o namespace) e i repo remoti: `kb-meta` + `kb-<function>` per
+   ogni funzione iniziale. **Quante siano lo decide la sezione «Quante case servono» qui
+   sopra**, non un elenco di esempio: `marketing`, `brand`, `admin` sono esempi e non default.
+
+   **Per una prova a secco** non serve creare niente di reale: `git init --bare` in una
+   directory temporanea fa da remote, e il resto della guida vale identico. E' il modo di
+   esercitare l'istanziazione prima di farla sul serio.
+
+   **Crea le quattro label di stato su ogni repo**, ora e non dopo aver onboardato qualcuno.
+   Le label **non si propagano fra repo**: ognuno ha le sue, e un repo nuovo nasce senza.
+   L'`onboarding.md` che l'istanza materializza copiando `umbrella/` le nomina nella sezione
+   «Il tracker delle issue è il canale fra sessioni» e ci appoggia sopra la convenzione del
+   canale, quindi senza questo passo l'istanza nasce con un documento che manda chi arriva a
+   cercare quattro label che nessuno ha mai creato. **Non lo segnala nessuno strumento**:
+   `template-check` confronta file e non interroga il forge.
+
+   ```sh
+   for r in <owner>/<repo>...; do
+     gh label create needs-answer     -R "$r" -f -d "aspetta una risposta da chi è assegnato"
+     gh label create needs-decision   -R "$r" -f -d "aspetta una decisione, e non è di chi l'ha aperta"
+     gh label create blocked-upstream -R "$r" -f -d "aspetta qualcosa che deve muoversi fuori da qui"
+     gh label create blocking         -R "$r" -f -d "aspetta una risposta, e intanto un lavoro è fermo"
+   done
+   ```
+
+   `-f` crea se la label manca e la aggiorna se c'e', quindi il comando si rilancia
+   sull'elenco intero senza sapere quali repo sono gia' a posto. **Qui va bene proprio
+   perche' i repo sono appena nati**: su un'org che le quattro label ce le ha gia', e che si
+   e' scritta glosse proprie, lo stesso `-f` gliele sovrascrive. Non e' un comando da
+   rilanciare per abitudine su un'istanza in esercizio.
+
+   **Il significato delle quattro sta in quella sezione e non si ricopia qui**: quello e' il documento che legge chi le usa,
+   questo e' il posto in cui si esegue il comando. **Leggila anche tu**, perche' due delle cose
+   che dice diventano azioni tue e non sue: che l'asse dell'input e' **aperto** (un valore nuovo
+   si crea su tutti i repo insieme, ed e' un comando che sai lanciare solo tu), e che la
+   descrizione di `blocking` qui sopra vale un riallineamento — non dovuto, e in ogni caso
+   `gh label edit blocking -R <owner>/<repo> --description '...'`, che tocca quella e nessun'altra.
+
+   **Se un repo dell'istanza vive senza tracker, il ripiego lo dichiari tu.** `onboarding.md`
+   dice a chi arriva di chiedertelo, e finche' non l'hai scritto da qualche parte quella
+   domanda non ha una risposta. Scrivila nell'handbook, dove l'istanza dichiara i propri
+   canali: dove si registrano le decisioni di quel repo, e chi le rilegge. Il kit non ha un
+   default da proporre, ed e' una scelta dell'org e non una convenzione che uno strumento
+   possa verificare.
+2. Clona in locale: prima `kb-meta` (umbrella), poi ogni `kb-<function>` DENTRO
+   l'umbrella (cloni annidati gitignored, NON submodule).
+3. Copia i template: `umbrella/` dentro il clone di `kb-meta`, `function-repo/` dentro
+   ogni function repo. L'umbrella porta anche `company-profile.md` (da rinominare
+   `community-profile.md` per una community) e i **due documenti derivati**:
+   **`onboarding.md`**, che e' la procedura lato collaboratore, e **`clone-update.md`**, che
+   e' cosa fare su un clone che esiste gia' quando il repo a monte e' cambiato. Viaggiano
+   dentro l'istanza per lo stesso motivo: ne' chi viene onboardato ne' chi aggiorna un clone
+   ha questo kit. Il function repo porta il suo `README.md`, controparte umana del
+   `CLAUDE.md`. Poi:
+   - **Due specie di placeholder, e vanno distinte prima di toccarli.** Quelli che
+     sostituisci tu all'istanziazione (`<org>`, `<github-org>`, `<function>`, `<domain>`,
+     `<primary-node>`, `<path-umbrella>`, `<owner>`, `<ruolo>`, `<servizi>`, `<YYYY-MM-DD>`)
+     e quelli che **devono restare**, perche' sono del lettore e li riempie lui quando
+     esegue: `<tuo-github-username>`, `<id>` nei comandi gpg, `<Nome Cognome>`, `<la tua
+     email dell'org>`, `<FPR>`, `<persona>`, `<repo>`. Sostituire i secondi produce un
+     documento che dice a tutti di usare i dati di uno.
+   - Sostituisci TUTTI i placeholder della prima specie: `<org>`, `<github-org>`, `<function>` (e
+     `<function-1>`/`<function-2>` nell'access-matrix: una colonna per function repo),
+     `<domain>` (un pattern per OGNI dominio dati), `<primary-node>`, `<nodi mirror>`,
+     `<path-umbrella>`, `<owner>`, `<ruolo>`, `<servizi>`, `<YYYY-MM-DD>`,
+     `<descrizione ...>`.
+   - Nel `.gitignore` dell'umbrella: una riga per ogni function repo.
+   - Rinomina la cartella skill in `<org>-<function>-ops` e allinea `name:` nel
+     frontmatter (DEVE coincidere col nome cartella; description su UNA riga fisica,
+     senza `:`); elimina il blocco-nota di istanziazione dentro SKILL.md.
+   - Nell'umbrella: rinomina allo stesso modo `.claude/skills/org-block/` in
+     `<org>-block`. Se l'umbrella ha già una skill scritta a mano per il ciclo di
+     lavorazione di un blocco, non sostituirla: la nota di istanziazione dentro
+     `.claude/skills/org-block/SKILL.md` dice cosa fare invece (aggiungere il blocco
+     `kit:normativo` alla skill esistente, senza fonderle).
+   - Funzione con overlay esso stesso sensibile (es. admin/finance): usa
+     `.gitattributes-encrypted-overlay` come `.gitattributes` (overlay cifrato,
+     NIENTE merge=union). **In tutti gli altri casi cancellalo dall'istanza**: e' una
+     variante, non un file in piu'.
+   - `<domain>/** filter=git-crypt` nel `.gitattributes` di un function repo **appena
+     nato** non ha con cosa essere sostituito, e non e' inerte: matcherebbe una cartella
+     chiamata letteralmente `<domain>`. Cancella la riga e rimettila (una per dominio)
+     quando il primo dominio dati esiste davvero.
+   - `credentials/`, `references/`, `_raw/`, `people/`, `orgs/`, `concepts/` si creano
+     on demand (col primo servizio o il primo ingest): non sono nel template.
+   - **`.frontmatter-rules`, `.index-rules` e `.deixis-rules`**: sono i tre file con cui un repo
+     dichiara di se' quello che `scripts/frontmatter-audit`, `scripts/index-audit` e
+     `scripts/deixis-audit` non possono sapere — quali chiavi le note devono portare, dove sta
+     l'indice dell'overlay con quali file sono sue pagine, e quali file sono strato curato. Il
+     function repo li porta tutti e tre, l'umbrella il primo e il terzo (non ha overlay).
+     **Si copiano come sono, e si eseguono DOPO IL PRIMO COMMIT** — stessa condizione di
+     `refs-audit`, e per la stessa ragione: entrambi chiedono a git quali file esistono, quindi
+     prima del primo commit `git ls-files` e' vuoto e non c'e' niente da guardare. Prima,
+     misurato: `frontmatter-audit` stampa **due `INUTILE`** su regole che presidiano benissimo, e
+     `index-audit` stampa un rilievo — «l'indice dichiarato non e' un file versionato del repo» —
+     e esce **1** su un repo istanziato correttamente. Non e' un difetto tuo e non c'e' niente da
+     correggere: e' troppo presto.
+     Dopo il primo commit, cosi' come li spedisce il kit i primi due escono a zero su un repo
+     appena istanziato, dove `concepts/` non esiste ancora — `index-audit` stampa `VUOTO`
+     sull'indice e esce 0. La riga `fresh` di `.frontmatter-rules` arriva commentata proprio per
+     non rompere quello zero: il segnaposto `<YYYY-MM-DD>` una data non e', e il commento accanto
+     dice quando toglierla. **Il terzo file no, e su un function repo esce 3**: uno strato curato in
+     chiaro un repo appena nato non ce l'ha ancora, perche' il dominio dati e' git-crypt e le
+     cartelle di pagine nascono col primo ingest. Non e' un difetto tuo e non c'e' niente da
+     correggere: diventa 0 quando dichiari la prima area, e un'area si dichiara **dopo** la
+     passata sull'esistente. Sull'umbrella invece esce a zero, perche' i due documenti che
+     dichiara — `access-matrix.md` e `company-profile.md` — il template li spedisce.
+     Quello che aggiungi tu viene dopo, e il `CLAUDE.md` del function repo dice cosa e
+     quando, nella sezione «Che cosa questo repo dichiara di se'». Senza uno dei tre file lo
+     strumento corrispondente esce **3** stampando `NON HO GUARDATO`, che non e' un pass.
+   - **`triage.json`, se questa istanza fa triage.** Non e' un file del template e il kit non
+     ne spedisce nessuna copia: lo scrive l'host, ed e' cio' che dice alla skill di triage
+     quali repo esistono e cosa ciascuno accetta. La convenzione e' la root dell'umbrella, la
+     stessa cartella in cui ogni persona creera' sul proprio clone lo staging `_triage/` —
+     quello **non lo crei tu**: e' gitignored, quindi non arriva col clone, e lo crea il passo
+     «Il materiale in ingresso» di `onboarding.md`. **Forma e chiavi stanno in `triage/references/manifest.md`**, che
+     per ognuna dice anche perche' non e' derivabile; qui non si ricopiano, perche' una copia
+     della tabella sarebbe sbagliata dal primo cambiamento che nessuno le riporta.
+
+     **Se questa istanza il triage non lo usa, non creare il file.** Il passo «Il materiale
+     in ingresso» di `onboarding.md` si apre con `ls triage.json` e legge l'assenza come «o
+     questa istanza il triage non lo usa, e hai finito; o lo tiene altrove»: un manifest
+     vuoto da compilare rende falsi tutti e due i rami, e chi si onboarda comincia a
+     triagiare su un manifest che non dice niente.
+
+     **E se lo tieni altrove, dillo a chi onboardi.** Quel passo manda a chiedertelo apposta,
+     perche' dove sta il manifest e' una decisione dell'istanza e non una convenzione del
+     kit: senza la tua risposta l'assenza resta ambigua per chi legge.
+4. In ogni repo: `git-crypt init` + `git-crypt add-gpg-user <KEYID dell'owner>` PRIMA
+   di aggiungere qualunque segreto.
+
+   **La verifica che conta e' una sola, e non e' `check-attr`.** `git check-attr filter --
+   <file>` legge `.gitattributes` e non sa niente di `.git/config`: risponde `git-crypt`
+   anche se git-crypt non e' installato, se `init` e' fallito o se il clone non e'
+   sbloccato. E' condizione necessaria e **non sufficiente**: fermarsi li' significa
+   committare segreti in chiaro credendo di averli cifrati, in silenzio.
+
+   Quella conclusiva guarda il blob nell'index:
+
+   ```sh
+   git config --get-regexp '^filter\.git-crypt'   # deve esistere: init ha davvero girato
+   git add <file> && git cat-file -p :<file> | head -c 9    # deve dire GITCRYPT
+   ```
+5. (Raccomandato) attiva gli hook del kit sui cloni: copia in `hooks/` i file che il kit
+   tiene nella sua cartella `hooks/` **tranne `pre-commit`** (che e' lo slot: sotto) e
+   committali, e' cosi' che arrivano a chi clona.
+   Sono due controlli con rimedi diversi: il **privacy guard** sul contenuto staged, e il
+   **rifiuto dei commit mentre un review gate tiene il repo su HEAD staccato** (in quella
+   finestra un commit atterra dove nessun branch lo seguira', e il push del branch riesce
+   senza portarlo).
+
+   **Prima di attivarli, guarda cosa c'e' gia' in `.git/hooks/`** su quel clone:
+
+   ```sh
+   ls -1 .git/hooks/ | grep -v '\.sample$'    # vuoto = nessuna delle due collisioni
+   ```
+
+   Quello che trovi li' non e' "un hook da unire": e' roba che sta per essere accecata, e
+   la strada di attivazione dipende da questo.
+
+   **Le collisioni sono due, e le cautele di una non coprono l'altra.**
+
+   La prima e' fra **due file nello stesso slot**: git tiene un solo hook per evento,
+   quindi lo slot `pre-commit` non e' del kit. Si risolve unendo, e il kit e' fatto apposta
+   per permetterlo: i controlli stanno in `hooks/kit-precommit.sh`, e `hooks/pre-commit` non
+   fa altro che invocarli.
+
+   La seconda e' fra **due directory di hook**, e la si vede solo se la si cerca:
+   `core.hooksPath` **sostituisce** la directory, non la aggiunge, quindi da quel momento
+   git smette di guardare in `.git/hooks/` **per intero**. Quello che c'era li' resta al
+   suo posto, eseguibile, e semplicemente non lo chiama piu' nessuno: nessun file
+   sovrascritto, nessun rifiuto, nessun segnale. Se `ls` sopra ha risposto qualcosa, e'
+   questa la collisione che hai davanti, e unire non c'entra: non c'e' niente da unire,
+   c'e' qualcosa che smette di girare.
+
+   **Due strade, e la seconda e' la sola che non ha la collisione di directory.**
+
+   *Se `.git/hooks/` e' vuoto*: `git config core.hooksPath hooks`, e se il repo non ha un
+   `pre-commit` suo copia anche `hooks/pre-commit` del kit, che non fa altro che invocare i
+   controlli.
+
+   *Se `.git/hooks/` contiene qualcosa*: **non impostare `hooksPath`**. Se lo slot
+   `pre-commit` li' dentro e' libero, copiaci `hooks/pre-commit` del kit; se e' occupato,
+   aggiungi al `pre-commit` che c'e' gia' le righe
+
+   ```sh
+   [ -f hooks/kit-precommit.sh ] && [ -s hooks/kit-precommit.sh ] || {
+     echo "commit rifiutato: hooks/kit-precommit.sh manca, e' vuoto o non e' un file" >&2; exit 1
+   }
+   rc=0
+   bash hooks/kit-precommit.sh || rc=$?
+   [ "$rc" -le 1 ] || echo "commit rifiutato: i controlli del kit sono usciti $rc, fuori dal loro contratto (0 si, 1 no): prova 'bash -n hooks/kit-precommit.sh'" >&2
+   [ "$rc" -eq 0 ] || exit 1
+   ```
+
+   Cosi' i controlli del kit girano e quelli che c'erano continuano a girare, e gli altri
+   strumenti che scrivono in `.git/hooks/` continuano a funzionare.
+
+   **Non e' prudenza, e sono due cose distinte.** La guardia: `bash` su un file **vuoto** esce
+   0, quindi con una copia vuota di `kit-precommit.sh` il `|| exit 1` non scatterebbe e non
+   girerebbe nessun controllo, in silenzio - ed e' la forma piu' comune di copia fallita.
+   `[ -s ]` da solo non basta perche' e' vero su una **directory**, dove `[ -f ]` e' falso.
+   La lettura del codice: il contratto di quel file e' «0 si puo' committare, 1 no», e un
+   codice diverso (2 = errore di sintassi di `bash`, cioe' una copia troncata) non vuol dire
+   «ha rifiutato lui».
+
+   `rc=0` prima e `|| rc=$?` dopo non sono un vezzo: se il tuo hook gira sotto `set -e`, un
+   comando che esce non-zero fa uscire la shell **prima** della riga dopo, quindi la diagnosi
+   non si vedrebbe mai e resterebbe a schermo la sola riga di `bash`. La forma con `||` regge
+   in tutti e due gli ambienti.
+
+   Sono le stesse due cose che `hooks/pre-commit` del kit fa da questo giro. Se non le porti
+   qui, valgono per una sola delle due strade di attivazione, cioe' non per la tua - e
+   **nessuno strumento te lo segnala**: `template-check` verifica che i controlli del kit
+   vengano invocati da qualche slot, non che tu abbia la guardia. Verificarla e' aperto
+   (`#281`), quindi finche' non lo e' questa parte si controlla a mano.
+
+   Il nome e' **relativo alla root** apposta: git esegue gli hook da li', e quelle righe devono
+   valere sia da `hooks/pre-commit` sia da `.git/hooks/pre-commit`.
+
+   `template-check` verifica che l'entry point venga **invocato**, non che il file sia identico
+   al kit: un `pre-commit` che tiene insieme i controlli tuoi e quelli del kit e' la forma
+   prevista, non una divergenza. Quello che NON verifica e' la guardia qui sopra: prescriverla
+   e controllarla sono due cose, e la seconda e' la `#281`.
+
+   **Se imposti `hooksPath`, avvisane chi usa altri strumenti su quel clone.** Gli installer
+   che non risolvono `git rev-parse --git-path hooks` scrivono in `.git/hooks/` perche' e'
+   li' che si scrive per default: dopo il passo 5 il rerun di uno di quelli riscrive il
+   proprio hook in una directory che git non guarda piu' e stampa la propria riga di
+   conferma. Protezione ricreata, protezione morta, nessun segnale. Il kit lo ha corretto
+   per se' (`install-main-guard` risolve la directory effettiva); sugli strumenti altrui
+   puo' solo avvisare.
+
+   `install-main-guard` funziona identico nelle due strade, perche' la directory effettiva
+   la risolve da solo. Se scegli `hooksPath`, l'ordine giusto e' impostarlo **prima** di
+   installare il guard: cosi' l'installer trova lo slot libero e risponde `installed:`.
+   Se lo imposti dopo, rilancia lo script, e **rimuovi il `pre-push` rimasto in
+   `.git/hooks/`**, altrimenti fra sei mesi si legge come un guard installato. In entrambi
+   i casi la verifica del guard, nel passo che lo installa dentro `onboarding.md`, e' l'unico
+   modo di saperlo davvero. (Il riferimento non porta un numero apposta: quella lista ne ha
+   gia' guadagnato uno in mezzo, e un numero scritto qui invecchia in silenzio.)
+
+   Con `hooksPath` impostato il guard finisce in `hooks/pre-push`, cioe' **dentro il
+   working tree**: e' un file generato, non del template, e il `.gitignore` lo esclude.
+   Senza quella riga resta untracked, il working tree risulta sporco e il review gate si
+   rifiuta di partire. Vale identico per `hooks/privacy-patterns.local`, la denylist
+   per-clone dei cloni non ancora migrati al path canonico `.local/privacy-denylist.txt`,
+   e anche quella riga sta nel `.gitignore` del template. C'e' arrivata dopo perche' il
+   path canonico non sporca (`.local/` e' gia' escluso) e il fallback era rimasto fuori.
+
+   **Il regime sotto cui gira il guard, e cosa questo repo contiene per costruzione, si
+   dichiarano in un file solo e committato**: `.kit-tier`, alla radice di ogni repo
+   dell'istanza. Due chiavi, e nessuna delle due e' per-clone: cio' che si dichiara qui e'
+   una proprieta' del repo, quindi vale su ogni clone di ogni persona invece di essere
+   rifatto da ciascuna.
+
+   ```sh
+   printf 'tier: private\n' > .kit-tier && git add .kit-tier && \
+     git commit -m 'privacy: dichiara il tier del repo' -- .kit-tier
+   ```
+
+   Il `commit` non e' pignoleria: finche' la dichiarazione resta **solo in staging** non
+   governa nessun commit — vale il regime pubblico, e il guard te lo dice invece di
+   lasciartelo dedurre. Committala prima di committare altro.
+
+   - `tier: private` per un repo il cui contenuto **e'** materiale di lavoro su persone:
+     al commit i detector di dati personali (`email`, `ipv4`) non girano piu'. Restano
+     `private-key` e la denylist per-clone, che non li sposta nessun tier. `tier: public`,
+     o nessun file, e' il comportamento di sempre.
+   - `allow: <valore>` per un repo che resta pubblico ma contiene per costruzione qualcosa
+     che i detector segnalano — il caso del passo qui sotto: la tabella dei key holder
+     porta indirizzi del dominio dell'org, e il layer generico rifiuta ogni indirizzo fuori
+     dai domini di esempio. Una riga per valore, **letterale**, scritto come compare nel
+     file (niente `\.`, niente regex: l'escape e l'ancoraggio li mette lo strumento).
+
+   ```sh
+   printf 'tier: public\nallow: @<dominio-di-posta-dell-org>\n' > .kit-tier && git add .kit-tier && \
+     git commit -m 'privacy: dichiara il tier del repo' -- .kit-tier
+   ```
+
+   Vale anche qui, e qui morde di piu': un `allow:` che sta solo in staging **non esenta**,
+   quindi il valore che hai appena dichiarato torna come `leak: email` e il rimedio generico
+   stampato sotto ti manda a dichiarare cio' che hai gia' dichiarato.
+
+   La regola in una frase: un valore dichiarato esenta un indirizzo o un IP che **finisce**
+   con quel valore, e davanti al valore ci puo' stare solo la parte locale di un indirizzo.
+   «Finisce» e' dell'indirizzo e non della riga: un indirizzo e un IP terminano sempre con una
+   lettera o una cifra, quindi il punto che chiude la frase non ne fa parte.
+   **Estende** l'allow dei detector che ne hanno gia' uno (`email`, `ipv4`), non lo
+   sostituisce: gli indirizzi di ogni altro dominio restano bloccati, e cosi' i domini piu'
+   lunghi che cominciano con quello dichiarato e un secondo indirizzo attaccato al primo.
+   `private-key` non ne ha uno e non diventa esentabile, perche' non esiste una chiave privata
+   che sia contenuto.
+
+   La dichiarazione sta li' e non dentro `hooks/privacy-precheck.sh` perche' quel file il
+   kit lo confronta **byte per byte**: un allow scritto la' dentro sarebbe un `DIVERGE`
+   permanente. Senza dichiarare niente le uscite sono tre e sono tutte sbagliate, e conviene
+   saperlo prima di prenderne una: `--no-verify` a ogni commit che tocca quelle righe, cioe'
+   un guard installato che non protegge piu'; la divergenza permanente; oppure non compilare
+   la tabella dei key holder che il passo qui sotto chiede.
+6. Compila `access-matrix.md` (ruoli × repo × servizi) PRIMA di collocare credenziali
+   condivise, **inclusa la tabella dei key holder**: git-crypt registra fingerprint, non
+   persone, e senza quella tabella un offboarding non sa quale chiave rimuovere. Regola access-lattice: una credenziale usata da più funzioni va nel repo
+   meno privilegiato tra quelli la cui audience la usa.
+7. MCP: oggi la config si scrive a mano (`.mcp.json` cifrato nel repo per gli agenti
+   CLI; config per-istanza sul gateway per gli agenti gateway). Il generatore da fonte
+   unica `harness.json` è previsto dal design (ADR 0002 D5.2) ma NON è ancora nel kit.
+8. Onboarding delle persone, due documenti per due audience: `docs/onboarding-owner.md`
+   nel kit (cosa fai tu: verifica della chiave, concessione, registro key holder) e
+   `onboarding.md` nell'handbook dell'istanza (cosa fa la persona sul suo nodo).
+   Quando il kit aggiorna il template, ricopia il secondo: porta in fondo la data della
+   versione da cui deriva, e il `CHANGELOG.md` del kit dice cosa e' cambiato in mezzo. Audit periodico dell'overlay: `scripts/ingest-audit`;
+   riferimenti non risolvibili: `scripts/refs-audit`.
+
+## Quale profilo per il function repo: vault o embedding
+
+Questo template istanzia il profilo **vault** (ADR 0003, Decisione 2): overlay a tier-root
+con `index.md`/`log.md` minuscoli, wikilink, git-crypt, skill `<org>-<function>-ops`. È il
+profilo giusto quando il repo è letto da umani (Obsidian) e da agenti CLI.
+
+Se invece il function repo è la **knowledge source di un'istanza agente** che recupera per
+embedding (memory search a scope non ricorsivi), il profilo canonico è **embedding**: file
+di indice pivot in maiuscolo, manifest di configurazione della wiki, marker di provenienza
+per riga, nessuna skill di repo, tipicamente niente git-crypt perché il contenuto è
+destinato alla pubblicazione mediata. Quel profilo NON è renderizzato da questo kit: lo
+governa il template dell'agente che lo consuma (ADR 0003, Decisione 2). Entrambe le forme
+esistono in produzione nell'ecosistema di origine.
+
+Non è un pezzo mancante in attesa di essere scritto, è un confine, e resta tale finché non
+esiste un'istanza che lo usa. Ogni correzione utile arrivata a questo kit è venuta da
+un'istanza in funzione, mai da una progettazione a tavolino: un template embedding scritto
+adesso sarebbe l'unica parte del kit che nessuno può smentire.
+
+Criterio: chi consuma il repo? Umani più agenti CLI → vault. Un'istanza agente con
+retrieval per embedding → embedding. Non mescolare i due profili nello stesso repo.
+
+## Tre classi di file, e il contratto di ciascuna
+
+Quello che il kit spedisce non si tratta tutto allo stesso modo, e la classe di un file
+decide **se lo si puo' correggere a mano**. E' la distinzione che sta dietro alle tre
+modalita' di confronto di `template-check`, ed e' meglio saperla prima di trovarsi a
+sceglierla sotto pressione.
+
+| Classe | Contratto | Esempi | Cosa ne verifica `template-check` |
+|---|---|---|---|
+| **Verbatim** | si copia byte per byte, non si edita mai | `hooks/*.sh` | uguaglianza esatta |
+| **Render target** | si rigenera dal template, mai si corregge a mano; versionato nel footer | `onboarding.md`, `clone-update.md` | la versione del footer contro quella del template, **e i blocchi `kit:normativo`** |
+| **Seed** | l'istanza lo possiede dopo l'istanziazione e lo fa suo | `CLAUDE.md`, `README.md`, `access-matrix.md` | presenza del file, e presenza dei blocchi `kit:normativo` |
+
+La conseguenza che costa di piu' se la si ignora: **una riga scritta a mano dentro un render
+target sparisce alla rigenerazione successiva, senza lasciare traccia di essere esistita.**
+Quindi se una copia materializzata dice qualcosa di sbagliato, si corregge il template e si
+rigenera; se la correzione serve subito, la si scrive in un **seed**, che l'istanza possiede,
+e si apre una issue qui per il render target.
+
+Sui seed vale il contrario: il kit ci mette il minimo indispensabile, perche' tutto quello che
+scrive li' l'istanza lo riscrivera'. Cio' che deve arrivare **davvero** a ogni istanza va
+marcato `kit:normativo`, altrimenti resta nel template e non lo riceve nessuno.
+
+Una nota che vale per chi mantiene il kit: aggiungere un blocco normativo fa comparire un
+`MANCA BLOCCO` su **ogni istanza esistente**, finche' non lo adottano. E' voluto, ed e' il
+motivo per cui quelle voci vanno marcate `ISTANZE` nel changelog.
+
+Vale per i seed **e per i render target**, che dal 2026-08-14 hanno anch'essi un blocco
+normativo: `template-check` cerca i blocchi in tutti i markdown che il template spedisce, non
+nei soli seed. Su un render target le righe diventano quindi **due** sullo stesso file, e i
+rimedi che prescrivono non sono equivalenti: vale quello del `VECCHIO`, cioe' **rigenerare**,
+che porta dentro il blocco insieme al resto. Copiare a mano il blocco lascerebbe la copia
+indietro di versione e la riga scritta a mano sparirebbe alla rigenerazione successiva, che e'
+esattamente cio' che il contratto della classe vieta.
+
+## Blocchi normativi dentro i markdown
+
+Alcuni file del template contengono blocchi delimitati da `<!-- kit:normativo -->` e
+`<!-- /kit:normativo -->`: sono le righe che **ogni istanza deve portare**, dentro file che
+per il resto sono contenuto d'istanza (l'access matrix, per costruzione, è mezza vostra).
+`scripts/template-check` verifica che siano arrivati, confrontando il testo **marcatori
+inclusi**.
+
+Conseguenza pratica quando il kit ne aggiunge uno a un file che avete già personalizzato:
+il blocco si copia, non il file, e va copiato **con i suoi marcatori**. Una finestra `sed`
+stretta li perde e il blocco non conta.
+
+**Il comando da usare è quello che `template-check` stampa**, non uno scritto a mano: quando
+segnala `MANCA BLOCCO` stampa l'intervallo di righe del blocco che manca, marcatori
+compresi, e si esegue alla lettera dalla root del kit:
+
+```sh
+sed -n '39,69p' templates/org-annex/umbrella/CLAUDE.md   # righe di esempio: usa quelle stampate
+```
+
+Per guardare tutti i blocchi di un file c'è invece questa, e l'ancoraggio a `<!--` non è
+decorativo: senza, il pattern d'apertura combacia **anche con i marcatori di chiusura**, che
+ne contengono il testo. Ogni chiusura che l'intervallo non stia consumando come fine apre
+allora un intervallo suo, e se dopo non c'è nessun'altra chiusura quello corre fino alla fine
+del file. Succede appena una chiusura resta spaiata, che è quello che fa un esempio dentro un
+fence.
+
+```sh
+sed -n '/<!-- kit:normativo/,/<!-- \/kit:normativo/p' <template>/<file>.md
+```
+
+Restituisce **tutti** i blocchi del file, non quello che manca: per quello serve
+l'intervallo di righe qui sopra. E serve anche in un altro caso, perché questa forma un
+limite ce l'ha: un blocco scritto **tutto su una riga** (apertura, testo e chiusura insieme)
+apre l'intervallo e non lo chiude lì, perché `sed` cerca la fine a partire dalla riga dopo,
+quindi si porta dietro tutto fino alla chiusura successiva. L'intervallo di righe che
+`template-check` stampa quel blocco lo isola, perché per lui è `n,n`. Vale come regola
+generale: questa è per guardare, quella per copiare.
+
+**I dotfile di regole hanno un marcatore loro, e nella vostra copia ci arriva.** In
+`.frontmatter-rules`, `.index-rules` e `.deixis-rules` il template delimita con un commento
+`# kit:normativo` / `# /kit:normativo` le righe che ogni istanza porta uguali, e `template-check`
+confronta **quelle**, ignorando il resto del file — che è vostro, ed è il motivo per cui quei file
+esistono. Copiando il file come sta i marcatori arrivano, e va bene: sono commenti per i tre
+strumenti che leggono quei file, e nella copia dicono a chi la edita quali righe vengono dal kit.
+Non sono però **pretesi**: il confronto è sulle righe, quindi un'istanza che li toglie, o che è
+stata materializzata prima che esistessero, non diverge per questo. La ricetta `sed` qui sopra è
+ancorata a `<!--` e quei blocchi non li trova, ed è giusto così: non c'è niente da copiare a
+mano.
+
+I blocchi sono scritti in italiano accentato, come i documenti in cui atterrano. Se la
+vostra copia è stata uniformata a un'altra forma il blocco continua a contare:
+`template-check` lo segnala come `FORMA?`, che è una nota da guardare e non una divergenza.
+La tolleranza è sulle vocali accentate e sulla loro resa con l'apostrofo, quindi copre sia
+`perche'` sia `perchè` al posto di `perché`. Non è un correttore ortografico: se l'accento è
+sbagliato ve lo dice quella nota, non ve lo corregge nessuno.
+
+## Audience dei riferimenti (regola dura per chi istanzia)
+
+Tutto cio' che **viaggia dentro l'istanza** (CLAUDE.md, README, access matrix, skill,
+seed di overlay) puo' citare solo documenti che l'audience di quel repo possiede. Gli ADR
+di questo kit NON sono fra questi: chi riceve un function repo non ha il kit. Per questo i
+template spediscono le regole per esteso e non i puntatori.
+
+Quando serve citare qualcosa di interno, marcalo: "documentazione di architettura
+dell'org, non distribuita con questo repo". Un riferimento che il lettore non puo' seguire
+e che non e' marcato e' un difetto, non una nota di provenienza.
+
+Check meccanico (solo la parte verificabile): `scripts/refs-audit <repo>` del kit segnala i
+link relativi che non risolvono e i path fra backtick che escono dal perimetro del repo.
+Eseguilo **dopo il primo commit**: prima, `git ls-files` e' vuoto, lo strumento non ha
+niente da scansionare e ogni voce di `.refs-allow` sembra morta.
+
+Un token con una barra dentro puo' non essere un riferimento affatto - un blocco CIDR, una
+catena di firewall - e allora le due uscite classiche affermerebbero tutte e due il falso: non
+c'e' niente da riscrivere sul posto, perche' quello **e'** il testo, e non esce da nessun
+perimetro, perche' non e' un riferimento. Su un repo di infrastruttura non e' un caso di
+scuola: e' la maggioranza degli avvisi.
+
+Lo strumento li tratta in due modi diversi, e conviene non confonderli.
+
+- **Un blocco CIDR non produce piu' nessun avviso**: lo riconosce dalla forma, da solo, e non
+  ti chiede niente. **Non dichiararlo**, ne' in `.refs-allow` ne' in `.refs-ignore`: la voce non
+  coprirebbe niente e uscirebbe `INUTILE`. Cio' che ha tolto lo elenca in coda su una riga
+  `ESCLUSI PER FORMA`, che non e' un avviso e non entra in nessuno dei quattro conteggi: e' la
+  traccia di una scelta che non hai fatto tu.
+- **Tutto il resto che un path non e'** - una catena, un identificatore con una barra dentro -
+  resta un avviso, perche' nessuna forma lo distingue da un riferimento vero a una directory.
+  Li' c'e' la terza uscita, `.refs-ignore` nella radice del repo, un token per riga col motivo
+  accanto. Combacia sul **token intero**, non per sottostringa come `.refs-allow`: `nat/` non
+  copre `nat/PREROUTING`, e una voce che non copre piu' niente esce `INUTILE` come le altre.
+
+## Regole portanti (dettagli e razionali negli ADR del kit)
+
+- Umbrella = handbook, zero segreti (i pattern git-crypt restano armati come safety net).
+- Harness dentro il function repo che lo usa; secrets org-wide di back-office nel repo
+  admin (o equivalente), mai nella root. Regola generale (ADR 0004): lo **scope minimo
+  che possiede l'audience** — un engine multi-tenant NON si forka nel function repo, riceve
+  il puntamento per parametro; i valori **rotanti** (token OAuth, cookie di sessione) non
+  entrano nel repo, stanno nello store di nodo.
+- Overlay LLM-wiki per function repo; mai grafo cross-repo (seam espliciti repo+path).
+- Branch `u/<github-username>` per le persone, `agent/<nome>` per agenti autonomi;
+  `main` protetto, merge dopo review; trailer di provenance sui commit da agente.
+- I dotfile del template (`.gitattributes`, `.gitignore`) sono file reali: si copiano
+  così come sono. Il `.gitattributes` normalizza i fine riga a LF e marca `-text` i
+  pattern cifrati: serve se anche un solo collaboratore lavora da Windows. I tre
+  dichiarativi (`.frontmatter-rules`, `.index-rules`, `.deixis-rules`) si copiano anche loro
+  come sono, ma **crescono**: il template porta le sole righe che valgono per ogni repo, e
+  quelle sono marcate `kit:normativo` perché `template-check` possa dirvi se ve ne manca una;
+  il resto lo aggiunge il repo quando il pezzo che descrivono esiste davvero.
+- Piattaforma: il kit assume POSIX. Il vincolo duro su Windows non sono gli hook (Git
+  for Windows porta la sua sh) ma **git-crypt**, che non ha binari ufficiali: o si
+  compila o si usa WSL. Va verificato PRIMA di promettere accesso ai segreti. Il
+  symlink `.agents/skills` richiede `core.symlinks=true`, altrimenti arriva come file
+  di testo e la skill non viene scoperta.

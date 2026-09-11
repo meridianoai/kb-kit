@@ -1,0 +1,147 @@
+---
+name: org-block
+description: Executable procedure for working a block in <org>'s repos - pre-commit checks, review-gate verdict triage, and the closing checklist. Rules live in the umbrella CLAUDE.md (what a block is, session scoping, how to read the gate's verdict, when the gate is done, how things get stated in these repos); this skill only has what gets executed. Use when starting, committing, or closing a block of work in an <org> repo, or running the review gate.
+---
+
+# <org>-block
+
+La parte del ciclo di lavorazione di un blocco che si **esegue**.
+
+> Istanziazione: rinomina la cartella in `<org>-block` e allinea `name:` nel frontmatter (deve
+> coincidere col nome cartella; description su una riga). Se questo repo ha già una skill
+> scritta a mano per lo stesso scopo, non sostituirla e non rinominarla: lasciala com'è e
+> aggiungi in coda, in uno dei suoi file `.md` sotto `.claude/skills/`, i blocchi
+> `kit:normativo` di questo file, con i loro marcatori — `template-check` li cerca per
+> contenuto in tutto l'albero delle skill, non a un path fisso, quindi funziona lo stesso senza
+> fondere niente. Poi elimina questo blocco (ma non i blocchi `kit:normativo` più sotto).
+
+## Cosa non c'è qui
+
+Le regole stanno nel `CLAUDE.md` di questo repo, l'umbrella: cos'è un blocco e lo scoping delle
+sessioni, come si legge il verdetto del review gate, quando il gate ha finito, come si afferma
+qualcosa in questi repo. Questa skill non le ricopia: se leggendo qui sembra mancare una
+regola, sta nel `CLAUDE.md`; se manca anche lì, si aggiunge lì e non qui.
+
+Le convenzioni proprie di quest'org — chi possiede il merge, come si citano le issue a monte —
+non sono qui: sono decisioni dell'org, non del kit, e vivono dove l'org le ha scritte. Le
+**label di stato** invece no: quelle le prescrive `onboarding.md`, che le raggruppa per assi e
+dice a quali condizioni all'asse aperto si aggiunge un valore.
+
+## 1. Prima di committare
+
+Dalla radice del repo su cui stai lavorando. `<kit>` è il clone del kit di architettura di
+quest'org, che non viaggia con questo repo: chi non lo ha chiede a chi lo ha onboardato di
+eseguire questi comandi al posto suo.
+
+```sh
+python3 <kit>/scripts/template-check .
+python3 <kit>/scripts/refs-audit .
+python3 <kit>/scripts/frontmatter-audit .
+python3 <kit>/scripts/index-audit .
+python3 <kit>/scripts/deixis-audit .
+```
+
+`refs-audit` si legge in due colonne: zero avvisi non basta, una voce di `.refs-allow` o di
+`.refs-ignore` che non copre più niente esce `INUTILE` e va tolta.
+
+Gli ultimi tre leggono le regole che il repo dichiara di sé, non le portano dentro: le trovano
+in `.frontmatter-rules`, `.index-rules` e `.deixis-rules` nella radice, e il `CLAUDE.md` del
+function repo dice cosa ci va, nella sezione «Che cosa questo repo dichiara di sé». Come si
+leggono:
+
+- **uscita 3 non è un pass**: vuol dire che il file di regole manca o non dichiara nessuna
+  regola (c'è ma è tutto commenti), cioè che non è stato guardato niente. L'eccezione è un repo
+  **senza overlay** — l'umbrella, e ogni altro che overlay non ne abbia: lì `index-audit` esce 3
+  per costruzione e non chiede nulla, perché non c'è nessun indice da confrontare con nessuna
+  pagina.
+- **la riga di riepilogo ha più di una cifra, e servono tutte.** Zero rilievi con una regola o
+  un prefisso `INUTILE` accanto è una dichiarazione da correggere, non un giro pulito; e un
+  perimetro a zero — nessun file preso da nessuna regola — è un giro che non ha guardato niente
+  e che l'exit code non distingue da un repo a posto.
+- **`VUOTO` su un indice** è un overlay inizializzato e mai popolato: uscita 0, stato legittimo,
+  e resta scritto perché «nessun rilievo» non si legga come «ho guardato e va bene».
+- **`deixis-audit` su un function repo appena nato esce 3**, e non è un difetto: uno strato
+  curato in chiaro non ce l'ha ancora. Diventa 0 quando dichiari la prima area, e un'area si
+  dichiara **dopo** la passata sull'esistente — uno standard non blocca su un corpus che lo
+  precede. Il suo riepilogo porta anche gli **esenti per data nel nome**: un audit datato non è
+  un rilievo, e il conteggio sta lì perché «0 rilievi» accanto a sette esenti non è lo stesso
+  verdetto di «0 rilievi» accanto a zero.
+
+<!-- kit:normativo -->
+**Se riscrivi a macchina una sezione di testo, conta prima e dopo.** Un riflow automatico che
+cerca «il paragrafo fino alla riga vuota» applicato a un elenco puntato senza righe vuote fonde
+le voci in una sola, e non lo dice: lo strumento esce pulito, il contenuto è sparito. Prima di
+fidarti di una riscrittura automatica su un elenco, conta le voci prima e dopo e verifica che
+il numero coincida.
+<!-- /kit:normativo -->
+
+## 2. Il gate, e il triage del verdetto
+
+Prima di lanciarlo dichiara criterio d'uscita e tetto ai giri: il `CLAUDE.md` dice come, nella
+sezione «Quando il gate ha finito».
+
+```sh
+<kit>/scripts/review-gate --branch u/<github-username> <repo>
+```
+
+Impiega qualche minuto: lancialo in background. Poi:
+
+<!-- kit:normativo -->
+```sh
+grep -e '\[FAIL\]' -e '\[WARN\]' -e '\[UPSTREAM\]' -e 'VERDICT' -e 'COPERTURA' -e '^review-gate: ' <output>
+```
+
+- `VERDICT: FAIL` → correggi i `[FAIL]`, e solo quelli. Rilancia.
+- `VERDICT: PASS` (uscita 0, oppure 3 = mergia chi possiede il repo) → **questo giro** è
+  passato; se è il primo, il blocco non è chiuso: ne resta uno con l'altro provider, e come si
+  lancia lo dice il `CLAUDE.md`, sezione «Quando il gate ha finito». I `[WARN]` si smistano
+  secondo il `CLAUDE.md`, sezione «Come si legge il verdetto del review gate».
+- `[UPSTREAM]`, sotto qualunque verdetto → rilievi su ciò che il kit ti spedisce e tu non
+  possiedi: i file copiati byte per byte, e le righe che stanno dentro un blocco normativo,
+  che il gate dichiara come `<file>:<prima>-<ultima>`. Non si correggono qui, si aprono come
+  issue sul tracker del kit. Stessa sezione del `CLAUDE.md`. Il filtro qui sopra li cerca
+  apposta: senza, spariscono. Le ultime due voci del filtro cercano la **copertura** e le
+  righe che il gate stampa di suo, che marcatore non ne hanno: senza, sparirebbero uguale, ed
+  è la stessa ragione. Quello che il filtro ti dà sono le righe col marcatore; i
+  conteggi e gli elenchi completi stanno nelle sezioni del gate e nelle note sotto
+  `== ESITO`, che si leggono per intero.
+- `[FAIL]` → un `[FAIL]` nomina **un'occorrenza**, non l'inventario della sua classe: prima di
+  correggere cerca la stessa specie su **tutto il diff**, non nel solo file segnalato. Il
+  reviewer dichiara in coda a ogni `[FAIL]` se l'ha cercata altrove e con quale esito; se
+  quella coda manca, cercala tu. Correggerne una per giro consuma il tetto un'istanza alla
+  volta, e a ogni giro l'output sembra dire «ne restava una».
+- **La copertura**, e compare solo sopra i 60.000 byte di diff, dove il gate consegna il diff
+  per path invece di incollarlo. Lì il reviewer scrive, prima del verdetto, una riga
+  `COPERTURA: aperti <n>/<N> file del manifesto — non aperti: ...`: leggila, perché è quella
+  che dice **dove non è arrivato**. Tre cose il gate le stampa da sé, e sono tre perché
+  mandano a guardare in posti diversi: se quella riga **manca**, se il suo `<N>` non è quello
+  del manifesto **consegnato**, e se è scritta in una forma che il gate **non sa rileggere**.
+  Nessuna delle tre cambia il verdetto e nessuna delle tre è un difetto del tuo branch:
+  cambiano come si legge il `PASS`, che lì vuol dire «non giudicato su tutti» e non «tutti
+  guardati». Se ti serve la copertura piena, rilancia.
+- Uscita 2, senza `VERDICT:` → il gate non ha giudicato: si legge il messaggio, che nomina la
+  causa.
+- Uscita 4, senza `VERDICT:` → non c'era niente da riesaminare: nessun branch avanti a `main`,
+  oppure diff vuoto. Capita lanciandolo prima di committare o dal branch sbagliato. Un
+  controllo che legge l'exit code deve distinguerla da un `PASS`: non è un giudizio.
+<!-- /kit:normativo -->
+
+## 3. La lista di chiusura
+
+```sh
+git status --short                                             # vuoto
+git -C <ogni-repo-toccato> fetch origin main
+git -C <ogni-repo-toccato> rev-list --count main..origin/main   # 0 = main locale allineato
+```
+
+Poi le domande che non hanno un comando. Cosa rispondere lo dice il `CLAUDE.md`, sezioni
+«Quando il gate ha finito» e «Come si afferma qualcosa in questi repo»; qui si controlla solo
+che siano state poste.
+
+1. Criterio, tetto e giri effettivi sono nel commento che chiude il blocco?
+2. La PR è mergiata, o il merge è stato proposto a chi possiede il repo?
+3. Quello che è saltato fuori per strada è diventato una issue o una nota dell'org, invece di
+   essere assorbito nello stesso blocco?
+4. Lo sweep sui residui è stato fatto, e si è detto cosa ha trovato?
+5. Le memorie o il journal riflettono lo stato finale?
+6. Il prossimo blocco è stato nominato, senza iniziarlo?

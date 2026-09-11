@@ -1,0 +1,368 @@
+#!/usr/bin/env python3
+"""deixis-audit - i deittici temporali nello strato curato di un repo.
+
+ADR 0008 D3 vieta nel curato «nessun deittico che abbia bisogno del momento in cui e' stato
+scritto», e il blocco normativo che quella regola spedisce viaggia dentro ogni istanza. Fino
+al 2026-09-05 a presidiarla c'era solo il reviewer del gate, una parola alla volta e al
+prezzo di un giro: e' la classe piu' ricorrente del corpus misurato - **37 commit** dei repo
+che usano questo kit registrano un rilievo del gate su un deittico. Il conto e' per commit e non
+per rilievo, ed e' un minimo: un rilievo corretto senza che il commit lo nomini non ci sta
+dentro.
+
+  deixis-audit [<repo-path>]
+
+Le regole NON stanno qui: il perimetro lo dichiara il repo in `.deixis-rules`. Questo
+strumento non sa quali cartelle di un repo siano strato curato - lo sa il repo - e senza
+quel file non c'e' niente da controllare, e lo dice invece di uscire pulito.
+
+## `.deixis-rules`
+
+Una voce per riga, `#` commento (a inizio riga o preceduto da spazio). Due forme sole:
+
+    <prefisso>/     i `.md` versionati sotto quel prefisso, a QUALUNQUE profondita'
+    <path>          quel file esatto, qualunque sia l'estensione
+
+Una voce e' la RIGA intera, ripulita degli spazi ai bordi e del commento: **uno spazio dentro
+un path non e' un errore di sintassi**. Su un function repo reale ci sono tredici path tracciati
+con uno spazio dentro, e una voce che li dichiarasse faceva uscire 2 l'audit intero - cioe' un
+nome legittimo spegneva il controllo su tutte le altre aree, non solo sulla propria. Il prezzo:
+una voce scritta male non viene rifiutata, esce `INUTILE`, che e' la riga che dice «questa non
+presidia niente».
+
+Il prefisso e' **ricorsivo**, al contrario di quello di `.index-rules`: li' la ricorsione
+tirerebbe dentro `_raw/`, che sta fuori dal grafo; qui `_raw/` non si dichiara affatto,
+perche' la dichiarazione e' POSITIVA. Una lista di esclusioni copre i casi a cui si e'
+pensato il giorno in cui la si e' scritta; un elenco di cio' che e' curato lo scrive chi il
+repo ce l'ha.
+
+Il rovescio, e va saputo: **una cartella curata che nessuna voce dichiara non viene
+guardata**, e nessuna cifra lo dice. E' lo stesso contratto di `.index-rules`, e si paga
+allo stesso modo, aggiungendo la riga quando la cartella nasce. In cambio l'adozione e'
+graduale: uno standard non blocca su un corpus che lo precede (ADR 0008 D3), quindi un'area
+si dichiara **dopo** la passata sull'esistente, non prima.
+
+Una voce che non seleziona nessun file versionato esce `INUTILE`, come in `refs-audit` e in
+`frontmatter-audit`.
+
+## I termini, e perche' l'elenco e' questo
+
+Elenco **chiuso**. Un registro che cresce diventa gusto (ADR 0008 D3), e qui varrebbe due
+volte: ogni termine in piu' e' un falso positivo in piu' su testo conforme, che e' la
+direzione dell'errore che non si fa notare come errore.
+
+Sta dentro lo strumento e non in `.deixis-rules` perche' e' la REGOLA, che il kit spedisce
+uguale a tutti; il perimetro e' del repo. Le due cose si dichiarano in due posti apposta.
+
+`domani` NON c'e', ed e' una scelta misurata e non una dimenticanza: l'unica occorrenza del
+corpus («altrimenti domani si scambia per una regressione») e' un futuro generico, che il
+momento in cui e' stato scritto non gli serve. Un termine la cui unica occorrenza misurata e'
+un falso positivo non entra.
+
+## Le tre esenzioni
+
+1. **Fuori dal perimetro dichiarato.** `log.md` e `_raw/` non si dichiarano, quindi non si
+   guardano: un'affermazione che porta con se' la propria data e' corretta col deittico. E'
+   una proprieta' della **disposizione** e non della dichiarazione positiva: nel layout che il
+   kit spedisce `_raw/` sta alla radice, quindi nessun prefisso di area lo raggiunge; un repo
+   che mettesse del materiale grezzo DENTRO un'area dichiarata se lo vedrebbe scandire, e li'
+   la difesa e' non dichiarare quell'area o spostare il materiale.
+2. **Il documento datato nel nome.** Un audit, un verbale, uno snapshot: chi legge
+   `2026-07-29-dns-audit.md` la data ce l'ha prima di aprire il file. E' la terza classe che
+   la clausola di ADR 0008 D3 implica e che il suo elenco non nominava (#208), e senza di
+   essa una passata alla lettera peggiora sette testi per sistemarne due - misurato su
+   un'istanza. Il conteggio degli esenti sta nella riga di riepilogo: `0 rilievi` accanto a
+   7 esenti non e' lo stesso verdetto di `0 rilievi` accanto a zero.
+3. **Il termine CITATO invece che usato.** La regola stessa cita «adesso» e «ieri» come
+   esempi, e un detector che si autosegnala si spegne al primo giro. Sono citazione: le
+   virgolette basse, le virgolette doppie, un code span fra apici inversi e un blocco di
+   codice recintato. **Le virgolette singole no**: in italiano l'apostrofo e' ovunque, e
+   trattarle come citazione spegnerebbe il controllo su meta' del testo.
+
+Exit: 0 pulito, 1 almeno un rilievo, 2 uso o regole illeggibili, 3 nessuna voce dichiarata
+(NON HO GUARDATO: non e' un pass).
+
+Le **voci inutili non cambiano l'exit code**, come in `refs-audit` e `frontmatter-audit`:
+stanno nella riga di riepilogo e basta.
+"""
+import datetime, os, re, subprocess, sys
+
+# `una_riga`, `_escape` e `CTRL` sono la QUINTA copia: le altre quattro stanno in `refs-audit`,
+# `template-check`, `frontmatter-audit` e `index-audit`, e la suite le presidia tutte nello stesso test
+# (`test_la_classe_CTRL_copriva_meno_di_quello_su_cui_splitlines_spezza`). Estrarle in un
+# modulo condiviso resta la #456, cioe' una decisione di merito che non si prende qui.
+CTRL = re.compile(r"[\x00-\x1f\x7f\u0085\u2028\u2029]")
+
+# I termini. Ognuno e' `(etichetta, regex)`, e l'etichetta e' quella che il rilievo stampa:
+# chi legge deve sapere QUALE termine ha fatto scattare la riga, non solo che qualcosa l'ha
+# fatta scattare.
+TERMINI = [
+    ("adesso", re.compile(r"\badesso\b", re.I)),
+    ("oggi", re.compile(r"\boggi\b", re.I)),
+    ("ieri", re.compile(r"\bieri\b", re.I)),
+    ("avverbio di tempo",
+     re.compile(r"\b(?:attualmente|tuttora|finora|sinora|recentemente|ultimamente)\b", re.I)),
+    ("di recente", re.compile(r"\bdi recente\b", re.I)),
+    ("per ora", re.compile(r"\bper ora\b", re.I)),
+    # `al momento DI` non e' un deittico temporale: «al momento di scrivere il file», «al
+    # momento del deposito». La coda si esclude, o il termine prende un uso legittimo che
+    # nel corpus e' piu' frequente di quello vietato.
+    ("al momento",
+     re.compile(r"\bal momento\b(?!\s+(?:di|del|della|dell'|dei|degli|delle|in cui))", re.I)),
+    ("stato attuale",
+     re.compile(r"\b(?:in questo momento|allo stato attuale|al momento attuale)\b", re.I)),
+    # `file allegato` e non `il file allegato`: ADR 0008 D3 scrive l'esempio con l'articolo, e
+    # prenderlo alla lettera lasciava scoperto «nel file allegato», che e' la forma piu'
+    # frequente. Trovato dal controllo positivo su questa voce, non da una rilettura.
+    ("allegato", re.compile(r"\b(?:file allegato|in allegato|l'allegato)\b", re.I)),
+    ("rinvio fuori dal documento", re.compile(r"\bcome (?:dicevo|detto) sopra\b", re.I)),
+]
+
+# Un nome che porta la propria data. `\d{4}-\d{2}-\d{2}` ovunque nel BASENAME, non solo in
+# testa: `verbale-2026-07-29.md` porta la data quanto `2026-07-29-verbale.md`. E la data si
+# valida contro il CALENDARIO: `2026-13-45-nota.md` rispetta la forma e non e' una data, quindi
+# esentava un file intero - cioe' spegneva il controllo su quel documento - per una stringa che
+# al lettore non dice nessuna data. Rilievo del gate; e' la stessa specie corretta poche righe
+# prima in `frontmatter-audit`, non cercata nel meccanismo gemello.
+NOME_DATATO = re.compile(r"\d{4}-\d{2}-\d{2}")
+
+
+def nome_datato(basename):
+    """True se il nome porta una data VERA, non solo la sua forma."""
+    for m in NOME_DATATO.finditer(basename):
+        try:
+            datetime.date.fromisoformat(m.group(0))
+        except ValueError:
+            continue
+        return True
+    return False
+COMMENTO = re.compile(r"(?:^|\s)#")
+# Le tre forme di citazione, piu' il blocco recintato. Le virgolette singole restano fuori:
+# in italiano l'apostrofo e' ovunque e le prenderebbe come apertura.
+# Il code span si delimita con UNA o PIU' spighette e si chiude con lo stesso numero (e' la
+# regola di CommonMark): con `` `[^`]*` `` un `` ``adesso`` `` restava scoperto, cioe' il
+# detector scattava proprio sulla forma che l'esenzione 3 promette di coprire. Resta pero'
+# **entro la riga**, e non e' pigrizia: lasciandolo attraversare gli a-capo, una spighetta
+# spaiata si accoppia con una lontana e zittisce tutto quello che sta in mezzo. Misurato su un
+# corpus reale: 52 rilievi diventavano 29, cioe' il detector taceva su ventitre' usi veri, che
+# e' la direzione in cui un controllo sbaglia senza farsi notare.
+#
+# Le virgolette basse invece attraversano l'a-capo, perche' una citazione lunga si manda a capo
+# e con `[^»\n]*` tornava a essere un uso - ma **non una riga vuota**: una citazione non
+# attraversa un cambio di paragrafo, e quel limite e' cio' che impedisce a un `«` spaiato di
+# mangiarsi il resto del documento.
+CITAZIONE = re.compile(r"«(?:[^»\n]|\n(?!\s*\n))*»"
+                       r"|(?P<t>`+)(?:(?!(?P=t))[^\n])*(?P=t)"
+                       r'|"[^"\n]*"')
+# Il recinto: il carattere di apertura e la sua lunghezza decidono la chiusura, e un `>` in
+# testa non lo annulla. Con un toggle solo, un ``` dentro un blocco ~~~ lo CHIUDEVA, e da li'
+# in poi il file veniva letto al rovescio; e un recinto dentro una citazione markdown non
+# veniva riconosciuto affatto, quindi il suo contenuto finiva sotto i termini.
+#
+# **Il rientro e' libero, e in questo CommonMark non si segue**, che li' ammette al massimo tre
+# spazi. La ragione e' la direzione dell'errore: un recinto dentro una voce di elenco e'
+# rientrato di piu' di tre, e con il limite non verrebbe riconosciuto - cioe' il suo CODICE
+# finirebbe sotto i termini, che e' un falso positivo su un blocco di codice, e a un controllo
+# che ha sempre torto si risponde spegnendolo. Col rientro libero l'errore va invece verso il
+# silenzio, e solo su righe che in quel punto sono codice. Rilievo del gate, verificato e
+# tenuto: misurato sui quattro corpora reali, le due forme danno lo stesso conteggio.
+FENCE = re.compile(r"^[ \t>]*(?P<c>`{3,}|~{3,})(?P<info>.*)$")
+
+
+def _escape(m):
+    c = ord(m.group())
+    return ("\\x%02x" % c) if c <= 0xFF else ("\\u%04x" % c)
+
+
+def una_riga(testo):
+    """Un testo reso stampabile su UNA riga sola, e ricostruibile."""
+    return CTRL.sub(_escape, testo.replace("\\", "\\\\"))
+
+
+def esci_uso(messaggio):
+    """Un errore d'uso esce 2, e lo esce davvero: `sys.exit("<msg>")` uscirebbe 1, che qui
+    vuol dire «ho trovato dei rilievi»."""
+    print(messaggio, file=sys.stderr)
+    sys.exit(2)
+
+
+def ref_label(repo):
+    br = subprocess.run(["git", "-C", repo, "rev-parse", "--abbrev-ref", "HEAD"],
+                        capture_output=True, text=True)
+    sha = subprocess.run(["git", "-C", repo, "rev-parse", "--short", "HEAD"],
+                         capture_output=True, text=True)
+    b, s = br.stdout.strip(), sha.stdout.strip()
+    if not b:
+        return "non e' un clone git"
+    return "%s (%s)" % (b, s) if s else b
+
+
+def tracked_all(repo):
+    """I file versionati, chiesti a git e non alla directory: `.gitignore` e i file
+    per-clone non devono entrare nel perimetro."""
+    p = subprocess.run(["git", "-C", repo, "ls-files", "-z"], capture_output=True)
+    if p.returncode != 0:
+        esci_uso("deixis-audit: '%s' non e' un clone git (git ls-files esce %d)"
+                 % (una_riga(repo), p.returncode))
+    return sorted(os.fsdecode(x) for x in p.stdout.split(b"\0") if x)
+
+
+def leggi_voci(path):
+    """[(voce, riga)], oppure esce 2 dicendo cosa non ha capito.
+
+    Una voce che non si legge non si salta: un file di regole in parte ignorato produce un
+    perimetro piu' piccolo di quello dichiarato, cioe' meno rilievi, cioe' il verde che
+    questo strumento esiste per non dare."""
+    voci = []
+    try:
+        with open(path, encoding="utf-8") as fh:
+            righe = list(enumerate(fh, 1))
+    except (OSError, UnicodeDecodeError) as e:
+        esci_uso("deixis-audit: .deixis-rules non si legge (%s: %s)"
+                 % (e.__class__.__name__, e))
+    else:
+        for n, riga in righe:
+            m = COMMENTO.search(riga)
+            if m:
+                riga = riga[:m.start()]
+            v = riga.strip()
+            if not v:
+                continue
+            if v.startswith("/") or v.startswith("../") or v == "..":
+                esci_uso("deixis-audit: .deixis-rules:%d: la voce si legge dalla radice del "
+                         "repo e non comincia per `/` ne' esce dall'albero: %s"
+                         % (n, una_riga(v)))
+            voci.append((v, n))
+    return voci
+
+
+def seleziona(voce, versionati):
+    """I file versionati che una voce prende."""
+    if voce.endswith("/"):
+        # `.lower()` e non `.endswith(".md")` nudo: un `NOTA.MD` restava fuori dal perimetro
+        # senza che la voce risultasse INUTILE, cioe' un buco che nessuna cifra dichiarava.
+        return [r for r in versionati
+                if r.startswith(voce) and r.lower().endswith(".md")]
+    return [r for r in versionati if r == voce]
+
+
+def occorrenze(testo):
+    """[(riga, etichetta, termine, contesto)] - i termini USATI, non quelli citati.
+
+    Il mascheramento gira sul testo INTERO e non riga per riga, perche' una citazione fra
+    virgolette basse puo' andare a capo; poi si ritaglia per riga. Sostituisce con spazi invece
+    di cancellare, e conserva gli a-capo, perche' `splitlines()` del testo mascherato deve
+    restare allineato con quello dell'originale: cancellando, i numeri di riga stampati
+    scivolerebbero. Il contesto stampato viene dalla riga VERA, non da quella mascherata."""
+    fuori = []
+    # Le citazioni si mascherano sul TESTO INTERO e non riga per riga, perche' una «...» puo'
+    # andare a capo; poi si ritaglia per riga, cosi' i numeri di riga e il contesto stampato
+    # restano quelli del file. Il mascheramento sostituisce con spazi invece di cancellare,
+    # per non spostare le colonne.
+    def _maschera(m):
+        return "".join(" " if c != "\n" else "\n" for c in m.group(0))
+    righe_m = CITAZIONE.sub(_maschera, testo).splitlines()
+    apertura = None
+    for n, riga in enumerate(testo.splitlines(), 1):
+        f = FENCE.match(riga)
+        if f:
+            c = f.group("c")
+            if apertura is None:
+                apertura = c
+                continue
+            # Si chiude solo con lo STESSO carattere, almeno altrettanto lungo, e **senza info
+            # string**: e' la regola di CommonMark, e senza di essa un ```sh dentro un blocco lo
+            # chiudeva. Misurato: il codice dopo quella riga finiva sotto i termini (falso
+            # positivo) e il testo vero dopo la chiusura vera restava dentro (silenzio). Un
+            # `~~~` non chiude un ``` e viceversa.
+            if (c[0] == apertura[0] and len(c) >= len(apertura)
+                    and not f.group("info").strip()):
+                apertura = None
+            continue
+        if apertura is not None:
+            continue
+        mascherata = righe_m[n - 1] if n - 1 < len(righe_m) else riga
+        for etichetta, rx in TERMINI:
+            for m in rx.finditer(mascherata):
+                fuori.append((n, etichetta, m.group(0), riga.strip()))
+    return fuori
+
+
+def main():
+    # Un nome di file puo' non essere UTF-8, e `os.fsdecode` lo consegna come surrogato: su
+    # uno stdout strict il `print` morirebbe sul file su cui c'e' un rilievo da dare.
+    sys.stdout.reconfigure(errors="backslashreplace")
+    repo = sys.argv[1] if len(sys.argv) > 1 else "."
+    if len(sys.argv) > 2:
+        esci_uso("deixis-audit: argomento di troppo: %s (l'uso e' "
+                 "`deixis-audit [<repo-path>]`)" % una_riga(sys.argv[2]))
+    if repo.startswith("-"):
+        esci_uso("deixis-audit: '%s' non e' un path (questo comando non prende opzioni)"
+                 % una_riga(repo))
+
+    versionati = tracked_all(repo)
+    print("== deixis-audit: %s @ %s =="
+          % (una_riga(os.path.basename(os.path.abspath(repo))), una_riga(ref_label(repo))))
+    rules_path = os.path.join(repo, ".deixis-rules")
+    if not os.path.exists(rules_path):
+        print("NON HO GUARDATO: nessun `.deixis-rules` nella radice del repo.")
+        print("  Quali cartelle siano strato curato lo dichiara il repo, non questo")
+        print("  strumento. Senza quel file non c'e' niente da controllare, e questo NON e'")
+        print("  un verdetto pulito.")
+        sys.exit(3)
+    voci = leggi_voci(rules_path)
+    if not voci:
+        print("NON HO GUARDATO: `.deixis-rules` non dichiara nessuna voce.")
+        print("  Il file c'e' ma e' vuoto (o tutto commenti): non e' un verdetto pulito.")
+        sys.exit(3)
+
+    perimetro = {}
+    inutili = []
+    for voce, n in voci:
+        presi = seleziona(voce, versionati)
+        if not presi:
+            inutili.append((voce, n))
+        for rel in presi:
+            perimetro.setdefault(rel, voce)
+
+    rilievi = illeggibili = 0
+    esenti = []
+    non_letti = []
+    for rel in sorted(perimetro):
+        if nome_datato(os.path.basename(rel)):
+            esenti.append(rel)
+            continue
+        try:
+            with open(os.path.join(repo, rel), encoding="utf-8") as fh:
+                testo = fh.read()
+        except (OSError, UnicodeDecodeError) as e:
+            illeggibili += 1
+            non_letti.append((rel, "%s: %s" % (e.__class__.__name__, e)))
+            continue
+        for n, etichetta, termine, contesto in occorrenze(testo):
+            print("RILIEVO %s:%d  %s: %s"
+                  % (una_riga(rel), n, una_riga(etichetta), una_riga(contesto)))
+            rilievi += 1
+
+    for voce, n in inutili:
+        print("INUTILE .deixis-rules:%d  `%s`: nessun file versionato, quindi la voce non "
+              "presidia niente" % (n, una_riga(voce)))
+    if esenti:
+        print("NOTA    %d file esenti perche' portano la propria data nel nome:" % len(esenti))
+        for rel in esenti:
+            print("        %s" % una_riga(rel))
+    if illeggibili:
+        # La causa NON si nomina: si nomina l'errore che il sistema ha dato. Un file in
+        # latin-1, un symlink versionato che punta a un bersaglio assente e un file a
+        # permessi 000 cadono tutti e tre in questo `except`, e attribuirli a una causa sola
+        # sarebbe un avviso che afferma cio' che nessuno ha controllato.
+        print("NOTA    %d file in perimetro non letti, con l'errore accanto:" % illeggibili)
+        for rel, motivo in non_letti:
+            print("        %s: %s" % (una_riga(rel), una_riga(motivo)))
+    print("-- deixis-audit: %d rilievi, %d voci inutili (%d file in perimetro, %d esenti "
+          "per data nel nome, %d non leggibili) --"
+          % (rilievi, len(inutili), len(perimetro), len(esenti), illeggibili))
+    sys.exit(1 if rilievi else 0)
+
+
+if __name__ == "__main__":
+    main()

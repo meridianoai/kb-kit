@@ -1,0 +1,331 @@
+#!/usr/bin/env python3
+"""refs-audit - riferimenti che il destinatario di un repo non puo' risolvere.
+
+Un file che viaggia dentro un'istanza non puo' dipendere da documenti che l'audience
+di quell'istanza non ha. Questo script controlla la parte MECCANICA della regola;
+il giudizio di audience resta umano.
+
+  refs-audit [<repo-path>]
+
+Cosa segnala:
+  ERRORE  link markdown relativo a un file che non esiste nel repo
+  AVVISO  token fra backtick che sembra un path e non risolve nel repo
+          (candidato riferimento fuori perimetro: o lo riscrivi sul posto,
+           o lo dichiari in `.refs-allow`, o - se path non e' - in `.refs-ignore`)
+  AVVISO  occorrenza di un pattern elencato in `.refs-external` (uno per riga,
+          '#' commento): i nomi dei contesti esterni noti a questo repo
+
+Tre file opzionali nella radice del repo, con ruoli distinti:
+  `.refs-external`  AMPLIA i controlli: un pattern per riga, ogni occorrenza
+                    diventa un avviso. Serve a intercettare le citazioni in
+                    prosa (un nome di contesto senza backtick), che l'euristica
+                    dei path non vede.
+  `.refs-allow`     DICHIARA i riferimenti accettati: `<pattern>  # <motivo>`.
+                    Il motivo NON e' decorativo: e' la marcatura che la regola
+                    di audience richiede, e trasforma un avviso implicito in una
+                    scelta esplicita e rivedibile. Le voci che non coprono nessun
+                    riferimento reale vengono segnalate come INUTILE: un'allowlist
+                    piu' larga del necessario silenzia in anticipo.
+  `.refs-ignore`    CORREGGE i candidati: `<token>  # <perche' non e' un path>`, un
+                    token per riga. Dice "questo non e' un path", che e' un'altra
+                    cosa da "questo path esce dal perimetro" (#377). Serve ai token
+                    che una barra ce l'hanno senza essere path e che nessuna forma
+                    chiusa riconosce - una catena `iptables` come `nat/PREROUTING`.
+                    Le voci morte escono INUTILE come quelle di `.refs-allow`.
+
+`.refs-ignore` combacia sul token INTERO, non per sottostringa come `.refs-allow`, e la
+differenza e' deliberata: il costo di questo file e' che un'istanza ci nasconda dentro i
+rilievi veri, e una voce che vale solo per la grafia esatta che nomina non puo' crescere
+oltre quella. Vale per i soli token fra backtick: il bersaglio di un link markdown e' un
+path per sintassi, non per euristica, quindi li' non si applica.
+
+Una quarta via di silenziamento non e' dichiarata da nessun file ed e' automatica: i token
+che hanno la forma di un blocco CIDR. Proprio perche' nessuno la sceglie, quello che esclude
+esce in coda su una riga `ESCLUSI PER FORMA`, con quante occorrenze copre ciascuno.
+
+I blocchi di codice fenced sono saltati: quello che c'e' dentro e' un esempio o
+un'evidenza, non un rimando che il lettore deve poter seguire.
+
+Limite dichiarato: i file cifrati sono leggibili solo su un nodo che ha la chiave.
+Altrove restano blob e non vengono controllati; lo script lo conta e lo dice, perche'
+"zero avvisi" significa cose diverse a seconda di chi lo esegue.
+
+Exit: 0 pulito, 1 almeno un errore, 2 uso.
+"""
+import os, re, subprocess, sys
+
+LINK = re.compile(r"\[[^\]]*\]\(([^)\s#]+)(?:#[^)]*)?\)")
+CODE = re.compile(r"`([^`\n]+)`")
+PATHY = re.compile(r"^(?:\.{1,2}/|[A-Za-z0-9_.-]+/)[A-Za-z0-9_./-]+$")
+# Un blocco CIDR ha una barra e non e' un path: senza questa riga usciva "fuori perimetro",
+# e nessuna delle due uscite prescritte era vera - riscriverlo sul posto non si puo' perche'
+# quello E' il testo, e dichiararlo in `.refs-allow` afferma che e' un riferimento che esce
+# dal perimetro dell'audience, e non lo e' (#377).
+#
+# La classe si chiude sulla forma, ed e' piu' STRETTA di come la #377 la descriveva. Non e'
+# "un indirizzo o un blocco CIDR": un indirizzo NUDO non ha la barra, quindi PATHY non lo
+# prende gia' oggi e una riga che lo escludesse non potrebbe mai scattare (misurato:
+# `192.0.2.1` non produce avviso; gli indirizzi negli esempi vengono dal blocco di
+# documentazione RFC 5737, che esiste per non collidere con nessuna rete vera). E non c'e' l'analogo IPv6: i due punti non stanno nella
+# classe di caratteri di PATHY, quindi `2001:db8::/32` non e' candidato gia' oggi (misurato).
+# Restava un solo caso vero, il quad puntato con prefisso.
+#
+# Gli ottetti si validano a 0-255 e il prefisso a 0-32, cioe' la classe esclusa e' ESATTAMENTE
+# un blocco CIDR IPv4 e non tutto cio' che gli somiglia. La prima stesura usava `\d{1,3}` e
+# `\d{1,2}`, e la differenza non e' teorica: un prefisso sopra 32 come `192.0.2.0/33`,
+# o un ottetto sopra 255, non fanno un blocco CIDR, quindi
+# una guardia che si chiama CIDR e li esclude lo stesso afferma di se' una cosa falsa, e
+# costringe a difenderla in prosa (rilievo del gate, giro 1).
+#
+# Questa e' l'unica delle tre vie di silenziamento che NON e' una dichiarazione per-repo:
+# `.refs-allow` e `.refs-ignore` lasciano una voce che si puo' rileggere e che esce INUTILE
+# quando smette di coprire, questa scatta da sola. Per questo cio' che toglie esce in coda su
+# `ESCLUSI PER FORMA`: senza, un token di questa forma che fosse davvero un riferimento rotto
+# spariva senza traccia e il riepilogo era IDENTICO a quello di un repo pulito - il difetto
+# della #377 rifatto specularmente, da falso positivo visibile a falso negativo invisibile
+# (rilievo di due lenti, misurato).
+_OTT = r"(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)"
+CIDR = re.compile(r"^%s(?:\.%s){3}/(?:3[0-2]|[12]?\d)$" % (_OTT, _OTT))
+# L'insieme NON e' "i caratteri di controllo": e' "tutto cio' su cui un consumatore puo'
+# spezzare una riga", e il piu' largo fra i consumatori plausibili di questo output e'
+# `str.splitlines()` di Python, che oltre ai C0 spezza anche su U+0085, U+2028 e U+2029. Un
+# `grep` non ci casca (misurato: 1 riga di sommario), un consumatore Python si' (2) - e uno
+# di quelli e' la suite di questo repo. L'elenco non si tiene aggiornato a mano: lo verifica
+# `test_la_classe_CTRL_copriva_meno_di_quello_su_cui_splitlines_spezza`.
+CTRL = re.compile(r"[\x00-\x1f\x7f\u0085\u2028\u2029]")
+
+
+def una_riga(path):
+    """Un path reso stampabile su UNA riga sola.
+
+    Un nome di file puo' contenere un newline (e' legale, git lo accetta), e una riga di
+    rilievo che lo porta grezzo non si spezza soltanto: puo' FABBRICARE una riga di
+    sommario falsa, cioe' proprio la riga da cui si legge il verdetto. Con un `grep` sul
+    sommario - il consumo che il kit prescrive - quella falsa esce per prima. Misurato con
+    un file chiamato `ok.md\n-- refs-audit: 0 errori, 0 avvisi, ... (99 file) --\nz.md`.
+
+    Non e' una regressione della citazione: e' una classe che NASCE qui. Prima quel file
+    era citato, usciva dalla scansione e non veniva stampato mai. Si escapa solo cio' su cui
+    si spezza una riga, cosi' un trattino lungo resta leggibile.
+
+    `\\x` sopra 0xFF NON si usa, e non e' un dettaglio di stile: `\\x` prende esattamente
+    due cifre esadecimali, quindi U+2028 uscirebbe `\\x2028` e si rileggerebbe come `\\x20`
+    seguito da `28`. Due path distinti diventerebbero la stessa stringa, e il nome escapato
+    non sarebbe piu' ricostruibile - cioe' il rilievo tornerebbe ambiguo proprio sui due
+    code point che questo escape esiste per coprire.
+
+    E il backslash si escapa PRIMA di tutto il resto, o la grafia nuova ricrea la stessa
+    collisione: senza, un separatore vero e un file chiamato LETTERALMENTE `ok\\u2028z`
+    uscivano tutti e due `ok\\u2028z`. La proprieta' che questa funzione promette e' che il
+    nome sia RICOSTRUIBILE, e con due sorgenti che collidono non lo e'."""
+    return CTRL.sub(_escape, path.replace("\\", "\\\\"))
+
+
+def _escape(m):
+    c = ord(m.group())
+    return ("\\x%02x" % c) if c <= 0xFF else ("\\u%04x" % c)
+
+
+def ref_label(repo):
+    """Ref su cui si sta misurando. Senza, un risultato letto da qualcun altro non e'
+    interpretabile: e' successo due volte in due giorni, su due strumenti diversi."""
+    br = subprocess.run(["git", "-C", repo, "rev-parse", "--abbrev-ref", "HEAD"],
+                        capture_output=True, text=True)
+    sha = subprocess.run(["git", "-C", repo, "rev-parse", "--short", "HEAD"],
+                         capture_output=True, text=True)
+    b = br.stdout.strip() or "?"
+    s = sha.stdout.strip() or "?"
+    return "%s (%s)" % ("HEAD staccato" if b == "HEAD" else b, s)
+
+
+def tracked_all(repo):
+    """I path VERSIONATI, chiesti con `-z` e non a righe.
+
+    `git ls-files` senza `-z` CITA i path che contengono byte non-ASCII, virgolette,
+    backslash, tab o newline: li racchiude fra virgolette ed escapa gli ottali. Una riga
+    citata non e' il path, quindi non apre e non combacia con niente (#153). Misurato su un
+    repo con le cinque forme: nudo 5 voci su 5 inutilizzabili, `-c core.quotepath=false` 4
+    su 5 (copre il solo non-ASCII), `-z` 0 su 5.
+
+    Quello che `-z` da' in piu' NON e' il caso del newline: git cita un nome col newline in
+    OGNI forma non-`-z`, quindi li' `core.quotepath=false` fallisce come sul backslash, sul
+    tab e sulla virgoletta - e' uno dei quattro, non un quinto argomento. E' che con `-z`
+    non serve nessun parser che disfi la citazione, e il delimitatore non puo' comparire in
+    un path: un NUL in un nome di file non e' rappresentabile."""
+    out = subprocess.run(["git", "-C", repo, "ls-files", "-z"], capture_output=True)
+    if out.returncode != 0:
+        sys.exit("refs-audit: non e' un repo git: %s" % repo)
+    # BYTE, e `os.fsdecode` invece di `text=True`: `-z` consegna il nome grezzo, e un nome
+    # di file puo' non essere UTF-8 (e' legale, git lo accetta). Con `text=True` quel byte
+    # faceva morire lo script con una traceback - la specie della #320, spostata dal
+    # CONTENUTO al NOME, e un guasto che la forma citata non aveva perche' git escapava
+    # tutto in ASCII. `fsdecode` e' la stessa codifica con cui Python apre i file, quindi il
+    # path che esce di qui e' usabile: i byte non decodificabili tornano tali a `open()`.
+    return [os.fsdecode(p) for p in out.stdout.split(b"\0") if p]
+
+
+def tracked(repo):
+    return [f for f in tracked_all(repo) if f.endswith(".md")]
+
+
+def in_repo(repo):
+    """Insieme dei path VERSIONATI (file e directory).
+
+    Non basta os.path.exists: in un org-annex i function repo sono cloni annidati e
+    gitignored, quindi esistono sul disco di chi li ha tutti e non esistono per chi ha
+    solo questo repo. La domanda della regola di audience e' la seconda."""
+    paths = set()
+    for f in tracked_all(repo):
+        paths.add(f)
+        parts = f.split("/")
+        for i in range(1, len(parts)):
+            paths.add("/".join(parts[:i]))
+    return paths
+
+
+def main():
+    # Un nome di file puo' non essere UTF-8, e `os.fsdecode` lo consegna come surrogato:
+    # su uno stdout strict il `print` morirebbe LI', cioe' sul file che lo strumento ha
+    # appena finito di leggere e su cui ha un rilievo da dare (misurato). Si stampa la forma
+    # escapata - visibile e non ambigua - invece di far cadere lo strumento sul nome.
+    sys.stdout.reconfigure(errors="backslashreplace")
+    repo = sys.argv[1] if len(sys.argv) > 1 else "."
+    if len(sys.argv) > 2:
+        sys.exit(__doc__)
+    def load(name):
+        out = []
+        f = os.path.join(repo, name)
+        if os.path.exists(f):
+            for line in open(f, encoding="utf-8"):
+                body = line.split("#", 1)
+                pat = body[0].strip()
+                if pat:
+                    out.append((pat, body[1].strip() if len(body) > 1 else ""))
+        return out
+
+    externals = [p for p, _ in load(".refs-external")]
+    allows = load(".refs-allow")
+    ignores = load(".refs-ignore")
+
+    used = {}
+    used_ign = {}
+    per_forma = {}
+
+    def not_a_path(token):
+        """Token dichiarato "non e' un path" in `.refs-ignore` (#377).
+
+        Si chiama DOPO `resolves()`, come `allowed()`: un token che risolve non deve
+        contare come uso, o una voce morta continuerebbe a sembrare viva."""
+        for pat, _ in ignores:
+            if pat == token:
+                used_ign[pat] = used_ign.get(pat, 0) + 1
+                return True
+        return False
+
+    def allowed(token):
+        for pat, reason in allows:
+            if pat in token:
+                used[pat] = used.get(pat, 0) + 1
+                return reason or "dichiarato in .refs-allow"
+        return None
+
+    versioned = in_repo(repo)
+
+    def resolves(path_from_root):
+        p = os.path.normpath(path_from_root).rstrip("/")
+        return p in versioned or p == "."
+
+    print("== refs-audit: %s @ %s ==" % (una_riga(os.path.basename(os.path.abspath(repo))),
+                                        una_riga(ref_label(repo))))
+    errors = warnings = declared = unreadable = 0
+    for rel in tracked(repo):
+        path = os.path.join(repo, rel)
+        try:
+            text = open(path, encoding="utf-8").read()
+        except (OSError, UnicodeDecodeError):
+            unreadable += 1  # binario o cifrato: non e' materia di questo check
+            continue
+        fenced = False
+        for n, line in enumerate(text.splitlines(), 1):
+            if line.lstrip().startswith("```"):
+                fenced = not fenced
+                continue
+            if fenced:
+                continue  # dentro un blocco di codice: e' evidenza o esempio, non un rimando
+            for target in LINK.findall(line):
+                if target.startswith(("http://", "https://", "mailto:")):
+                    continue
+                if not resolves(os.path.join(os.path.dirname(rel), target)):
+                    if allowed(target):
+                        declared += 1
+                        continue
+                    print("ERRORE  %s:%d  link non risolvibile: %s" % (una_riga(rel), n, una_riga(target)))
+                    errors += 1
+            for tok in CODE.findall(line):
+                if not PATHY.match(tok) or tok.startswith(("http", "urn:")):
+                    continue
+                if CIDR.match(tok):
+                    # un blocco CIDR non e' un path (#377), e cio' che si esclude si dichiara
+                    per_forma[tok] = per_forma.get(tok, 0) + 1
+                    continue
+                if resolves(os.path.join(os.path.dirname(rel), tok)) or resolves(tok):
+                    continue
+                if "<" in tok or ">" in tok or "*" in tok:
+                    continue  # placeholder o glob di un template
+                if not_a_path(tok):
+                    continue
+                if allowed(tok):
+                    declared += 1
+                    continue
+                print("AVVISO  %s:%d  path fuori perimetro: `%s`" % (una_riga(rel), n, una_riga(tok)))
+                warnings += 1
+            for pat in externals:
+                if pat in line:
+                    # si confronta la RIGA, non il pattern: una voce di .refs-allow
+                    # dichiara un riferimento specifico, non la classe che lo intercetta
+                    if allowed(line):
+                        declared += 1
+                        continue
+                    print("AVVISO  %s:%d  contesto esterno: %s" % (una_riga(rel), n, una_riga(pat)))
+                    warnings += 1
+    if unreadable:
+        print("NOTA    %d file non leggibili (cifrati senza chiave, o binari): su questo nodo"
+              % unreadable)
+        print("        non sono stati controllati. Lo stesso repo su un nodo con la chiave puo'")
+        print("        produrre avvisi in piu': 'zero avvisi' non e' un dato assoluto.")
+    if per_forma:
+        # L'unica esclusione che nessuno ha dichiarato: senza questa riga sparirebbe in
+        # silenzio, e un repo dove un riferimento rotto ha per caso la forma di un blocco
+        # CIDR stamperebbe lo stesso riepilogo di un repo pulito.
+        forme = sorted(per_forma.items(), key=lambda kv: -kv[1])
+        print("ESCLUSI PER FORMA " + ", ".join("%s (%d)" % (una_riga(p), n) for p, n in forme))
+    if used:
+        # Una voce che copre molte occorrenze e' larga: da li' in poi dichiara in silenzio
+        # anche cio' che non hai ancora scritto. INUTILE intercetta le voci morte, questo
+        # elenco serve a vedere le voci vive che si allargano.
+        wide = sorted(used.items(), key=lambda kv: -kv[1])
+        print("DICHIARATE " + ", ".join("%s (%d)" % (una_riga(p), n) for p, n in wide))
+    if used_ign:
+        # Non e' il gemello di DICHIARATE: li' l'elenco serve a vedere le voci che si
+        # ALLARGANO, e una voce di `.refs-ignore` non puo' allargarsi perche' combacia sul
+        # token intero. Serve all'altra meta': senza, un repo che silenzia venti token e uno
+        # che non ne silenzia nessuno stampano lo stesso sommario, ed e' il costo che la
+        # #377 nomina per questa strada.
+        vive = sorted(used_ign.items(), key=lambda kv: -kv[1])
+        print("IGNORATE " + ", ".join("%s (%d)" % (una_riga(p), n) for p, n in vive))
+    unused = ([(p, ".refs-allow", "nessun riferimento") for p, _ in allows if p not in used]
+              + [(p, ".refs-ignore", "nessun token") for p, _ in ignores if p not in used_ign])
+    for p, f, cosa in unused:
+        print("INUTILE %s  voce di %s che non copre %s: toglila" % (una_riga(p), f, cosa))
+    print("-- refs-audit: %d errori, %d avvisi, %d dichiarati, %d voci inutili (%d file) --"
+          % (errors, warnings, declared, len(unused), len(tracked(repo))))
+    print("Gli avvisi non sono difetti: sono riferimenti da riscrivere sul posto, oppure da")
+    print("dichiarare in .refs-allow con il motivo, che e' la marcatura richiesta dalla")
+    print("regola di audience. Se il token non e' un path - una catena, un identificatore")
+    print("con una barra dentro - la terza uscita e' .refs-ignore, che dice quello e non")
+    print("che il riferimento esce dal perimetro.")
+    sys.exit(1 if errors else 0)
+
+
+if __name__ == "__main__":
+    main()

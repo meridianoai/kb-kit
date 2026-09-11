@@ -1,0 +1,16 @@
+.DS_Store
+CLAUDE.local.md
+.local/
+
+# privacy: denylist privato per-clone (mai committare)
+hooks/privacy-patterns.local
+._*
+
+# hook generato per-clone da install-main-guard (core.hooksPath lo fa atterrare qui)
+hooks/pre-push
+
+# cache Python delle suite di test
+__pycache__/
+
+# worktree usa e getta creati dall'harness per isolare un subagent che scrive
+.claude/worktrees/

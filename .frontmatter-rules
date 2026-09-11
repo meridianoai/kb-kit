@@ -1,0 +1,30 @@
+# .frontmatter-rules — quali chiavi il frontmatter di questo repo deve portare.
+# Lo legge `scripts/frontmatter-audit`, che la sintassi la spiega nella propria docstring.
+#
+# Questo kit non e' una kb e non ha note. I file con frontmatter che possiede sono di tre
+# specie, e le tre regole qui sotto sono una per specie:
+#
+#   - le `SKILL.md`, dove `name` e `description` sono cio' che l'harness legge per scoprire
+#     una skill: una senza non si attiva, e non lo dice;
+#   - l'`index.md` che il template dell'overlay spedisce, che porta un frontmatter di
+#     ONTOLOGIA (`type`, `title`, `updated`) ed e' payload di un template, non un documento
+#     di questo repo. Presidiarlo qui vuol dire che un giro che glielo togliesse non
+#     arriverebbe in silenzio a ogni istanza che rigenera.
+#   - `defect.md`, il modello di segnalazione di kb-kit: GitHub legge `name` e `about` dal
+#     frontmatter per mostrarlo come issue template. Vive in
+#     `packaging/issue-template/defect.md` in questo repo e in
+#     `.github/ISSUE_TEMPLATE/defect.md` in kb-kit generato. La forma con glob e' OBBLIGATA:
+#     una regola che nominasse uno dei due path per esteso uscirebbe INUTILE nell'altro
+#     albero, dove quel path non esiste.
+#
+# Il perimetro non si tiene a mano: `test_il_kit_dichiara_le_proprie_regole_e_le_rispetta`
+# confronta i file che queste regole prendono con TUTTI i file versionati che aprono con
+# `---`. Un frontmatter nuovo che nessuna regola copre fa diventare rossa la suite, invece di
+# restare fuori senza che nessuno se ne accorga.
+#
+# `required` non implica `resolve`, `enum` ne' `fresh`, e viceversa: sono quattro vincoli
+# ortogonali. Questo repo `fresh` non lo dichiara, e non e' una dimenticanza: l'unico file
+# datato che spedisce e' l'`index.md` del template, dove `updated` e' un segnaposto.
+**/SKILL.md                                    required  name description
+templates/org-annex/function-repo/index.md     required  type title updated
+**/defect.md                                   required  name about

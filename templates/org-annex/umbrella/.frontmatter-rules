@@ -1,0 +1,33 @@
+# .frontmatter-rules — quali chiavi il frontmatter di questo repo deve portare.
+#
+# Lo legge `frontmatter-audit` del kit di architettura dell'org, che non viaggia con questo
+# repo: la sintassi la spiega la propria intestazione. Senza questo file lo strumento esce 3
+# stampando NON HO GUARDATO, non 0: un controllo che evapora in silenzio si legge come un pass.
+#
+#   <glob>  required  <chiave>...            ognuna presente e non vuota
+#   <glob>  resolve   <chiave>...            ogni valore risolve a un path versionato
+#   <glob>  enum      <chiave> <valore>...   ogni valore fra quelli elencati
+#   <glob>  fresh     <chiave>...            ogni valore e' una data, e non e' piu' vecchia
+#                                            dell'ultima modifica del file
+#
+# SI ESEGUE DOPO IL PRIMO COMMIT, come `refs-audit`: lo strumento chiede a git quali file
+# esistono, quindi su un repo senza commit la regola qui sotto esce `INUTILE` pur presidiando
+# benissimo. Non c'e' niente da correggere in quello stato.
+#
+# LA REGOLA E' MARCATA per `template-check`, che confronta le righe fra i marcatori e ignora
+# il resto del file: senza, un'istanza che non l'avesse non avrebbe nessun segnale. Copiando
+# questo file come sta i marcatori arrivano nella tua copia e restano commenti; non sono
+# pretesi, quindi toglierli non cambia niente. Le tue regole le scrivi fuori dal blocco.
+#
+# QUI C'E' UNA REGOLA SOLA, e la ragione e' che l'umbrella e' un handbook: non ha overlay,
+# quindi non ha frontmatter di ontologia, e i suoi markdown sono prosa senza intestazione. Cio'
+# che ha e' una skill, e una `SKILL.md` senza `name` o senza `description` non viene scoperta
+# dall'harness e non lo dice: e' l'unico frontmatter di questo repo che, sbagliato, fa sparire
+# qualcosa in silenzio.
+#
+# Per la stessa ragione l'umbrella non ha un `.index-rules`, mentre i function repo ce l'hanno:
+# senza overlay non c'e' nessun indice da confrontare con nessuna pagina, e li' `index-audit`
+# esce 3 a ragione. Non e' un'asimmetria da pareggiare.
+# kit:normativo
+**/SKILL.md  required  name description
+# /kit:normativo

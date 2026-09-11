@@ -1,0 +1,2275 @@
+#!/usr/bin/env bash
+# review-gate — gate di review per branch u/** e agent/** su un repo overlay LLM-wiki
+# (ADR 0002 D4). Stadio A deterministico: classifica i file del diff in tier
+# auto/human. Stadio B: review LLM sul worktree del branch, con provider, modello ed effort
+# dichiarati (REVIEW_GATE_PROVIDER/MODEL/EFFORT, default `claude`; vedi docs/gate.md, «Chi
+# produce il verdetto»). I due provider misurati non impongono la stessa cosa sull'esecuzione
+# di comandi: uno la nega, l'altro la permette e le CHIEDE di confinarla in sola lettura senza
+# rete - chiesta, non accertata: il confinamento dipende da un prerequisito dell'host che questo
+# script non verifica (vedi il ramo `codex` piu' sotto). E copre i COMANDI: gli strumenti nativi
+# della CLI, ricerca web compresa, restano fuori (#358).
+# Stadio C (--merge): se tutto tier-auto e VERDICT PASS, merge --no-ff in main + push
+# (con REVIEW_GATE_OK=1 per superare il guard pre-push di main).
+#
+# Uso: review-gate [--merge] [--branch <nome>] [<repo-path>]
+# Exit: 0 PASS (mergiato se --merge), 1 FAIL review, 2 uso/ambiente,
+#       3 richiede merge umano (file tier-human nel diff), 4 niente da riesaminare.
+set -euo pipefail
+
+# `CDPATH` neutralizzato UNA volta per tutto lo script, e non davanti a una `cd` sola: con
+# quella variabile nell'ambiente OGNI `cd` con un operando relativo puo' risolvere altrove, e
+# `cd` ne stampa il path risolto su stdout. Vale per l'argomento, e vale per le `cd` interne:
+# `git rev-parse --git-common-dir` dalla root risponde `.git`, cioe' un relativo, e bash cerca
+# in CDPATH ogni operando la cui prima componente non sia `.` o `..`. Misurato: `cd .git` con
+# CDPATH impostato finisce in un `.git` di un'altra directory. (#288)
+unset CDPATH
+
+# La radice del kit si risolve QUI, prima di qualunque `cd`, e non piu' giu' accanto agli altri
+# valori: `BASH_SOURCE[0]` e' il path con cui lo script e' stato invocato, quindi se e' RELATIVO
+# - `scripts/review-gate` dalla root del kit, che e' la forma naturale - dopo il `cd`
+# sull'argomento non risolve piu'. Misurato: `scripts/review-gate <altro-repo>` moriva con
+# `cd: scripts/..: No such file or directory` prima di dire su cosa stava per lavorare.
+# Il difetto era invisibile nel caso in cui il kit si rivede da se': senza argomento `cd "$REPO"`
+# vale `cd .`, la cwd non cambia e la riga risolveva lo stesso.
+# La posizione e' la correzione: qui sopra non c'e' nessun `cd`, e la stessa riga piu' in basso
+# dipenderebbe di nuovo da dove si trova. L'alternativa - rendere assoluto `BASH_SOURCE` e
+# lasciare la riga dov'era - e' stata MISURATA e non scartata a ragionamento: con
+# `SELF="$PWD/$SELF"` eseguito dopo il `cd`, `$PWD` e' ormai il repo bersaglio e la
+# risoluzione muore con lo stesso messaggio di prima (`cd: <bersaglio>/scripts/..: No such
+# file or directory`); spostandola prima del `cd` funziona. Chiede quindi lo stesso identico
+# invariante di questa riga, e costa una variabile in piu' senza comprare niente.
+# `pwd -P` e non `pwd`: questo valore viene confrontato con `$top`, che git restituisce
+# risolto. Con un symlink nel path del kit i due divergono e la carve-out del self-review
+# salta, cioe' il gate rifiuta di rivedere una modifica a se stesso proprio dove il progetto
+# dice che deve. Misurato: sotto una directory raggiunta via symlink, `pwd` risponde il path
+# del link e `git rev-parse --show-toplevel` quello reale. Non e' un caso di laboratorio: le
+# temporanee di macOS stanno sotto un symlink, ed e' li' che il banco costruisce il kit finto.
+# (#291)
+KIT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
+
+# `REPO` si inizializza come `MERGE` e `BRANCH`, e non e' cosmetica: senza, il ciclo la lascia
+# ereditata dall'AMBIENTE, e `REPO=- review-gate` rimetterebbe in piedi la #288 passando da una
+# strada che nessun argomento attraversa. Misurato: con `REPO=-` esportato e nessun argomento,
+# il default `${REPO:-.}` valeva `-`. (#291)
+#
+# `REPO_DATO` e' una sentinella a parte e non si deduce da `REPO`, perche' un operando puo'
+# essere la STRINGA VUOTA e allora il valore non distingue «non me l'hanno dato» da «me l'hanno
+# dato vuoto». Con `[[ -z "$REPO" ]]` come sentinella, `review-gate "" <repo>` accettava
+# l'operando vuoto in silenzio - cioe' proprio la classe che questo giro chiude - mentre
+# `review-gate <repo> ""` lo rifiutava: la guardia era asimmetrica e la sua frase, «il repo e'
+# gia' stato indicato», falsa in meta' dei casi. Il gemello in `ingest-audit` non ha mai avuto
+# questo buco perche' CONTA gli operandi (`$#`) invece di guardarne il valore, e qui si fa la
+# stessa cosa. Non e' un caso di laboratorio: la #288 nominava proprio «un `$1` vuoto in uno
+# script che chiama il gate, o una variabile non espansa».
+# Un operando vuoto DA SOLO continua a valere `.` come prima, per `REPO="${REPO:-.}"` piu'
+# sotto: e' la stessa scelta gia' dichiarata per `ingest-audit` nel settantesimo giro, e non
+# cambia qui. (rilievo della lente 4 su questo blocco)
+#
+# E per la stessa ragione il messaggio dice «questo comando prende un solo path» e non «il repo
+# e' gia' stato indicato»: la seconda afferma una cosa che il codice NON ha verificato, perche'
+# con un primo operando vuoto il repo non e' stato indicato affatto - ha vinto il default. Un
+# avviso che attribuisce il problema a una condizione che nessuno ha controllato e' esso stesso
+# un difetto, anche quando la direzione dell'errore e' prudente. (rilievo della lente 1)
+MERGE=0; BRANCH=""; REPO=""; REPO_DATO=0
+# Un argomento che comincia per `-` non e' un path e non arriva a `cd`: `cd -` non fallisce,
+# e' la scorciatoia per $OLDPWD, quindi la guardia del `cd` non scatta e il gate lavora su un
+# repo che NESSUNO HA NOMINATO. `cd -- "$REPO"` non basta: sotto bash disarma `--help` e `-P`,
+# non `-`. (#288)
+#
+# La guardia sta DENTRO il ciclo e non dopo, ed e' la #291: il ramo `*)` assegnava `REPO` a
+# ogni operando non riconosciuto e l'ultimo vinceva, quindi una flag storpiata arrivava alla
+# guardia solo se era l'ULTIMO argomento. `review-gate --merg <repo>` metteva `--merg` in
+# `REPO`, lo sovrascriveva con `<repo>`, e il gate revisionava SENZA MERGIARE senza che niente
+# lo dicesse: chi l'ha digitata crede di aver chiesto il merge. Qui ogni operando e' giudicato
+# dove si legge, quindi la posizione non conta piu' - e la guardia dopo il ciclo, che questa
+# rende irraggiungibile, e' stata tolta invece di restare come codice difeso da un commento.
+#
+# Le due guardie sotto ci sono tutte e due perche' NESSUNA CONTIENE L'ALTRA - non perche' gli
+# insiemi siano disgiunti, che sarebbe falso: `--merg <repo>` le fa scattare tutte e due, e
+# senza la prima lo prenderebbe la seconda, ma accusando `<repo>` invece di nominare la flag.
+# Quello che ciascuna ha di suo: `-*` prende `--merg` da solo, `--help`, `--`, `-P`, `-x`, cioe'
+# ogni forma a un argomento; il secondo posizionale prende `<repoA> <repoB>`, dove nessuno dei
+# due comincia per `-` e oggi vinceva il secondo in silenzio.
+# Il pattern e' `-*` e non `-|--*`, e la differenza si misura sotto `bash`: `-P`, `-L` e `-e`
+# sono forme a UN trattino che `cd` ACCETTA, quindi senza di loro nel perimetro lo strumento
+# proseguirebbe dentro `$HOME`. La tabella misurata sta accanto al test che la presidia
+# (`FORME_COPERTE` in scripts/tests/test_scripts.py); la restrizione a `-|--*` lasciava la
+# suite verde ed e' il rilievo per cui quel test esiste nella forma di adesso.
+# Quello che NON coprono: il valore di `--branch`, che si prende quello che segue anche se e'
+# una flag (`--branch --merge` mangia il merge e lascia `REPO` al default). E' un buco a parte
+# e ha una issue sua, non e' chiuso qui.
+while [[ $# -gt 0 ]]; do case "$1" in
+  --merge) MERGE=1; shift;;
+  --branch) BRANCH="$2"; shift 2;;
+  -*) echo "review-gate: '$1' non è un path, e non è una flag nota" >&2; exit 2;;
+  *) [[ "$REPO_DATO" -eq 0 ]] || { echo "review-gate: argomento di troppo: '$1' (questo comando prende un solo path)" >&2; exit 2; }
+     REPO="$1"; REPO_DATO=1; shift;;
+esac; done
+REPO="${REPO:-.}"
+# branch principale del repo (override: MAIN_BRANCH=master review-gate ...)
+MAIN="${MAIN_BRANCH:-main}"
+cd "$REPO" 2>/dev/null || { echo "review-gate: path non valido: $REPO" >&2; exit 2; }
+top=$(git rev-parse --show-toplevel 2>/dev/null) || { echo "review-gate: non è un repo git" >&2; exit 2; }
+cd "$top"
+# --- chi produce il verdetto: provider, modello, effort (#203, #230) ---
+# Meta' di un verdetto non viene da questo script: viene dal reviewer che lo stadio B
+# interroga, e fino alla #203 quella meta' non era ne' dichiarata ne' osservabile. La riga
+# `strumento: <sha>` rende un verdetto attribuibile a un commit DELLO SCRIPT; due giri
+# sullo stesso commit e sullo stesso diff potevano pero' essere revisionati da modelli
+# diversi - su nodi diversi, dopo un aggiornamento della CLI, o perche' chi lancia ha
+# cambiato il proprio default - senza che l'output lo dicesse.
+#
+# I tre campi si dichiarano qui e si stampano DUE volte: prima della review come CHIESTI
+# (`reviewer:`), dopo come MISURATI (`reviewer (misurato):`). Non sono la stessa cosa e la
+# distinzione e' il punto: il primo e' cio' che abbiamo passato alla CLI, il secondo cio'
+# che la CLI dichiara di aver usato. Dove un provider non sa dire un campo, la riga lo
+# NOMINA come non esposto invece di ometterlo - un campo assente si legge come «non c'e'
+# stato», che e' la specie di silenzio che questo file rifiuta altrove (`kit_confronto`).
+#
+# Il default resta `claude` e resta il default della CLI per modello ed effort: il kit non
+# conosce i vincoli di costo di chi lo esegue (e' l'argomento con cui la #203 scarta l'idea
+# di fissare un modello nello script), quindi dichiara senza fissare.
+# La PROVENIENZA del provider si cattura qui, prima del default, e non si deduce dopo: dopo il
+# `:-` i due casi sono indistinguibili, e una riga che dicesse «dall'ambiente» affermerebbe una
+# condizione che nessuno ha controllato - la specie di difetto che la #387 sta togliendo, rifatta
+# dentro la propria correzione (rilievo del gate, giro 2 su quel blocco).
+KIT_PROVIDER_DICHIARATO="${REVIEW_GATE_PROVIDER:+si}"
+REVIEW_GATE_PROVIDER="${REVIEW_GATE_PROVIDER:-claude}"
+REVIEW_GATE_MODEL="${REVIEW_GATE_MODEL:-}"
+REVIEW_GATE_EFFORT="${REVIEW_GATE_EFFORT:-}"
+# I due provider sono quelli MISURATI, non quelli immaginabili: per ciascuno il kit ha
+# provato, con l'output accanto, come si passa il prompt, come si estrae il verdetto senza
+# che l'eco del prompt lo falsifichi, e quali dei tre campi la CLI sa restituire (#230,
+# misure del 2026-08-12 e 2026-08-13). Un terzo valore esce 2 invece di comporre flag a
+# indovinare: una CLI dichiarata compatibile senza essere stata misurata e' esattamente il
+# modo in cui il gate smette di essere un controllo restando installato.
+case "$REVIEW_GATE_PROVIDER" in
+  claude)
+    # override con $CLAUDE_BIN; fallback ai path comuni (ssh non-login non ha il profile)
+    REVIEWER_BIN="${CLAUDE_BIN:-$(command -v claude || true)}"
+    if [[ -z "$REVIEWER_BIN" ]]; then
+      for c in "$HOME"/.local/bin/claude "$HOME"/.nvm/versions/node/*/bin/claude /usr/local/bin/claude; do
+        [[ -x "$c" ]] && REVIEWER_BIN="$c" && break
+      done
+    fi
+    [[ -n "$REVIEWER_BIN" ]] || { echo "review-gate: claude CLI non trovato (setta CLAUDE_BIN)" >&2; exit 2; }
+    # python3 si controlla QUI e non al momento dell'estrazione, che e' dove serve: il
+    # ramo estrae il verdetto da JSON, quindi senza parser il giro non puo' concludere, e
+    # scoprirlo dopo l'invocazione vuol dire aver gia' pagato una review intera per uscire
+    # 2 - $2,36 in media, cifra che NON viene da questo script (che un costo non lo ha mai
+    # stampato prima di adesso) ma dalla misura fatta a mano sui transcript il 2026-08-13.
+    # Qui il controllo costa zero e cade prima che si componga il prompt (rilievo del gate
+    # su questo blocco: la prima stesura lo faceva dopo, e attribuiva la cifra a se stesso).
+    command -v python3 >/dev/null || {
+      echo "review-gate: il provider 'claude' estrae il verdetto da JSON e richiede python3, assente su questo host." >&2
+      exit 2; }
+    # effort: nessun default nostro, si eredita quello della CLI e lo si dichiara come tale.
+    REVIEWER_EFFORT_DICH="${REVIEW_GATE_EFFORT:-default della CLI}"
+    REVIEWER_RESTRIZIONE="l'esecuzione di comandi ti e' NEGATA dalla CLI (--disallowedTools Bash); puoi leggere qualunque file dell'albero con gli strumenti di lettura, che qui sono una superficie SEPARATA dall'esecuzione: negare l'una non ti toglie l'altra."
+    ;;
+  codex)
+    REVIEWER_BIN="${CODEX_BIN:-$(command -v codex || true)}"
+    if [[ -z "$REVIEWER_BIN" ]]; then
+      for c in "$HOME"/.local/bin/codex /usr/local/bin/codex; do
+        [[ -x "$c" ]] && REVIEWER_BIN="$c" && break
+      done
+    fi
+    [[ -n "$REVIEWER_BIN" ]] || { echo "review-gate: codex CLI non trovato (setta CODEX_BIN)" >&2; exit 2; }
+    # Qui un default NOSTRO, ed e' l'unico caso in cui il kit non eredita: `codex exec`
+    # parte a `reasoning effort: none` (misurato, sta nel proprio banner). Un reviewer che
+    # non ragiona non si limita a non trovare i rilievi duri, li CONFERMA, e produce un
+    # PASS con l'aria di averlo guadagnato - e' l'argomento centrale della #228. Ereditare
+    # quel default vorrebbe dire spedire come presidio un controllo che non puo' fallire.
+    REVIEW_GATE_EFFORT="${REVIEW_GATE_EFFORT:-high}"
+    REVIEWER_EFFORT_DICH="$REVIEW_GATE_EFFORT"
+    # La riga dice cosa il gate ha CHIESTO, non cosa e' stato imposto, ed e' una
+    # distinzione che qui pesa: `-s read-only` si appoggia a una sandbox che su Linux con
+    # la restrizione AppArmor sugli user namespace non privilegiati (default da Ubuntu
+    # 24.04) non si costruisce senza un profilo per-binario, e il gate quel prerequisito
+    # non lo verifica. Cosa faccia la CLI quando la sandbox non si puo' costruire - se
+    # rifiuti di eseguire o esegua senza confinamento - NON e' stato misurato. Affermare
+    # il confinamento come un fatto sarebbe la stessa specie che questo blocco ha appena
+    # tolto dal prompt: dire a chi verifica le affermazioni altrui una cosa che nessuno ha
+    # verificato (rilievo del gate su questo blocco).
+    #
+    # E il confinamento copre i COMANDI, non il giro: `-s` seleziona - lo dice il proprio
+    # help - "the sandbox policy to use when executing model-generated shell commands",
+    # quindi gli strumenti nativi della CLI gli passano accanto. La `permission_profile`
+    # che `codex` dichiara al modello, leggibile senza spendere un giro con
+    # `codex debug prompt-input -c sandbox_mode=read-only`, porta un solo elemento,
+    # `file_system`, e NESSUN elemento sulla rete: in questa versione `-s` e' una politica
+    # di filesystem, e il "senza rete" e' una proprieta' dei comandi, non del reviewer.
+    # Misurato il 2026-08-24, codex-cli 0.149.0, `-s read-only`, un giro solo: `touch`
+    # respinto con "Read-only file system", `curl` respinto con "Could not resolve host",
+    # e nello STESSO giro la ricerca web nativa disponibile e riuscita su un risultato
+    # live, con `web search:` nello stderr. Quindi la riga qui sotto nomina la superficie
+    # che il confinamento copre, invece di prometterne una piu' larga (#358).
+    #
+    # E la coda dice che qui LEGGERE e' eseguire (#473). Non e' una concessione: e' la
+    # descrizione della superficie che questa CLI espone al modello.
+    # `codex debug prompt-input -c sandbox_mode=read-only` porta `functions.exec` e nessuno
+    # strumento che apra un file, quindi il divieto generale sui comandi, che il prompt
+    # scriveva senza distinguere, toglieva al reviewer la lettura insieme all'esecuzione.
+    # Misurato il 2026-08-26 su codex-cli 0.149.0 / gpt-5.6-sol, due giri su un banco con
+    # difetti veri: ZERO chiamate a strumenti, e non aperti ne' il `CLAUDE.md` che il prompt
+    # ordina di leggere per primo, ne' il file del diff. Controprova che il banco sapeva dire
+    # di no: sullo stesso prompt con un path inesistente la CLI rispondeva «non letto».
+    # Il confine delle credenziali non si allarga con questa riga, e non ci si appoggiava:
+    # il divieto sui cifrati nel prompt e' scritto «non aprirli, con nessuno strumento - ne'
+    # leggendoli, ne' facendoli stampare da un comando» da quando questo provider e' entrato
+    # (ADR 0002, addendum 2026-08-13). Quello che cambia e' l'INCIDENTE, non la scelta, ed e'
+    # perche' la coda qui e il prompt chiedono di aprire per path invece di cercare CONTENUTO
+    # dalla radice: il repo gira sbloccato, e una ricerca ricorsiva puo' stampare un blob decifrato
+    # che nessuno ha chiesto.
+    REVIEWER_RESTRIZIONE="l'esecuzione di comandi ti e' PERMESSA dalla CLI. Il gate le ha chiesto di confinare I COMANDI in sola lettura e senza rete (-s read-only), ma NON verifica che il confinamento sia stato costruito, quindi non darlo per fatto. E quel confinamento copre i comandi e nient'altro: gli strumenti nativi della CLI, ricerca web compresa, restano fuori - misurati attivi proprio sotto -s read-only - e il gate non li spegne. E su questa CLI l'esecuzione e' anche la tua unica superficie di LETTURA: qui aprire un file vuol dire eseguire un comando che lo stampa, e il prompt quel comando te lo permette, perche' e' lettura. I divieti del prompt non cambiano e non dipendono da niente di tutto questo; qui ne pesano tre in particolare: non cercare sul web, non far stampare i file cifrati, e apri i file per path invece di cercare CONTENUTO ricorsivamente dalla radice (elencare i path resta lecito)."
+    ;;
+  *)
+    echo "review-gate: REVIEW_GATE_PROVIDER='$REVIEW_GATE_PROVIDER' non e' fra i provider misurati (claude, codex)." >&2
+    echo "  Il contratto che un terzo provider deve soddisfare sta in docs/gate.md: aggiungerlo e' una modifica a questo script, non una variabile." >&2
+    exit 2
+    ;;
+esac
+PROMPT="$KIT_DIR/prompts/review-gate.md"
+[[ -f "$PROMPT" ]] || { echo "review-gate: prompt non trovato: $PROMPT" >&2; exit 2; }
+
+# --- provenienza dello strumento (#181) ---
+# Il gate gira dal clone del kit, che e' anche il repo su cui il kit SI SVILUPPA: ha branch,
+# commit e sessioni che lo modificano, e niente separa le due cose. Osservato il 2026-08-09:
+# quarto lancio in un'ora, `syntax error near unexpected token }` a meta' esecuzione perche'
+# un'altra sessione stava scrivendo lo script; un minuto dopo il file era valido, ma era la
+# versione di un branch di lavoro. Il caso con l'errore di sintassi e' quello fortunato: esce
+# 2 e si vede. Gli altri due - script a meta' ma valido, script integro di un branch - danno
+# un `VERDICT:` indistinguibile da un giro normale, e su quel verdetto poggiano una chiusura
+# di blocco e un merge.
+#
+# I file che il gate esegue o legge per decidere. Non e' una copia di un elenco che git ha:
+# git sa quali file esistono, non quali di essi partecipano a questo verdetto.
+TOOL_FILES=(scripts/review-gate scripts/refs-audit scripts/frontmatter-audit prompts/review-gate.md)
+KIT_MAIN="${KIT_MAIN_BRANCH:-main}"
+kit_sha=$(git -C "$KIT_DIR" rev-parse --short HEAD 2>/dev/null || echo '?')
+kit_head=$(git -C "$KIT_DIR" rev-parse --abbrev-ref HEAD 2>/dev/null || echo '?')
+# `status` prende il non committato, `diff <main>...HEAD` il committato ma non ancora su
+# main. Il secondo e' piu' stretto di «non sei su main»: un branch che tocca solo i template
+# lascia i file dello strumento identici a main, e rifiutare li' sarebbe un falso allarme.
+kit_pending=$(git -C "$KIT_DIR" status --porcelain -- "${TOOL_FILES[@]}" 2>/dev/null || true)
+if git -C "$KIT_DIR" rev-parse -q --verify "$KIT_MAIN" >/dev/null 2>&1; then
+  kit_ahead=$(git -C "$KIT_DIR" diff --name-only "$KIT_MAIN"...HEAD -- "${TOOL_FILES[@]}" 2>/dev/null || true)
+  kit_confronto="ok"
+else
+  # Un controllo che non puo' concludere non dice «via libera»: lo dichiara. Senza questo
+  # ramo un kit senza `main` locale uscirebbe pulito da un confronto mai fatto.
+  kit_ahead=""; kit_confronto="$KIT_MAIN non risolve nel clone del kit"
+fi
+_marca=""
+[[ -n "$kit_pending" ]] && _marca=" NON COMMITTATO"
+[[ -n "$kit_ahead" ]] && _marca="$_marca NON SU $KIT_MAIN"
+[[ "$kit_confronto" != "ok" ]] && _marca="$_marca CONFRONTO NON FATTO"
+echo "strumento: $kit_sha ($kit_head)$_marca"
+# La meta' del verdetto che non sta nello sha (#203). Qui e' cio' che si CHIEDE: si stampa
+# prima della review e non dopo perche' un giro che muore a meta' - la CLI non risponde, il
+# modello non esiste - deve comunque lasciare scritto con che cosa ci stava provando.
+echo "reviewer: $REVIEW_GATE_PROVIDER (modello: ${REVIEW_GATE_MODEL:-default della CLI}, effort: $REVIEWER_EFFORT_DICH)"
+# Il rifiuto vale solo quando il repo in review NON e' il kit stesso. Quando lo e', lo
+# strumento fa parte del diff che si sta rivedendo, quindi la sua versione la vede chi legge
+# il verdetto - che e' esattamente la garanzia per cui questo controllo esiste - e rifiutare
+# renderebbe il gate incapace di rivedere una modifica a se stesso. Su un altro repo lo
+# strumento e' invisibile nel diff, e un clone in volo produce un verdetto da codice che
+# nessuno ha rivisto.
+# La carve-out da sola non basta a garantirlo, e la meta' che manca e' altrove: «lo strumento
+# sta nel diff» vale per il committato, non per un file che un'altra sessione sta scrivendo
+# adesso. Quel caso lo prende il controllo del working tree pulito allo stadio B, che rifiuta
+# prima della review qualunque modifica non committata, comprese quelle allo script. Le due
+# cose vanno lette insieme: qui non si rinuncia al presidio, si sceglie quale dei due lo fa.
+if [[ "$top" != "$KIT_DIR" && -z "${REVIEW_GATE_TOOL_OK:-}" ]]; then
+  if [[ -n "$kit_pending" || -n "$kit_ahead" || "$kit_confronto" != "ok" ]]; then
+    echo "review-gate: il clone del kit non e' in uno stato da cui produrre un verdetto." >&2
+    [[ -n "$kit_pending" ]] && echo "  modifiche non committate: $(echo "$kit_pending" | tr '\n' ' ')" >&2
+    [[ -n "$kit_ahead" ]] && echo "  diverso da $KIT_MAIN: $(echo "$kit_ahead" | tr '\n' ' ')" >&2
+    [[ "$kit_confronto" != "ok" ]] && echo "  $kit_confronto" >&2
+    echo "  Un verdetto verrebbe da uno strumento che non e' in nessun commit rivisto." >&2
+    echo "  Allinea il clone del kit, oppure, se e' voluto, dichiaralo:" >&2
+    echo "    REVIEW_GATE_TOOL_OK=1 review-gate ..." >&2
+    exit 2
+  fi
+fi
+
+git fetch -q origin 2>/dev/null || true
+
+# --- individua il branch in review ---
+if [[ -z "$BRANCH" ]]; then
+  # niente mapfile: non esiste su bash 3.2 (macOS di serie)
+  cands=()
+  while IFS= read -r _l; do [ -n "$_l" ] && cands+=("$_l"); done < <(
+    # `u/**` e non `u/*`: il glob di for-each-ref non attraversa la barra, quindi con `u/*`
+    # un branch `u/<username>/<slug>` e' INVISIBILE e il gate risponde "nessun branch avanti
+    # a main", cioe' la stessa frase di un repo senza lavoro da rivedere (#145). La doppia
+    # stella copre entrambe le forme, e le due forme non convivono comunque: git non puo'
+    # tenere insieme il ref `u/<username>` e il ref `u/<username>/<slug>`.
+    { git for-each-ref --format='%(refname:short)' 'refs/heads/u/**' 'refs/heads/agent/**';
+      git for-each-ref --format='%(refname:short)' 'refs/remotes/origin/u/**' 'refs/remotes/origin/agent/**' | sed 's|^origin/||'; } \
+    | sort -u)
+  ahead=()
+  for b in "${cands[@]:-}"; do
+    [[ -z "$b" ]] && continue
+    ref="refs/heads/$b"; git show-ref -q --verify "$ref" || ref="refs/remotes/origin/$b"
+    n=$(git rev-list --count "$MAIN".."$ref" 2>/dev/null || echo 0)
+    [[ "$n" -gt 0 ]] && ahead+=("$b")
+  done
+  if [[ ${#ahead[@]} -eq 0 ]]; then echo "review-gate: nessun branch u/**|agent/** avanti a $MAIN"; exit 4; fi
+  if [[ ${#ahead[@]} -gt 1 ]]; then echo "review-gate: più branch candidati (${ahead[*]}): specifica --branch" >&2; exit 2; fi
+  BRANCH="${ahead[0]}"
+fi
+REF="refs/heads/$BRANCH"; git show-ref -q --verify "$REF" || REF="refs/remotes/origin/$BRANCH"
+git show-ref -q --verify "$REF" || { echo "review-gate: branch non trovato: $BRANCH" >&2; exit 2; }
+
+# Sul kit il gate rivede SE STESSO, e allo stadio B fa `git switch --detach "$REF"`. Se i file
+# dello strumento differiscono fra HEAD e il branch in review, il verdetto lo produce la
+# versione di HEAD mentre il diff in review ne contiene un'altra: cioe' la frase che giustifica
+# la carve-out qui sopra - «lo strumento fa parte del diff che si sta rivedendo» - li' e' falsa,
+# e si ricade nel caso della #181 dentro il kit. Il rimedio costa un `git switch`, quindi il
+# guard non ha bypass: non c'e' niente da dichiarare consapevolmente, c'e' solo da lanciarlo
+# da dove va lanciato.
+#
+# Quello che NON succede, e va scritto perche' e' costato una correzione: lo switch non
+# corrompe lo script in corsa. `git checkout` SCOLLEGA e ricrea, quindi il file nuovo prende un
+# inode nuovo e bash continua a leggere dal descrittore aperto su quello vecchio, fino in fondo
+# e senza mescolare le due versioni. Misurato eseguendo, dopo che un confronto fra NUMERI di
+# inode aveva detto il contrario: il numero puo' coincidere perche' il filesystem riusa quello
+# appena liberato, e allora il proxy sembra una prova. Il `syntax error` della #181 viene
+# dall'altro caso descritto li', una sessione che riscrive il file IN PLACE.
+# Solo sul kit: su un altro repo lo switch avviene nel BERSAGLIO, e i file del kit non li
+# tocca nessuno.
+# Niente bypass su questo, ed e' la differenza con il controllo di provenienza: quello
+# presidia una scelta (lo stato del clone), e una scelta si puo' dichiarare consapevole.
+# Questo presidia un fatto meccanico - bash che rilegge byte di un'altra versione - dove
+# «lo so, va bene cosi'» non vuol dire niente, e il rimedio costa un `git switch`.
+if [[ "$top" == "$KIT_DIR" ]]; then
+  _drift=$(git diff --name-only HEAD "$REF" -- "${TOOL_FILES[@]}" 2>/dev/null || true)
+  if [[ -n "$_drift" ]]; then
+    echo "review-gate: i file dello strumento differiscono fra HEAD e $BRANCH:" >&2
+    echo "  $(echo "$_drift" | tr '\n' ' ')" >&2
+    echo "  Il verdetto lo produrrebbe la versione di HEAD, non quella in review." >&2
+    echo "  Lancia il gate DAL branch in review:  git switch $BRANCH && review-gate" >&2
+    exit 2
+  fi
+fi
+
+echo "== review-gate: $(basename "$top") · branch $BRANCH =="
+
+# Il gate lavora in-place (vedi il commento allo stadio B): finche' gira, il repo e' su
+# HEAD staccato. Chi committa in quella finestra scrive su un HEAD che nessuno seguira'.
+# Il lock e' anche il segnale che legge hooks/gate-lock-precheck.sh per rifiutare quei
+# commit: percio' non si assume `.git/`, si chiede a git dov'e' davvero, come fa l'hook.
+LOCK="$(git rev-parse --absolute-git-dir)/review-gate.lock"
+if [[ -e "$LOCK" ]]; then
+  read -r _pid _host _when < "$LOCK" 2>/dev/null || true
+  # Il rimedio e' un comando da incollare, e la risoluzione del path la fa git quando il
+  # comando gira, non il gate quando stampa: cosi' vale da qualunque directory del repo e
+  # dai worktree collegati, e non porta a schermo utente e disposizione del filesystem di
+  # chi esegue, che e' la famiglia della #18. E' la stessa riga che stampa
+  # hooks/gate-lock-precheck.sh, che legge questo stesso lock: chi vede i due messaggi
+  # vede lo stesso rimedio. Apici singoli, cioe' letterale.
+  # "Da dentro il repo" e' l'unica differenza dall'hook, e non e' cortesia: il gate accetta
+  # <repo> come argomento, quindi chi legge puo' non essere dentro il repo di cui si parla,
+  # mentre un hook gira sempre dalla root del working tree su cui sta committando. (#40)
+  rimedio='rm "$(git rev-parse --git-path review-gate.lock)"'
+  echo "review-gate: c'e' il lock di un altro gate su questo repo, dal ${_when:-?}." >&2
+  if [[ -n "${_pid:-}" && -z "${_pid//[0-9]/}" && "${_host:-}" == "$(hostname)" ]] \
+     && ! kill -0 "$_pid" 2>/dev/null; then
+    echo "  Il processo $_pid non esiste piu': lock abbandonato. Controlla con git status" >&2
+    echo "  di non essere su HEAD staccato, poi rimuovilo da dentro il repo e rilancia:" >&2
+  else
+    echo "  Se sai che non e' vero (kill, reboot), rimuovilo da dentro il repo e rilancia:" >&2
+  fi
+  echo "    $rimedio" >&2
+  exit 2
+fi
+echo "   Il repo resta su HEAD staccato fino a fine review: NON committare qui in questa finestra."
+
+# --- stadio A: classificazione deterministica ---
+# `_raw/` si riconosce come SEGMENTO di path e non solo alla radice: ADR 0001 D3 colloca gli
+# originali area-bound in `<area>/_raw/`, e il README chiama lo strato 0 «`_raw/` per-area».
+# Il glob e' piu' largo del caso che lo motiva, e va detto invece che lasciato dedurre: vale a
+# QUALUNQUE profondita' e sotto qualunque genitore, non solo sotto un nome di area (`a/b/_raw/x`
+# e' auto). E' voluto - il kit non ha un elenco delle aree, e chiederglielo sarebbe una copia di
+# cio' che il repo gia' sa - ma vuol dire che una directory chiamata `_raw` apre il tier auto
+# ovunque la si metta. Quello che il glob NON fa e' combaciare per sottostringa: `case` vuole la
+# barra da entrambi i lati, quindi `foo_raw/x`, `a_raw/x` e un file chiamato `_raw` restano
+# fuori (misurato con sonde apposta).
+# Finche' ogni file nuovo era auto la differenza non si vedeva - un ingest in `<area>/_raw/`
+# era auto per il ramo sbagliato - e togliendo quel ramo la sola forma di radice avrebbe
+# mandato in tier human il flusso normale degli agenti, che in `_raw/` e' fatto tutto di
+# aggiunte. Misurato prima di correggere: `ricerca/_raw/paper.md` nuovo, auto prima del
+# 2026-08-10, human subito dopo, auto adesso. L'overlay invece NON si generalizza allo stesso
+# modo e resta a tier-root: ADR 0001 D2 vuole una entity page per tier, non una per area.
+is_overlay() { case "$1" in index.md|log.md|people/*|orgs/*|concepts/*|_raw/*|*/_raw/*) return 0;; *) return 1;; esac; }
+# La convenzione di nome del kit per i segreti per-file. Vive in una funzione sola, non
+# ricopiata nel `case` di is_harness_meta qui sotto: due liste con lo stesso contenuto sono
+# la specie della #178/#190/#193/#198, e qui varrebbe anche per is_encrypted piu' sotto, che
+# la stessa lista la usa per un motivo diverso (fail-closed sulla coerenza, non
+# classificazione). Un pattern nuovo si aggiunge QUI e basta.
+# La lista sta in UN posto solo e il messaggio dell'avviso la stampa da qui: un elenco di cio'
+# che e' stato cercato, ricopiato a mano nel testo che lo annuncia, diverge al primo pattern
+# aggiunto e chi legge l'avviso crede di sapere cosa e' stato guardato. E' la correzione che la
+# #182 ha gia' fatto una volta sullo stadio A2, stessa forma.
+# Array e non un `case` con una variabile: `case "$x" in $P)` espande `P` ma NON rilegge il `|`
+# come alternanza, quindi tratta tutto come un pattern solo e non combacia con niente (misurato
+# sotto bash, non dedotto). Il `[[ == ]]` con il pattern non quotato ha invece la stessa
+# semantica del `case`, controprove incluse: `sub/secrets.md` non combacia, come prima.
+SECRET_CONVENTION=('*.secret.*' 'secrets.md' '.mcp.json')
+is_secret_by_convention() {
+  local f="$1" p
+  for p in "${SECRET_CONVENTION[@]}"; do [[ "$f" == $p ]] && return 0; done
+  return 1
+}
+# I DOTFILE CON CUI UN REPO DICHIARA QUALCOSA A UNO STRUMENTO stanno qui e non nello strato
+# curato: le liste di `refs-audit` (`.refs-allow`, `.refs-external`, `.refs-ignore`), le regole
+# di `frontmatter-audit` (`.frontmatter-rules`), quelle di `index-audit` (`.index-rules`), il
+# perimetro di `deixis-audit` (`.deixis-rules`) e il regime del privacy guard (`.kit-tier`). Non sono documenti: sono configurazione, e il commento
+# in testa a ognuno e' istruzionale per disegno - il kit ci scrive apposta quando aggiungere una
+# riga e quando togliere un cancelletto, e senza la seconda persona quelle istruzioni non si
+# scrivono.
+# `.frontmatter-rules`, `.index-rules` e `.kit-tier` mancavano e uscivano
+# `(fuori dai domini di scrittura)`, che e' l'etichetta dello strato curato (#460);
+# `.deixis-rules` e' entrato con lo strumento che lo legge, prima di poter sbagliare.
+# Il rinvio e' per NOME e non per posizione apposta: «gli ultimi tre» si e' staccato da solo
+# non appena la lista ne ha acquisito un quarto in mezzo. Il TIER non cambia - erano human prima e lo sono adesso, quindi il merge
+# non c'entra - a cambiare e' la RAGIONE stampata accanto, che il criterio «Domini di scrittura»
+# del prompt dichiara autorevole («quella ragione e' la sua: non riderivarla») e che il criterio
+# «Registro dello strato curato» legge come propria precondizione, applicandosi ai curati «che
+# non sono harness/meta». Su un'istanza il risultato era il registro editoriale del curato
+# applicato al commento di un file di configurazione (#490). I criteri si nominano e non si
+# numerano: nel prompt sono numerati e si rinumerano.
+# Questa e' la correzione MINIMA e non la risposta alla domanda di fondo: questa lista duplica a
+# mano cio' che il repo gia' dichiara, ed e' la #198. Se quella si lavora, questi token
+# spariscono dentro di lei.
+is_harness_meta() { is_secret_by_convention "$1" && return 0
+  case "$1" in .gitattributes*|.gitignore|.frontmatter-rules|.index-rules|.deixis-rules|.kit-tier|.refs-allow|.refs-external|.refs-ignore|CLAUDE.md|README.md|onboarding.md|tools/*|credentials/*|.claude/*|.agents/*|harness.json) return 0;; *) return 1;; esac; }
+
+# is_encrypted chiede a git invece di ricostruire i pattern del .gitattributes a mano
+# (#211, risposta consigliata della issue - gia' prescritta per lo stesso motivo da
+# triage/references/manifest.md:68, «la domanda giusta non e' *quali pattern* ma *questo
+# path specifico*: git check-attr»). Il vecchio `enc_dirs` (un grep sui soli pattern che
+# finiscono in `/**`) scartava i pattern-nome-file-nudo: l'overlay cifrato che il kit
+# spedisce (templates/org-annex/function-repo/.gitattributes-encrypted-overlay:30-31)
+# dichiara COSI' proprio `index.md` e `log.md` - l'indice e il journal dell'overlay,
+# cioe' i due file che per costruzione contengono la mappa di tutto il resto - e
+# finivano INVIATI al reviewer in chiaro, perche' durante la review il repo e' sbloccato
+# (ADR 0002 D5.4). `git check-attr` conosce precedenza fra righe, negazioni, pattern
+# annidati e `.gitattributes` in sottocartelle: nessuna di queste il vecchio parser le
+# sapeva trattare. Questo e' vero della FUNZIONE, non della posizione in cui questo gate
+# la chiama: l'interrogazione gira sul working tree cosi' com'e' PRIMA di
+# `git switch --detach "$REF"` piu' sotto, quindi legge il `.gitattributes` di quello
+# stato, non quello del branch in review se il branch lo modifica. E' la stessa
+# collocazione che aveva il vecchio `grep` che questo giro sostituisce - non e' un
+# comportamento nuovo di questo blocco - e resta un caso aperto a parte.
+#
+# Il `case` cablato di rete (is_secret_by_convention) NON sparisce: cambia RUOLO. Non e'
+# piu' la fonte di verita' sul cifrato - quella e' check-attr - e i tre pattern sono gia'
+# dichiarati in ENTRAMBE le varianti che il template spedisce: il `.gitattributes` in
+# chiaro (righe 32-34: i domini dati SONO git-crypt anche li', solo l'overlay resta in
+# chiaro) e l'overlay cifrato (`.gitattributes-encrypted-overlay`, righe 44-46),
+# verificato leggendo entrambi, piu' `templates/org-annex/umbrella/.gitattributes` che li
+# ha tutti e tre. NON vale per `templates/personal-tier/.gitattributes`, che dichiara
+# `*.secret.*` e `secrets.md` ma non `.mcp.json` pur usando git-crypt: li' la rete scatta,
+# e col rimedio che a `.mcp.json` non si applica. E' una lacuna del template e non di
+# questo controllo (#218); qui si dichiara il perimetro invece di affermarlo su tutti.
+# Sulle altre tre un'istanza non vede mai la rete scattare. Ma su un repo il cui
+# `.gitattributes` non combacia con la convenzione - assente, o scritto a mano senza
+# questi tre pattern; QUESTO repo, per dire: nessun `.gitattributes`, verificato con
+# `git check-attr filter -- secrets.md` che risponde `unspecified` - un file che la
+# convenzione dichiara segreto per nome non e' protetto da git-crypt per niente, e senza
+# rete tornerebbe a finire nel prompt in chiaro come nel #211 originale, solo su un
+# repo diverso da quello che l'issue misurava. La rete resta come controllo di COERENZA
+# fra nome e `.gitattributes`, usata piu' sotto insieme a is_encrypted: se i due
+# discordano (nome da segreto, check-attr dice di no) il file si esclude comunque
+# (fail closed) e si avvisa - col rimedio solo se il repo usa git-crypt per qualcos'altro,
+# altrimenti la frase dice solo che il file resta escluso (vedi piu' sotto).
+#
+# Il confronto per il cifrato VERO e' per PREFISSO (`git-crypt` o `git-crypt-*`), non
+# per uguaglianza: una chiave con nome (`filter=git-crypt-ops`, ADR 0002 D5.4) resta
+# cifrata. Copre gli stessi nomi di filtro del controllo d'ingresso che
+# templates/org-annex/function-repo/CLAUDE.md prescrive, che pero' li riconosce per
+# SOTTOSTRINGA (`grep -q 'filter: git-crypt'`): coincidono sui nomi reali, non come
+# relazione, e chiamarli lo stesso confronto sarebbe piu' largo della misura.
+#
+# Batch via `git check-attr --stdin`: UNA chiamata a processo per l'intero elenco di
+# path del diff, non una per file cambiato. Misurato su 14/50/100 path (l'ordine di
+# grandezza di un diff reale di questo repo, vedi i commenti dello stadio A2 piu' sotto):
+# per-file 0.013s/0.042s/0.079s, batch 0.002s/0.001s/0.001s - il costo per-file cresce
+# linearmente con N, il batch resta piatto (dettagli nel CHANGELOG).
+attr_paths=(); attr_vals=()
+load_encrypted_attrs() {
+  [[ $# -eq 0 ]] && return 0
+  local out errfile rc=0 _re _line
+  # stdout e stderr in DUE catture separate, non `2>&1` nella stessa variabile: git puo'
+  # scrivere su stderr con uscita ZERO (una riga troppo lunga del .gitattributes, un
+  # .gitattributes esterno irraggiungibile - riprodotto eseguendo, non dedotto), e con le
+  # due catture unite quella riga finisce nel loop di parsing sotto, non combacia con la
+  # regex e fa scattare "risposta non riconosciuta" - fail closed, quindi non produce un
+  # verdetto sbagliato, ma ferma un gate su un repo la cui interrogazione ha risposto bene.
+  # La stessa specie gia' nota altrove nel kit: "catturare la diagnostica nella stessa
+  # variabile del valore sposta il difetto invece di toglierlo".
+  errfile=$(mktemp "${TMPDIR:-/tmp}/review-gate-checkattr-err-XXXXXX")
+  # Fallisce chiuso: l'assegnazione e' seguita da `|| rc=$?` apposta, cosi' `set -e` non
+  # interviene prima e il ramo sotto stampa la diagnosi ed esce lui. Un errore qui vuol
+  # dire mandare del plaintext cifrato a un modello esterno: e' il caso in cui "procedi
+  # comunque" e' il comportamento sbagliato, non una comodita' da salvaguardare.
+  # `-c core.quotepath=false` come in ogni altra invocazione di git di questo script, e qui
+  # per una ragione in piu': `check-attr` non risponde soltanto, RISTAMPA il path che gli hai
+  # dato, passandolo da `quote_c_style`. Col default (`quotePath` a true) i byte non-ASCII
+  # vengono citati, quindi la chiave che finisce in `attr_paths` e' `"citt\303\240/nota.md"`
+  # mentre `is_encrypted` viene interrogata con `città/nota.md`: il confronto per uguaglianza
+  # non combacia MAI, si cade nel ramo fail-closed e il gate esce 2 dicendo «non e' stato
+  # interrogato» su un path che ha interrogato eccome. Misurato con la controprova: con la
+  # bandiera la chiave combacia, senza no, e un path ASCII combacia in entrambi i casi.
+  # Il kit questa specie la documenta gia' nel dominio identico, un loop su `check-attr`:
+  # `templates/org-annex/function-repo/CLAUDE.md`, punto `-z`.
+  out="$(git -c core.quotepath=false check-attr --stdin filter <<<"$(printf '%s\n' "$@")" 2>"$errfile")" || rc=$?
+  if [[ $rc -ne 0 ]]; then
+    echo "review-gate: git check-attr ha fallito, non riesco a riconoscere i file cifrati." >&2
+    echo "  $(cat "$errfile" 2>/dev/null)" >&2
+    rm -f "$errfile"
+    exit 2
+  fi
+  rm -f "$errfile"
+  # La regex sta in una VARIABILE e non inline nel `[[ =~ ]]`: un letterale tra virgolette
+  # mescolato a metacaratteri non quotati (`^(.*)": filter: "(.*)$`) fa un `[[ =~ ]]` che
+  # bash 3.2 (macOS di serie, riga 104) non sa nemmeno PARSARE - "syntax error in
+  # conditional expression: unexpected token `('" - quindi l'intera funzione moriva al
+  # caricamento dello script su quella piattaforma, non solo su questo path. Riprodotto
+  # su bash 3.2.0 vero: la forma inline non supera nemmeno il parsing, la stessa regex in
+  # una variabile combacia. Lo spazio nella regex non ha bisogno di escape dentro `=~`.
+  _re='^(.*): filter: (.*)$'
+  while IFS= read -r _line; do
+    [[ -z "$_line" ]] && continue
+    if [[ "$_line" =~ $_re ]]; then
+      attr_paths+=("${BASH_REMATCH[1]}"); attr_vals+=("${BASH_REMATCH[2]}")
+    else
+      echo "review-gate: risposta di git check-attr non riconosciuta, mi fermo: $_line" >&2
+      exit 2
+    fi
+  done <<<"$out"
+}
+is_encrypted() {
+  local f="$1" i
+  for i in "${!attr_paths[@]}"; do
+    if [[ "${attr_paths[$i]}" == "$f" ]]; then
+      case "${attr_vals[$i]}" in git-crypt|git-crypt-*) return 0;; *) return 1;; esac
+    fi
+  done
+  # Un path mai interrogato non e' "in chiaro": e' un buco nel censimento fatto prima di
+  # chiamare questa funzione (load_encrypted_attrs va invocata su OGNI path che verra'
+  # controllato). Fallire chiuso invece di rispondere per omissione.
+  echo "review-gate: '$f' non e' stato interrogato per l'attributo cifrato, mi fermo." >&2
+  exit 2
+}
+
+# Il tier auto e' l'insieme dei DOMINI DI SCRITTURA degli agenti, e nient'altro. Non e' una
+# tassonomia che il gate inventa: e' la riga che il template scrive nel CLAUDE.md di un
+# function repo - «gli agenti scrivono SOLO _raw/ e l'overlay; lo strato curato lo scrive
+# l'umano o passa da review» - ed e' quello che il criterio 4 di prompts/review-gate.md gia'
+# dichiara al reviewer, «dovrebbero gia' essere tier human: se li vedi in tier auto,
+# segnalalo». Lo stato dell'indice (A o M) non entra nel giudizio.
+#
+# Fino al 2026-08-10 c'era un ramo in piu': un file AGGIUNTO fuori dall'overlay finiva in auto
+# come «nuovo, strato curato». Non era una svista, veniva da ADR 0002 D4, che elenca fra le
+# aggiunte auto-mergiabili «contenuto nuovo nello strato curato»; quella riga e' emendata li'
+# con un addendum datato, ed e' la fonte da leggere prima di rimetterla.
+# Cosa ci passava, misurato e non ipotizzato: un eseguibile Python nuovo che lancia subprocess
+# su comandi presi da una configurazione, un ADR nuovo, l'entrypoint di una skill di questo kit
+# (#176), un file di governo di root appena introdotto (#105), lo strato curato di un function
+# repo per oltre mille righe (#160). In nessuno dei casi il danno si e' realizzato, e sempre
+# per la stessa ragione: accanto viaggiava almeno un file tier-human, quindi il gate usciva 3.
+# La garanzia veniva dalla composizione del diff, non dalla regola. (#116)
+#
+# La direzione dell'errore era quella cattiva: una modifica di due righe a un documento curato
+# chiedeva l'umano, un documento nuovo intero no. Un file nuovo afferma piu' di una riga
+# cambiata, non meno.
+#
+# Quello che questo criterio NON guarda, ed e' voluto: dentro i domini di scrittura non si
+# guarda cosa contiene il file, quindi un eseguibile depositato in _raw/ resta auto. Il
+# criterio alternativo - il bit di esecuzione - e' stato scartato perche' _raw/ riceve
+# materiale esterno per mestiere, ingerire un sorgente e' un caso legittimo, e li' costerebbe
+# una classe di falsi positivi per un caso mai osservato.
+# Rename e copie hanno DUE path, e il verdetto si da' sul peggiore dei due. `--name-status`
+# li scrive su tre campi (`R100 <sorgente> <destinazione>`), e con `read -r st f _` la
+# destinazione finiva nel cestino: il tier veniva deciso sulla SORGENTE, cioe' sull'estremo
+# da cui il file se ne sta andando. Un `git mv <area>/_raw/estratto.md adr/0009-scelta.md`
+# risultava «dominio di scrittura degli agenti» e con `--merge` finiva su main senza che
+# nessuno lo leggesse; e la destinazione non compariva in nessuno dei due elenchi, quindi
+# nemmeno leggendo l'output si vedeva dove il file fosse andato. Misurato eseguendo, nei due
+# stati, dopo un rilievo di review: `_raw/estratto.md` -> `adr/...` usciva auto e atterrava
+# su main gia' PRIMA di questo giro, quindi la forma di radice era rotta da sempre; il giro
+# che ha aggiunto `*/_raw/*` le ha aggiunto solo un secondo ingresso.
+# Auto solo se ENTRAMBI gli estremi stanno nei domini di scrittura: un rename cambia DUE posti,
+# e per il posto in cui il file arriva e' indistinguibile da una scrittura nuova la' dentro.
+# Uno spostamento INTERNO ai domini resta auto, ed e' la riorganizzazione che un agente fa di
+# mestiere: la regola non e' «ogni rename e' human».
+human=(); auto=()
+# Il diff --name-status si calcola una volta sola e si riusa per due passate: la prima
+# censisce i path (sorgente e destinazione dei rename incluse) per interrogare
+# `git check-attr` in UNA chiamata sola su tutto il branch, la seconda classifica. Il
+# `--name-only` di piu' sotto (enc_changed, stadio B) non aggiunge path nuovi da
+# interrogare: su un rename stampa solo la destinazione, gia' censita qui - verificato
+# eseguendo `git diff --name-status` e `--name-only` sullo stesso rename di prova, non
+# assunto dalla documentazione di git.
+diff_name_status=$(git -c core.quotepath=false diff --name-status "$MAIN"..."$REF")
+_all_paths=()
+while IFS=$'\t' read -r _st _f _f2; do
+  [[ -n "${_f:-}" ]] && _all_paths+=("$_f")
+  [[ -n "${_f2:-}" ]] && _all_paths+=("$_f2")
+done <<<"$diff_name_status"
+# `"${_all_paths[@]}"` da solo, con l'array vuoto, muore su bash 3.2 (macOS di serie,
+# riga 104) con "unbound variable" sotto `set -u`: il bug e' stato tolto in bash 4.4, e
+# la riga 104 di questo file dichiara 3.2 come piattaforma supportata. Riprodotto
+# compilando bash 3.2.0 vero (non dedotto dal changelog): `_all_paths[@]: unbound
+# variable`, mentre lo stesso branch avanti a main con un diff vuoto (un commit e il suo
+# revert) e' un caso legittimo che il ramo sotto sa gestire con "exit 4" - se lo
+# raggiunge. `"${_all_paths[@]:-}"` NON e' la forma giusta: su bash 3.2 sopravvive ma
+# passa UN argomento vuoto (`$# -eq 1`), quindi la guardia `[[ $# -eq 0 ]] && return 0`
+# dentro load_encrypted_attrs non scatta e la funzione interroga git-check-attr su una
+# stringa vuota. Si guardia sul CONTEGGIO, prima della chiamata: la funzione non viene
+# invocata affatto quando non c'e' niente da interrogare (riprodotto lo stesso modo su
+# bash 3.2.0: con la guardia il blocco sopravvive e la funzione non viene chiamata).
+[[ ${#_all_paths[@]} -gt 0 ]] && load_encrypted_attrs "${_all_paths[@]}"
+# La stessa domanda, sullo STESSO stato dell'albero del censimento qui sopra. Serve solo a
+# scegliere il testo dell'avviso piu' sotto - il riconoscimento del cifrato resta di
+# check-attr - ma il testo parla dell'elenco che il censimento ha prodotto, quindi le due
+# letture del `.gitattributes` devono venire dallo stesso albero. Calcolata piu' in basso,
+# cioe' dopo `git switch --detach`, leggerebbe un albero diverso da quello da cui l'elenco e'
+# nato: su un branch che INTRODUCE l'overlay cifrato il gate stamperebbe «non li dichiara»
+# proprio su un branch che li dichiara. Quale sia l'albero al momento del censimento dipende
+# da come il gate e' stato lanciato - quando il kit rivede se stesso si lancia DAL branch, e
+# allora sono entrambe del branch - e l'argomento non ne dipende: contano l'una uguale
+# all'altra, non quale delle due.
+# Che entrambe leggano lo stato pre-switch e' un difetto suo, ereditato e piu' largo di
+# questo avviso: e' la #217, e si corregge spostando le due insieme.
+# La domanda e' grezza apposta - «esiste ALMENO una riga filter=git-crypt?» - e non e' la
+# stessa del vecchio `enc_dirs`, che doveva ESTRARRE i pattern per riconoscere i path (il
+# difetto del #211).
+repo_usa_git_crypt=0
+grep -q 'filter=git-crypt' .gitattributes 2>/dev/null && repo_usa_git_crypt=1
+while IFS=$'\t' read -r st f f2; do
+  [[ -z "${f:-}" ]] && continue
+  # la riga stampata porta i due estremi: senza, chi legge il tier vede un path che nel
+  # branch non esiste piu' e non sa dove sia finito il file.
+  ff="${f}${f2:+ -> $f2}"
+  if [[ "$st" == D* ]]; then human+=("D  $f (cancellazione)")
+  elif is_harness_meta "$f" || is_encrypted "$f" \
+       || { [[ -n "${f2:-}" ]] && { is_harness_meta "$f2" || is_encrypted "$f2"; }; }; then
+    human+=("$st  $ff (harness/meta/cifrato)")
+  elif is_overlay "$f" && { [[ -z "${f2:-}" ]] || is_overlay "$f2"; }; then
+    auto+=("$st  $ff (dominio di scrittura degli agenti)")
+  else human+=("$st  $ff (fuori dai domini di scrittura)"); fi
+done <<<"$diff_name_status"
+
+echo "-- tier AUTO (${#auto[@]}) --"; printf '   %s\n' "${auto[@]:-"(nessuno)"}"
+echo "-- tier HUMAN (${#human[@]}) --"; printf '   %s\n' "${human[@]:-"(nessuno)"}"
+
+# --- stadio A: le copie byte-identiche degli hook del kit (#270) ---
+# Nel diff di un'istanza che adotta un giro del kit ci sono file che il kit spedisce BYTE
+# PER BYTE: il passo 5 di templates/org-annex/README.md fa copiare `hooks/` dentro i repo
+# dell'istanza e committarli, e `template-check` li confronta esatto (`DIVERGE` su
+# qualunque differenza). Un `[FAIL]` su uno di quei file non e' azionabile da chi lo
+# riceve - la correzione produrrebbe `DIVERGE` al giro dopo, e «i controlli si copiano
+# identici» e' cio' che il kit prescrive - mentre il contratto stampato dice «correggi i
+# [FAIL], e solo quelli, poi rilancia». Per questa classe non esiste ne' la correzione ne'
+# un rilancio che cambi qualcosa: misurato due volte in due giorni (#263 e #269), con le
+# PR di un'istanza tenute ferme la prima volta e mergiate con un FAIL dichiarato la
+# seconda, che sono le due uscite cattive.
+#
+# Il discriminante si VALUTA, non si giudica, ed e' quello che rende la regola
+# implementabile senza inventare niente: sotto `hooks/` e identico alla copia che il kit ha
+# COMMITTATO -> il rilievo e' a monte; diverso -> e' codice che questo repo ha toccato (o
+# una copia indietro), l'azione e' sua e resta `[FAIL]`. Il verso in cui la regola sbaglia
+# deve essere quello sicuro: un file toccato dall'istanza non deve finire nella classe «non
+# tuo». Reggerlo costa tre scelte, e tutte e tre nascono da un caso MISURATO in cui la
+# prima stesura sbagliava nel verso cattivo:
+#
+#   1. si confronta il MODO oltre al contenuto. `cmp` sui soli byte diceva «identico» a un
+#      branch che aveva fatto `chmod -x hooks/pre-commit`: blob identico, modo 100644, e
+#      git salta in silenzio un hook non eseguibile. Cioe' il gate declassava il commit che
+#      SPEGNE tutti i suoi controlli.
+#   2. si chiede tutto all'ALBERO, mai al disco. Il lato istanza dal branch in review, il
+#      lato kit da `HEAD` del clone del kit. Col disco: un symlink veniva DEREFERENZIATO da
+#      un lato e letto come testo del link dall'altro, quindi due symlink identici uscivano
+#      «diversi» e - peggio - un file regolare col contenuto dereferenziato usciva
+#      «identico» a un symlink del kit, cioe' un declassamento su due oggetti git diversi.
+#      E col disco il metro era il WORKING TREE del clone del kit: una modifica MAI
+#      COMMITTATA li' faceva declassare del contenuto che il kit non ha mai rilasciato,
+#      mentre la copia davvero spedita usciva «diversa». Il guard di provenienza non lo
+#      vede: misura `TOOL_FILES`, dove `hooks/` non c'e'.
+#   3. l'appartenenza si chiede PER PATH e non a un elenco. `git ls-files` senza `-z` CITA i
+#      path non-ASCII (`"hooks/citt\303\240.sh"`) mentre il diff qui sopra li ha in chiaro
+#      (`-c core.quotepath=false`): le due grafie non combaciavano mai, e il gate diceva
+#      «nessuno byte-identico» - una frase falsa - su una copia identica. E' la stessa
+#      specie gia' commentata in `load_encrypted_attrs`, e la stessa risposta che
+#      `triage/references/manifest.md` prescrive: non «quali pattern», ma «questo path».
+#
+# Su `hooks/pre-commit` la classificazione vale come sugli altri - se il contenuto e' quello
+# del kit, il difetto e' del kit - ma la RAGIONE non e' la stessa, e va qualificata dove
+# viene detta: li' `template-check` non confronta i byte (e' uno SLOT, il repo puo' averci
+# unito un controllo suo), quindi «correggerlo produrrebbe DIVERGE» e' falso proprio per
+# l'unico file di `hooks/` che l'istanza puo' modificare.
+#
+# Quello che questo stadio NON fa: il declassamento. Deterministica e' solo la
+# CLASSIFICAZIONE; sapere di quale file parla un rilievo lo sa solo chi il rilievo lo
+# scrive, quindi il declassamento e' una regola del prompt e vale quanto il reviewer la
+# rispetta. Le due meta' si dichiarano separate in docs/gate.md invece di essere presentate
+# come una garanzia sola.
+kit_verbatim=(); kit_verbatim_stato="ok"; kit_non_confrontati=()
+_hook_paths=(); kit_hooks_cancellati=0; _diff_paths=()
+while IFS=$'\t' read -r _st _f _f2; do
+  [[ -z "${_f:-}" ]] && continue
+  if [[ "$_st" == D* ]]; then
+    # una cancellazione non lascia niente da confrontare: sul branch quel file non c'e'
+    # piu'. Si CONTA lo stesso, perche' altrimenti il denominatore stampato piu' sotto
+    # escluderebbe un membro della popolazione senza dirlo, e «1 di 1» si leggerebbe come
+    # «tutto cio' che il diff porta sotto hooks/ e' del kit» mentre il tier ne elenca due.
+    case "$_f" in hooks/*) kit_hooks_cancellati=$((kit_hooks_cancellati + 1));; esac
+    continue
+  fi
+  # il path che il branch PORTA: su un rename e' la destinazione, cioe' l'unico dei due
+  # estremi che esiste ancora. E' la stessa lettura della classificazione qui sopra, dove
+  # leggere la sola sorgente aveva gia' fatto giudicare un file sull'estremo da cui se ne
+  # stava andando.
+  _p="${_f2:-$_f}"
+  _diff_paths+=("$_p")
+  case "$_p" in hooks/*) _hook_paths+=("$_p");; esac
+done <<<"$diff_name_status"
+kit_hooks_nel_diff=${#_hook_paths[@]}
+# `<mode> <type> <sha>\t<path>` da un albero. Una funzione sola per i due lati, cosi' la
+# domanda e' letteralmente la stessa a destra e a sinistra: chiedere a git in due modi
+# diversi e' come il confronto disco-contro-blob ha prodotto il caso del symlink.
+albero_dice() {  # albero_dice <dir> <albero> <path>  -> "<modo> <sha>" oppure niente
+  local _m _t _s _resto
+  while read -r _m _t _s _resto; do printf '%s %s' "$_m" "$_s"; return 0
+  done < <(git -C "$1" ls-tree "$2" -- "$3" 2>/dev/null || true)
+  return 0
+}
+# «e' il kit» si chiede al REPOSITORY e non alla directory: da un worktree collegato del
+# kit `$top` e `$KIT_DIR` differiscono mentre il repo e' lo stesso, e li' la carve-out non
+# scattava - cioe' il gate declassava proprio il lavoro in corso sugli hook del kit. Gli
+# altri due usi di `top == KIT_DIR` in questo script hanno la stessa esposizione ed e'
+# preesistente: si corregge qui perche' qui il fallimento e' APERTO (declassa in silenzio)
+# e la' e' CHIUSO (rifiutano, e si vede).
+# Sta fuori dai due `if` perche' le carve-out che ne dipendono sono DUE - i file di `hooks/`
+# qui sotto e i blocchi normativi piu' sotto - e la seconda ha lo stesso fallimento aperto:
+# sul kit i blocchi di `templates/` sono l'originale, quindi senza carve-out il gate
+# declasserebbe i rilievi sul testo che il blocco in review sta cambiando.
+_dir_comune() { (cd "$1" 2>/dev/null && cd "$(git rev-parse --git-common-dir 2>/dev/null || echo .)" 2>/dev/null && pwd -P) 2>/dev/null || true; }
+_id_repo="$(_dir_comune "$top")"; _id_kit="$(_dir_comune "$KIT_DIR")"
+_in_review_e_il_kit=0
+[[ -n "$_id_repo" && "$_id_repo" == "$_id_kit" ]] && _in_review_e_il_kit=1
+
+if [[ $kit_hooks_nel_diff -gt 0 ]]; then
+  if [[ $_in_review_e_il_kit -eq 1 ]]; then
+    # Sul kit `hooks/` non e' una copia: e' l'originale, ed e' proprio il codice che il
+    # blocco in review sta cambiando. Senza questo ramo la self-review declasserebbe i
+    # rilievi sul lavoro in corso, cioe' spegnerebbe il gate dove serve di piu'. E il caso
+    # e' quello ordinario, non uno di laboratorio: sul kit il gate si lancia dal branch in
+    # review, quindi `HEAD` del clone del kit E' il branch e ogni file uscirebbe identico a
+    # se stesso. (Non lo impone il guard HEAD-contro-branch qui sopra, che confronta solo
+    # `TOOL_FILES`: un branch del kit che tocca soltanto `hooks/` non lo fa scattare.)
+    kit_verbatim_stato="il repo in review è il kit stesso, e lì hooks/ è l'originale"
+  elif ! git -C "$KIT_DIR" rev-parse --git-dir >/dev/null 2>&1; then
+    # Distinto dal ramo dopo, come fa `template-check` sullo stesso elenco: «non e' un clone
+    # git» e «e' un clone che non porta hooks/» sono due stati diversi, e collassarli in un
+    # messaggio solo manda a cercare la causa sbagliata.
+    kit_verbatim_stato="il clone del kit non è un repo git"
+  elif [[ -z "$(git -C "$KIT_DIR" ls-tree -r --name-only HEAD -- hooks/ 2>/dev/null || true)" ]]; then
+    # Un confronto che non si puo' fare non risponde «nessuna copia»: lo dichiara. E' la
+    # stessa regola di `kit_confronto` qui sopra.
+    kit_verbatim_stato="il commit HEAD del clone del kit non porta nessun file in hooks/"
+  else
+    for _p in "${_hook_paths[@]}"; do
+      # Il kit spedisce questo path? Domanda per-path all'albero di HEAD. Una risposta vuota
+      # e' una RISPOSTA («il kit non lo spedisce»), non un confronto mancato: in `hooks/` di
+      # un clone stanno anche i file che il `.gitignore` esclude - il `pre-push` che scrive
+      # install-main-guard, il junk del sistema operativo - e nessuno di quelli e' una copia
+      # che il kit spedisce (regola di `shipped_hooks()`, #14).
+      _kit_dice="$(albero_dice "$KIT_DIR" HEAD "$_p")"
+      [[ -n "$_kit_dice" ]] || continue
+      _ist_dice="$(albero_dice "$top" "$REF" "$_p")"
+      # Qui invece un confronto che NON si e' potuto fare, e a questo livello va dichiarato
+      # come al livello dell'elenco: il path viene dal diff, quindi l'albero del branch
+      # dovrebbe portarlo; e due sha di LUNGHEZZA diversa vogliono dire due algoritmi di
+      # hash diversi (40 esadecimali contro 64), dove l'uguaglianza non e' interrogabile.
+      # Senza questo ramo la risposta confluirebbe in «nessuno byte-identico», che afferma
+      # un confronto mai eseguito.
+      if [[ -z "$_ist_dice" || ${#_ist_dice} -ne ${#_kit_dice} ]]; then
+        kit_non_confrontati+=("$_p"); continue
+      fi
+      # Modo E sha, con un confronto solo: `albero_dice` restituisce i due campi insieme.
+      [[ "$_ist_dice" == "$_kit_dice" ]] && kit_verbatim+=("$_p")
+    done
+  fi
+  # Si stampa SOLO quando il diff porta qualcosa sotto `hooks/`: una riga su ogni giro di
+  # ogni repo sarebbe rumore permanente su una configurazione corretta, la classe di avviso
+  # che si smette di leggere. Quando invece c'e' qualcosa da dire, i rami dicono cose diverse
+  # e nessuno di loro tace.
+  # Le forme sono neutre rispetto al NUMERO: `N` compare come etichetta e mai come soggetto
+  # di un verbo, perche' il caso ordinario e' N=1 (un'istanza adotta un giro che tocca un
+  # hook) e «1 file sono copie» arriva sgrammaticato proprio a chi legge piu' spesso.
+  _coda=""
+  [[ $kit_hooks_cancellati -gt 0 ]] && _coda="; fuori dal conto $kit_hooks_cancellati cancellazioni sotto hooks/, che restano dell'istanza"
+  if [[ ${#kit_verbatim[@]} -gt 0 ]]; then
+    echo "-- copie identiche a hooks/ del kit: ${#kit_verbatim[@]} su $kit_hooks_nel_diff file sotto hooks/ che il branch porta$_coda. I rilievi su questa classe sono [UPSTREAM] --"
+    printf '   %s\n' "${kit_verbatim[@]}"
+  elif [[ "$kit_verbatim_stato" == "ok" ]]; then
+    echo "-- nessuna copia identica a hooks/ del kit: $kit_hooks_nel_diff file sotto hooks/ che il branch porta$_coda. I rilievi su di essi restano [FAIL] --"
+  else
+    echo "-- $kit_hooks_nel_diff file sotto hooks/ nel diff, confronto col kit NON fatto ($kit_verbatim_stato). I rilievi su di essi restano [FAIL] --"
+  fi
+  if [[ ${#kit_non_confrontati[@]} -gt 0 ]]; then
+    echo "   NON confrontati (${#kit_non_confrontati[@]}), il kit li spedisce ma l'interrogazione non ha concluso: ${kit_non_confrontati[*]}. Restano [FAIL]."
+  fi
+fi
+
+# --- i blocchi `kit:normativo` del diff (#445) ---
+#
+# La seconda popolazione della classe `[UPSTREAM]`, e ADR 0002 l'aveva DIFFERITA per nome:
+# l'addendum del 2026-08-15 chiude dicendo che il testo dentro un blocco normativo «e' nella
+# stessa condizione» dei file di `hooks/` — l'istanza non puo' cambiarlo senza uscire dal
+# template — «e se qualcuno lo incontra va nominato come caso, non dedotto da qui». Qualcuno
+# l'ha incontrato: due `[FAIL]` veri sul testo del kit, senza nessuna uscita a valle.
+#
+# **La classificazione e' per APPARTENENZA AL BLOCCO, non per identita' byte a byte col
+# template**, ed e' la scelta di disegno che la #445 lasciava aperta. Le tre ragioni, in
+# ordine di peso:
+#
+#   1. l'identita' byte a byte PUNIREBBE IL RITARDO DI ADOZIONE, che e' un ritardo che il kit
+#      produce per costruzione: un'istanza che non ha ancora assorbito un giro porta il testo
+#      del kit a una revisione PRECEDENTE, quindi non e' identico a `HEAD` del clone, e i
+#      rilievi su un testo che resta comunque non suo tornerebbero `[FAIL]`. La direzione
+#      dell'errore sarebbe la peggiore delle due: bloccare chi non puo' agire, che e'
+#      esattamente cio' che la classe esiste per non fare;
+#   2. il marcatore E' la dichiarazione. Un blocco `kit:normativo` non e' un'inferenza del
+#      gate: e' il file dell'istanza che dichiara «questo testo non e' mio», ed e' la stessa
+#      dichiarazione che `template-check` legge per pretenderlo verbatim;
+#   3. non serve il clone del kit, quindi questa meta' non eredita nessuno dei quattro stati
+#      in cui il confronto di `hooks/` «non si puo' fare», e non eredita nemmeno la mappatura
+#      file-istanza -> file-template, che e' proprio la parte fragile di `template-check`.
+#
+# **Contro chi vale la promessa, perche' non e' piena contro tutti.** Piena contro il caso per
+# cui esiste: l'istanza porta il testo del kit e non puo' correggerlo. Solo RILEVABILE contro
+# un'istanza che abbia editato DENTRO i marcatori: li' il difetto e' suo, e questa
+# classificazione lo declasserebbe. Non e' un buco scoperto, e' un buco presidiato ALTROVE:
+# un testo editato dentro i marcatori e' esattamente cio' che `template-check` segnala come
+# divergenza, con il rimedio giusto («rimetti il testo del kit»), che e' il rimedio che un
+# `[UPSTREAM]` NON avrebbe detto. Spostare qui quel controllo lo duplicherebbe nel posto
+# sbagliato.
+#
+# Il parser deve dire le stesse cose di quello di `template-check`, o le due meta' del kit
+# leggono lo stesso file in due modi: stessi marcatori, stesse forme rifiutate, blocco di una
+# riga sola AMMESSO (quel parser lo ammette di proposito, con il razionale scritto accanto).
+# A tenerli allineati non e' questo commento ma un test che li confronta su COSA SELEZIONANO
+# sui template del kit, che e' la stessa forma della guardia fra `VERSION` e la grep prescritta.
+# `match()` restituisce GIA' la posizione (1) o 0, quindi niente RSTART e nessuna funzione di
+# comodo: awk non ha un tipo regex, e un `/re/` passato come argomento arriva alla funzione
+# gia' valutato come `$0 ~ /re/`, cioe' 0 o 1. Scritto cosi' la prima volta, cercava il
+# LETTERALE "1" in ogni riga e rispondeva intervalli plausibili su ogni file - un parser che
+# non ha mai guardato un marcatore. L'ha preso il confronto con l'altro parser, non la
+# rilettura: le due implementazioni indipendenti sono la misura, il codice da solo era
+# leggibile e sbagliato.
+NORM_AWK='
+BEGIN { aperto = 0; start = 0; bad = 0 }
+{
+  po = match($0, /<!--[[:space:]]*kit:normativo[[:space:]]*-->/)
+  pc = match($0, /<!--[[:space:]]*\/kit:normativo[[:space:]]*-->/)
+  if (po && pc) {
+    if (pc < po || aperto) { bad = 1; exit }
+    print NR "-" NR; next
+  }
+  if (po) { if (aperto) { bad = 1; exit } aperto = 1; start = NR; next }
+  if (pc) { if (!aperto) { bad = 1; exit } print start "-" NR; aperto = 0; next }
+}
+END { if (bad || aperto) print "MALFORMATO" }'
+# Si CERCA sempre, e la carve-out si applica dopo. Non e' un dettaglio d'ordine: la riga che
+# annuncia la carve-out ha senso solo se nel diff c'e' davvero qualcosa che sarebbe stato
+# classificato, e per saperlo bisogna aver guardato. Decidendo prima, su ogni self-review del
+# kit usciva quella riga anche con un diff che non porta nemmeno un markdown - rumore
+# permanente, cioe' la classe di avviso che si smette di leggere, proprio quella che il
+# commento sotto dichiara di evitare. Il ramo `hooks/` non ci cade perche' e' gated su
+# `kit_hooks_nel_diff > 0`, e questo e' il suo equivalente.
+norm_blocchi=(); norm_malformati=(); norm_non_letti=(); norm_stato="ok"; norm_visti=0
+if true; then
+  for _p in "${_diff_paths[@]:-}"; do
+    [[ -z "$_p" ]] && continue
+    # All'ALBERO, mai al disco: e' la regola che ADR 0002 impone all'altra meta' della classe,
+    # e le righe che il reviewer legge devono essere quelle del branch in review.
+    if ! _blob="$(git -C "$top" show "$REF:$_p" 2>/dev/null)"; then
+      # Un file che il diff porta e che l'albero non rende non e' «senza blocchi»: e' una
+      # lettura che non ha concluso, e va dichiarata invece di confluire nel silenzio.
+      norm_non_letti+=("$_p"); continue
+    fi
+    _out="$(printf '%s\n' "$_blob" | awk "$NORM_AWK" 2>/dev/null || true)"
+    [[ -z "$_out" ]] && continue
+    case "$_out" in
+      # Qui non si indovina un intervallo su un file da cui non si ricava nessuna coppia: si
+      # dichiara. Nei file che `template-check` CONFRONTA quelle forme le rifiuta lui con
+      # uscita 2; su tutti gli altri - e sono la maggioranza di questo secchio, perche' ci
+      # finisce chi i marcatori li NOMINA - quello strumento non si pronuncia, quindi la sola
+      # cosa vera da dire e' che l'intervallo non c'e'. Gli intervalli che l'awk avesse gia'
+      # stampato prima di accorgersene si buttano con lui, perche' e' il file a non essere
+      # interpretabile.
+      *MALFORMATO*) norm_malformati+=("$_p"); continue;;
+    esac
+    while IFS= read -r _r; do
+      [[ -n "$_r" ]] && norm_blocchi+=("$_p:$_r")
+    done <<<"$_out"
+  done
+fi
+norm_visti=${#norm_blocchi[@]}
+if [[ $_in_review_e_il_kit -eq 1 ]]; then
+  # La carve-out, stessa di `hooks/` e per la stessa ragione: sul kit i blocchi di `templates/`
+  # sono l'ORIGINALE, e sono proprio il testo che un blocco del kit sta cambiando. Senza,
+  # questo giro declasserebbe i rilievi sul proprio lavoro, cioe' spegnerebbe il gate dove
+  # serve di piu' - ed e' il caso ordinario, non uno di laboratorio: sul kit il gate si lancia
+  # dal branch in review. Gli intervalli si sono comunque contati, e il conteggio serve solo a
+  # decidere se ci sia qualcosa da dichiarare.
+  norm_stato="il repo in review è il kit stesso, e lì i blocchi di templates/ sono l'originale"
+  norm_blocchi=()
+fi
+# Si stampa solo quando c'e' qualcosa da dire, come per `hooks/`: una riga a ogni giro di ogni
+# repo e' la classe di avviso che si smette di leggere.
+if [[ ${#norm_blocchi[@]} -gt 0 ]]; then
+  echo "-- blocchi kit:normativo nei file del diff: ${#norm_blocchi[@]}. I rilievi che cadono dentro questi intervalli di righe sono [UPSTREAM] --"
+  printf '   %s\n' "${norm_blocchi[@]}"
+elif [[ "$norm_stato" != "ok" && $norm_visti -gt 0 ]]; then
+  echo "-- blocchi kit:normativo nel diff: $norm_visti, NON classificati ($norm_stato). I rilievi restano [FAIL] --"
+fi
+if [[ ${#norm_malformati[@]} -gt 0 ]]; then
+  # NON si aggiunge «e template-check li rifiuta con uscita 2»: e' vero solo per i file che
+  # quello strumento CONFRONTA, e qui dentro finisce soprattutto chi i marcatori li NOMINA -
+  # un changelog che ne mostra la forma, un banco che li scrive in una stringa. Su quelli
+  # template-check non si pronuncia affatto. Rilievo del gate su questo stesso blocco, ed e'
+  # la specie appena corretta in `NORM_NOTA`, sopravvissuta due righe piu' in la'.
+  echo "   marcatori kit:normativo SBILANCIATI o solo NOMINATI (${#norm_malformati[@]}), nessun intervallo ricavato: ${norm_malformati[*]}. Restano [FAIL]."
+fi
+if [[ ${#norm_non_letti[@]} -gt 0 ]]; then
+  echo "   NON letti dall'albero del branch (${#norm_non_letti[@]}), quindi non si sa se portino blocchi: ${norm_non_letti[*]}. Restano [FAIL]."
+fi
+
+# provenance trailer sui commit del branch
+missing_trailer=$(git log "$MAIN".."$REF" --format='%h %(trailers:key=Co-Authored-By,valueonly)%(trailers:key=Agent,valueonly)' | awk 'NF==1{print $1}' | tr '\n' ' ')
+[[ -n "${missing_trailer// /}" ]] && echo "-- WARN: commit senza trailer di provenance: $missing_trailer"
+
+# firma dei commit: si guarda l'header dell'oggetto, non `%G?`, che risponde in modo
+# diverso a seconda della configurazione di CHI GUARDA (con allowedSignersFile assente
+# dice N anche su un commit firmato). Warn incondizionato: se l'org non richiede la firma
+# e' rumore di una riga, se la richiede e' l'unica misura che ne verifica il rispetto.
+unsigned=""
+while IFS= read -r _c; do
+  [[ -z "$_c" ]] && continue
+  # NON `git cat-file commit | grep -q`: grep -q esce appena trova e chiude la pipe, quindi
+  # con un oggetto commit piu' grande del buffer (~64 KB: un messaggio lungo, uno squash)
+  # git prende SIGPIPE e esce 141. Qui pipefail e' attivo, la pipeline risponde 141, il ramo
+  # || scattava e un commit FIRMATO finiva fra i non firmati (#36). Niente pipeline affatto,
+  # quindi: nessun comando che chiude un flusso a meta' e nessun exit code nel giudizio.
+  # Il taglio alla prima riga vuota tiene solo l'header, che e' dove `gpgsig` sta per
+  # definizione: cercarlo nell'oggetto intero direbbe di si' anche per un corpo che lo
+  # nomina.
+  _obj="$(git cat-file commit "$_c")"
+  case "${_obj%%$'\n\n'*}" in *gpgsig*) ;; *) unsigned+="${_c:0:8} " ;; esac
+done < <(git rev-list "$MAIN".."$REF")
+[[ -n "${unsigned// /}" ]] && echo "-- WARN: commit non firmati: $unsigned"
+
+if [[ ${#auto[@]} -eq 0 && ${#human[@]} -eq 0 ]]; then echo "review-gate: diff vuoto"; exit 4; fi
+
+# --- stadio B: review LLM sul working tree, switch temporaneo al branch ---
+# (niente worktree linkati: git-crypt non trova la chiave nel GIT_DIR separato e lo
+# smudge fallisce; la review in-place da' al reviewer le fonti decrittate)
+[[ -z "$(git status --porcelain)" ]] || { echo "review-gate: working tree sporco, annullo" >&2; exit 2; }
+orig_ref=$(git symbolic-ref --quiet --short HEAD || git rev-parse HEAD)
+# "<pid> <host> <data ora>": il pid e l'host servono a chi legge il lock per sapere se il
+# gate e' ancora vivo. Una soglia sul tempo non lo direbbe: una review lunga verrebbe
+# dichiarata morta mentre gira. Chi consuma questo formato: hooks/gate-lock-precheck.sh.
+printf '%s %s %s\n' "$$" "$(hostname)" "$(date "+%Y-%m-%d %H:%M:%S")" > "$LOCK"
+restore() {
+  # Se durante la review sono comparsi commit sull'HEAD staccato, ripristinare il branch
+  # in silenzio li rende irraggiungibili: un push del branch riesce e non porta niente,
+  # quindi il lavoro sembra salvo e non lo e'. Prima di ripristinare, li si mette al sicuro.
+  local now; now=$(git rev-parse HEAD 2>/dev/null || true)
+  local at_ref; at_ref=$(git rev-parse "$REF" 2>/dev/null || true)
+  if [[ -n "$now" && -n "$at_ref" && "$now" != "$at_ref" ]]; then
+    local rescue="gate-rescue-$(date +%Y%m%d-%H%M%S)"
+    if git branch "$rescue" "$now" 2>/dev/null; then
+      echo "" >&2
+      echo "!! Durante la review sono comparsi commit su HEAD staccato: $now" >&2
+      echo "!! Salvati sul branch $rescue." >&2
+      # ahead o divergenti cambia la strada: dirlo qui evita di scoprirlo da un push
+      # rifiutato mentre si e' gia' confusi (osservato sul campo, tre commit).
+      if git merge-base --is-ancestor "$at_ref" "$now" 2>/dev/null; then
+        echo "!! Sono AVANTI rispetto a $BRANCH: sposta il branch," >&2
+        echo "!!   git branch -f $BRANCH $rescue" >&2
+      else
+        echo "!! Sono DIVERGENTI da $BRANCH (stesso genitore, storie separate):" >&2
+        echo "!! serve un rebase, non uno spostamento del branch." >&2
+        echo "!!   git rebase --onto $BRANCH \$(git merge-base $BRANCH $rescue) $rescue" >&2
+      fi
+      echo "!! NON ripartire dal branch in review: non li contiene." >&2
+    fi
+  fi
+  git switch -q "$orig_ref" 2>/dev/null || git switch -q --detach "$orig_ref" || true
+  # I temporanei dello stadio B (`errfile`, `outfile`, `textfile`, creati piu' sotto per
+  # tenere separate le tre superfici del reviewer) sono gli unici non coperti qui prima di
+  # questa riga: un'interruzione durante la chiamata al modello - la finestra piu' probabile,
+  # ed e' anche la piu' lunga - li lascerebbe in `TMPDIR`. Riferiti con `${var:-}` perche' a
+  # questo punto dello script potrebbero non esistere ancora.
+  # Erano uno solo finche' la cattura era una: il blocco che ha reso parametrico il reviewer
+  # ne ha aggiunti due e non ha rivisitato questa funzione, quindi il commento dichiarava
+  # «il solo temporaneo non coperto» mentre erano tre. Riprodotto mandando SIGTERM al gate
+  # dopo che il reviewer ha scritto: 60 tentativi su 60 lasciavano `outfile` e `textfile`,
+  # e mai `errfile`, che era l'unico nominato (rilievo dei brief di review).
+  rm -f "${PF:-}" "$LOCK" "${errfile:-}" "${outfile:-}" "${textfile:-}" "${DIFFFILE:-}" 2>/dev/null || true
+}
+# `DIFFFILE` si azzera PRIMA del trap, e non insieme agli altri suoi valori piu' sotto: fra
+# l'installazione del trap e quella riga ci sono il `git switch`, il censimento dei cifrati e
+# il calcolo del diff, cioe' un `exit 2` e ogni segnale. Se in quella finestra `restore` gira
+# con un `DIFFFILE` **ereditato dall'ambiente**, l'`rm -f` cancella un path scelto da chi
+# chiama. E' la specie della #291 (`REPO` lasciata all'ambiente perche' non inizializzata),
+# girata su una riga che cancella invece che su una che legge. Rilievo del gate, giro 3 su
+# questo blocco. Gli altri quattro nomi dell'`rm` hanno la stessa forma e sono preesistenti:
+# non si assorbono qui, sono la #476.
+DIFFFILE=""
+trap restore EXIT
+git switch -q --detach "$REF"
+
+# `|| true`: con `set -o pipefail`, se il diff supera i 60KB `head` chiude la pipe e git
+# muore di SIGPIPE, quindi il gate usciva PRIMA della review LLM. Silenzioso, e proprio
+# sui diff grandi, cioe' quelli che la review serve di piu' (osservato su 16 file).
+# I file cifrati NON entrano nel diff: il repo e' sbloccato (serve al reviewer per leggere
+# le fonti curate), quindi il driver diff=git-crypt li mostrerebbe in chiaro e finirebbero
+# dentro il prompt, cioe' fuori dal confine delle credenziali dichiarato in ADR 0002 D5.4.
+# Restano nella classificazione (tier human) e nell'elenco: si sa che sono cambiati, non
+# cosa contengono.
+#
+# Un path si esclude per due strade indipendenti, e la seconda e' la rete: is_encrypted
+# (check-attr, la fonte di verita') OPPURE is_secret_by_convention senza che check-attr
+# confermi il cifrato (nome da segreto, `.gitattributes` che non lo dichiara - repo mal
+# configurato rispetto alla convenzione del kit). Il secondo caso si segnala a parte: chi
+# esegue il gate deve saperlo, o la copertura mancante passa in silenzio come nel #211
+# originale.
+
+# Il taglio della porzione IN LINEA. Non e' piu' «quanto il reviewer vede»: sopra questa
+# soglia il diff intero gli arriva comunque, per path, e questo numero dice solo dove finisce
+# la parte incollata nel prompt (#472).
+DIFF_TAGLIO=60000
+enc_changed=(); mancano_gitattributes=()
+while IFS= read -r _f; do
+  [[ -z "$_f" ]] && continue
+  if is_encrypted "$_f"; then
+    enc_changed+=("$_f")
+  elif is_secret_by_convention "$_f"; then
+    enc_changed+=("$_f")
+    mancano_gitattributes+=("$_f")
+  fi
+done < <(git -c core.quotepath=false diff --name-only "$MAIN"..."$REF")
+# Il diff si calcola INTERO una volta sola, e si tronca solo la copia che va nel prompt. Gli
+# stadi A2 e A3 leggono quello intero: leggere il troncato gli farebbe dire «nessun numerale»
+# (o «nessuna cifra») per righe che stanno oltre il taglio, cioe' fabbricherebbe la stessa
+# lettura «vuoto = assenza» che quegli stadi esistono per togliere. L'esclusione dei cifrati
+# vale per entrambi, e non e' un dettaglio: e' il confine delle credenziali di ADR 0002 D5.4,
+# e un numerale o una cifra estratti da un file cifrato ne porterebbero una riga dentro il
+# prompt.
+DIFF_PATHSPEC=()
+if [[ ${#enc_changed[@]} -gt 0 ]]; then
+  _excl=(); for _f in "${enc_changed[@]}"; do _excl+=(":(exclude,literal)$_f"); done
+  DIFF_PATHSPEC=(-- . "${_excl[@]}")
+  DIFF_INTERO=$(git -c core.quotepath=false diff "$MAIN"..."$REF" -- . "${_excl[@]}")
+  DIFF=$(printf '%s' "$DIFF_INTERO" | head -c "$DIFF_TAGLIO" || true)
+  DIFF="$DIFF"$'\n'"(esclusi dalla review ${#enc_changed[@]} file cifrati, contenuto non incluso: ${enc_changed[*]})"
+  echo "-- ${#enc_changed[@]} file cifrati esclusi dal diff inviato al reviewer --"
+else
+  DIFF_INTERO=$(git -c core.quotepath=false diff "$MAIN"..."$REF")
+  DIFF=$(printf '%s' "$DIFF_INTERO" | head -c "$DIFF_TAGLIO" || true)
+fi
+
+# --- il diff oltre soglia si CONSEGNA, invece di sparire nel taglio (#472) ---
+# Sul ramo `claude` il reviewer gli strumenti per leggere ce li ha gia' - `Read,Grep,Glob` - e
+# cio' che non ha e' il DELTA: leggendo l'albero del branch ottiene lo stato finale, non cosa
+# e' cambiato. (Sul ramo `codex` leggere e' ESEGUIRE un comando e il prompt i comandi li vieta,
+# quindi li' questa consegna oggi non arriva: e' la #473, e non e' chiusa qui.) Oltre il taglio in linea non esisteva quindi
+# nessun rimedio dalla sua parte, e a decidere QUALI 60 KB era il gate, per ordine di path:
+# la finestra copriva sempre la testa dell'alfabeto e tagliava la coda, dove stanno `log.md`
+# e i `README.md`, cioe' i file che AFFERMANO qualcosa.
+# Sopra soglia il diff intero va in un file e nel prompt entra il PATH, con un MANIFESTO per
+# file che fa da denominatore: senza, «non ho aperto quel file» e «non c'era niente da
+# guardare» non si distinguono. E' la stessa forma che il prompt usa gia' per i tier, per i
+# FILE DEL KIT e per i BLOCCHI DEL KIT - lista chiusa, e quando non e' chiusa lo dice.
+# Sotto soglia non compare niente di nuovo - nessun file, nessun manifesto, nessuna riga in
+# output - e l'unica differenza resta l'intestazione della sezione DIFF, che dice quanti byte
+# sono e che sono tutti invece di una condizionale («troncato a 60KB se piu' lungo») da cui chi
+# legge non ricavava se il PROPRIO input fosse stato tagliato.
+DIFF_MANIFESTO=""; DIFF_MAN_N=0   # `DIFFFILE` e' gia' azzerata sopra, prima del trap
+# La cattura `$(...)` toglie gli a-capo finali e il `printf` ne rimette uno, quindi su un diff
+# non vuoto il conto e' esattamente quello di `git diff | wc -c` e del file consegnato. Su uno
+# VUOTO no: `printf '%s\n' ""` sono 1 byte, e il prompt direbbe «1 byte» dove il diff e' zero.
+# Non e' un caso di laboratorio - un branch che tocca SOLO file cifrati arriva fin qui, perche'
+# la classificazione li vede (tier human) e l'uscita 4 «diff vuoto» non scatta, mentre il
+# pathspec li toglie da `DIFF_INTERO` (rilievo del gate, giro 2 su questo blocco).
+if [[ -z "$DIFF_INTERO" ]]; then
+  DIFF_BYTE_TOT=0
+else
+  DIFF_BYTE_TOT=$(printf '%s\n' "$DIFF_INTERO" | wc -c | tr -d ' ')
+fi
+if [[ "$DIFF_BYTE_TOT" -gt "$DIFF_TAGLIO" ]]; then
+  DIFFFILE=$(mktemp "${TMPDIR:-/tmp}/review-gate-diff-XXXXXX")
+  printf '%s\n' "$DIFF_INTERO" > "$DIFFFILE"
+  # Il manifesto si ricava dagli STESSI byte che il reviewer ricevera', non da una seconda
+  # interrogazione a git: un manifesto calcolato altrove descriverebbe un diff diverso da
+  # quello nel file appena il pathspec dei cifrati cambia qualcosa.
+  # I path si leggono dalle righe `--- a/` e `+++ b/` e non dalla riga `diff --git`, che con
+  # un path contenente uno spazio e' ambigua (`a/x y b/x y` non si sa dove spezzarlo). E si
+  # leggono SOLO fuori dagli hunk: una riga AGGIUNTA il cui contenuto comincia per `++ ` si
+  # rende come `+++ ...` e sarebbe indistinguibile da un'intestazione - e questo repo di
+  # righe cosi' ne ha, perche' il suo materiale parla di diff.
+  # `LC_ALL=C`: `length()` deve contare BYTE, che e' l'unita' della soglia e del file.
+  # Su un blocco BINARIO le righe non si contano, e il manifesto scrive `-` come fa
+  # `git diff --numstat`: uno `0` la' direbbe «non e' cambiato niente», che e' la specie di
+  # zero che questo kit toglie dagli strumenti - un valore non misurabile reso come misura.
+  # Un cambio di solo MODO invece e' davvero `0 0`, e `--numstat` dice lo stesso.
+  # `meta()` e' l'ultima risorsa, per i blocchi che le righe `---`/`+++` non ce le hanno
+  # affatto: un binario, un cambio di solo modo, una rinomina senza modifiche (quest'ultima
+  # la prende gia' `rename to`). La riga `diff --git a/X b/X` si puo' spezzare solo quando le
+  # due meta' combaciano, ed e' allora che il risultato e' certo; se non combaciano si rende
+  # la riga com'e', e a dire che il manifesto non e' chiuso ci pensa il confronto in fondo.
+  # Il racconto sta qui e non dentro il programma awk perche' li' e' quotato con `'` e un
+  # apostrofo lo chiuderebbe, cioe' l'unica prosa possibile la' dentro e' senza apostrofi.
+  DIFF_MANIFESTO=$(LC_ALL=C awk '
+    function meta(r,   L,h,sx,dx) {
+      L = length(r); if ((L - 1) % 2) return r
+      h = (L - 1) / 2; sx = substr(r, 1, h); dx = substr(r, h + 2)
+      if (substr(r, h + 1, 1) == " " && substr(sx, 1, 2) == "a/" && substr(dx, 1, 2) == "b/" \
+          && substr(sx, 3) == substr(dx, 3)) return substr(sx, 3)
+      return r
+    }
+    function flush(){ if (nfile) printf "%s\t%d\t%s\t%s\n", (path == "" ? meta(raw) : path), bytes, (bin ? "-" : add), (bin ? "-" : del) }
+    /^diff --git /{ flush(); nfile=1; inhunk=0; bin=0; path=""; apath=""; bytes=0; add=0; del=0; raw=substr($0,12) }
+    { if (nfile) bytes += length($0) + 1 }
+    /^Binary files /{ if (nfile && !inhunk) bin=1 }
+    /^@@/{ if (nfile) inhunk=1 }
+    /^rename to /{ if (nfile && !inhunk) path=substr($0,11) }
+    /^copy to /{ if (nfile && !inhunk) path=substr($0,9) }
+    /^--- /{ if (nfile && !inhunk) { p=substr($0,5); if (p != "/dev/null") { sub(/^a\//,"",p); apath=p } } }
+    /^\+\+\+ /{ if (nfile && !inhunk) { p=substr($0,5); if (p != "/dev/null") { sub(/^b\//,"",p); path=p } else path=apath } }
+    /^\+/{ if (nfile && inhunk) add++ }
+    /^-/{ if (nfile && inhunk) del++ }
+    END{ flush() }
+  ' "$DIFFFILE")
+  DIFF_MAN_N=$(printf '%s' "$DIFF_MANIFESTO" | grep -c '' || true)
+  # La lista si dichiara CHIUSA solo dopo averlo verificato, e la verifica e' un confronto
+  # con una fonte INDIPENDENTE (`git diff --name-only`), non una rilettura degli stessi byte.
+  # `LC_ALL=C sort` su tutti e due i lati: `comm` pretende la stessa collazione, e due liste
+  # ordinate con locale diverse producono differenze inventate.
+  _man_paths=$(printf '%s\n' "$DIFF_MANIFESTO" | cut -f1 | LC_ALL=C sort)
+  _git_paths=$(git -c core.quotepath=false diff --name-only "$MAIN"..."$REF" ${DIFF_PATHSPEC[@]+"${DIFF_PATHSPEC[@]}"} | LC_ALL=C sort)
+  _man_scarto=$(comm -3 <(printf '%s\n' "$_man_paths") <(printf '%s\n' "$_git_paths") | tr -d '\t' | tr '\n' ' ' | sed 's/ *$//')
+  echo "-- diff di $DIFF_BYTE_TOT byte: al reviewer ne arrivano $DIFF_TAGLIO in linea, il resto per path ($DIFF_MAN_N file nel manifesto) --"
+  if [[ -n "$_man_scarto" ]]; then
+    echo "-- WARN: il manifesto e l'elenco dei file del diff NON combaciano, quindi non e' una lista chiusa: $_man_scarto"
+  fi
+fi
+if [[ ${#mancano_gitattributes[@]} -gt 0 ]]; then
+  # Il rimedio "aggiungi il pattern, o rinomina il file" presuppone che il repo usi
+  # git-crypt: su un repo che non lo usa AFFATTO, non c'e' niente da riconciliare (il
+  # nome non promette un .gitattributes che non arrivera' mai), e per un `.mcp.json` -
+  # nome fissato dalla convenzione MCP - "rinomina" non e' nemmeno applicabile. Prescrivere
+  # il rimedio li' e' rumore permanente su una configurazione corretta, la classe per cui
+  # un avviso si smette di leggere. La domanda e' grezza apposta - "esiste ALMENO una riga
+  # filter=git-crypt?" - e non e' la stessa domanda del vecchio `enc_dirs`, che doveva
+  # ESTRARRE i pattern per riconoscere i path (il difetto del #211): qui serve solo a
+  # scegliere il TESTO dell'avviso, il riconoscimento del cifrato resta SOLO di check-attr.
+  # `repo_usa_git_crypt` e' calcolato accanto al censimento, non qui: vedi il commento la'.
+  # Il testo nomina il `.gitattributes` DI ROOT e non «questo repo», perche' e' l'unico che
+  # il grep guarda: git-crypt configurato via un `.gitattributes` di sottocartella o via
+  # `.git/info/attributes` non lo raggiunge, e una frase piu' larga della domanda e' la
+  # specie che questo blocco toglie a is_encrypted.
+  if [[ $repo_usa_git_crypt -eq 1 ]]; then
+    echo "-- WARN: ${#mancano_gitattributes[@]} file rispettano la convenzione di nome dei segreti (${SECRET_CONVENTION[*]}) ma il .gitattributes di root non li dichiara filter=git-crypt: ${mancano_gitattributes[*]}"
+    echo "   Esclusi dal diff comunque, ma NON sono protetti da git-crypt: il contenuto e' in chiaro nella storia del repo, non solo nel prompt."
+    echo "   Rimedio: aggiungi 'PATTERN filter=git-crypt diff=git-crypt -text' al .gitattributes, o rinomina il file se non deve essere segreto."
+  else
+    echo "-- ${#mancano_gitattributes[@]} file rispettano la convenzione di nome dei segreti (${SECRET_CONVENTION[*]}) ma il .gitattributes di root non porta nessuna riga filter=git-crypt: esclusi dal diff lo stesso, non c'e' niente da riconciliare: ${mancano_gitattributes[*]}"
+  fi
+fi
+
+# --- stadio A2: numerali nelle righe aggiunte, deterministico e NON bloccante (#182) ---
+# Misurato su un blocco di riorganizzazione DI UN'ISTANZA - non un blocco di questo repo, che
+# ha conti suoi: quattro giri di gate, SEI `FAIL`, e tutti e sei erano la stessa
+# cosa - un numero o un'enumerazione in prosa, VERA quando e' stata scritta e resa falsa piu'
+# tardi DALLO STESSO DIFF («cinque file restano solo in _raw/», dopo una cancellazione che ne
+# lasciava sei). Nessuno riguardava il merito del lavoro, e zero erano falsi positivi.
+# La classe e' meccanica: per accorgersene non serve capire la frase, serve sapere che in una
+# riga aggiunta c'e' un numerale. Il gate la prendeva comunque, ma a un giro intero ciascuna,
+# e i giri sono contati: un blocco che li spende qui arriva al tetto senza verdetto sul
+# merito, che e' precisamente cio' che e' successo.
+# Questo stadio NON giudica e NON blocca: passa al reviewer un elenco da riderivare. Un
+# controllo che uscisse FAIL da solo non distinguerebbe un conteggio da una data, da un
+# numero di ADR o da una versione, e un controllo che produce rumore si impara a ignorare,
+# cioe' smette di proteggere restando installato.
+# Solo numeri scritti in lettere: sono quelli che contano qualcosa in prosa. Le cifre in
+# questo materiale sono quasi sempre date, numeri di issue, versioni e numeri di riga, cioe'
+# rumore che seppellirebbe le poche righe vere.
+# `sei` e' dentro l'elenco pur essendo anche un verbo, e la scelta e' misurata invece che
+# discussa: su due diff veri di questo repo l'estrazione ha reso 23 righe, 22 conteggi e UN
+# rumore, e quell'uno era il verbo. Toglierlo costerebbe una classe di conteggio vera - il
+# caso che ha aperto la issue aveva sei come valore giusto - per un rumore su ventitre'.
+# La misura sta su diff gia' fatti, che non si muovono. Il rapporto della stessa parola
+# nell'albero non e' scritto qui apposta: e' un denominatore che cresce a ogni voce di
+# changelog, e questa stessa voce lo ha gia' cambiato.
+# La lista e' CHIUSA, e viene dichiarata al reviewer insieme all'elenco: cosi' non esiste una
+# seconda copia da tenere allineata, e chi legge una sezione vuota sa che cosa e' stato
+# cercato. Fuori restano tre cose, e sono scelte: le CIFRE (in questo materiale sono quasi
+# sempre date, numeri di issue e di riga); `uno`, che in italiano e' anche l'articolo e
+# porterebbe piu' rumore di qualunque conteggio; i COMPOSTI (`ventidue`, `trentasette`), che
+# non si enumerano e che il confine di parola non lascia combaciare col loro prefisso.
+# `entrambi`/`entrambe` non sono numeri ma presuppongono un conteggio di due, che e' la stessa
+# classe della issue («le prime due... le altre due»).
+NUM_PAROLE='due|tre|quattro|cinque|sei|sette|otto|nove|dieci|undici|dodici|tredici|quattordici|quindici|sedici|diciassette|diciotto|diciannove|venti|trenta|quaranta|cinquanta|sessanta|settanta|ottanta|novanta|cento|mille|entrambi|entrambe'
+# `^\+([^+]|$)`: le righe aggiunte, non l'intestazione `+++` del file.
+# `|| true` su tutta la pipeline: sotto `pipefail` un `grep` che non trova esce 1 e con
+# `errexit` ucciderebbe il gate PRIMA della review, cioe' proprio sui diff senza numerali.
+# Niente `grep -n`: numererebbe lo stream GIA' FILTRATO, quindi il prefisso non sarebbe ne'
+# la riga del file ne' quella del diff, e un reviewer che lo cita cita una riga sbagliata.
+# Un numero che sembra un riferimento e non lo e' costa piu' di nessun numero.
+num_righe=$(printf '%s\n' "$DIFF_INTERO" | grep -E '^\+([^+]|$)' \
+  | grep -iE "(^|[^[:alnum:]])($NUM_PAROLE)([^[:alnum:]]|$)" || true)
+num_tot=0; [[ -n "$num_righe" ]] && num_tot=$(printf '%s\n' "$num_righe" | wc -l | tr -d ' ')
+if [[ "$num_tot" -eq 0 ]]; then
+  # Dichiarato invece che omesso: una sezione assente si legge come «non ho guardato», che e'
+  # il verdetto opposto a «ho guardato e non c'e' niente».
+  NUMERALI="(nessuna riga aggiunta contiene uno dei termini cercati)"
+else
+  # `|| true` anche qui: `head` chiude la pipe alla trentesima riga, `printf` prende SIGPIPE
+  # e sotto `pipefail` la pipeline risponde 141, cioe' `errexit` uccide il gate PRIMA della
+  # review. E' la famiglia della #36, che in questo file ha gia' piu' di un sito commentato:
+  # il conto non si scrive, si cerca (`grep -n 'SIGPIPE\|141' scripts/review-gate`).
+  NUMERALI=$(printf '%s\n' "$num_righe" | head -30 || true)
+  # Un tetto silenzioso si legge come copertura completa: se taglia, lo dice.
+  [[ "$num_tot" -gt 30 ]] && NUMERALI="$NUMERALI"$'\n'"(elencate le prime 30 di $num_tot)"
+fi
+# refs-audit lo esegue il gate, non il reviewer: senza Bash il reviewer dovrebbe dedurre
+# la copertura dell'allowlist leggendo i file, e la semantica riga-vs-token non e'
+# deducibile da li' (falsi rilievi osservati sul campo).
+if command -v python3 >/dev/null && [[ -x "$KIT_DIR/scripts/refs-audit" ]]; then
+  # `|| true`: refs-audit esce 1 quando trova errori, e con `set -e` quel codice
+  # ucciderebbe il gate prima della review (osservato su un repo con un link rotto).
+  REFS=$(python3 "$KIT_DIR/scripts/refs-audit" . 2>&1 | tail -20 || true)
+else
+  REFS="(refs-audit non eseguibile su questo host: python3 assente)"
+fi
+
+# frontmatter-audit lo esegue il gate per la stessa ragione di refs-audit: le regole non
+# stanno nello strumento, stanno nel `.frontmatter-rules` del repo audito, e un reviewer che
+# le riderivasse leggendo i file giudicherebbe a occhio proprio la meta' di cui una misura
+# esiste. Il criterio 3 del prompt legge questa sezione invece di ricalcolarla (#458).
+#
+# Lo strumento ha piu' di due codici, ed e' la ragione per cui l'esito si dichiara accanto
+# all'output: `3` vuol dire NON HO GUARDATO - il repo non dichiara nessuna regola - e un
+# controllo che evapora in silenzio si legge come un pass. (Quanti siano i valori che la riga
+# di esito pubblica non si scrive qui: il gate ne aggiunge di suoi, e ogni frase che li ha
+# contati dentro questo blocco e' poi diventata falsa.) E' la stessa lettura che il
+# `CLAUDE.md` di questo kit da' gia' a quelle cifre: un `3` non e' un pass.
+#
+# La cattura NON passa da una pipe, e la ragione e' misurata e non intuitiva: `pipefail` e'
+# attivo in testa a questo file, quindi `python3 ... | tail` restituirebbe il 3 (misurato:
+# `bash -c 'set -o pipefail; (exit 3) | tail -1; echo $?'` stampa 3) e la forma funzionerebbe
+# oggi. Ma smetterebbe di funzionare in SILENZIO al primo `set +o pipefail`, dove lo stesso
+# comando stampa 0: i quattro codici DELLO STRUMENTO diventerebbero uno solo, e quell'uno e'
+# «pulito». (I valori che la riga di esito pubblica sono di piu': il gate ne aggiunge due suoi.)
+# Prendere il codice dalla sostituzione di comando lo rende indipendente da un'opzione
+# dichiarata milleduecento righe piu' su.
+#
+# **E l'output non si inoltra grezzo**, che e' il buco che questo stadio aprirebbe altrimenti
+# (rilievo del gate, giro 1 su questo blocco). Mentre la review gira il repo e' SBLOCCATO -
+# serve a far leggere le fonti curate - quindi `frontmatter-audit` apre anche i file cifrati
+# che ricadono nel perimetro delle regole, e per `resolve` ed `enum` stampa il VALORE non
+# conforme. Inoltrarlo manderebbe a un modello esterno contenuto di file che il gate esclude
+# dal diff apposta, cioe' il gate farebbe da se' cio' che il vincolo «Contenuto cifrato» del
+# prompt vieta al reviewer. Le righe di dettaglio si filtrano quindi per path, e il conto di quelle
+# tolte si DICHIARA: un taglio silenzioso si legge come «non c'era altro».
+#
+# **I due modi di non eseguire lo strumento sono rami DIVERSI**, e accorparli e' stato il quarto
+# specchio della stessa attribuzione. `python3` che manca e' dell'host e non e' mai lavoro di un
+# branch; lo strumento che non c'e' o non e' eseguibile lo e', ma solo in un self-review del kit.
+# Con un ramo solo, un host senza Python faceva prendere un `[FAIL]` a un branch del kit che
+# quello script lo aveva toccato lasciandolo eseguibile.
+#
+# La tabella completa, che e' quella che avrei dovuto scrivere prima di enumerare a giri:
+#
+#   esito 0/1                     la misura c'e'          nessuna assenza da attribuire
+#   esito 2                       regole illeggibili      il diff tocca `.frontmatter-rules`
+#   esito 3                       regole assenti o vuote  il diff tocca `.frontmatter-rules`
+#   `-` per `python3` assente     l'host                  MAI
+#   `-` per strumento non usabile lo strumento            il repo in review E' il kit e il diff
+#                                                         tocca `scripts/frontmatter-audit`
+#
+# **Quale dei due rami la suite copre, e quale no.** Il ramo `strumento` lo esercita il kit finto
+# dei test, che quello script non lo spedisce. Il ramo `host` no: senza `python3` il gate rifiuta
+# gia' a monte con uscita 2 quando il provider e' `claude`, che il verdetto lo estrae da JSON
+# (riga 163), quindi quel ramo e' raggiungibile solo con un provider che di `python3` non ha
+# bisogno, e costruirlo vorrebbe dire un PATH mutilato in cui deve girare tutto il resto del
+# gate. Resta scoperto e lo si dichiara, invece di scrivere un test che misura altro.
+_fm_causa=""
+if ! command -v python3 >/dev/null; then
+  _fm_rc="-"; _fm_causa=host
+elif [[ ! -x "$KIT_DIR/scripts/frontmatter-audit" ]]; then
+  _fm_rc="-"; _fm_causa=strumento
+else
+  _fm_rc=0
+  _fm_out=$(python3 "$KIT_DIR/scripts/frontmatter-audit" . 2>&1) || _fm_rc=$?
+  # **Un `0` o un `1` SENZA la riga di riepilogo non e' una misura: e' lo strumento morto.**
+  # Python esce `1` su un'eccezione non catturata, cioe' lo stesso codice di «ho trovato dei
+  # rilievi», e senza riepilogo ne' righe `RILIEVO` il criterio non ha niente da promuovere:
+  # un self-review che rompe lo strumento otterrebbe un `PASS`. Riprodotto: uno strumento che
+  # solleva a inizio `main()` esce 1 e stampa zero righe di riepilogo. Rilievo del gate.
+  # La riga di riepilogo e' il segnale giusto perche' lo strumento la stampa SEMPRE quando
+  # arriva in fondo, compreso il caso `0 rilievi`, e non la stampa mai se muore prima.
+  # Il controllo vale per OGNI esito, non solo per `0` e `1`: uno strumento manomesso che muore
+  # con `2` o `3` verrebbe attribuito alle regole del repo, e spegnerebbe la misura senza far
+  # elencare se stesso fra le cause. Rilievo del gate. Ogni esito ha il proprio marcatore, cioe'
+  # la cosa che lo strumento stampa SEMPRE quando quell'esito lo produce davvero:
+  #
+  #   0/1  la riga di riepilogo, che stampa arrivando in fondo, anche con zero rilievi
+  #   3    `NON HO GUARDATO`, che e' l'unico modo in cui quell'esito nasce
+  #   2    il prefisso `frontmatter-audit:`, che porta sia l'intestazione sia i suoi errori d'uso
+  # Il riconoscimento FALLISCE CHIUSO, e i marcatori si cercano ANCORATI a inizio riga. Due
+  # difetti della prima stesura, tutti e due del genere «un controllo che non puo' fallire»:
+  #
+  #   - un codice fuori da `0|1|2|3` - un processo ucciso esce 137, un segmentation fault 139 -
+  #     lasciava il marcatore VUOTO, e la sottostringa vuota combacia sempre: l'esito finiva
+  #     attribuito alle regole del repo. Adesso il riconoscimento parte da «non valido» e solo
+  #     un ramo esplicito lo promuove;
+  #   - il marcatore del `2` era `frontmatter-audit:`, che l'INTESTAZIONE ordinaria porta gia'
+  #     (`== frontmatter-audit: <repo> @ <ref> ==`): il controllo era quindi quasi vacuo.
+  #     Ancorato a inizio riga distingue l'errore d'uso, che `esci_uso` stampa cosi', dalla
+  #     intestazione, che comincia per `== `.
+  #
+  # Rilievo del gate, e li ha trovati sulla guardia che il giro prima aveva appena scritto.
+  _fm_ok=0
+  case "$_fm_rc" in
+    0|1) printf '%s\n' "$_fm_out" | grep -q '^-- frontmatter-audit:' && _fm_ok=1;;
+    3)   printf '%s\n' "$_fm_out" | grep -q '^NON HO GUARDATO' && _fm_ok=1;;
+    2)   printf '%s\n' "$_fm_out" | grep -q '^frontmatter-audit: ' && _fm_ok=1;;
+  esac
+  # `rotto` si divide, ma SOLO per il messaggio, e la divisione dichiara la propria incertezza.
+  # Bash riporta il figlio ucciso come `128 + N` (misurato: SIGKILL da' 137, SIGSEGV 139), ma
+  # **un codice >= 128 non PROVA una morte da segnale**: uno `exit 137` esplicito e' l'identico
+  # numero, e da qui i due sono indistinguibili. Il ramo quindi non afferma «e' stato ucciso»,
+  # dice qual e' il codice e che cosa bash ci mette di solito - rilievo del gate, ed e' la
+  # specie di tutto questo blocco applicata al mio messaggio: dichiarare quello che non si e'
+  # misurato.
+  #
+  # **Ma l'attribuzione resta la stessa, e la prima stesura di questa riga sbagliava.** Avevo
+  # tolto `ucciso` dai candidati con la ragione che «una morte da segnale viene da fuori»: falso
+  # come CRITERIO, perche' la lista dei candidati e' gia' ristretta ai file che IL DIFF TOCCA.
+  # Se il branch quello strumento non lo tocca, non gli viene attribuito niente comunque; se lo
+  # tocca, e' un sospetto legittimo qualunque sia il modo in cui lo strumento e' morto - un
+  # eseguibile modificato che cicla si prende un OOM da se'. Togliendolo dai candidati, un
+  # branch spegneva la misura per via di un segnale e si prendeva un `[WARN]`.
+  #
+  # A dirlo e' stato il gate leggendo il TEST che avevo scritto per la correzione precedente:
+  # quel caso modifica lo strumento perche' si auto-invii `SIGKILL`, cioe' e' esattamente
+  # l'exploit del buco che stavo dichiarando remoto.
+  if [[ "$_fm_ok" -eq 1 ]]; then
+    _fm_causa=regole
+  elif [[ "$_fm_rc" -gt 128 ]] 2>/dev/null; then
+    _fm_causa=ucciso
+  else
+    _fm_causa=rotto
+  fi
+  # I path che le righe di DETTAGLIO nominano. Due forme sole, e sono quelle che lo strumento
+  # stampa: `RILIEVO <path>[:<riga>]  <problema>` e, sotto la NOTA dei file non letti, le
+  # righe rientrate `        <path>: <errore>`.
+  #
+  # **Il filtro per path copre il contenuto delle PAGINE, e nient'altro**, e la qualificazione
+  # sta qui perche' altrove si leggerebbe come una promessa piena. Le righe `INUTILE` e
+  # l'elenco `(leciti: ...)` di un rilievo `enum` portano il contenuto del file di REGOLE, che
+  # e' un altro file e che il path della pagina non nomina: quel caso non si filtra, si
+  # sopprime, e la scelta sta piu' sotto. L'intestazione, il `NON HO GUARDATO` e la riga di
+  # riepilogo portano conteggi e nomi di repo, non contenuto.
+  #
+  # **Il path si risolve al PREFISSO PIU' LUNGO che e' un file tracciato, non al primo
+  # troncamento**, e non e' zelo: il separatore fra path e messaggio e' DUE SPAZI, quindi un
+  # nome di file che ne contiene due rende la riga ambigua. Riprodotto: `orgs/no  me.md`
+  # tagliato sul primo separatore da' `orgs/no`, che non e' un file, quindi `check-attr`
+  # risponde «unspecified», il filtro lo legge come «non cifrato» e la riga col valore ESCE.
+  # Rilievo del gate, giro 2 su questo blocco. Chi non si risolve si TOGLIE e si conta a
+  # parte: fallire chiuso qui vuol dire perdere una riga, non un valore.
+  _fm_tracciati=$'\n'"$(git -c core.quotepath=false ls-files)"$'\n'
+  # `risolvi_path <payload> <separatore>` -> stampa il prefisso piu' lungo che e' tracciato,
+  # oppure niente. Prova anche la variante senza `:<riga>`, che la forma del frontmatter
+  # illeggibile aggiunge in coda al path.
+  risolvi_path() {
+    local cand="$1" sep="$2" nudo prima
+    while :; do
+      case "$_fm_tracciati" in *$'\n'"$cand"$'\n'*) printf '%s' "$cand"; return 0;; esac
+      if [[ "$cand" =~ ^(.*):[0-9]+$ ]]; then
+        nudo="${BASH_REMATCH[1]}"
+        case "$_fm_tracciati" in *$'\n'"$nudo"$'\n'*) printf '%s' "$nudo"; return 0;; esac
+      fi
+      prima="${cand%$sep*}"
+      [[ "$prima" == "$cand" ]] && return 1
+      cand="$prima"
+    done
+  }
+  _fm_paths=()
+  while IFS= read -r _l; do
+    _p=""
+    case "$_l" in
+      "RILIEVO "*) _p="$(risolvi_path "${_l#RILIEVO }" "  " || true)";;
+      "        "*) _p="$(risolvi_path "${_l#        }" ": " || true)";;
+    esac
+    [[ -z "$_p" ]] && continue
+    _fm_paths+=("$_p")
+  done <<<"$_fm_out"
+  # Il file di REGOLE si interroga insieme agli altri, e non e' un di piu': le righe `INUTILE`
+  # ne stampano il GLOB e i rilievi `enum` ne stampano l'elenco dei valori leciti, quindi se
+  # quel file e' cifrato il dettaglio porta fuori il SUO contenuto anche quando la pagina che
+  # nomina e' in chiaro. Filtrare per path non lo prende, perche' il path controllato e' quello
+  # della pagina. Rilievo del gate, giro 4 su questo blocco.
+  _fm_paths+=(".frontmatter-rules")
+  # `is_encrypted` scorre la cache dal principio e si ferma al PRIMO match, e quella cache e'
+  # gia' stata popolata PRIMA dello switch al branch, cioe' leggendo il `.gitattributes` di un
+  # altro albero. Per un path che compare in tutte e due le popolazioni vincerebbe la risposta
+  # VECCHIA: se il branch ha reso cifrato un file che su main non lo era, il valore uscirebbe.
+  # Rilievo del gate, giro 3 su questo blocco. Si guarda quindi solo la CODA che questa
+  # chiamata ha appena aggiunto, senza cambiare la primitiva condivisa - che resta com'e'
+  # perche' i suoi due usi girano prima di qui e sulle risposte pre-switch ci contano.
+  _fm_base=${#attr_paths[@]}
+  [[ ${#_fm_paths[@]} -gt 0 ]] && load_encrypted_attrs "${_fm_paths[@]}"
+  # 0 cifrato, 1 in chiaro, 2 non interrogato da QUESTA chiamata. Il terzo esito non lo ha
+  # `is_encrypted`, che li' esce 2 e uccide il gate: qui un path non interrogato e' una riga
+  # da togliere e da contare, non un motivo per non produrre un verdetto.
+  cifrato_dopo_lo_switch() {
+    local f="$1" i=$_fm_base
+    while [[ $i -lt ${#attr_paths[@]} ]]; do
+      if [[ "${attr_paths[$i]}" == "$f" ]]; then
+        case "${attr_vals[$i]}" in git-crypt|git-crypt-*) return 0;; *) return 1;; esac
+      fi
+      i=$((i + 1))
+    done
+    return 2
+  }
+  # Il filtro. Fallisce CHIUSO: una riga di dettaglio da cui non si ricava un path si toglie
+  # come una cifrata, perche' l'alternativa e' inoltrare contenuto che non si e' saputo
+  # classificare. La direzione dell'errore qui non e' simmetrica - una riga persa si vede nel
+  # conteggio dichiarato, un valore cifrato inoltrato no.
+  # Se le REGOLE sono cifrate - o se non si e' potuto stabilirlo - il dettaglio non si filtra
+  # riga per riga: si SOPPRIME tutto, e restano l'intestazione e la riga di riepilogo, che
+  # portano conteggi e non contenuto. Filtrare sarebbe inutile: il contenuto di quel file
+  # ricompare dentro righe che nominano un'altra pagina.
+  _fm_regole_cif=0
+  _fm_esito=0; cifrato_dopo_lo_switch ".frontmatter-rules" || _fm_esito=$?
+  [[ "$_fm_esito" -ne 1 ]] && _fm_regole_cif=1
+  # I conteggi si tengono SEPARATI, perche' dicono cose diverse a chi legge: una riga tolta
+  # perche' cifrata e' il confine che funziona, una tolta perche' il suo path non si risolve e'
+  # una riga che nessuno vedra' e va saputo, e una tolta perche' le regole sono cifrate dice
+  # che di questo repo il dettaglio non si puo' mostrare affatto.
+  _fm_tolte_cif=0; _fm_tolte_amb=0; _fm_tolte_reg=0
+  _fm_filtrato=""
+  while IFS= read -r _l; do
+    if [[ "$_fm_regole_cif" -eq 1 ]]; then
+      case "$_l" in
+        "== "*|"-- frontmatter-audit:"*) _fm_filtrato="$_fm_filtrato$_l"$'\n';;
+        "") ;;
+        *) _fm_tolte_reg=$((_fm_tolte_reg + 1));;
+      esac
+      continue
+    fi
+    _p=""; _dett=0
+    case "$_l" in
+      # Questa famiglia porta i VALORI letti dentro i file, quindi fallisce chiuso: se il path
+      # non si risolve la riga si toglie lo stesso.
+      "RILIEVO "*) _dett=1; _p="$(risolvi_path "${_l#RILIEVO }" "  " || true)";;
+      # Sotto la NOTA dei file non letti lo strumento indenta di otto spazi SIA le righe che
+      # nominano un file SIA tre righe narrative che spiegano come si legge il conteggio.
+      # Trattarle tutte come dettaglio le cancellava e le contava come path ambigui: un
+      # allarme falso al posto di una spiegazione (rilievo del gate, giro 3). Qui la riga e'
+      # dettaglio SOLO se il primo campo e' davvero un file tracciato, e il fallire-chiuso non
+      # serve: questa famiglia porta un path e la classe di un errore, non contenuto, e i path
+      # il prompt li dichiara leciti («elencare i path non stampa contenuto»).
+      "        "*) _p="$(risolvi_path "${_l#        }" ": " || true)"
+                   [[ -n "$_p" ]] && _dett=1;;
+    esac
+    if [[ "$_dett" -eq 1 ]]; then
+      if [[ -z "$_p" ]]; then
+        _fm_tolte_amb=$((_fm_tolte_amb + 1)); continue
+      fi
+      _fm_esito=0; cifrato_dopo_lo_switch "$_p" || _fm_esito=$?
+      if [[ "$_fm_esito" -eq 0 ]]; then
+        _fm_tolte_cif=$((_fm_tolte_cif + 1)); continue
+      elif [[ "$_fm_esito" -eq 2 ]]; then
+        _fm_tolte_amb=$((_fm_tolte_amb + 1)); continue
+      fi
+    fi
+    _fm_filtrato="$_fm_filtrato$_l"$'\n'
+  done <<<"$_fm_out"
+  # Le dichiarazioni si tengono FUORI dal corpo e si appendono dopo il tetto: dentro il corpo
+  # sarebbero le ultime righe, e il taglio le porterebbe via proprio quando servono.
+  _fm_dich=""
+  [[ "$_fm_tolte_cif" -gt 0 ]] && _fm_dich="$_fm_dich($_fm_tolte_cif righe di dettaglio non riportate: nominano file che ricadono nei pattern git-crypt, e i loro valori non escono dal confine delle credenziali. Restano contate nella riga di riepilogo.)"$'\n'
+  [[ "$_fm_tolte_amb" -gt 0 ]] && _fm_dich="$_fm_dich($_fm_tolte_amb righe di dettaglio non riportate: il file che nominano non si e\' potuto risolvere a un path tracciato, quindi non si e\' potuto stabilire se fosse cifrato. Restano contate nella riga di riepilogo.)"$'\n'
+  [[ "$_fm_tolte_reg" -gt 0 ]] && _fm_dich="$_fm_dich($_fm_tolte_reg righe di dettaglio non riportate: il file di regole di questo repo ricade nei pattern git-crypt, oppure non si e\' potuto stabilirlo, e le righe di dettaglio ne stampano i glob e i valori leciti. Resta la sola riga di riepilogo.)"$'\n'
+  # Il tetto DICHIARA quando taglia, come gia' fa la sezione NUMERALI: un tetto silenzioso si
+  # legge come copertura completa, e chi riceve un `[FAIL]` non puo' dichiarare l'ampiezza
+  # della propria classe su una misura di cui non sa che era piu' lunga (rilievo del gate,
+  # giro 1 su questo blocco).
+  # Il tetto tiene la TESTA, non la coda, e la riga di riepilogo si forza dentro comunque.
+  # `tail -20` sembrava la forma giusta perche' il riepilogo sta in fondo, ma lo strumento
+  # stampa i `RILIEVO` per PRIMI e poi le regole `INUTILE` e la `NOTA` dei non letti: con
+  # abbastanza righe non bloccanti la coda non ne contiene nemmeno uno, e il criterio 3 - che
+  # promuove a `[FAIL]` solo le righe RIPORTATE - non ha piu' niente da promuovere, mentre il
+  # riepilogo continua a dire «N rilievi». Sbaglia verso il PASS, che e' la direzione cattiva.
+  # Riprodotto prima di correggere: 1 rilievo e 22 regole inutili danno ZERO `RILIEVO` nella
+  # coda. Rilievo del rigiro `codex`, arrivato DOPO il `PASS` dell'altro provider: e' la misura
+  # che dice perche' quel rigiro e' dovuto.
+  _fm_sommario=$(printf '%s' "$_fm_filtrato" | grep '^-- frontmatter-audit:' || true)
+  _fm_corpo=$(printf '%s' "$_fm_filtrato" | grep -v '^-- frontmatter-audit:' || true)
+  _fm_righe=$(printf '%s' "$_fm_corpo" | grep -c '' || true)
+  # `|| true` come nei due siti gemelli (`NUMERALI`, `CIFRE`): `head` chiude la pipe alla
+  # diciannovesima riga, `printf` prende SIGPIPE e sotto `pipefail` la pipeline risponde 141,
+  # cioe' `errexit` uccide il gate PRIMA della review. Il `tail` di prima non aveva questa
+  # esposizione perche' legge tutto l'input: e' il passaggio a `head` che la rimette, ed e' la
+  # famiglia della #36 (`grep -n 'SIGPIPE\|141' scripts/review-gate`). Scatta solo quando
+  # l'output supera il buffer della pipe, quindi non si vede con una misura corta: il test lo
+  # costruisce grande apposta.
+  FMAUDIT="$(printf '%s' "$_fm_corpo" | head -19 || true)"
+  if [[ "$_fm_righe" -gt 19 ]]; then
+    FMAUDIT="$FMAUDIT"$'\n'"(mostrate le prime 19 righe di $_fm_righe: i RILIEVO stanno in testa, le regole INUTILE e la NOTA dei non letti dopo)"
+  fi
+  [[ -n "$_fm_sommario" ]] && FMAUDIT="$FMAUDIT"$'\n'"$_fm_sommario"
+  [[ -n "$_fm_dich" ]] && FMAUDIT="$FMAUDIT"$'\n'"${_fm_dich%$'\n'}"
+fi
+if [[ "$_fm_causa" == host ]]; then
+  FMAUDIT="(frontmatter-audit non eseguito: su questo host manca python3. NON e' «nessun rilievo»: e' una misura che non esiste, e non e' lavoro di questo branch.)"
+elif [[ "$_fm_causa" == strumento ]]; then
+  FMAUDIT="(frontmatter-audit non eseguito: lo script del kit non c'e' o non e' eseguibile. NON e' «nessun rilievo».)"
+  # `-` e' un VALORE dell'esito, non un ramo con un testo proprio: la regola del prompt e la
+  # lista delle cause qui sotto si appoggiano tutte e due a `_fm_rc`, e un ramo che non lo
+  # impostasse cadrebbe fuori da entrambe. Un esito qui non c'e', e inventarne uno numerico
+  # sarebbe la stessa bugia di un `0` che non ha guardato.
+  _fm_rc="-"
+fi
+if [[ "$_fm_causa" == ucciso ]]; then
+  FMAUDIT="$FMAUDIT"$'\n'"(frontmatter-audit e' uscito ! : ha restituito $_fm_rc, che e' > 128 - la forma \`128 + N\` con cui una shell riporta una morte da SEGNALE, anche se uno \`exit\` esplicito con lo stesso numero da' qui la stessa cosa. In nessuno dei due casi c'e' una misura.)"
+elif [[ "$_fm_causa" == rotto ]]; then
+  # Si pubblica `!` e NON il codice grezzo: nel contratto `1` vuol dire «misura conclusa con
+  # almeno un rilievo», quindi pubblicarlo qui darebbe a un valore due significati opposti nella
+  # stessa riga - e la riga accanto direbbe che la misura non c'e'. Il codice vero resta nel
+  # testo, dove serve a diagnosticare e non a decidere. Rilievo del gate.
+  FMAUDIT="$FMAUDIT"$'\n'"(frontmatter-audit e' uscito ! : ha restituito $_fm_rc ma SENZA la riga di riepilogo, quindi non e' arrivato in fondo e NON c'e' nessuna misura)"
+else
+  FMAUDIT="$FMAUDIT"$'\n'"(frontmatter-audit e' uscito $_fm_rc)"
+fi
+# La riga sta FUORI dall'if perche' vale in tutti i rami: il confronto e' fra path del diff, non
+# ha bisogno di python3, e il ramo senza misura e' proprio quello in cui serve sapere se a
+# spegnere il controllo sia stato questo branch.
+#
+# **Si elencano i file, non si enumerano le cause.** La prima stesura nominava il solo
+# `.frontmatter-rules` e il criterio distingueva a mano fra «causa del repo» ed «esito `-`, che
+# viene dall'host». Ma l'host non e' l'unica causa di un `-`: quando il repo in review E' il kit,
+# il guard di provenienza non rifiuta, e un branch che cancella o rende non eseguibile
+# `scripts/frontmatter-audit` spegne la misura prendendosi un `[WARN]`. Rilievo del gate, ed e'
+# il secondo asse della stessa promessa in due giri. Elencare i file toglie l'enumerazione: se
+# il diff tocca qualcosa che spiegherebbe l'assenza, la spiegazione e' di questo branch, e un
+# file nuovo si aggiunge qui senza riscrivere il criterio.
+# **Le cause dipendono da quella OSSERVATA**, e tenerle fisse le fa attribuire a chi non c'entra.
+# L'esito da solo non basta a individuarla: un `-` lo producono due condizioni diverse, ed e' per
+# questo che qui si guarda anche `_fm_causa`.
+#
+# La tabella e' sulla CAUSA, che e' quello su cui il codice qui sotto commuta:
+#
+#   regole            il `.frontmatter-rules` del repo: manca, e' vuoto, o non si legge;
+#   host              `python3` che manca: non e' mai lavoro di un branch;
+#   strumento         lo strumento assente o non eseguibile;
+#   rotto             lo strumento eseguito che non e' arrivato in fondo;
+#   ucciso            codice > 128, cioe' `128 + N` con N il numero del segnale (128 tondo
+#                     non lo e', e per questo la soglia e' stretta) - ma un `exit` esplicito
+#                     con lo stesso numero e' indistinguibile: diagnosi diversa, stessa
+#                     attribuzione.
+#
+# Le cause che nominano lo STRUMENTO sono toccabili da questo branch solo quando il repo in
+# review e' il kit,
+# perche' il gate esegue la copia che sta in `$KIT_DIR` e altrove un file con quel nome non
+# spegne niente. Con una misura (`0`/`1` col proprio marcatore) non c'e' nessuna assenza da
+# attribuire.
+#
+# Ogni riga di questa tabella e' un rilievo del gate, e ognuno era lo specchio del precedente:
+# `-` attribuito al repo, lo strumento attribuito a qualunque repo, le regole attribuite a un
+# `-`, l'host attribuito al branch, e lo strumento morto scambiato per una misura. La forma che
+# regge non e' un elenco piu' lungo: e' legare l'elenco alla causa OSSERVATA. Chi aggiunge un
+# caso aggiunge una riga qui e un ramo sotto, non un `||` a una condizione esistente.
+_fm_candidate=()
+case "$_fm_causa" in
+  regole)
+    # solo dove una misura NON c'e', cioe' 2 o 3: con 0 o 1 non c'e' niente da attribuire
+    [[ "$_fm_rc" == 2 || "$_fm_rc" == 3 ]] && _fm_candidate=(.frontmatter-rules);;
+  strumento|rotto|ucciso)
+    # `ucciso` sta qui e non a parte: la lista e' gia' ristretta ai file che il diff tocca,
+    # quindi un branch che quello strumento non lo tocca non si prende niente comunque.
+    [[ "$_in_review_e_il_kit" -eq 1 ]] && _fm_candidate=(scripts/frontmatter-audit);;
+
+esac
+# La guardia sul CONTEGGIO, non `"${arr[@]:-}"`: su bash 3.2 (macOS di serie, riga 104)
+# l'espansione di un array VUOTO sotto `set -u` e' un «unbound variable» che uccide il gate
+# PRIMA della review, e la forma con `:-` sopravvive ma passa un argomento vuoto. E' la stessa
+# specie gia' commentata su `_all_paths`, e con l'array nuovo ci sono ricascato dentro: con un
+# esito `0` o `1` i candidati sono zero, cioe' il caso NORMALE. Non si riproduce qui, dove bash
+# e' recente; si vede sul secondo nodo, che e' il banco di questa classe.
+_fm_cause=()
+if [[ ${#_fm_candidate[@]} -gt 0 ]]; then
+  for _f in ${_all_paths[@]+"${_all_paths[@]}"}; do
+    for _c in "${_fm_candidate[@]}"; do
+      [[ "$_f" == "$_c" ]] && { _fm_cause+=("$_f"); break; }
+    done
+  done
+fi
+if [[ ${#_fm_cause[@]} -gt 0 ]]; then
+  FMAUDIT="$FMAUDIT"$'\n'"(file che spiegherebbero l'assenza di una misura, toccati da questo diff: ${_fm_cause[*]})"
+else
+  FMAUDIT="$FMAUDIT"$'\n'"(file che spiegherebbero l'assenza di una misura, toccati da questo diff: nessuno)"
+fi
+
+# --- stadio A3: cifre accanto a un termine di cui il gate possiede gia' la misura (#228) ---
+# L'A2 qui sopra dichiara le CIFRE fuori apposta: senza una misura con cui confrontarle,
+# estrarle produrrebbe solo rumore (date, numeri di issue, di riga). Ma per quattro parole
+# il gate una misura ce l'ha GIA', appena calcolata eseguendo refs-audit: sono i termini
+# della sua riga di riepilogo (`scripts/refs-audit`, riga 178), sempre nello stesso ordine.
+# Il caso che ha aperto la #228: una riga diceva "192 dichiarati", refs-audit ne misurava
+# 193 sullo stesso branch, e nessuno dei due stadi poteva vederlo - l'A2 perche' "dichiarati"
+# non e' un numerale in lettere, il modello perche' il confronto e' un conto che il gate
+# aveva gia' fatto per conto suo due sezioni sopra.
+# Fuori da questi quattro termini la cifra resta il buco dichiarato dell'A2: il gate non ha
+# nessun'altra misura con cui confrontarla, e confrontarla comunque vorrebbe dire inventare
+# una tabella che non e' sua.
+# NON giudica e NON blocca, per la stessa ragione dell'A2 ("un controllo che produce rumore
+# si impara a ignorare"): una riga che cita un conteggio STORICO ("il refs-audit del
+# 2026-08-01 dava 80 dichiarati") e' corretta anche se il valore di adesso e' un altro, e un
+# confronto secco non sa distinguere "e' cambiato dopo" da "e' sbagliato ora". Il gate passa
+# il confronto gia' fatto - cifra trovata contro valore vero - il reviewer decide se il
+# contesto e' quello di adesso.
+# La regex sta in una variabile e non inline nel `[[ =~ ]]`, stessa convenzione di
+# load_encrypted_attrs qui sopra (bash 3.2 non riesce a fare il PARSING di certe forme
+# inline; qui il rischio e' minore perche' non ci sono virgolette letterali nel pattern, ma
+# la forma e' quella che il resto del file gia' usa per questo caso).
+REFS_TERMINI=(errori avvisi dichiarati 'voci inutili')
+REFS_VALORI=()
+_refsline=""
+if [[ "$REFS" == *'-- refs-audit:'* ]]; then
+  _refsline=$(printf '%s\n' "$REFS" | grep -F -- '-- refs-audit:' | tail -1)
+fi
+_refs_re='([0-9]+) errori, ([0-9]+) avvisi, ([0-9]+) dichiarati, ([0-9]+) voci inutili'
+if [[ "$_refsline" =~ $_refs_re ]]; then
+  REFS_VALORI=("${BASH_REMATCH[1]}" "${BASH_REMATCH[2]}" "${BASH_REMATCH[3]}" "${BASH_REMATCH[4]}")
+fi
+if [[ ${#REFS_VALORI[@]} -ne 4 ]]; then
+  CIFRE="(refs-audit non ha prodotto la riga di riepilogo su questo host: nessun confronto possibile)"
+else
+  cifre_righe=""
+  _i=0
+  for _term in "${REFS_TERMINI[@]}"; do
+    _val="${REFS_VALORI[$_i]}"
+    # stesse righe aggiunte dell'A2 (`^\+([^+]|$)`, non l'intestazione `+++`), filtrate sul
+    # termine: co-occorrenza sulla riga, non adiacenza grammaticale, come fa gia' l'A2 con i
+    # numerali in lettere. Ogni cifra della riga si confronta col valore vero: se nessuna
+    # combacia e' un MISMATCH candidato, altrimenti combacia.
+    while IFS= read -r _l; do
+      [[ -z "$_l" ]] && continue
+      # `|| true` sulla pipeline: sotto pipefail, una riga aggiunta che cita il termine ma
+      # non contiene nessuna cifra (es. "zero errori") fa uscire 1 il primo `grep`, e con
+      # errexit questa assegnazione ucciderebbe il gate PRIMA della review - stessa specie
+      # gia' commentata piu' volte in questo file (#36 e affini). Misurato: senza `|| true`
+      # lo script muore qui, silenzioso, sul primo caso che cita il termine senza cifre.
+      _cifre_riga=$(printf '%s' "$_l" | grep -oE '[0-9]+' | tr '\n' ' ' || true)
+      [[ -z "${_cifre_riga// /}" ]] && continue
+      _esito="MISMATCH (il gate misura $_val adesso)"
+      for _c in $_cifre_riga; do [[ "$_c" == "$_val" ]] && _esito="combacia con la misura attuale"; done
+      cifre_righe+="  [$_term: $_esito]  $_l"$'\n'
+    done < <(printf '%s\n' "$DIFF_INTERO" | grep -E '^\+([^+]|$)' | grep -iF "$_term" || true)
+    _i=$((_i+1))
+  done
+  cifre_tot=0; [[ -n "$cifre_righe" ]] && cifre_tot=$(printf '%s' "$cifre_righe" | wc -l | tr -d ' ')
+  if [[ "$cifre_tot" -eq 0 ]]; then
+    CIFRE="(nessuna riga aggiunta cita una cifra accanto a uno dei quattro termini di refs-audit)"
+  else
+    # `|| true`: stessa famiglia della #36 gia' commentata sul gemello dell'A2 poco sopra -
+    # oltre le 30 righe `head` chiude la pipe, `printf` prende SIGPIPE, sotto pipefail la
+    # pipeline risponde 141 e con errexit il gate muore PRIMA della review (rilievo del
+    # review gate su questo giro: qui mancava, la' c'era gia').
+    CIFRE=$(printf '%s' "$cifre_righe" | head -30 || true)
+    [[ "$cifre_tot" -gt 30 ]] && CIFRE="$CIFRE"$'\n'"(elencate le prime 30 di $cifre_tot)"
+  fi
+fi
+
+# I cloni annidati (function repo) sono sul disco e il reviewer li puo' leggere: gli si
+# dice a quale stato, altrimenti un rilievo vero per il loro main sembra vero per il branch.
+NESTED=""
+for _d in */; do
+  [[ -d "${_d}.git" ]] || continue
+  NESTED+="  ${_d%/}@$(git -C "$_d" rev-parse --abbrev-ref HEAD 2>/dev/null || echo '?') ($(git -C "$_d" rev-parse --short HEAD 2>/dev/null || echo '?'))"$'\n'
+done
+[[ -z "$NESTED" ]] && NESTED="  (nessuno)"$'\n'
+CLASS=$(printf 'Branch: %s\nTier AUTO:\n%s\nTier HUMAN:\n%s\nCloni annidati visibili dal disco (stato al momento della review):\n%s' "$BRANCH" "$(printf '  %s\n' "${auto[@]:-nessuno}")" "$(printf '  %s\n' "${human[@]:-nessuno}")" "$NESTED")
+
+# La classe della #270 come la vede il reviewer. I rami sono gli stessi dello stadio A e
+# dicono cose diverse apposta: «nessuno» e «non ho guardato» non sono la stessa risposta, e
+# la seconda va detta o il reviewer declassa per omissione. Il ramo per-file c'e' per la
+# stessa ragione: un path che il kit spedisce e su cui l'interrogazione non ha concluso non
+# e' «diverso dalla copia del kit», e la sezione promette al reviewer una lista chiusa.
+KITVERB=""
+[[ ${#kit_verbatim[@]} -gt 0 ]] && KITVERB=$(printf '  %s\n' "${kit_verbatim[@]}")
+if [[ -z "$KITVERB" ]]; then
+  if [[ $kit_hooks_nel_diff -gt 0 && "$kit_verbatim_stato" != "ok" ]]; then
+    KITVERB="  (confronto NON fatto: $kit_verbatim_stato; trattali come codice di questo repo)"
+  else
+    KITVERB="  (nessuno)"
+  fi
+fi
+if [[ ${#kit_non_confrontati[@]} -gt 0 ]]; then
+  KITVERB="$KITVERB"$'\n'"  (su questi il kit spedisce il file ma l'interrogazione non ha concluso, quindi NON sono stati confrontati e non sai se differiscono: ${kit_non_confrontati[*]})"
+fi
+
+# La seconda popolazione della classe come la vede il reviewer (#445). Gli stati sono gli
+# stessi dello stadio A e dicono cose diverse apposta: «nessuno» e «non ho guardato» non sono
+# la stessa risposta, e la seconda va detta o il reviewer declassa per omissione.
+KITNORM=""
+[[ ${#norm_blocchi[@]} -gt 0 ]] && KITNORM=$(printf '  %s\n' "${norm_blocchi[@]}")
+if [[ -z "$KITNORM" ]]; then
+  if [[ "$norm_stato" != "ok" && $norm_visti -gt 0 ]]; then
+    KITNORM="  ($norm_visti trovati ma NON classificati: $norm_stato; trattali come testo di questo repo)"
+  else
+    KITNORM="  (nessuno)"
+  fi
+fi
+if [[ ${#norm_malformati[@]} -gt 0 ]]; then
+  KITNORM="$KITNORM"$'\n'"  (su questi i marcatori sono SBILANCIATI, oppure solo NOMINATI in prosa o dentro una stringa, quindi non formano coppie: non se n'è ricavato nessun intervallo e non sai quali righe siano del kit: ${norm_malformati[*]})"
+fi
+if [[ ${#norm_non_letti[@]} -gt 0 ]]; then
+  KITNORM="$KITNORM"$'\n'"  (questi il diff li porta ma l'albero del branch non li ha resi, quindi non sai se portino blocchi: ${norm_non_letti[*]})"
+fi
+
+PF=$(mktemp "${TMPDIR:-/tmp}/review-gate-prompt-XXXXXX")
+{ cat "$PROMPT";
+  # La restrizione EFFETTIVA, iniettata dal gate invece che scritta nel prompt, e la
+  # ragione e' che il prompt e' un file solo mentre i provider sono due e non impongono la
+  # stessa cosa. Finche' ce n'era uno, "niente Bash, e il gate te lo impedisce anche
+  # tecnicamente" era una descrizione vera; con un provider che i comandi li PERMETTE (e li
+  # confina) quella riga diventerebbe un'affermazione falsa detta proprio a chi deve
+  # verificare le affermazioni altrui, piu' i vincoli scritti per chi una shell non ce
+  # l'ha. Rilievo del gate su questo giro, e non l'avevo visto: il blocco nominava
+  # l'asimmetria in `docs/gate.md` e nell'addendum dell'ADR, e non aveva toccato l'unico
+  # file che parla AL reviewer.
+  printf -- '\n---\nRESTRIZIONE effettiva di questo giro (dichiarata dal gate, non deducibile da te):\nprovider %s: %s\n' "$REVIEW_GATE_PROVIDER" "$REVIEWER_RESTRIZIONE";
+  printf '\n---\n%s\n---\nMISURA refs-audit sul branch (eseguita dal gate, non inferita):\n%s\n' "$CLASS" "$REFS";
+  printf -- '---\nNUMERALI nelle righe aggiunte (estratti dal gate, NON sono rilievi).\nCercati SOLO questi termini, lista chiusa: %s.\nFuori restano le cifre, «uno» e i composti tipo «ventidue»: una sezione vuota vuol dire\nche nessuno di QUESTI termini compare, non che non ci siano conteggi.\n%s\n' "$(printf '%s' "$NUM_PAROLE" | tr '|' ' ')" "$NUMERALI";
+  printf -- '---\nCIFRE accanto ai quattro termini della riga di riepilogo di refs-audit (estratte e\nconfrontate dal gate, NON sono rilievi): errori, avvisi, dichiarati, voci inutili. Il\nvalore vero è la MISURA refs-audit qui sopra, appena eseguita su questo branch. Il confronto\nè per RIGA, non per la cifra accanto al termine: se la riga ha più di una cifra e una sola\ncombacia, il gate dice "combacia" comunque, quindi ANCHE una conferma è un candidato, non\nsolo un MISMATCH. Verifica che la riga citi DAVVERO questo refs-audit (non un altro\nstrumento, non un conteggio dichiarato come storico) prima di trattare un MISMATCH come\nrilievo. Fuori da questi quattro termini le cifre restano un buco: quelle le trovi solo tu.\n%s\n' "$CIFRE";
+  printf -- '---\nMISURA frontmatter-audit sul branch (la produce il gate, non la inferisci tu): il frontmatter\ncontro le regole che il repo in review dichiara nel proprio `.frontmatter-rules`. Quelle\nregole non sono di questo kit e non stanno in questo prompt: sono del repo, e crescono con\nlui. La riga di esito in coda ha SEI valori, non due: 0 ZERO RILIEVI, 1 almeno un rilievo,\n2 non ha potuto concludere, 3 NON HO GUARDATO (il repo non dichiara nessuna regola), `-` lo\nstrumento non è stato eseguito affatto su questo host, e `!` lo strumento è stato eseguito ma\nnon è arrivato in fondo. Il 2, il 3, il `-` e il `!` non sono «nessun rilievo»: sono una misura che NON ESISTE, e leggerli come uno stato pulito è\nesattamente lo sbaglio che questa sezione esiste per non far fare. E lo 0 non vuol dire\n«pulito»: il codice dipende dai soli rilievi, mentre le REGOLE INUTILI e i FILE NON LETTI\nnon lo cambiano e stanno solo nella riga di riepilogo. Un 0 accanto a un conteggio non nullo\ndi quelle due non è lo stesso verdetto di un 0 accanto a zero: la riga di riepilogo porta\nquattro cifre e vanno lette tutte.\n%s\n' "$FMAUDIT";
+  printf -- '---\nFILE DEL KIT (classificati dal gate confrontando i byte, NON sono rilievi): i file\ndel diff che sono copie BYTE-IDENTICHE di quelle che il kit spedisce in hooks/. Lista\nCHIUSA: un file sotto hooks/ che non compare qui DIFFERISCE dalla copia del kit, quindi è\ncodice di questo repo e non ricade nella categoria. Cosa farne lo dice la sezione «Quello\nche il repo in review non possiede» di questo prompt.\n%s\n' "$KITVERB";
+  printf -- '---\nBLOCCHI DEL KIT (estratti dal gate leggendo i marcatori, NON sono rilievi): gli\nintervalli di righe `<file>:<prima>-<ultima>` che nell'"'"'albero del branch cadono fra un\n`kit:normativo` di apertura e la sua chiusura, marcatori compresi. Sono righe che il repo in\nreview porta e non possiede: le numera come le vedi aprendo il file. Lista CHIUSA per i file\nche il diff tocca: un intervallo che non compare qui non è stato riconosciuto. Cosa farne lo\ndice la sezione «Quello che il repo in review non possiede» di questo prompt.\n%s\n' "$KITNORM";
+  if [[ -n "$DIFFFILE" ]]; then
+    # Il path sta su una riga SUA, indentato. Non e' estetica: e' l'unico pezzo di questa
+    # sezione che un altro programma deve poter ritagliare, e in mezzo a una frase si porta
+    # dietro la punteggiatura che lo segue.
+    #
+    # La riga vecchia diceva «troncato a 60KB se piu' lungo», cioe' una CONDIZIONALE: chi la
+    # leggeva non sapeva se il proprio input fosse stato tagliato o no. Qui i due numeri sono
+    # quelli di QUESTO giro, e il rimedio sta nella stessa frase che dichiara il taglio.
+    printf -- '---\nDIFF: %s byte in tutto, e qui sotto ne trovi incollati solo i primi %s.\nIl diff INTERO sta in questo file, fuori dal repo in review:\n\n    %s\n\n' \
+      "$DIFF_BYTE_TOT" "$DIFF_TAGLIO" "$DIFFFILE"
+    printf -- '%s\n' \
+      "Aprilo con i tuoi strumenti di lettura. Non e' una scorciatoia facoltativa: oltre i" \
+      "byte incollati qui sotto non esiste nessun altro modo di sapere che cosa e' cambiato," \
+      "perche' leggendo l'albero del branch vedi lo stato FINALE e non il delta. Il file e'" \
+      "grande: paginalo, e cercaci dentro invece di ingoiarlo tutto." \
+      ""
+    # UNA qualificazione sola, non due che si contraddicono nella stessa sezione: o la lista e'
+    # chiusa, o non lo e' e si dice perche'. Dichiararla chiusa e poi smentirsi subito dopo
+    # lascia al reviewer il lavoro di decidere quale delle due frasi valga (rilievo del gate,
+    # giro 2 su questo blocco). E' la stessa regola che il prompt applica gia' a FILE DEL KIT e
+    # a BLOCCHI DEL KIT: quando il confronto non si e' potuto fare, la sezione lo dice invece di
+    # rispondere «nessuno».
+    if [[ -n "${_man_scarto:-}" ]]; then
+      printf -- '%s\n' \
+        "MANIFESTO del diff: $DIFF_MAN_N file, con byte del diff, righe aggiunte e righe tolte" \
+        "di ciascuno. NON e' una lista chiusa: i path che il gate ha ricavato dai byte" \
+        "consegnati e quelli che git elenca per lo stesso intervallo non combaciano su" \
+        "$_man_scarto. Quindi un file che non compare qui potrebbe essere toccato lo stesso, e" \
+        "il manifesto NON ti da' il denominatore: trattalo come un elenco parziale."
+    else
+      printf -- '%s\n' \
+        "MANIFESTO del diff: $DIFF_MAN_N file, con byte del diff, righe aggiunte e righe tolte" \
+        "di ciascuno. Lista CHIUSA: un file che non compare qui il diff non lo tocca. Serve da" \
+        "denominatore, cioe' a distinguere «quel file non l'ho aperto» da «li' non c'era niente" \
+        "da guardare», che senza un elenco si leggono uguali."
+    fi
+    printf -- '%s\n' "$DIFF_MANIFESTO"
+    # Il file e il manifesto ereditano il pathspec, quindi i cifrati non ci sono: senza
+    # questa riga il file si leggerebbe come «il diff completo», e la porzione in linea
+    # direbbe il contrario nella stessa sezione.
+    [[ ${#enc_changed[@]} -gt 0 ]] && printf -- '(dal file e dal manifesto sono esclusi %s file cifrati, esattamente come dalla porzione in linea: %s)\n' "${#enc_changed[@]}" "${enc_changed[*]}"
+    printf -- '\nDIFF, i primi %s byte:\n%s\n' "$DIFF_TAGLIO" "$DIFF"
+  else
+    printf -- '---\nDIFF (intero, %s byte):\n%s\n' "$DIFF_BYTE_TOT" "$DIFF"
+  fi; } > "$PF"
+# prompt via stdin: --allowedTools è variadico e ingoierebbe un argomento posizionale
+# stdout e stderr in DUE catture separate, non `2>&1` nella stessa variabile: e' la stessa
+# specie gia' corretta per `git check-attr` (load_encrypted_attrs qui sopra, #211). Con
+# `2>&1` fusi, una riga di stderr scritta da un'invocazione che COMUNQUE riesce (rc 0)
+# finisce nello stesso testo da cui si estrae il verdetto: se quella riga comincia per
+# "VERDICT: FAIL" (una nota interna del CLI, non il reviewer) PUO' entrare
+# nell'estrazione e competere col verdetto vero, a seconda di come le due catture si
+# interlacciano nel fondersi - la vecchia forma prendeva con `tail -1` l'ULTIMA riga che
+# combacia. Misurato riproducendo il caso con un ordine di interleaving costruito apposta
+# (uno stub che scrive prima lo stdout poi lo stderr, #148): non e' una garanzia su ogni
+# invocazione reale, e' la dimostrazione che la fusione espone il meccanismo. Lo stderr non
+# entra MAI nel verdetto e si stampa comunque sotto, per non perdere diagnostica che prima
+# arrivava fusa (misurato su un test gia' in suite che si aspetta nell'output del gate un
+# messaggio scritto su stderr da un hook invocato per effetto collaterale dallo stub).
+#
+# Il verdetto NON si legge piu' da stdout grezzo, e la ragione e' la #230: `codex exec`
+# rieccheggia il prompt nel proprio banner conservando gli inizi riga, e `prompts/review-gate.md`
+# contiene DUE righe che cominciano per `VERDICT:` (gli esempi di istruzione). Con la vecchia
+# estrazione - `grep '^VERDICT: (PASS|FAIL)'` sul testo catturato - una passata che esce 0 e non
+# porta il sentinella fabbricava un verdetto dall'eco del prompt. Il difetto era latente con la
+# CLI di allora, che non rieccheggia niente; si accendeva al cambio di CLI, cioe' esattamente in
+# questo blocco. Ogni provider passa quindi da una superficie in cui l'eco non puo' entrare per
+# costruzione: un campo di un oggetto JSON per `claude`, il file `-o` (solo messaggio finale)
+# per `codex`.
+# La configurazione del giro, stampata da OGNI ramo che esce 2 DOPO aver invocato la CLI.
+#
+# Perche' esiste (#387): `REVIEW_GATE_PROVIDER` e `REVIEW_GATE_MODEL` sono due variabili
+# indipendenti, e la seconda si passa alla CLI della prima chiunque l'abbia scelta. Se
+# l'ambiente le esporta entrambe per un provider e se ne cambia UNA sola - il gesto prescritto
+# dal rigiro con l'altro provider, dovuto alla chiusura di ogni blocco - il modello dell'uno arriva
+# alla CLI dell'altro e il giro muore senza verdetto. Misurato nei due versi il 2026-08-20 con
+# le CLI vere: uscita 1 e `api_error_status: 404` da una parte, uscita 1 e un
+# `invalid_request_error` dall'altra. L'informazione era gia' a schermo nella riga `reviewer:`,
+# ma stampata PRIMA del lancio, quando ancora non e' un errore.
+#
+# Nomina ENTRAMBE le variabili e non indovina quale sia stata toccata. I due gesti sono
+# speculari - si cambia il provider e resta il modello dell'altro, oppure si pinna il modello e
+# resta il provider dell'altro - e una riga che ne nomina uno solo manda a guardare la variabile
+# che chi esegue non ha toccato.
+#
+# Non afferma che il modello SIA la causa, e la distinzione e' la meta' che tiene onesta questa
+# riga: la guardia discrimina «un modello e' stato dichiarato», NON «il fallimento e' del
+# modello», e il gate il secondo non puo' saperlo senza sapere quale modello appartiene a quale
+# provider - cosa che rifiuta di sapere, perche' invecchierebbe a ogni modello nuovo. Quindi la
+# prima riga e' un fatto e la seconda manda a fare un CONTROLLO, non enuncia una deduzione:
+# «se l'errore parla del modello allora i due non combaciano» sarebbe falso, perche' anche una
+# coppia corretta puo' dare un errore sul modello - uno ritirato, un account senza accesso a
+# quello chiesto (rilievo del gate, giro 1 su questo blocco).
+kit_configurazione_del_giro() {
+  [[ -n "$REVIEW_GATE_MODEL" ]] || return 0
+  # Il valore si stampa APPIATTITO. Un a-capo dentro `REVIEW_GATE_MODEL` fabbrica una riga
+  # nuova nell'output del gate, e quella riga puo' cominciare per `== ESITO:` o `VERDICT:`,
+  # cioe' proprio le forme da cui si legge il verdetto. Qui pesa piu' che altrove perche'
+  # questa riga sta in CODA, dove il verdetto si cerca, e su un giro che verdetto non ne ha.
+  # E' la specie della #153: un input reso visibile crea superficie di output nuova.
+  local m="${REVIEW_GATE_MODEL//$'\n'/ }"; m="${m//$'\r'/ }"
+  # Il modello e' per forza dell'ambiente - `REVIEW_GATE_MODEL` ha una sola assegnazione in
+  # tutto lo script e nessun flag lo alimenta - mentre il provider ha un default, quindi la sua
+  # provenienza si dice invece di darla per scontata.
+  local p_da="da REVIEW_GATE_PROVIDER nell'ambiente"
+  [[ -n "$KIT_PROVIDER_DICHIARATO" ]] || p_da="dal default del gate, REVIEW_GATE_PROVIDER non e' dichiarato"
+  echo "review-gate: la configurazione di questo giro era provider '$REVIEW_GATE_PROVIDER' ($p_da) con modello '$m' (da REVIEW_GATE_MODEL nell'ambiente)."
+  echo "review-gate: se l'errore del reviewer parla del modello, controlla che i due appartengano allo stesso provider: cambiarne una a mano lascia l'altra com'era."
+}
+rc=0
+errfile=$(mktemp "${TMPDIR:-/tmp}/review-gate-reviewer-err-XXXXXX")
+outfile=$(mktemp "${TMPDIR:-/tmp}/review-gate-reviewer-out-XXXXXX")
+textfile=$(mktemp "${TMPDIR:-/tmp}/review-gate-reviewer-text-XXXXXX")
+case "$REVIEW_GATE_PROVIDER" in
+  claude)
+    # `--output-format json` invece di `text`, e porta tre cose insieme: il verdetto arriva
+    # in un campo (`.result`) invece che da un grep su stdout, il modello EFFETTIVO sta in
+    # `.modelUsage` (#203 chiusa per misura invece che per dichiarazione), e costo e turni
+    # del giro sono li' senza leggere nessun transcript (#246, strada 2).
+    args=(-p --output-format json --allowedTools "Read,Grep,Glob" --disallowedTools "Bash")
+    [[ -n "$REVIEW_GATE_MODEL" ]] && args+=(--model "$REVIEW_GATE_MODEL")
+    [[ -n "$REVIEW_GATE_EFFORT" ]] && args+=(--effort "$REVIEW_GATE_EFFORT")
+    "$REVIEWER_BIN" "${args[@]}" < "$PF" >"$outfile" 2>"$errfile" || rc=$?
+    ;;
+  codex)
+    # `-o` scrive SOLO il messaggio finale dell'agente: e' la superficie da cui l'eco del
+    # prompt e' assente per costruzione. Non si usa `--json`: sotto quel flag lo stream di
+    # eventi non porta ne' il modello ne' l'effort (misurato, con controprova al positivo),
+    # che restano leggibili solo nel banner testuale su stderr. Fra le due superfici si
+    # sceglie quella che permette di DICHIARARE chi ha emesso il verdetto, perche' e' cio'
+    # che la #203 chiede; il conteggio dei token si legge dallo stesso banner.
+    args=(exec -s read-only -o "$textfile" -c "model_reasoning_effort=$REVIEW_GATE_EFFORT")
+    [[ -n "$REVIEW_GATE_MODEL" ]] && args+=(-m "$REVIEW_GATE_MODEL")
+    "$REVIEWER_BIN" "${args[@]}" < "$PF" >"$outfile" 2>"$errfile" || rc=$?
+    ;;
+  # Il provider e' gia' stato validato in testa allo script, quindi questo ramo non si
+  # raggiunge oggi. Esiste perche' i `case` sul provider sono TRE (binario, invocazione,
+  # estrazione) e aggiungerne uno quarto domani vuol dire toccarli tutti e tre: senza
+  # questo ramo, dimenticarne uno non da' un errore, da' un gate che non invoca niente e
+  # poi si lamenta che il verdetto non c'e', cioe' una diagnosi che punta altrove.
+  #
+  # Come si arriva qui dipende da COME il primo `case` e' stato esteso, e le due forme
+  # danno esiti diversi: se il ramo nuovo assegna `REVIEWER_EFFORT_DICH` e
+  # `REVIEWER_RESTRIZIONE` (copiandone uno esistente) lo script arriva fin qui e questo
+  # messaggio e' l'unica diagnosi che c'e'; se non le assegna, muore prima con
+  # `REVIEWER_EFFORT_DICH: unbound variable` alla riga che stampa `reviewer:`, che e' un
+  # fallimento rumoroso e va bene cosi'. Le due misure sono state fatte separatamente e
+  # danno risultati diversi: la prima stesura di questo commento ne riportava una sola
+  # descrivendo l'altra, ed e' stata smentita riproducendola (rilievo dei brief di review
+  # su questo blocco).
+  *) echo "review-gate: nessun ramo di invocazione per il provider '$REVIEW_GATE_PROVIDER'" >&2
+     rm -f "$PF" "$errfile" "$outfile" "$textfile"; exit 2 ;;
+esac
+rm -f "$PF"
+reviewer_err="$(cat "$errfile" 2>/dev/null)"
+if [[ $rc -ne 0 ]]; then
+  echo "review-gate: reviewer '$REVIEW_GATE_PROVIDER' fallito (uscita $rc)"
+  tail -5 "$outfile"
+  tail -5 "$errfile" >&2
+  # DOPO la coda dell'errore, non prima: una riga di configurazione messa sopra l'errore vero
+  # si legge come la sua causa, e su un fallimento che col modello non c'entra - un limite
+  # d'uso, la rete, l'autenticazione - sarebbe la stessa attribuzione non verificata che
+  # questo blocco sta togliendo, girata dall'altra parte.
+  kit_configurazione_del_giro
+  rm -f "$errfile" "$outfile" "$textfile"
+  exit 2
+fi
+
+# Estrazione del verdetto e dei campi misurati. Ogni ramo scrive il testo del reviewer in
+# `$textfile` e in `$MISURA` la riga gia' composta che verra' stampata sotto. La riga la
+# compone il RAMO e non un template comune perche' i due provider non espongono le stesse
+# cose: un template unico costringerebbe a riempire con un segnaposto i campi che una CLI
+# non ha, e un `?` incastrato in una frase scritta per un valore vero («$? equivalente
+# API») si legge peggio del silenzio che doveva evitare. Ogni ramo NOMINA cio' che non puo'
+# misurare, con la stessa regola del confronto del kit poco sopra (`kit_confronto`).
+MISURA=""
+case "$REVIEW_GATE_PROVIDER" in
+  claude)
+    # python3 e' gia' un requisito d'esecuzione del gate (lo stadio A esegue `refs-audit`,
+    # che e' python3) ma li' e' facoltativo, con un ramo che DICHIARA di non aver misurato.
+    # Qui non puo' esserlo: senza parser il verdetto non si estrae. Il `.result` porta il
+    # testo intero del reviewer, con a capo e virgolette, e ricomporlo in bash sarebbe un
+    # parser JSON scritto a mano - cioe' il posto sbagliato dove sbagliare. La sua assenza
+    # e' gia' stata rifiutata alla risoluzione del provider, prima di comporre il prompt e
+    # di spendere un giro.
+    # Heredoc quotato (`<<'PY'`) e non `python3 -c '...'`: dentro apici singoli un
+    # apostrofo chiude la stringa, e questo file scrive in italiano ASCII, dove le
+    # apostrofate sono la norma. Misurato: un `puo'` in un commento del python spezzava la
+    # citazione e bash provava a eseguire il resto come shell, con un errore di sintassi
+    # che punta a una riga di python.
+    MISURA=$(python3 - "$outfile" "$textfile" <<'PY'
+import json, sys
+try:
+    d = json.load(open(sys.argv[1]))
+except Exception as e:
+    sys.stderr.write("output non interpretabile come JSON: %s\n" % e); sys.exit(1)
+open(sys.argv[2], "w").write(d.get("result") or "")
+# is_error: un giro puo' uscire 0 e portare comunque un errore dichiarato nel campo, e il
+# `subtype` NON discrimina - resta "success" anche li. Misurato passando un modello che non
+# esiste: is_error true, subtype "success", modelUsage vuoto, e il testo dell'errore dentro
+# `result`, cioe' esattamente dove il gate andrebbe a cercare il verdetto.
+if d.get("is_error"):
+    sys.stderr.write("il reviewer ha dichiarato is_error nel proprio output\n"); sys.exit(1)
+mu = d.get("modelUsage") or {}
+cost = d.get("total_cost_usd")
+# l'effort NON compare in nessun campo di questo output (cercato su tutte le chiavi di
+# primo livello e sul JSON intero, con controprova al positivo: passando `--effort low` la
+# stringa `low` non ricompare da nessuna parte). Si NOMINA invece di ometterlo, che e' la
+# stessa regola che l'altro ramo applica ai propri tre campi: un campo assente si legge
+# come conferma di quello chiesto, e qui la riga sopra un effort lo dichiara.
+print("%s · effort %s · %s turni · %s" % (
+    ",".join(mu.keys()) or "modello non dichiarato dalla CLI",
+    "non esposto da questa CLI",
+    d.get("num_turns", "?"),
+    ("$%.2f equivalente API" % cost) if isinstance(cost, (int, float))
+    else "costo non dichiarato dalla CLI",
+))
+PY
+) || {
+      echo "review-gate: output del provider 'claude' non utilizzabile" >&2
+      tail -5 "$outfile" >&2
+      # Stessa causa, altro ramo: il commento qui sopra registra una misura in cui un modello
+      # inesistente faceva uscire 0 la CLI dichiarando l'errore in `is_error`, mentre oggi su
+      # questo nodo la stessa causa fa uscire 1 e accende il ramo di fallimento. Quale dei due
+      # si accenda dipende dalla CLI, non dalla causa, quindi la configurazione si stampa in
+      # tutti e due (#387).
+      kit_configurazione_del_giro >&2
+      rm -f "$errfile" "$outfile" "$textfile"; exit 2; }
+    ;;
+  codex)
+    # Il banner sta su stderr e le tre righe sono `model:`, `reasoning effort:` e il blocco
+    # finale `tokens used` seguito dal numero. Si leggono con `|| true`: un banner che
+    # cambia forma deve produrre `?`, non uccidere il gate sotto pipefail.
+    #
+    # `-m1` per le prime due e l'ULTIMA occorrenza per la terza, e la differenza non e'
+    # estetica: su quello stderr, fra il banner e il conteggio finale, ci sta in mezzo
+    # l'ECO DEL PROMPT, cioe' il diff in review. Il banner precede l'eco, quindi la prima
+    # occorrenza di `model:` e' quella vera; `tokens used` la SEGUE, quindi la prima
+    # occorrenza potrebbe essere una riga del diff e quella vera e' l'ultima.
+    # **Tutta e tre poggiano su quell'ordine**, ed e' bene dirlo perche' se l'ordine cambia
+    # il campo mente in silenzio: nessun exit code si muove, solo la riga «misurato» dice
+    # il falso. Provato con due sonde costruite apposta (un `model:` piazzato PRIMA del
+    # banner, un `tokens used` piazzato DOPO il conteggio vero): entrambe fanno mentire il
+    # campo, ed entrambe chiedono un ordine che questa CLI non produce - il banner lo
+    # scrive prima di leggere stdin, e il conteggio e' l'ultima cosa che stampa. Non si
+    # ancora ai separatori `--------` del banner perche' sarebbe un'altra assunzione di
+    # formato, non una in meno.
+    _mod=$(grep -m1 '^model:' "$errfile" 2>/dev/null | sed 's/^model:[[:space:]]*//' || true)
+    _eff=$(grep -m1 '^reasoning effort:' "$errfile" 2>/dev/null | sed 's/^reasoning effort:[[:space:]]*//' || true)
+    _tok=$(awk '/^tokens used$/{getline v} END{print v}' "$errfile" 2>/dev/null | tr -d '[:space:]' || true)
+    # Il costo in denaro NON esiste in nessuna superficie di questa CLI (cercato in ogni
+    # evento e nel banner, con controprova al positivo su un campo noto). Si dichiara come
+    # non esposto invece di stimarlo: una stima stampata accanto a un costo misurato
+    # sull'altro provider sarebbe indistinguibile da una misura.
+    MISURA="${_mod:-modello non dichiarato nel banner} (effort ${_eff:-non dichiarato nel banner})"
+    MISURA="$MISURA · 1 invocazione · ${_tok:-?} token, costo non esposto da questa CLI"
+    ;;
+  *) echo "review-gate: nessun ramo di estrazione per il provider '$REVIEW_GATE_PROVIDER'" >&2
+     kit_configurazione_del_giro >&2
+     rm -f "$errfile" "$outfile" "$textfile"; exit 2 ;;
+esac
+rm -f "$errfile" "$outfile"
+verdict_out="$(cat "$textfile")"
+rm -f "$textfile"
+
+echo "-- review LLM --"
+echo "$verdict_out"
+# Marcato, non attaccato al testo del reviewer: senza un'intestazione, proprio nel caso
+# che questa separazione presidia (una riga di stderr che comincia per "VERDICT: FAIL")
+# chi legge il transcript trova due righe di verdetto contraddittorie e niente che dica
+# quale sia del reviewer (rilievo del review gate su questo giro). Il ramo di fallimento
+# qui sopra manda lo stderr su stderr (`>&2`); qui va su stdout, sotto il marcatore, per
+# restare nella stessa sezione "-- review LLM --" che un umano legge per il verdetto.
+# Le ultime 20 righe, non tutto, ed e' una correzione di questo stesso blocco: con la CLI
+# di prima lo stderr era quasi sempre vuoto e stamparlo intero non costava niente, ma
+# `codex exec` ci RIECCHEGGIA IL PROMPT, cioe' i 60KB di diff in review piu' tutte le
+# sezioni che il gate ha composto. Riversarli nell'output rende illeggibile proprio la
+# parte per cui si legge il gate, e ci porta dentro anche il contenuto dei file. Il taglio
+# e' in coda perche' li' sta cio' che serve: il banner apre, l'eco sta in mezzo, e gli
+# errori veri escono alla fine. Quando taglia lo DICE, invece di lasciar credere che lo
+# stderr fosse corto: un troncamento silenzioso si legge come "non c'era altro".
+# Misurato eseguendo, non leggendo il codice: la forma senza tetto stampava l'intero
+# prompt sotto il marcatore.
+# E quando NON taglia non lo dice, che e' la meta' speculare della stessa regola e il caso
+# frequente, non quello raro: col provider di default lo stderr e' quasi sempre corto o
+# vuoto, e un'intestazione che annuncia un troncamento mai avvenuto e' un'affermazione
+# falsa a ogni giro (rilievo del gate su questo blocco).
+if [[ -n "$reviewer_err" ]]; then
+  _err_righe=$(printf '%s\n' "$reviewer_err" | wc -l | tr -d ' ')
+  if [[ "$_err_righe" -gt 20 ]]; then
+    printf -- '-- stderr di %s (ultime 20 righe di %s) --\n%s\n' \
+      "$REVIEW_GATE_PROVIDER" "$_err_righe" "$(printf '%s\n' "$reviewer_err" | tail -20)"
+  else
+    printf -- '-- stderr di %s --\n%s\n' "$REVIEW_GATE_PROVIDER" "$reviewer_err"
+  fi
+fi
+# La meta' MISURATA della riga `reviewer:` (#203), piu' costo e turni del giro (#246). Sta
+# qui e non accanto a `strumento:` perche' prima della review nessuno di questi tre valori
+# esiste: quella riga dice cosa si e' chiesto, questa cosa ha risposto, e leggerle insieme
+# e' il solo modo di accorgersi che la CLI ha usato un modello diverso da quello passato.
+# Il costo e' l'equivalente API dichiarato dalla CLI, NON cio' che viene fatturato a chi
+# esegue: su un abbonamento le due cifre non coincidono, e stamparla senza dirlo la
+# renderebbe una misura di qualcosa che nessuno paga.
+printf -- 'reviewer (misurato): %s\n' "$MISURA"
+# Stessa specie del `case` sulla firma dei commit (riga ~473, famiglia della #36): nessuna
+# pipe il cui esito entra nel giudizio. La vecchia forma (`grep ... | tail -1 | awk ...`)
+# sotto `set -euo pipefail` esce non-zero quando il reviewer NON emette la riga di
+# verdetto (grep non trova nulla), pipefail propaga quell'uscita, e l'assegnazione
+# `verdict=$(...)` e' un comando semplice - non dentro un `if`/`&&`/`||` - quindi errexit
+# terminava lo script PRIMA del guard sotto, che restava percio' codice morto (#148): chi
+# eseguiva vedeva un'uscita 1 muta invece dell'uscita 2 con diagnosi che il messaggio
+# promette. Il filtro "comincia con VERDICT: PASS o VERDICT: FAIL" e l'estrazione del
+# primo token dopo i due punti replicano lo stesso comportamento della vecchia pipeline
+# (ultima riga che combacia, primo token dopo "VERDICT: ", non ancorato a fine riga) ma
+# leggendo dalla VARIABILE invece che da un exit code.
+verdict=""
+while IFS= read -r _line; do
+  case "$_line" in
+    'VERDICT: PASS'*|'VERDICT: FAIL'*)
+      _rest="${_line#VERDICT: }"
+      verdict="${_rest%% *}"
+      ;;
+  esac
+done <<< "$verdict_out"
+# La configurazione anche qui: un modello che la CLI accetta ma che risponde senza la riga di
+# verdetto fa uscire 2 da questo punto, cioe' e' un quarto ramo post-CLI, e la promessa «ogni
+# ramo» era falsa finche' ne copriva due (rilievo del gate, giro 1 su questo blocco).
+[[ -z "$verdict" ]] && { echo "review-gate: VERDICT non trovato nell'output" >&2
+                         kit_configurazione_del_giro >&2; exit 2; }
+
+# La copertura dichiarata (#474). Il prompt chiede la riga `COPERTURA:` SOLO quando il gate ha
+# consegnato il diff per path, quindi qui si guarda solo in quel ramo: sotto soglia il diff e'
+# incollato intero e una riga di copertura sarebbe rumore a ogni giro.
+#
+# Non muove il verdetto, e non e' timidezza: che il reviewer scriva o no una riga non e' un
+# difetto del BRANCH, e uscire 2 metterebbe una questione di forma davanti a un verdetto di
+# merito. Ma l'assenza si DICHIARA, o la richiesta degrada in silenzio - che e' esattamente
+# quello che e' successo alla clausola «altrove nel diff», dichiarata sbagliata in cinque giri
+# su sei prima che qualcuno la contasse (#474).
+#
+# Tre stati e non due, con la stessa regola delle sezioni che il gate compone: «assente» e
+# «presente ma in una forma che non so leggere» non sono la stessa risposta, e chiamarle
+# entrambe «assente» manda a cercare nel posto sbagliato.
+if [[ -n "$DIFFFILE" ]]; then
+  _cop=""; _cop_up=""; _cop_n=""
+  # In una variabile ad apici SINGOLI: il backtick della classe, dentro doppi apici, sarebbe
+  # una sostituzione di comando.
+  _re_cop='^[[:space:]*`>-]*COPERTURA:'
+  while IFS= read -r _line; do
+    # Il confronto si fa su una copia MAIUSCOLA: il prompt la chiede in maiuscolo, ma un
+    # reviewer che scrive «Copertura:» ha comunque dichiarato, e trattarla come assente manda
+    # chi legge a cercare una riga che c'e'. Si conserva anche l'originale, perche' e' quello
+    # che si stampa a chi legge.
+    #
+    # E si pretende il PREFISSO di riga, non una sottostringa. Sottostringa voleva dire che un
+    # `[FAIL]` il quale CITA la sintassi - cosa che il reviewer fa proprio quando il rilievo e'
+    # sulla copertura - valeva come dichiarazione: il gate taceva su un giro che la riga non
+    # ce l'ha, e da quella stessa riga poteva ricavare un denominatore. E' la specie della
+    # #230, girata di lato: un controllo soddisfatto dall'eco della propria richiesta.
+    # Trovato dal rigiro con l'altro provider il 2026-08-27, e non da sei giri del primo: in
+    # quel giro il testo del reviewer portava DUE righe con `COPERTURA:`, il rilievo e la
+    # dichiarazione vera, e a salvare il conto e' stato solo l'ordine in cui erano scritte.
+    # L'ancora ammette gli spazi e la decorazione markdown in testa (`**`, `-`, backtick,
+    # `>`), perche' un reviewer che scrive `**COPERTURA:** ...` ha dichiarato.
+    _u="${_line^^}"
+    if [[ "$_u" =~ $_re_cop ]]; then _cop="$_line"; _cop_up="$_u"; fi
+  done <<< "$verdict_out"
+  if [[ -z "$_cop" ]]; then
+    echo "review-gate: il reviewer NON ha dichiarato la copertura. Il diff gli e' arrivato per"
+    echo "   path con un manifesto di $DIFF_MAN_N file, e il verdetto qui sopra non dice quali"
+    echo "   di quei file abbia aperto: leggilo come «non giudicato su tutti», non come «tutti"
+    echo "   guardati»."
+  else
+    # Il denominatore si ancora a `aperti <n>/<N>` e non all'ultimo `/<cifre>` della riga: la
+    # coda della riga elenca dei PATH, e in un path una cifra dopo una barra c'e' quasi sempre
+    # (`templates/org-annex/2026-x.md`). La forma larga avrebbe letto quella.
+    if [[ "$_cop_up" =~ APERTI[[:space:]]+([0-9]+)/([0-9]+) ]]; then
+      _cop_n="${BASH_REMATCH[2]}"
+      if [[ "$_cop_n" != "$DIFF_MAN_N" ]]; then
+        echo "review-gate: la copertura dichiarata conta $_cop_n file, il manifesto consegnato"
+        echo "   ne aveva $DIFF_MAN_N: uno dei due numeri e' sbagliato, e finche' non si sa quale"
+        echo "   la riga non e' verificabile per differenza."
+      fi
+    else
+      echo "review-gate: il reviewer ha dichiarato una copertura in una forma che non so"
+      echo "   leggere (attesa: «aperti <n>/<N> file del manifesto»), quindi non l'ho"
+      echo "   confrontata con i $DIFF_MAN_N file del manifesto. La riga c'e' e si legge a mano."
+    fi
+  fi
+fi
+
+# Il contratto dei [WARN] sta in docs/gate.md, che NON viaggia con un'istanza (regola di
+# audience): chi esegue il gate ha solo questo output, e sopra un elenco di [WARN] la
+# lettura naturale di un PASS e' l'opposto — il gate ha trovato cose, quindi si correggono.
+# Misurato in una sessione reale: 53 esecuzioni, 45 con verdetto PASS, e la prima su ciascun
+# repo era gia' PASS (#142). Le altre due case dello stesso contratto sono docs/gate.md e il
+# blocco kit:normativo di templates/org-annex/umbrella/CLAUDE.md: si cambiano insieme.
+# Il match e' sulla sottostringa e non ancorato a inizio riga: il reviewer e' un modello e
+# puo' rientrare o numerare i finding, e una nota che non compare rimette il difetto intero,
+# mentre una nota di troppo costa quattro righe.
+# Niente `printf | grep -q`: grep chiude la pipe appena trova, printf prende SIGPIPE e sotto
+# pipefail la pipeline risponde 141, cioe' "nessun WARN" su un output che ne ha (#36).
+WARN_NOTA=""
+if [[ "$verdict" == "PASS" ]]; then
+  case "$verdict_out" in *'[WARN]'*) WARN_NOTA="   I [WARN] non bloccano il merge: si leggono e si smistano. Errore di fatto -> correggi
+   ora; decisione di merito -> una issue o una voce di backlog; forma -> lascia stare.
+   Non rilanciare il gate per applicarli: ogni giro rivede anche le correzioni del giro
+   prima, quindi una correzione che aggiunge prosa produce il rilievo successivo.";; esac
+fi
+# La dichiarazione della #270, ed e' il punto per cui quella issue non si chiude con la sola
+# classificazione: senza, un `PASS` SPOSTA il problema invece di risolverlo. Chi legge un
+# `PASS` ci mette dentro «rivisto e a posto» anche per quei file, mentre il gate ha smesso di
+# giudicarli come codice di questo repo - e un `PASS` su un file spedito dal kit non ha mai
+# significato che quel file fosse pulito, nemmeno prima.
+#
+# Il testo e' scritto per ACCOMPAGNARE OGNI VERDETTO, FAIL compreso, e non e' una sfumatura:
+# la prima stesura parlava del `PASS` e usciva identica sotto un `FAIL`, dove quella frase
+# non dice niente a chi sta correggendo. «Il verdetto qui sopra non li riguarda» vale in
+# tutti e due i casi.
+#
+# E la riga che porta il marcatore porta anche i NOMI e l'azione, perche' e' quella che si
+# pesca: la ricetta che il kit fa eseguire a un'istanza e' un `grep` sui marcatori, e nella
+# prima stesura il marcatore cadeva sulla seconda riga - un moncone a meta' frase, senza
+# nomi di file e senza cosa farne. Misurato applicando la ricetta all'output vero.
+# La nota della #446, ed e' la meta' che non dipende dal modello. Un `[FAIL]` nomina
+# un'OCCORRENZA, e chi legge corregge quella: se la classe nel diff ne ha altre, il giro dopo
+# ne trova un'altra, e a ogni giro l'output sembra dire «ne restava una». Misurato a valle su
+# due sessioni indipendenti - tre giri per tre istanze della stessa classe, e un blocco con
+# quattro istanze in cui la quarta e' sfuggita anche a chi la classe la stava cercando, perche'
+# il predicato di correzione era piu' stretto della classe. La curva non e' «una per giro»:
+# cercandola, al giro dopo ne escono due insieme e al terzo zero, quindi il costo del non
+# cercare e' che il tetto si consuma un'istanza per volta.
+# «Su TUTTO il diff» e non «nel file segnalato» e' la meta' che decide: la classe misurata
+# attraversava DUE file dello stesso diff, e una rilettura del solo file segnalato l'avrebbe
+# mancata proprio li'. Il reviewer il diff intero lo legge, chi rilegge un file no.
+# Sul VERDETTO e non sulla presenza del marcatore, ed e' una correzione a questa stessa nota:
+# la prima stesura cercava la sottostringa `[FAIL]` in `verdict_out`, che e' PROSA SCRITTA DAL
+# MODELLO. Un `PASS` pulito in cui il reviewer nomina la parola per dire il contrario - «qui non
+# serve un [FAIL], la modifica e' pulita» - stampava la nota e mandava a cercare una classe che
+# non esiste. Misurato: uscita 0, nessun rilievo, e la nota stampata lo stesso.
+# La differenza con `KIT_NOTA`, che invece si accende sulla presenza, e' la FONTE del segnale:
+# li' e' un conteggio di file fatto dal gate, qui sarebbe un grep su testo che il modello ha
+# scritto libero. Il verdetto e' l'unico dei due che il gate ha estratto e validato, ed e' anche
+# quello su cui decide l'uscita: se il gate esce 1, un `[FAIL]` c'e'.
+FAIL_NOTA=""
+if [[ "$verdict" == "FAIL" ]]; then FAIL_NOTA="   Un [FAIL] nomina un'occorrenza, non l'inventario della sua classe. Prima di correggere
+   cerca la stessa specie su TUTTO il diff, non nel solo file segnalato: una classe lo
+   attraversa, e il reviewer lo legge intero mentre chi rilegge un file no. Correggerne una
+   per giro consuma il tetto senza che nessuna riga di questo output lo dica."
+fi
+
+KIT_NOTA=""
+if [[ ${#kit_verbatim[@]} -gt 0 ]]; then
+  KIT_NOTA="   Copie identiche a hooks/ del kit in questo diff: ${#kit_verbatim[@]}.
+   [UPSTREAM] ${kit_verbatim[*]}: l'azione è aprire una issue sul tracker del kit, non
+   correggere qui e non rilanciare.
+   Il verdetto qui sopra non li riguarda: non dichiara puliti i file di questa classe,
+   dichiara che il gate non li ha giudicati come codice di questo repo."
+fi
+# La seconda popolazione della stessa classe (#445): non file interi ma INTERVALLI DI RIGHE.
+# Nota separata e non una riga appesa alla prima, perche' le due popolazioni sono disgiunte e
+# una puo' esserci senza l'altra: un'istanza che adotta un giro di testo tocca i blocchi
+# normativi e nessun file di `hooks/`.
+NORM_NOTA=""
+if [[ ${#norm_blocchi[@]} -gt 0 ]]; then
+  NORM_NOTA="   Blocchi kit:normativo nei file di questo diff: ${#norm_blocchi[@]}.
+   [UPSTREAM] ${norm_blocchi[*]}: sono righe che un blocco kit:normativo marca come testo del
+   kit, e dove quel file è confrontato col template correggerle qui fa uscire MANCA BLOCCO.
+   L'azione è aprire una issue sul tracker del kit, non correggere qui e non rilanciare.
+   Il verdetto qui sopra non le riguarda. Un marcatore CITATO come esempio è indistinguibile
+   da uno vero: se un intervallo cade dentro un esempio, quel testo è di questo repo."
+fi
+# Le note accompagnano l'ESITO e non hanno la stessa regola, e la regola di ciascuna e' quella
+# del rilievo che spiega: `WARN_NOTA` solo sotto un `PASS` che porta dei `[WARN]` (e' il
+# contratto di quei rilievi); `FAIL_NOTA` dovunque compaia un `[FAIL]`, verdetto a parte,
+# perche' e' quel marcatore che spiega; `KIT_NOTA` e `NORM_NOTA` sotto qualunque verdetto,
+# quando la loro popolazione non e' vuota, e sono DUE perche' le popolazioni sono disgiunte -
+# file interi di `hooks/` l'una, intervalli di righe l'altra - e una c'e' senza l'altra.
+# Passano tutte da qui invece che da un `echo` per ogni uscita perche' l'uscita che conta di
+# piu' e' la 3 (tier human), cioe' l'unica in cui i rilievi li smista una persona:
+# dimenticarla la' sarebbe dimenticarla dove serve.
+esito() { echo "== ESITO: $1 =="; [[ -n "$KIT_NOTA" ]] && echo "$KIT_NOTA"
+          [[ -n "$NORM_NOTA" ]] && echo "$NORM_NOTA"
+          [[ -n "$WARN_NOTA" ]] && echo "$WARN_NOTA"
+          [[ -n "$FAIL_NOTA" ]] && echo "$FAIL_NOTA"; return 0; }
+
+# --- stadio C ---
+if [[ "$verdict" == "FAIL" ]]; then esito "FAIL (branch lasciato in review)"; exit 1; fi
+if [[ ${#human[@]} -gt 0 ]]; then esito "PASS ma richiede MERGE UMANO (file tier-human)"; exit 3; fi
+if [[ "$MERGE" -eq 1 ]]; then
+  trap - EXIT
+  # Il lock si rilascia PRIMA del merge, non dopo: e' anche il segnale su cui il
+  # pre-commit rifiuta i commit, e un gate che lo tenesse durante lo stadio C
+  # bloccherebbe se stesso. (Un merge automatico non passa da pre-commit ma da
+  # pre-merge-commit; questo ordine tiene anche se un domani si aggiunge quello.)
+  rm -f "${PF:-}" "$LOCK" 2>/dev/null || true
+  git switch -q "$MAIN"
+  git merge --no-ff "$REF" -m "merge ${BRANCH}: review-gate PASS ($(date +%F))"
+  REVIEW_GATE_OK=1 git push -q
+  esito "PASS, mergiato in $MAIN e pushato"
+else
+  esito "PASS (usa --merge per mergiare)"
+fi

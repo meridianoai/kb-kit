@@ -1,0 +1,22 @@
+# Per-machine / per-node
+CLAUDE.local.md
+.local/
+
+# Hook generato per-clone da install-main-guard. Con core.hooksPath impostato atterra qui
+# dentro, e da untracked sporca il working tree: il review gate si rifiuta di partire.
+hooks/pre-push
+
+# Denylist privata per-clone del privacy guard, fallback per i cloni non ancora migrati
+# al path canonico (`.local/privacy-denylist.txt`, gia' coperto sopra da `.local/`). Stesso
+# motivo della riga qui sopra: da untracked sporca il working tree e il review gate si
+# rifiuta di partire.
+hooks/privacy-patterns.local
+
+# OS/editor junk
+.DS_Store
+*.swp
+*~
+
+# Python caches
+__pycache__/
+.pytest_cache/

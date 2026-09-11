@@ -1,0 +1,677 @@
+# Onboarding su <org> — cosa fare sul tuo nodo
+
+Questo file è tutto quello che ti serve per lavorare: vive nel repo handbook che hai
+appena clonato e non ti manda a cercare istruzioni altrove. Dove cita documentazione
+interna dell'org lo dichiara, e quella citazione non ti chiede niente: è provenienza, non
+un compito. L'owner segue una procedura complementare (verifica della chiave, concessione
+dei segreti, registro dei key holder).
+
+<!-- kit:normativo -->
+**Questo è primo impianto, e si esegue una volta.** Quando questo clone sarà da aggiornare — un
+`git pull` che porta un giro nuovo, un repo comparso, un hook cambiato — la procedura è
+[`clone-update.md`](clone-update.md), accanto a questo file. Vale la pena saperlo **adesso**:
+`git pull` non basta, e nel momento in cui servirebbe non c'è niente che te lo dica.
+<!-- /kit:normativo -->
+
+## Che ruolo ha il tuo nodo
+
+| Ruolo | Cosa fa | Guard |
+|---|---|---|
+| Primary | host git di record: da lì partono i merge su `main` | pre-push su `main`, con bypass consapevole |
+| Mirror read-only | consulta e basta: solo `git pull` | rifiuta ogni scrittura |
+| **Working copy (il tuo)** | scrive, ma solo sul proprio branch `u/<username>` | rifiuta `main`, lascia passare il resto |
+
+Il tuo nodo è la terza riga: un guard read-only ti bloccherebbe anche i commit sul tuo
+branch, cioè il lavoro che ti viene chiesto.
+
+## Prerequisiti di piattaforma
+
+Il tooling assume un ambiente POSIX. Su Windows, prima di iniziare:
+
+- **git-crypt non ha binari ufficiali per Windows**: o lo compili, o lavori dentro WSL.
+  Senza, cloni e leggi tutto il resto ma non sblocchi i file cifrati. Dillo subito
+  all'owner, prima che ti conceda le chiavi.
+- **Fine riga.** Dipende da chi vince fra la configurazione del tuo git e quella del
+  repo, e vince il repo: dove il `.gitattributes` porta `* text=auto eol=lf`, il tuo
+  `core.autocrlf` non ha effetto e non devi toccarlo.
+
+  Il caso che morde è il repo che quella riga **non ce l'ha ancora** (istanza vecchia, repo
+  non ancora allineato). Lì, con `core.autocrlf=true`, il checkout nasce in CRLF e
+  disattivare il flag dopo fa risultare modificato ogni file: la verifica va fatta prima di
+  clonare, non dopo. Su Windows il flag è spesso impostato a livello **system**, in
+  `C:\Program Files\Git\etc\gitconfig`, quindi guardando la tua configurazione utente
+  non lo vedi:
+
+  ```sh
+  git config --show-origin --get core.autocrlf     # prima di clonare
+  git clone -c core.autocrlf=false <url>           # se rispondeva true
+  ```
+
+  A clone fatto, la verifica che il repo faccia la sua parte è
+  `git check-attr text eol -- README.md`, che deve rispondere `text: auto` **e** `eol: lf`.
+  Se `eol` è `unspecified`, quel repo non normalizza ancora: segnalalo a chi ti ha
+  onboardato, e finché non è sistemato committa con `core.autocrlf=false`.
+- **Symlink versionati**: alcuni repo usano un symlink (`.agents/skills`) perché gli
+  agenti trovino le skill. Serve `git config core.symlinks true` e, su Windows, i
+  privilegi per crearli (Developer Mode). Senza, arriva come file di testo con dentro un
+  path e la skill non viene scoperta: nessun errore, semplicemente non funziona.
+
+## Fase 1 — lettura
+
+1. **Clona** l'handbook in `~/<path-dei-cloni-org>/` e, dentro quella cartella, i function
+   repo del tuo ruolo. Il path conta: il passo 2 ci aggancia la tua identità git. Se
+   preferisci clonare altrove, adatta il passo 2 di conseguenza, altrimenti la regola non
+   scatta e committi con l'identità del tuo `--global` senza nessun errore visibile.
+
+   I function repo **non sono submodule**: sono cloni indipendenti, e il `.gitignore`
+   dell'handbook li esclude apposta. Vedere una cartella ignorata dentro un repo è normale
+   qui; `git submodule update` non serve e non fa niente.
+2. **Identità git: mai `--global`.** La tua macchina ospita anche i tuoi repo personali, e
+   un `--global` glieli firma tutti con l'identità di <org>. Si usa un include condizionato
+   per path, che copre da subito anche i repo che non esistono ancora:
+
+   ```gitconfig
+   # ~/.gitconfig
+   [includeIf "gitdir:~/<path-dei-cloni-org>/"]   # la barra finale è obbligatoria
+       path = ~/.gitconfig-<org>
+   ```
+   ```gitconfig
+   # ~/.gitconfig-<org>
+   [user]
+       name = <Nome Cognome>
+       email = <la tua email dell'org>
+   ```
+
+   Verifica dentro un clone dell'org: `git config user.email` deve rispondere l'indirizzo
+   di <org>, non il tuo personale.
+3. **Firma dei commit**, se l'org la richiede: guardalo nell'handbook, e se non c'è
+   scritto chiedilo prima di committare. Sono tre cose, e la terza è quella che nessuno
+   ricorda perché non produce nessun errore.
+
+   La regola del passo 2 (niente `--global` per l'identità) vale anche qui, e con un
+   motivo in più: `gpg.format` globale cambierebbe il formato di firma di **tutti** i tuoi
+   repo, inclusi quelli dove firmi in GPG. Quindi formato, chiave e attivazione stanno nel
+   file incluso per path. In globale resta solo il file dei firmatari, che serve a
+   verificare e non identifica nessuno.
+
+   ```gitconfig
+   # ~/.gitconfig-<org>, accanto al blocco [user] del passo 2
+   [gpg]
+       format = ssh
+   [user]
+       signingkey = ~/.ssh/<chiave>.pub
+   [commit]
+       gpgsign = true
+   ```
+   ```sh
+   mkdir -p ~/.config/git      # git non la crea da sé
+   git config --global gpg.ssh.allowedSignersFile ~/.config/git/allowed_signers
+   printf '%s %s\n' "<la tua email dell'org>" "$(cat ~/.ssh/<chiave>.pub)" \
+     >> ~/.config/git/allowed_signers
+   ```
+   Il file `allowed_signers` serve solo a te, per verificare: una riga per firmatario,
+   `<email> <tipo-chiave> <chiave>`. Se lo lasci vuoto la verifica non gira, ed è
+   esattamente la trappola descritta qui sotto.
+
+   Poi, sul forge: registra la chiave **come signing key**, che è una voce distinta dalla
+   authentication key anche quando la chiave è la stessa. E infine **associa all'account
+   del forge l'indirizzo email dell'org**, quello che il passo 2 ti fa usare come
+   committer: senza, la firma è valida ma il forge non sa a chi attribuirla e i commit
+   restano *Unverified*. È l'unico passo senza messaggio d'errore: il commit riesce, e te
+   ne accorgi solo guardando il badge su una PR. Quando lo aggiungi, il forge ricalcola da
+   solo anche i commit già pushati, senza riscrivere niente.
+
+   **Come si verifica, e come NON si verifica.** `git log --format='%G?'` non distingue
+   "non firmato" da "non verificabile": senza `allowedSignersFile` configurato restituisce
+   `N` o `U` anche su commit firmati, cioè può dire l'opposto del vero. La misura che
+   guarda il commit invece della configurazione è:
+
+   ```sh
+   obj="$(git cat-file commit <sha>)"
+   case "${obj%%$'\n\n'*}" in *gpgsig*) echo firmato ;; *) echo "NON firmato" ;; esac
+   ```
+
+   Il taglio alla prima riga vuota tiene solo l'**header**, che è dove la firma sta per
+   definizione: cercarla nell'oggetto intero direbbe di sì anche per un messaggio di commit
+   che la nomina. E `gpgsig` copre tutti e due i formati, ssh e GPG.
+
+   Non `git cat-file commit <sha> | grep -q ...`: `grep -q` esce **appena trova** e chiude
+   la pipe, quindi su un commit con un messaggio molto lungo `git` prende SIGPIPE ed esce
+   diverso da zero. A mano non lo noti; dentro uno script con `set -o pipefail` quella forma
+   dichiara **non firmato** un commit firmato.
+4. **Chiave GPG**: se non ne hai una, generala. Deve avere una **sottochiave di
+   cifratura**: `gpg --list-keys --with-subkey-fingerprint <id>` deve mostrare una riga
+   `[E]`, altrimenti non è utilizzabile per i segreti.
+5. **Manda il fingerprint all'owner su un canale diverso** da quello con cui gli mandi la
+   chiave pubblica: se viaggiano insieme, la verifica non prova nulla.
+6. **Leggi**: handbook di questo repo (convenzioni, repo map, profilo org, access matrix) e
+   il `CLAUDE.md` dei function repo che ti competono. Poi la sezione «Il tracker delle issue
+   è il canale fra sessioni», in fondo a questo documento: dice dove ci si coordina e che a
+   inizio sessione il tracker si legge filtrato su di te. È un'azione **ricorrente** e non
+   la deduci da nessun altro file, quindi saltarla ha un effetto preciso: la prima issue che
+   aspetta te non ti arriva.
+
+### I file cifrati in questa fase
+
+Finché l'owner non ha aggiunto la tua chiave, i file cifrati sono nel tuo working tree
+come **blob illeggibili**. È normale, non è un clone rotto.
+
+**Non modificarli e non committarli.** Senza chiave (o senza git-crypt installato) quello
+che vedi è il contenuto cifrato: un tuo commit ci scrive dentro il blob alterato e rende
+il file illeggibile per tutti, owner compreso.
+
+## Fase 2 — scrittura
+
+7. **Sblocca**: quando l'owner ti ha aggiunto come key holder, `git pull` **non basta**.
+   Serve `git-crypt unlock` nel clone, perché i file già scaricati compaiano in chiaro.
+   Verifica aprendo un file cifrato: se lo leggi, l'accesso è completo.
+8. **Attiva i controlli sul tuo clone.** I repo dell'org portano una cartella `hooks/`
+   committata: quei file arrivano con il clone, ma **committati non vuol dire attivi**. Git
+   esegue gli hook di una directory sola, e finché nessuno gliela indica su quel clone non
+   gira nessuno dei due controlli che ci sono dentro: il **privacy guard** sul contenuto che
+   stai per committare, e il **rifiuto dei commit mentre una review è in corso** (in quella
+   finestra il repo è su HEAD staccato, e un commit atterra dove nessun branch lo seguirà).
+
+   Nessuno strumento te lo segnala: i file ci sono, e il controllo che verifica che ci
+   siano resta verde su un clone dove non gira niente.
+
+   **Guarda prima cosa c'è**, perché la strada dipende da questo:
+
+   ```sh
+   ls -1 .git/hooks/ | grep -v '\.sample$'
+   ```
+
+   - **Non risponde niente**: `git config core.hooksPath hooks`, e hai finito.
+   - **Risponde qualcosa**: **non impostare `core.hooksPath`.** Quel comando non aggiunge
+     una directory, la **sostituisce**: da quel momento git smette di guardare in
+     `.git/hooks/` per intero, e ciò che hai appena elencato resta lì, eseguibile, senza che
+     lo chiami più nessuno. Nessun file sovrascritto, nessun errore, nessun segnale. Invece:
+     se lo slot `pre-commit` lì dentro è libero, copiaci `hooks/pre-commit` del repo; se è
+     occupato, aggiungi al file che c'è le righe
+
+     ```sh
+     [ -f hooks/kit-precommit.sh ] && [ -s hooks/kit-precommit.sh ] || {
+       echo "commit rifiutato: hooks/kit-precommit.sh manca, e' vuoto o non e' un file" >&2; exit 1
+     }
+     rc=0
+     bash hooks/kit-precommit.sh || rc=$?
+     [ "$rc" -le 1 ] || echo "commit rifiutato: i controlli del kit sono usciti $rc, fuori dal loro contratto (0 si, 1 no): prova 'bash -n hooks/kit-precommit.sh'" >&2
+     [ "$rc" -eq 0 ] || exit 1
+     ```
+
+     Il nome è relativo alla root del repo apposta: git esegue gli hook da lì, quindi quelle
+     righe valgono da tutti e due i posti in cui lo slot può vivere.
+
+     **Non è prudenza, e sono due cose distinte.** La guardia: `bash` su un file **vuoto** esce
+     0, quindi con una copia vuota di `kit-precommit.sh` il `|| exit 1` non scatterebbe e non
+     girerebbe nessun controllo, senza una riga a schermo — ed è la forma più comune di copia
+     fallita (un `cp` interrotto, un `>` che tronca). `[ -s ]` da solo non basta, perché è vero
+     su una **directory**. La lettura del codice: il contratto di quel file è «0 si può
+     committare, 1 no», e un codice diverso (2 è l'errore di sintassi di `bash`, cioè una copia
+     troncata) non vuol dire «ha rifiutato lui».
+
+     `rc=0` prima e `|| rc=$?` dopo non sono un vezzo: se il tuo hook gira sotto `set -e`, un
+     comando che esce non-zero fa uscire la shell **prima** della riga dopo, quindi la diagnosi
+     non si vedrebbe mai e resterebbe a schermo la sola riga di `bash`. La forma con `||` regge
+     in tutti e due gli ambienti.
+
+     Sono le stesse due cose che `hooks/pre-commit` del repo fa: se lo slot è tuo, le devi avere
+     qui, altrimenti valgono per una sola delle due strade.
+
+   <!-- kit:normativo -->
+   **Il regime del guard e ciò che questo repo contiene per costruzione si dichiarano in
+   `.kit-tier`, alla radice del repo, e sono committati.** Non è un file per-clone: se lo
+   fosse andrebbe rifatto da ogni persona su ogni clone, nessuno strumento potrebbe
+   segnalarne l'assenza altrove, e due cloni dello stesso repo si comporterebbero
+   diversamente senza che niente lo dica. Quindi lo scrivi una volta, e da lì in poi vale
+   per tutti — **e per questo la riga la concordi con chi ti ha onboardato invece di
+   deciderla da solo**: stai cambiando cosa gira sul clone di tutti.
+
+   Due chiavi. **Il file può non esserci** — è il caso normale, e vale il regime pubblico,
+   cioè il comportamento di sempre. Ma se lo scrivi, la riga `tier:` **ci deve essere**: un
+   file di soli `allow:` viene rifiutato, e da quel momento non passa nessun commit finché
+   non la aggiungi. `allow:` invece è facoltativa e ripetibile.
+
+   ```
+   tier: private
+   ```
+
+   Un repo il cui contenuto **è** materiale di lavoro su persone dichiara `private`: al
+   commit i detector di dati personali (`email`, `ipv4`) non girano più. Il motivo non è
+   che siano tarati male: guardando la forma non si distingue «un dato personale che non
+   dovrebbe stare qui» da «un dato personale che ci sta per lavoro», e in un repo del
+   secondo tipo quel rifiuto è rumore quasi puro. Quello che resta al commit — e non lo
+   sposta nessun tier — sono le chiavi private, e la denylist per-clone se su questo clone
+   ne hai una.
+   **La perdita va detta**: da quel momento un indirizzo estraneo finito per sbaglio in
+   questi repo al commit non lo vede più nessuno.
+
+   ```
+   tier: public
+   allow: @dominio.dell-org.esempio
+   ```
+
+   Un repo che resta pubblico ma contiene per costruzione qualcosa che i detector
+   segnalano lo **dichiara** invece di aggirarlo. È il caso della tabella dei key holder
+   dell'access matrix, che porta indirizzi del dominio dell'org: senza la dichiarazione il
+   primo commit che tocca quelle righe viene rifiutato, e l'unica uscita che il messaggio
+   nomina (`--no-verify`) diventerebbe l'abitudine, cioè il modo in cui un guard smette di
+   proteggere restando installato.
+
+   Una riga `allow:` per valore, e il valore è **letterale**: si scrive come compare nel
+   file, senza `\.` e senza nient'altro che assomigli a una regex. Se ci finisce un carattere
+   che un indirizzo non può contenere, il guard rifiuta invece di lasciarti una riga che non
+   fa niente.
+
+   L'ancoraggio lo mette lo strumento, e la regola è una frase: **un valore dichiarato esenta
+   un indirizzo o un IP che finisce con quel valore, e davanti al valore ci può stare solo la
+   parte locale di un indirizzo**. Quindi un dominio dichiarato non esenta un dominio più
+   lungo che comincia allo stesso modo, né un secondo indirizzo attaccato al primo. «Finisce»
+   è dell'indirizzo e non della riga: un indirizzo e un IP terminano sempre con una lettera o
+   una cifra, quindi la punteggiatura che li segue non ne fa parte, e un indirizzo dichiarato
+   a fine frase resta esente.
+   **Estende** l'allow dei detector che ne hanno già uno, non lo sostituisce: gli indirizzi di
+   ogni altro dominio restano bloccati, e le chiavi private non sono esentabili in nessun
+   caso.
+
+   Il dominio da scriverci te lo dice chi ti ha onboardato. Righe vuote e commenti su riga
+   propria sono ammessi; un `#` dopo un valore fa parte del valore. Tutto ciò che il guard
+   non riesce a risolvere **rifiuta** il commit invece di ricadere sul regime pubblico,
+   perché ricadere ti lascerebbe convinto di aver dichiarato l'altro.
+   <!-- /kit:normativo -->
+
+   Questo passo va **prima** del prossimo, e non è un dettaglio d'ordine: vedi lì perché.
+9. **Guard su `main`**: installa il pre-push che rifiuta `main` sui tuoi cloni (te lo
+   fornisce l'owner). Serve a proteggerti da un push distratto, non a impedirti di lavorare.
+
+   **Vuole il path del repo come argomento, sempre**, anche quando sei già dentro quel repo:
+
+   ```sh
+   INSTALLER=~/percorso/dell/installer   # quello che ti ha dato l'owner
+
+   bash "$INSTALLER" .                   # il clone in cui ti trovi adesso
+   bash "$INSTALLER" ~/percorso/repo-a ~/percorso/repo-b   # o più cloni in un colpo
+   ```
+
+   Lanciarlo **senza path non è la forma comoda**: è un errore, e risponde con tre righe che
+   dicono cosa manca, uscendo diverso da zero. Se il tuo installer in quel caso stampa il
+   **blocco di verifica** — quello lungo, che comincia con `ATTENZIONE` — e esce 0, è una copia
+   indietro: fattela arrivare di nuovo da chi te l'ha data, perché quel blocco si legge come una conferma
+   su un clone dove il guard non c'è.
+
+   Il guard vive negli hook del clone, quindi **non si propaga**: va reinstallato su ogni
+   clone nuovo, di ogni repo. È la metà che ci si dimentica.
+
+   **Se hai impostato `core.hooksPath` al passo 8, fallo dopo averlo impostato**, e se lo
+   imposti in seguito **rilancia l'installer**. Il guard risolve da sé la directory che git
+   guarda davvero, quindi installato prima finirebbe in `.git/hooks/`, e `hooksPath` lo
+   accecherebbe subito dopo: la verifica qui sotto ti direbbe che non c'è, il che è vero, ma
+   dopo che te l'avevano detto verde. Nel caso l'ordine sia già andato storto, **rimuovi il
+   `pre-push` rimasto in `.git/hooks/`**: fra sei mesi si legge come un guard installato.
+
+   **Git tiene un solo hook per evento.** Se su quel clone lo slot `pre-push` è già
+   occupato, l'installer si ferma e lo dice (`rifiutato:`) invece di scrivergli sopra.
+
+   `rifiutato:` significa **«non è questo guard»**, non «è di un altro strumento»:
+   l'installer riconosce il proprio marcatore e nient'altro, e non prova a indovinare cosa
+   ci sia in quello slot. I due casi che ci si possono trovare vogliono azioni **opposte**,
+   e a scegliere è chi sa cosa c'è lì dentro:
+
+   - **quell'hook protegge altro**: uniscili a mano, perché sovrascriverlo cancellerebbe
+     l'altra protezione senza che nessuno dei due installer se ne accorga;
+   - **è una variante di questo stesso guard**, per esempio uno che ti eri scritto tu prima
+     di ricevere quello dell'org: sostituiscilo con `--force`, perché unirlo ti lascerebbe
+     due volte la stessa protezione.
+
+   Rilanciare l'installer su un clone già protetto è invece innocuo, e risponde
+   `invariato:` se il guard è aggiornato o `aggiornato:` se la tua copia era indietro: è
+   così che si sa non solo *se* c'è, ma se è la versione giusta.
+
+   Verificalo, perché installare senza verificare non è installare. Questo comando
+   conclude da qualunque branch e non può spingere niente, perché non parla col remote:
+   passa all'hook la riga che gli passerebbe `git push`, nella directory hook che git usa
+   davvero.
+
+   ```sh
+   printf 'refs/heads/probe %s refs/heads/main %s\n' "$(git rev-parse HEAD)" "$(git rev-parse HEAD)" \
+     | REVIEW_GATE_OK= "$(git rev-parse --git-path hooks)/pre-push" origin "$(git remote get-url origin)"
+   ```
+   Deve stampare **per intero** la frase `blocked: push senza review-gate`, e uscire 1. È
+   una *frase discriminante*, non la riga intera: la riga prosegue con ` su
+   refs/heads/main.` e finisce lì. Il messaggio no: continua su altre due righe, con l'invito
+   a usare il review-gate e con il modo di scavalcarlo di proposito. La frase si ferma dove
+   finisce ciò che non ha motivo di cambiare, ed è per questo che ci si può appoggiare: il
+   nome del branch resta fuori perché dipende dall'istanza, e la coda pure perché nomina uno
+   strumento e un flag, cioè la parte che una revisione del guard cambierebbe per prima.
+   Il solo prefisso `blocked:` non basta: lo slot `pre-push` è uno, e l'hook di
+   un altro strumento può cominciare allo stesso modo e uscire 1 allo stesso modo. È già
+   successo con un guard che rifiuta i commit su un mirror di sola lettura: stesso
+   prefisso, stesso exit code, guard di `main` assente e verifica verde. Se il guard non
+   c'è affatto, la shell risponde `No such file or directory` sul path che git guarda
+   davvero: è quello l'esito da leggere.
+
+   Il push di prova (`git push --dry-run origin HEAD:main`) è più fedele, ma conclude solo
+   se git ha davvero un aggiornamento **fast-forward** da proporre, e tre stati danno un
+   falso verde. Da `main` allineato a origin: nessun ref da aggiornare, git risponde
+   `Everything up-to-date` e l'hook non viene raggiunto. Da un **branch che non integra
+   `main`** (lo stato normale dopo che `main` è avanzato): git rifiuta il ref come
+   non-fast-forward prima di interpellare il guard, l'hook parte con stdin vuoto ed esce 0
+   in silenzio, e l'`exit 1` che leggi è di git, identico a guard mai installato. E con
+   `REVIEW_GATE_OK=1` nell'ambiente, che il guard rispetta per definizione.
+
+   **In uno script** il criterio non è una frase da tradurre, è questo blocco. Nessun exit
+   code partecipa al giudizio: si guarda solo il testo che la sonda ha prodotto.
+
+   ```sh
+   out="$(printf 'refs/heads/probe %s refs/heads/main %s\n' "$(git rev-parse HEAD)" "$(git rev-parse HEAD)" \
+     | REVIEW_GATE_OK= "$(git rev-parse --git-path hooks)/pre-push" origin "$(git remote get-url origin)" 2>&1 || true)"
+   case "$out" in
+     *'blocked: push senza review-gate'*) ;;           # protetto: prosegui
+     *) printf 'guard di main assente su questo clone. La sonda ha risposto:\n%s\n' \
+          "$out" >&2; exit 1 ;;
+   esac
+   ```
+
+   Le tre parti che sembrano ornamentali e non lo sono.
+
+   - **`2>&1`**: il guard scrive quella frase su **stderr**, quindi senza redirezione `out`
+     resta vuoto e il criterio conclude «guard assente» su un clone dove il guard c'è ed è
+     la versione giusta. A mano non lo vedi, perché stderr esce comunque a video: morde
+     solo dove la regola è scritta per essere usata, cioè in uno script.
+   - **`|| true`**: con `set -e` un assegnamento eredita lo stato del comando, e la sonda
+     esce 1 proprio quando il guard funziona. Senza, lo script muore invece di misurare.
+   - **`case` invece di una pipeline in `grep`**: con `set -o pipefail` lo stato della
+     pipeline non è quello dell'ultimo comando, ma quello dell'**ultimo uscito diverso da
+     zero**. Qui il guard che blocca esce 1 e `grep` esce 0, quindi la pipeline risponde 1,
+     cioè «guard assente» sul clone protetto. Se automatizzi dentro questi repo `pipefail`
+     ce l'hai quasi certamente, perché è l'idioma degli hook che ti sono stati consegnati.
+
+     La regola è *l'ultimo che fallisce*, non il primo: `(exit 3) | (exit 4)` risponde `4`,
+     `(exit 3) | (exit 0)` risponde `3`. Qui non cambia la conclusione, perché a fallire è
+     solo il guard, ma se la applichi altrove è quella che conta.
+
+   Il filo comune: un exit code non distingue «ha bloccato» da «non è stato interpellato»,
+   quindi il criterio non ne legge nessuno. E si cerca la frase **per intero**, perché il
+   solo prefisso non distingue questo guard dal `pre-push` di un altro strumento.
+10. **Branch**: lavora su `u/<tuo-github-username>`, identico su ogni repo dell'org. Mai
+    commit diretti su `main`. Una PR per sessione di lavoro: piccole, così i conflitti sono
+    rari e la review resta leggibile.
+11. **Strumenti**: le skill "engine" si installano per-utente sul tuo nodo (mai copiate
+    dentro i repo dell'org); la skill `<org>-<function>-ops` dentro un function repo è
+    invece l'indice delle app di quella funzione ed è il primo file da leggere per sapere
+    come si parla a un servizio.
+12. **Il materiale in ingresso**, se questa istanza fa triage. Due cose che nessun `git pull`
+    ti porta e che nessun errore ti segnala: la cartella di staging non arriva col clone, e la
+    skill che esegue il flusso non sta in questi repo.
+
+    **Prima guarda se il passo è tuo.** Dalla root dell'umbrella:
+
+    ```sh
+    ls triage.json
+    ```
+
+    È il manifest che dice alla skill quali repo esistono e cosa ciascuno accetta: lo scrive
+    l'istanza, e senza di lui il triage non c'è. Se risponde `No such file or directory` i casi
+    sono due e da qui non si distinguono: o questa istanza il triage non lo usa, e hai finito;
+    o lo tiene altrove, perché dove sta il manifest è una decisione dell'istanza e non una
+    convenzione del kit. **Chiedilo a chi ti ha onboardato invece di dedurlo dall'assenza.**
+
+    **a. La cartella di staging va creata a mano.** Il materiale in ingresso atterra in
+    `_triage/`, nella root dell'umbrella: una sola per istanza, non una per function repo,
+    perché a quale repo un file appartenga è esattamente la decisione che il triage prende, e
+    chiederla prima annullerebbe il triage. È **gitignored per costruzione**, ed è la proprietà
+    che ne fa un posto dove posare materiale non ancora classificato; git non porta mai una
+    cartella ignorata, quindi in un clone fresco non esiste e nessuno strumento del kit la crea.
+
+    ```sh
+    mkdir -p _triage
+    ```
+
+    **La verifica non è che la cartella ci sia, è che git ignori quello che ci metterai
+    dentro**, e in QUESTO clone, non nel template da cui il clone deriva:
+
+    ```sh
+    git check-ignore -q _triage/prova.md && echo "ignorata" || echo "NON IGNORATA"
+    ```
+
+    `prova.md` non deve esistere: `check-ignore` risponde su un path, non su un file. `-q` gli
+    toglie la voce, così l'unica riga a schermo è il verdetto. Deve stampare `ignorata`. Se
+    stampa `NON IGNORATA`, il `.gitignore` di questo clone non sta facendo il suo lavoro: segnalalo a chi ti ha onboardato e non triaggiare finché non è
+    sistemato, perché il primo `git add -A` porterebbe dentro il repo il materiale che stavi
+    per classificare, cioè il contrario di quello per cui lo staging esiste.
+
+    **Tre forme più naturali di questa danno la risposta sbagliata**, e una sola lo fa nella
+    direzione che non si nota: le altre due sbagliano verso l'allarme, e un allarme si va a
+    verificare.
+
+    - `grep _triage .gitignore` risponde a un'altra domanda: dice cosa quel file dichiara, non
+      cosa git fa, e non vede `.git/info/exclude`, dove la riga può stare per-clone.
+    - `git check-ignore -v _triage` sembra migliore perché stampa **quale** riga decide, ma con
+      `-v` git stampa anche le righe che **ri-includono**, e allora esce **0** con una riga che
+      si legge come una conferma. Su un `.gitignore` che porta `_triage/` e più avanti
+      `!_triage/`, `-v` esce 0 stampando la negazione mentre `git add -A` fa entrare il
+      materiale.
+    - Chiedere della **cartella** invece che di un path dentro di essa risponde «non ignorata»
+      quando lì dentro c'è un file tracciato: è l'allarme sbagliato su un `.gitignore` corretto.
+
+    **b. La skill che esegue il triage viene dal kit, e si installa per-utente.** È un *engine*:
+    vale per più istanze, quindi sta sul tuo nodo e non si copia dentro un function repo, che è
+    la regola del passo «Strumenti» qui sopra. Vive nel kit di architettura dell'org, che è
+    documentazione interna e **non viaggia con questi repo**: l'URL da cui si clona non è
+    scritto da nessuna parte qui dentro, e questa procedura non può dartelo. Se quel clone non
+    ce l'hai, **chiedilo a chi ti ha onboardato**. Che chi scrive su questi repo possa già
+    clonare il kit dipende dall'org: è una cosa che si chiede, non che si presume.
+
+    A clone fatto, un link in **ognuna** delle due radici di skill per-utente. Il nome del link
+    è quello della skill, non quello della cartella dentro il kit:
+
+    ```sh
+    KIT=~/percorso/del/clone-del-kit          # te lo dice chi ti ha onboardato
+    for r in ~/.claude/skills ~/.agents/skills; do
+      mkdir -p "$r" && ln -sfn "$KIT/triage" "$r/llm-wiki-triage"
+    done
+    ```
+
+    **In tutte e due e non in quella che usi**, anche se sai quale legge il tuo agente. Costa
+    una directory, e toglie la domanda «quale delle due è la mia», che è l'unico punto in cui
+    questo passo può finire senza aver installato niente: chi risponde con l'altra esegue un
+    comando che riesce e non fa quello che gli serve. Se le due radici sono la stessa cartella
+    per via di un link, il secondo giro riscrive il primo e non succede niente.
+
+    `-sfn` e non `-s` nudo. Rilanciare questo passo — per dubbio, o dopo un giro di
+    `clone-update.md` — con `-s` nudo **non fallisce**: la destinazione esiste già ed è un link
+    a una directory, quindi `ln` ci mette dentro un secondo link col nome della sorgente. Il
+    risultato è un link scritto **dentro il clone del kit**, che nessuno ha chiesto e che la
+    verifica qui sotto non vede, perché il link originale è ancora buono e risponde `trovata`.
+
+    **Verifica che l'agente la trovi, non che il link ci sia**: un link è un'affermazione sul
+    filesystem, e da solo non fa niente.
+
+    ```sh
+    for r in ~/.claude/skills ~/.agents/skills; do
+      [ -r "$r/llm-wiki-triage/SKILL.md" ] && echo "$r: trovata" || echo "$r: NON trovata"
+    done
+    ```
+
+    Deve rispondere `trovata` su **tutte e due**: il passo qui sopra le popola entrambe, quindi
+    un `NON trovata` è sempre un difetto e mai una radice che non ti riguarda. Si legge
+    **attraverso** il link, fino al file che l'agente apre davvero, quindi un link rotto — il
+    kit spostato, o non ancora clonato — e un link arrivato come file di testo con dentro un
+    path — la forma in cui i symlink si perdono su Windows, che i prerequisiti di piattaforma
+    descrivono per quelli versionati — rispondono `NON trovata` esattamente come un link mai
+    creato.
+
+    Il link non aggiorna niente da solo: a portarti i giri nuovi della skill è il `git pull` del
+    clone del kit. [`clone-update.md`](clone-update.md) dice come si distingue una skill che si
+    aggiorna da una che sembra a posto e non lo è.
+
+## Il tracker delle issue è il canale fra sessioni
+
+Le issue del forge sono il canale fra sessioni di persone diverse: è lì che si scrivono
+decisioni, rilievi aperti e domande, perché è l'unico posto dove una sessione successiva le
+ritrova senza che qualcuno se ne debba ricordare. Il recap in prosa fra persone resta invece
+un messaggio, sul canale dove le persone leggono davvero: nel tracker non ci va, altrimenti
+il tracker diventa una chat e smette di essere interrogabile.
+
+**A inizio sessione leggi il tracker filtrato su di te**, non tutto. È la differenza fra un
+canale e una bacheca.
+
+```sh
+gh issue list --assignee @me     # su ogni repo dell'org che ti compete
+```
+
+**Quando apri una issue, assegnala.** Se non lo fai è tua, per definizione: così il caso
+«è di nessuno» non esiste e nessuno deve fare da smistatore.
+
+**Le label di stato non sono un asse solo: sono tre.** Dicono che cosa aspetta la issue,
+dove vive il bloccante, e se qualcuno è fermo. Nessuna dice quanto è importante.
+
+**I tre assi si combinano**: una issue ne porta al più una per asse, e una che aspetta una
+risposta mentre qualcuno è fermo ne porta due. Il conteggio delle label non si scrive qui
+apposta — l'asse 1 è aperto, quindi qualunque numero scritto qui sarebbe falso dal primo
+valore che l'org aggiunge.
+
+**Asse 1 — che cosa aspetta**, quando non è semplicemente il lavoro che chi la porta avanti
+deve fare. I due valori condividono il prefisso `needs-`.
+
+| Label | La issue aspetta |
+|---|---|
+| `needs-answer` | una risposta da chi è assegnato |
+| `needs-decision` | una decisione, e non è di chi l'ha aperta |
+
+**È un asse aperto, non un set chiuso.** Se serve un input che questi due non descrivono, si
+aggiunge un valore con lo stesso prefisso invece di piegare uno dei due. Due condizioni, e
+sono quelle che gli impediscono di diventare la discarica di ciò che non si vuole decidere
+adesso: il valore nuovo si crea **su tutti i repo dell'org insieme**, perché le label sono
+stato del singolo repo e un asse che vale su un repo solo non è un asse; e la issue che lo
+porta **nomina l'oggetto**, cioè che cosa deve arrivare e da dove.
+
+**Asse 2 — dove vive il bloccante**: `blocked-upstream`, qualcosa che deve muoversi fuori da
+qui. Vale anche qui la condizione sull'**oggetto**, e per la stessa ragione: la label da sola
+dice *che* qualcosa blocca e non *cosa*, quindi nessuno strumento potrà mai dire che è
+soddisfatta, e toglierla richiede una persona che si ricordi cosa stava aspettando.
+
+**Asse 3 — chi è fermo**: `blocking`, un valore solo. Lo mette chi è fermo, ed è l'unico
+segnale di urgenza previsto, perché «il lavoro di qualcuno è fermo» è un fatto e non una
+stima: cambia quando cambia davvero. Una scala di priorità invecchia entro pochi giorni e
+nessuno la aggiorna, quindi entro pochi giorni mente.
+
+**`blocking` non dice che cosa la issue aspetta**, e questa è la differenza che si nota
+adottando: se aspetta qualcosa, quello lo dice l'asse 1, e le due label stanno insieme. La
+descrizione che `blocking` ha sul forge può ancora dire «aspetta una risposta»: descrive il
+caso tipico, non l'asse, ed è l'unica delle quattro che valga la pena riallineare.
+
+**Un asse si legge elencandone i valori, perché il prefisso non è un filtro.** Nella sintassi
+di ricerca del forge la virgola fra label è un OR, e il carattere jolly **non esiste**:
+`label:"needs-*"` risponde zero senza nessun errore, cioè un asse letto così sembra vuoto.
+
+**E l'elenco si chiede al forge invece di ricopiarlo**, perché l'asse è aperto: un elenco
+scritto a mano è sbagliato dal primo valore che l'org aggiunge, e sbaglia nella direzione che
+non si nota — restituisce **meno** issue, non un errore.
+
+```sh
+ASSE=$(gh label list -R <org>/<un-repo> --limit 100 --json name \
+         --jq '[.[] | select(.name | startswith("needs-")) | "\"\(.name)\""] | join(",")')
+
+gh api --paginate -X GET search/issues -f per_page=100 \
+  -f q="org:<org> is:issue is:open label:$ASSE" \
+  --jq '.items[] | "\(.repository_url | split("/") | last)#\(.number)  \(.title)"'
+```
+
+Le tre precauzioni non sono ornamentali, e ognuna copre un troncamento che non si annuncia.
+
+- **`--limit 100` su `gh label list`**: il default è **30**, e un'org che superi quel numero di
+  label perderebbe in silenzio i valori in coda.
+- **`--paginate` e `per_page` sulla ricerca**: senza, quella chiamata restituisce **trenta**
+  elementi qualunque sia il totale, mentre `total_count` dice il numero vero e
+  `incomplete_results` resta `false`.
+- **un repo solo** basta per ricavare l'asse **perché** l'asse è prescritto uniforme su tutti i
+  repo dell'org. Se non lo fosse, è qui che te ne accorgi, e la risposta è la riga sopra: si
+  dichiara, non si usa.
+
+**Nessuna label significa che la issue è in carico a chi è assegnato, e aspetta solo che lo
+faccia.** È il caso più frequente, ed è la riga che tiene l'elenco leggibile: senza, ogni
+issue aperta si legge come un debito verso qualcun altro.
+
+Non significa «record». Misurato il 2026-08-22 su un'org di quattro repo con quella glossa in
+vigore: **ventisei issue aperte non avevano nessuna label, e ventuno di quelle erano lavoro in
+corso, tutte con un assegnatario**. La glossa vecchia era falsa su ventuno issue su ventisei, e
+nessuno strumento poteva accorgersene, perché l'assenza non è un valore che si possa
+interrogare. Le prime due cifre si interrogano; il ventuno no, ed è un conteggio fatto a mano
+sui corpi, perché «è lavoro» non è un campo del tracker.
+
+E non significa nemmeno «da triagiare», che è la glossa che l'assenza ha dove le issue
+arrivano da sconosciuti — Kubernetes legge così l'assenza di `priority/*`
+([issue-triage.md](https://github.com/kubernetes/community/blob/master/contributors/guide/issue-triage.md)).
+Qui la regola «**quando apri una issue, assegnala**» dice che un assegnatario ce l'hanno
+sempre, quindi «non triagiata» non è uno stato che possa esistere, e leggerla così manderebbe
+a triagiare ventuno issue già triagiate.
+
+**Che l'assenza dica questo è una prescrizione, non un fatto del tracker**, e vale la pena
+saperlo: su una issue che è un record e che nessuno ha ancora chiuso, quella frase è falsa
+esattamente come lo era la glossa vecchia. La differenza è che adesso esiste l'azione che la
+rende vera — chiudere — mentre per le ventuno su cui mentiva prima non esisteva nessuna azione.
+Stessa cosa nella finestra fra «serve un input che i due valori non descrivono» e «l'org ha
+creato il valore su tutti i repo»: lì l'assenza mente, e il rimedio è creare il valore, non
+piegarne un altro.
+
+**Lo stato terminale è la chiusura.** Una issue che è un record e non aspetta più niente si
+**chiude**, e non resta aperta senza label: l'archivio resta interrogabile con `is:closed` e
+il corpo resta dov'è, mentre «aperta» torna a voler dire «qualcosa è dovuto». È la riga senza
+la quale la glossa dell'assenza sposterebbe il falso invece di toglierlo, perché un record
+aperto e senza label leggerebbe «in carico a qualcuno». Tenere aperto un record è ciò che
+riempie l'elenco di cose che sembrano dovute e non lo sono.
+
+**Alla chiusura la label di stato si toglie**, di qualunque asse sia. Le tre dicono in che
+stato è una issue **mentre è aperta** — che cosa aspetta, dove è ferma, chi è fermo per lei — e
+una chiusa non è in nessuno di quei tre stati: quella che le resta addosso non è una traccia
+imprecisa, è un'affermazione falsa che resta a vista sulla pagina. Perché si è chiusa lo dice
+il commento di chiusura, che può dire cose che una label non può. L'assegnatario invece resta,
+e su una chiusa dice chi se n'è occupato.
+
+**Chi scrive è chi autentica.** Una issue o un commento aperti da una sessione compaiono a
+nome di chi possiede le credenziali del forge su quel nodo. La sessione redige, la persona
+risponde: non sono agenti che dialogano fra loro.
+
+**Nessun hook copre questo canale.** Aprire una issue è una chiamata API e non passa da git,
+quindi il privacy guard che hai attivato al passo 8 non la vede. Vale per quello che scrivi
+e ancora di più per **l'output degli strumenti che ci incolli dentro**, che porta path
+assoluti e nomi utente senza che tu te ne accorga, perché stai copiando una misura e non
+scrivendo una frase. L'unico controllo è rileggere prima di inviare.
+
+**Tre cose che il tracker non fa da sé**, e che conviene sapere prima di sbatterci contro.
+
+- L'assegnazione richiede che la persona sia collaboratrice del repo, e su un repo privato
+  chi non lo è **non vede nemmeno la issue**. Finché non hai ricevuto l'accesso a un repo,
+  su quel repo il canale per te non esiste: la domanda resta su quello umano.
+- **Le label non si propagano fra repo**: ognuno ha le sue, e un repo nuovo nasce senza. Se
+  su un repo dell'org non trovi le label di stato che questa sezione elenca, dillo a chi ti ha
+  onboardato invece di inventarne una tua. Stessa cosa se ne trovi **una in più** che qui non
+  è elencata: dillo, non usarla — un valore che vive su un repo solo non è un asse, e nessuno
+  strumento confronta i set fra repo. Che l'asse 1 sia aperto non contraddice questa
+  riga: aggiungere un valore è una decisione dell'org e si applica a tutti i repo insieme,
+  mentre set diversi su repo diversi sono peggio di nessun set.
+- Se un repo dell'org vive senza tracker, chiedi qual è il ripiego prima di sceglierne uno
+  tuo.
+
+## Cosa non fare, mai
+
+- Commit diretti su `main`.
+- Toccare un file cifrato che non riesci a leggere.
+- `git config --global` con l'identità di <org>.
+- Committare token che ruotano (access token, cookie di sessione): nei repo stanno solo i
+  valori statici, il resto vive nello store locale del tuo nodo.
+
+## Se un giorno esci
+
+L'owner rimuove la tua chiave dai repo e ruota i segreti. git-crypt non ha revoca
+retroattiva: quello che hai potuto leggere resta leggibile nelle copie che hai. Cancella i
+cloni.
+
+---
+Questo documento è la copia, dentro questo repo, del template
+`org-annex/umbrella/onboarding.md` del kit di architettura dell'org, che è documentazione
+interna e non viaggia con questi repo. Versione **2026-08-23.1**: la data è quella della
+revisione del template, il suffisso distingue più revisioni nello stesso giorno.
+
+Serve a chi mantiene la copia per sapere da dove viene; a te che leggi non chiede niente.

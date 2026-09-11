@@ -1,0 +1,53 @@
+# .deixis-rules — quali file di questo repo sono strato curato, cioè testo che NON porta con
+# sé la propria data.
+#
+# Lo legge `deixis-audit` del kit di architettura dell'org, che non viaggia con questo repo:
+# la sintassi la spiega la propria intestazione. Senza questo file lo strumento esce 3
+# stampando NON HO GUARDATO, non 0.
+#
+#   <prefisso>/     i `.md` versionati sotto quel prefisso, a QUALUNQUE profondità
+#   <path>          quel file esatto, qualunque sia l'estensione
+#
+# Presidia il terzo vincolo del registro di `CLAUDE.md` («nessun deittico che abbia bisogno del
+# momento in cui è stato scritto»), che prima lo applicava solo il reviewer del gate, una
+# parola alla volta e al prezzo di un giro.
+#
+# SI ESEGUE DOPO IL PRIMO COMMIT, come `refs-audit`: lo strumento chiede a git quali file
+# esistono, quindi su un repo senza commit ogni voce qui dentro esce `INUTILE`.
+#
+# ISTANZIAZIONE: le due righe in fondo valgono per ogni umbrella costruito su questo template.
+# Il resto lo dichiara questo repo, un'area alla volta.
+#
+# SOLO LA PRIMA E' MARCATA per `template-check`, che confronta le righe fra i marcatori e
+# ignora il resto del file. La seconda resta fuori perche' il PROFILO puo' chiamarsi
+# diversamente - `community-profile.md` in un'org che non e' un'azienda, e `template-check` lo
+# tollera gia' quando cerca il file - quindi la riga si copia col nome che il profilo ha qui, e
+# uguale non lo e' per costruzione. I marcatori arrivano nella tua copia insieme al file e
+# restano commenti; non sono pretesi, quindi toglierli non cambia niente.
+#
+# LA DICHIARAZIONE È POSITIVA, e il rovescio va saputo: **un'area curata che nessuna voce
+# dichiara non viene guardata**, e nessuna cifra lo dice. In cambio l'adozione è graduale, ed è
+# ciò che serve qui: uno standard non blocca su un corpus che lo precede, quindi un'area si
+# aggiunge **dopo** la passata sull'esistente, non prima. Aggiungere prima vuol dire un elenco
+# di rilievi su testo che nessuno ha ancora riletto, cioè un controllo che si smette di
+# eseguire.
+#
+# COSA NON SI DICHIARA, e ognuno per una ragione diversa:
+#
+#   - `onboarding.md`, `README.md`, `CLAUDE.md`: sono harness/meta, cioè fuori dallo strato
+#     curato già per la classificazione che il review gate fa dei file toccati;
+#   - le PROCEDURE, cioè i documenti che dicono come si esegue qualcosa (`clone-update.md` è
+#     la procedura che il kit spedisce). Lì «adesso», «ieri» e «oggi» non hanno bisogno del
+#     momento in cui il testo è stato scritto: hanno bisogno del momento in cui si **esegue**,
+#     che il lettore ha per definizione. Misurato sul testo che il kit spedisce: dichiarare
+#     `clone-update.md` produce tre rilievi, tutti e tre su usi corretti;
+#   - `log.md` e `_raw/`, se questo repo li ha: portano con sé la propria data, il primo nel
+#     prefisso di ogni voce e il secondo perché è congelato.
+#
+# UN FILE DATATO NEL NOME NON SI TOGLIE DAL PERIMETRO: lo strumento lo esenta da sé e lo conta
+# nella riga di riepilogo. Un audit, un verbale, uno snapshot portano la data prima che il
+# lettore apra il file.
+# kit:normativo
+access-matrix.md
+# /kit:normativo
+company-profile.md

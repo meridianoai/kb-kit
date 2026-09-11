@@ -1,0 +1,36 @@
+# kb-<function> — <org>
+
+Function repo **<function>** dell'org <org>: <descrizione dei domini dati>. Controparte
+umana del `CLAUDE.md`, che è la direttiva operativa per gli agenti.
+
+## Contenuto
+
+Tre strati, con regole di scrittura diverse: il contenuto curato, l'overlay che lo indicizza,
+e l'harness con cui ci si lavora. La colonna «strato» dice quale, perché è quella che decide
+chi può scrivere cosa.
+
+| Cartella | Strato | Cosa contiene |
+|---|---|---|
+| `<domain>/` | curato | <descrizione del dominio dati> (git-crypt) |
+| `index.md`, `log.md` | overlay | catalogo e journal append-only |
+| `tools/` | harness | script della funzione (convenzioni in `tools/README.md`) |
+| `credentials/` | harness | segreti **statici** dei servizi della funzione (git-crypt) |
+
+L'overlay **linka e non duplica**: punta al contenuto curato invece di ricopiarlo, e tiene
+solo aggregati e riferimenti. L'harness sta fuori dal grafo: è strumento, non conoscenza.
+
+Le cartelle `tools/`, `credentials/`, `references/`, `_raw/` e le entity dir nascono on
+demand: non esistono a vuoto. Unica eccezione, `tools/README.md`: le convenzioni degli
+script viaggiano col repo perche' servono a chi scrive il primo script, non dopo.
+
+## Accesso
+
+- Clone: <ruoli> (team GitHub `<github-org>/<team>`); chiave git-crypt: <chi la ha>.
+- Ruoli × repo × servizi: `access-matrix.md` nell'umbrella.
+
+## Come si lavora qui
+
+- Branch `u/<github-username>`, mai commit diretti su `main`; merge dopo review gate.
+- Gli agenti scrivono solo `_raw/` e l'overlay; lo strato curato lo scrive l'umano.
+- I valori rotanti (token OAuth, cookie) non vivono qui: stanno nello store di nodo.
+- Regole complete: `CLAUDE.md` di questo repo.

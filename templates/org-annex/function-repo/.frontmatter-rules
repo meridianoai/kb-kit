@@ -1,0 +1,84 @@
+# .frontmatter-rules — quali chiavi il frontmatter di questo repo deve portare.
+#
+# Lo legge `frontmatter-audit` del kit di architettura dell'org, che non viaggia con questo
+# repo: la sintassi la spiega la propria intestazione. Senza questo file lo strumento esce 3
+# stampando NON HO GUARDATO, non 0: un controllo che evapora in silenzio si legge come un pass.
+#
+#   <glob>  required  <chiave>...            ognuna presente e non vuota
+#   <glob>  resolve   <chiave>...            ogni valore risolve a un path versionato
+#   <glob>  enum      <chiave> <valore>...   ogni valore fra quelli elencati
+#   <glob>  fresh     <chiave>...            ogni valore e' una data, e non e' piu' vecchia
+#                                            dell'ultima modifica del file
+#
+# I quattro vincoli sono ortogonali: `resolve`, `enum` e `fresh` NON implicano `required`.
+#
+# `fresh` presidia una classe che prima trovava solo il reviewer del gate, al prezzo di un
+# giro: un file che entra in un commit portando ancora la data di revisione di prima. La data
+# di riferimento la chiede a git — OGGI se il file ha modifiche non committate, la data
+# dell'ultimo commit che lo ha toccato ESCLUSI I RENAME PURI se e' pulito — quindi il rilievo
+# arriva **prima** del commit, dove correggerlo costa una riga. Un rename puro non e' una
+# modifica e non sposta quella data: il documento e' stato spostato, non rivisto.
+#
+# SI ESEGUE DOPO IL PRIMO COMMIT, come `refs-audit`: lo strumento chiede a git quali file
+# esistono, quindi su un repo senza commit `git ls-files` e' vuoto e ogni regola qui dentro esce
+# `INUTILE` pur presidiando benissimo. Non c'e' niente da correggere in quello stato.
+#
+# ISTANZIAZIONE: le due righe marcate qui sotto valgono per ogni repo costruito su questo
+# template e si copiano come sono. Il resto lo dichiara questo repo, e la sezione «Che cosa
+# questo repo dichiara di se'» del CLAUDE.md dice cosa e quando.
+#
+# I DUE MARCATORI SONO PER `template-check`, che confronta le righe fra loro e ignora il resto
+# del file: senza, un'istanza che non le aggiungeva non aveva nessun segnale da nessuno dei due
+# strumenti. Copiando questo file come sta, i marcatori arrivano nella tua copia: sono commenti
+# per lo strumento che la legge, e ti dicono quali righe vengono dal kit. Non sono PRETESI - il
+# confronto e' sulle righe - quindi toglierli non cambia niente. Le tue regole le scrivi fuori
+# dal blocco.
+#
+# LA BARRA INIZIALE SERVE, e non e' un vezzo. Il glob ha la sintassi di `.gitignore`: senza
+# barra combacia col NOME del file a qualunque profondita', quindi un `index.md` nudo prende
+# anche ogni `_raw/<lotto>/index.md` — che di frontmatter non ne ha per costruzione, perche' lo
+# strato 0 riproduce e non afferma. Ne esce un rilievo PER LOTTO, su documenti che non hanno
+# niente che non va, e il conto cresce a ogni deposito: misurato il 2026-08-26 su un function
+# repo reale, dove i lotti erano nove.
+# kit:normativo
+/index.md    required  type title updated
+**/SKILL.md  required  name description
+# /kit:normativo
+
+# LA FRESCHEZZA DELL'`updated` DI `index.md` ARRIVA COMMENTATA, e non e' timidezza: il template
+# spedisce il segnaposto `<YYYY-MM-DD>`, che una data non e', quindi con la riga attiva lo
+# strumento esce 1 su un repo appena istanziato - misurato - e la promessa «i file che il kit
+# spedisce escono a zero» smetterebbe di valere. **Togli il cancelletto dopo aver messo in
+# `index.md` una data vera**, cioe' quella del commit con cui la togli.
+#
+# /index.md    fresh     updated
+
+# LE PAGINE DELL'OVERLAY: una riga per cartella che ESISTE, nessuna per quelle che non esistono
+# ancora. `concepts/`, `people/` e `orgs/` nascono col primo ingest, e una regola il cui glob
+# non combacia con nessun file versionato esce `INUTILE` a ogni giro. Aggiungi la riga quando
+# la cartella nasce, e togli quella di una cartella che si svuota.
+#
+# concepts/*.md  required  type title updated
+#
+# Questa riga arriva COMMENTATA mentre in `.index-rules` il prefisso `concepts/` arriva attivo,
+# e l'asimmetria e' voluta: li' una regola che non seleziona niente esce `VUOTO`, che e' lo
+# stato legittimo di un overlay inizializzato e mai popolato; qui esce `INUTILE`, che e' rumore
+# su una regola appena prescritta. Stesso stato del repo, due esiti diversi, quindi due modi
+# diversi di spedire la stessa riga. **Se il primo ingest e' avvenuto, togli il cancelletto**:
+# fino ad allora il frontmatter delle pagine non e' presidiato da niente, e nessuna cifra della
+# riga di riepilogo lo dice.
+
+# LO STRATO CURATO NON E' DICHIARATO QUI, e non e' una dimenticanza: le sue chiavi sono di
+# questo repo e nessun kit puo' scriverle al posto suo. Se lo dichiari, due direttive che
+# sembrano ovvie non lo sono, ed entrambe sono state misurate su function repo reali.
+#
+# `resolve source` sullo strato curato: NO, se non hai prima guardato i valori. Un documento
+# curato dichiara da dove viene, e cio' da cui viene spesso un path versionato non e': una
+# decisione presa in conversazione, il thread di una issue, un repo esterno a un certo commit.
+# Misurato il 2026-08-26 su un function repo reale, la direttiva ha prodotto dodici rilievi su
+# documenti corretti. Se la vuoi, prima separa la chiave che porta path da quella che porta la
+# provenienza in prosa: sono due chiavi, non due usi della stessa.
+#
+# `enum owner`: solo dove l'elenco degli owner e' chiuso e scritto da qualche parte. Dove non
+# lo e', la direttiva non si scrive: una regola che non si puo' scrivere giusta e' peggio della
+# sua assenza.

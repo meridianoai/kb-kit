@@ -1,0 +1,231 @@
+#!/usr/bin/env bash
+# install-main-guard — installa su uno o più repo un hook pre-push che blocca i push
+# di main non provenienti dal review-gate (ADR 0002 D4). Sostituto locale della
+# branch protection GitHub quando non disponibile (org free + repo privati).
+# Bypass consapevole: REVIEW_GATE_OK=1 git push. Disinstallazione: rimuovi l'hook.
+# Uso: install-main-guard [--force] <repo-path> [<repo-path>...]
+# Branch protetto: main (override MAIN_BRANCH=master install-main-guard ...).
+# Esce 0 solo se ogni path passato e' finito con il guard installato: un rifiuto o uno
+# skip devono essere leggibili da uno script, non solo da chi guarda lo schermo. E ZERO path
+# e' un errore, non il caso banale in cui la promessa e' vera a vuoto (#357).
+set -euo pipefail
+MAIN="${MAIN_BRANCH:-main}"
+# Il nome del branch attraversa una sostituzione bash e una sed, e in tutte e due `&' vale
+# "il testo che ha fatto match": con MAIN_BRANCH='ma&in' l'hook confrontava il ref con
+# refs/heads/ma__MAIN__in, un branch che non esiste, e la verifica prescriveva lo stesso
+# ref sbagliato, quindi rispondeva "blocked:" e confermava una protezione assente (#21).
+# Si rifiuta il nome invece di fare l'escaping in due linguaggi diversi: un branch
+# principale sta dentro questi caratteri, e cosi' la sed non ha bisogno di saperne niente.
+if [[ ! "$MAIN" =~ ^[A-Za-z0-9._/-]+$ ]]; then
+  echo "MAIN_BRANCH rifiutato: '$MAIN'. Ammessi A-Z a-z 0-9 . _ / -" >&2
+  echo "Non e' una limitazione di git: e' la sostituzione del nome nel testo dell'hook e in" >&2
+  echo "quello della verifica, dove '&' non arriva letterale e '|' rompe la sed." >&2
+  exit 1
+fi
+HOOK='#!/usr/bin/env bash
+# main protetto (ADR 0002 D4): merge/push su main solo via review-gate.
+[ "${REVIEW_GATE_OK:-}" = "1" ] && exit 0
+while read -r _ _ remote_ref _; do
+  if [ "$remote_ref" = "refs/heads/__MAIN__" ]; then
+    echo "__FRASE__ su refs/heads/__MAIN__." >&2
+    echo "Usa scripts/review-gate --merge, oppure REVIEW_GATE_OK=1 git push per un" >&2
+    echo "bypass consapevole." >&2
+    exit 1
+  fi
+done
+exit 0'
+# La frase discriminante e' la testa del messaggio, e ora non contiene il nome del branch
+# PER COSTRUZIONE, non per caso: prima era "blocked: push su main senza review-gate", cioe'
+# conteneva "main" e con MAIN_BRANCH diverso diceva il falso (bloccava master e dichiarava
+# main, #37). Il branch e' passato in coda, dove attraversa la sostituzione. Quello che
+# resta davanti e' la parte che non ha motivo di cambiare: il fatto. La coda nomina uno
+# strumento e un flag, cioe' cio' che una revisione del guard cambierebbe piu' facilmente,
+# e per questo sta fuori dal discriminante.
+# La frase sta scritta UNA volta e attraversa la sostituzione come il nome del branch: la
+# stampa il guard e la prescrive il testo di verifica, e due copie a mano finirebbero prima
+# o poi per divergere, cioe' il guard direbbe una cosa e il criterio ne cercherebbe un'altra.
+FRASE='blocked: push senza review-gate'
+# Marcatore d'identita': questa riga sta nel guard da sempre, in ogni sua versione. Serve a
+# distinguere "il guard, magari vecchio" da "il pre-push di un altro strumento", che e' la
+# distinzione che ne' l'installer ne' la verifica sapevano fare (#22). E' cosa diversa dalla
+# frase: il marcatore vive nel FILE e dice "questo hook e' il guard", la frase vive
+# nell'OUTPUT e dice "il guard ha bloccato".
+GUARD_MARK='# main protetto (ADR 0002 D4)'
+BODY="${HOOK//__MAIN__/$MAIN}"
+BODY="${BODY//__FRASE__/$FRASE}"
+force=0
+paths=0
+for a in "$@"; do
+  if [[ "$a" == "--force" ]]; then force=1; else paths=$((paths+1)); fi
+done
+# Zero path non e' "niente da fare", e' l'unico modo in cui il ciclo qui sotto non gira mai:
+# `fail` restava 0, e il blocco di verifica sta FUORI dal ciclo, quindi si stampava comunque.
+# Cioe' la strada piu' facile per non installare niente usciva 0 e mostrava a schermo solo un
+# testo che si legge come una conferma, sul passo che protegge il branch principale (#357).
+# La promessa dell'intestazione -- "esce 0 solo se ogni path passato e' finito con il guard
+# installato" -- a zero path e' vera A VUOTO: nessun path passato, quindi nessuno finito
+# senza guard. Regge come enunciato e non dice niente sul mondo, e questo e' il caso che la
+# rende una promessa invece che una misura. Il rifiuto sta PRIMA di qualunque stampa apposta:
+# il blocco di verifica letto da solo e' il verde.
+if [[ "$paths" -eq 0 ]]; then
+  echo "install-main-guard: nessun path di repo, quindi non ho installato niente." >&2
+  echo "Uso: install-main-guard [--force] <repo-path> [<repo-path>...]" >&2
+  echo "Il path e' obbligatorio anche per il repo in cui ti trovi adesso: passa '.'." >&2
+  exit 1
+fi
+fail=0
+for r in "$@"; do
+  [[ "$r" == "--force" ]] && continue
+  r="${r%/}"
+  # Nessuna riga di questo script nomina il repo col path che ha ricevuto: la forma d'uso
+  # documentata passa path assoluti, perche' lo script si invoca dal kit su repo che stanno
+  # altrove, e il suo output finisce nei recap di un onboarding (#23). Vale anche per gli
+  # esiti negativi, che si incollano come e piu' degli altri.
+  nome="$(basename "$r")"
+  # "E' un repo?" non si chiede al filesystem: in un worktree collegato `.git` e' un FILE,
+  # non una directory, quindi `-d` rispondeva "skip (non repo)" su un repo vero, e da quando
+  # uno skip contribuisce all'exit code fermava anche uno script che installa su una lista
+  # di path (#26). La domanda giusta non e' nemmeno "e' un repo" ma "e' una copia di
+  # lavoro": da un repo bare nessuno fa `git push`, quindi un pre-push scritto li' non
+  # protegge niente, e "installed:" sarebbe un verde peggiore della diagnosi sbagliata che
+  # sostituisce. `--is-inside-work-tree` risponde `false` sul bare USCENDO 0, quindi conta
+  # il valore e non l'exit code, e fallisce fuori da un repo. GIT_DIR/GIT_WORK_TREE si
+  # neutralizzano per la stessa ragione di sotto: a dire su quale repo si lavora e'
+  # l'argomento, non l'ambiente di chi chiama.
+  inwt="$(env -u GIT_DIR -u GIT_WORK_TREE git -C "$r" rev-parse --is-inside-work-tree 2>/dev/null || true)"
+  [[ "$inwt" == true ]] || { echo "skip (non e' una copia di lavoro git): $nome" >&2; fail=1; continue; }
+  # NON si assume .git/hooks: `core.hooksPath` non aggiunge una directory, la sostituisce,
+  # e un hook scritto nel posto sbagliato non protegge niente senza dirlo (#9). `--git-path`
+  # risolve la directory che git guarda davvero, ma risponde relativa alla root solo nel
+  # caso normale: con `core.hooksPath` assoluto risponde assoluta, e comporre comunque con
+  # "$r/" dava "$r//percorso/assoluto", una directory che git non guarda mai. Il guard
+  # finiva li' e lo script stampava "installed:" (misurato facendo la verifica chiesta
+  # dalla #23). GIT_DIR e GIT_WORK_TREE si neutralizzano perche' rispondono per un ALTRO
+  # repo: qui a dire su quale repo si installa e' l'argomento.
+  hrel="$(env -u GIT_DIR -u GIT_WORK_TREE git -C "$r" rev-parse --git-path hooks)"
+  case "$hrel" in
+    /*) hd="$hrel" ;;
+    *)  hd="$r/$hrel" ;;
+  esac
+  mkdir -p "$hd"
+  hp="$hd/pre-push"
+  # Quando la directory hook sta dentro il repo la si mostra relativa, col nome del repo
+  # davanti; quando sta fuori (core.hooksPath assoluto, oppure un worktree collegato, dove
+  # gli hook sono quelli del repo principale) il path per intero e' l'informazione, non il
+  # rumore, perche' dice che l'hook non e' li' dentro. E' anche la riga che risponde al
+  # "dove finisce l'hook" del worktree: non serve un messaggio in piu', serve che questo
+  # caso ci ricada, e ci ricade per costruzione (#26).
+  shown="$hp"
+  [[ "$hp" == "$r/"* ]] && shown="$nome/${hp#"$r/"}"
+  stato=installed
+  if [[ -e "$hp" ]]; then
+    if ! grep -qF "$GUARD_MARK" "$hp"; then
+      if [[ "$force" != 1 ]]; then
+        echo "rifiutato: $nome ha gia' un pre-push che non porta il marcatore di questo" >&2
+        echo "guard. Cosa sia, questo script non lo sa: sa solo che non e' lui, e i due casi" >&2
+        echo "possibili vogliono azioni OPPOSTE." >&2
+        echo "Se quell'hook protegge ALTRO: uniscili a mano, perche' git tiene un hook per" >&2
+        echo "evento e sovrascriverlo cancella l'altra protezione senza che nessuno dei due" >&2
+        echo "installer se ne accorga." >&2
+        echo "Se e' una variante di QUESTO guard (per esempio scritta a mano prima di" >&2
+        echo "riceverlo): sostituiscila con --force, perche' unirla lascerebbe due volte la" >&2
+        echo "stessa protezione." >&2
+        fail=1
+        continue
+      fi
+      stato=sovrascritto
+    elif [[ "$(cat "$hp")" == "$BODY" ]]; then
+      stato=invariato
+    else
+      stato=aggiornato
+    fi
+  fi
+  # chmod anche quando il corpo e' gia' quello giusto: un guard non eseguibile git lo ignora
+  # in silenzio, ed e' esattamente l'esito che "invariato:" non deve poter nascondere.
+  [[ "$stato" == invariato ]] || printf '%s\n' "$BODY" > "$hp"
+  chmod +x "$hp"
+  echo "$stato: $shown"
+done
+# L'heredoc resta quotato perche' il testo contiene $(...) che deve arrivare a schermo,
+# non essere eseguito qui: il nome del branch si sostituisce dopo. Senza questa sed il
+# placeholder usciva letterale e con MAIN_BRANCH diverso il comando prescritto non era
+# eseguibile. La sed puo' restare cosi' com'e' perche' il nome e' gia' stato validato sopra.
+cat <<'VERIFICA' | sed -e "s|__MAIN__|$MAIN|g" -e "s|__FRASE__|$FRASE|g"
+
+ATTENZIONE: se in futuro imposti `core.hooksPath` su questo repo, git smette di guardare
+dove l'hook e' stato scritto ora. Rilancia questo script dopo averlo impostato.
+
+Verifica. Conclude in qualunque stato del clone, perche' non dipende dai ref e non parla
+col remote: alimenta l'hook con la riga che gli passerebbe git (<local ref> <local sha>
+<remote ref> <remote sha>), nella directory hook che git usa davvero, e con REVIEW_GATE_OK
+neutralizzato. Non puo' spingere niente.
+
+  probe() { printf 'refs/heads/probe %s %s %s\n' "$(git rev-parse HEAD)" "$1" "$(git rev-parse HEAD)" \
+    | REVIEW_GATE_OK= "$(git rev-parse --git-path hooks)/pre-push" origin "$(git remote get-url origin)"; }
+  probe refs/heads/__MAIN__      # deve stampare la frase discriminante per intero,
+                                 # "__FRASE__", e uscire 1
+  probe refs/heads/u/<username>  # deve uscire 0 senza dire niente
+
+Se il guard non c'e', la shell risponde "No such file or directory" sul path che git
+guarda davvero: e' quello l'esito da leggere.
+
+Il prefisso "blocked:" da solo non basta, serve la frase intera. Lo slot pre-push e' uno, e
+l'hook di un altro strumento puo' cominciare allo stesso modo: misurato su cloni dove
+quello slot era di un guard che rifiuta i commit su un mirror di sola lettura, stesso
+prefisso e stesso exit 1 con il guard di main assente. Per sapere anche se e' la VERSIONE giusta, e non solo se c'e'
+qualcosa, rilancia questo script sul repo: confronta il corpo installato con quello che
+genera e risponde "invariato:", "aggiornato:", oppure "rifiutato:" se in quello slot c'e'
+un hook senza il marcatore di questo guard, che in quel caso non tocca. "Rifiutato" dice
+"non e' questo guard", non "e' di un altro strumento": puo' essere anche un equivalente
+scritto a mano. I due casi si trattano in modo opposto: il primo si unisce, il secondo si
+sostituisce con --force. A saperlo e' chi conosce quello slot, non lo script.
+
+Il push di prova (git push --dry-run origin HEAD:__MAIN__) e' piu' fedele, ma conclude
+solo se git ha davvero un aggiornamento fast-forward da proporre. Tre modi di ottenere un
+falso verde, non due:
+
+ - da __MAIN__ allineato a origin: nessun ref da aggiornare, git risponde "Everything
+   up-to-date" e l'hook non viene raggiunto;
+ - da un branch che NON integra __MAIN__: git rifiuta il ref come non-fast-forward prima
+   di interpellare il guard. L'hook parte lo stesso, ma con stdin vuoto, quindi esce 0 in
+   silenzio: l'exit 1 che vedi e' di git. Identico a guard mai installato;
+ - con REVIEW_GATE_OK=1 nell'ambiente: il guard si fa da parte per definizione.
+
+In uno script il criterio e' questo blocco, non un consiglio da tradurre. Nessun exit code
+partecipa al giudizio: si guarda solo il testo che la sonda ha prodotto.
+
+  out="$(probe refs/heads/__MAIN__ 2>&1 || true)"
+  case "$out" in
+    *'__FRASE__'*) ;;                                # protetto: prosegui
+    *) printf 'guard di __MAIN__ assente su questo clone. La sonda ha risposto:\n%s\n' \
+         "$out" >&2; exit 1 ;;
+  esac
+
+Le tre parti che sembrano ornamentali e non lo sono.
+
+Il "2>&1": il guard scrive su STDERR, quindi senza redirezione out resta VUOTO e il
+criterio conclude "guard assente" su un clone dove il guard c'e' ed e' la versione giusta.
+A mano non si vede, perche' stderr esce comunque a video: morde solo dove la regola e'
+scritta per essere usata, cioe' in uno script.
+
+Il "|| true": con set -e un assegnamento eredita lo stato del comando, e la sonda esce 1
+proprio quando il guard funziona. Senza, lo script muore invece di misurare.
+
+Il "case" invece di una pipeline in grep: con set -o pipefail lo stato della pipeline non
+e' piu' quello dell'ultimo comando, ma quello dell'ULTIMO uscito diverso da zero. Qui il
+guard che blocca esce 1 e grep esce 0, quindi risponde 1: "guard assente" sul clone
+protetto. (La regola generale e' l'ultimo che fallisce, non il primo: "(exit 3) | (exit 4)"
+risponde 4, misurato.) E pipefail e' l'idioma di questo kit: gli hook che spedisce
+cominciano tutti con "set -uo pipefail". Un criterio che legge un exit code non puo'
+distinguere "ha bloccato" da "non e' stato interpellato": questo non ne legge nessuno.
+
+Si cerca la frase per intero, non il prefisso, perche' il prefisso non distingue questo
+guard dal pre-push di un altro strumento. E' una frase discriminante, non la riga intera:
+la riga prosegue con " su refs/heads/__MAIN__." e finisce li'. Il messaggio no: continua su
+altre due righe, con l'invito a usare il review-gate e con il modo di scavalcarlo di
+proposito. La frase si ferma dove finisce cio' che non ha motivo di cambiare. Il nome del
+branch sta fuori apposta, perche' varia con l'istanza (con MAIN_BRANCH=master il guard
+blocca master), e la coda pure, perche' nomina uno strumento e un flag, cioe' la parte che
+una revisione del guard cambierebbe piu' facilmente. Quello che resta davanti e' il fatto.
+VERIFICA
+exit "$fail"
