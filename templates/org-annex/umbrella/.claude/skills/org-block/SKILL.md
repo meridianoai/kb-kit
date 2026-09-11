@@ -75,6 +75,29 @@ fidarti di una riscrittura automatica su un elenco, conta le voci prima e dopo e
 il numero coincida.
 <!-- /kit:normativo -->
 
+## 1-bis. Quando ti chiedi cosa non è ancora entrato nella kb
+
+C'è un sesto strumento, e **non è un controllo pre-commit**: non si esegue prima di committare e
+la sua risposta non è un compito. Risponde a un'altra domanda, «cosa di questo repo non è ancora
+entrato nella kb», e si prende in mano quando quella domanda te la fai.
+
+```sh
+<kit>/scripts/ingest-audit .
+```
+
+**Non legge nessun file di regole**, quindi la convenzione «uscita 3 non è un pass» del punto
+sopra qui non vale, e i suoi esiti si leggono così:
+
+- **uscita 2**: il repo non ha `index.md` e `log.md`, cioè non è onboardato all'overlay;
+- **uscita 0**: ha guardato, ed elenca i domini mai indicizzati più i file di strato 0/1
+  cambiati dopo l'ultimo `coverage:` del journal. Se un `coverage:` non c'è, lo dice e considera
+  pendente tutto lo strato 0/1 elencato in `index.md`;
+- **uscita 3**: il `coverage:` c'è ma il suo commit non è nella history (un rebase, un clone
+  shallow), quindi la misura non si può fare.
+
+Le pendenze che elenca **non sono lavoro arretrato**: la cura è un momento separato dal deposito,
+e la maggior parte dello strato 0 sta legittimamente lì senza un curato che la riassuma.
+
 ## 2. Il gate, e il triage del verdetto
 
 Prima di lanciarlo dichiara criterio d'uscita e tetto ai giri: il `CLAUDE.md` dice come, nella

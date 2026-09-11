@@ -55,6 +55,12 @@ Il tooling assume un ambiente POSIX. Su Windows, prima di iniziare:
   agenti trovino le skill. Serve `git config core.symlinks true` e, su Windows, i
   privilegi per crearli (Developer Mode). Senza, arriva come file di testo con dentro un
   path e la skill non viene scoperta: nessun errore, semplicemente non funziona.
+- **`gpg` e `git-crypt` devono esserci prima della fase 2**, e il tooling non li installa. Su
+  macOS con Homebrew: `brew install gnupg git-crypt`. Su Debian e Ubuntu:
+  `sudo apt install gnupg git-crypt`. Su Windows vale il primo punto di questa sezione:
+  git-crypt non ha binari ufficiali, quindi o lo compili o lavori dentro WSL. La verifica che
+  siano arrivati è `gpg --version` e `git-crypt --version`: rispondono entrambi con un numero,
+  oppure non ci sono.
 
 ## Fase 1 — lettura
 
@@ -140,8 +146,52 @@ Il tooling assume un ambiente POSIX. Su Windows, prima di iniziare:
    diverso da zero. A mano non lo noti; dentro uno script con `set -o pipefail` quella forma
    dichiara **non firmato** un commit firmato.
 4. **Chiave GPG**: se non ne hai una, generala. Deve avere una **sottochiave di
-   cifratura**: `gpg --list-keys --with-subkey-fingerprint <id>` deve mostrare una riga
-   `[E]`, altrimenti non è utilizzabile per i segreti.
+   cifratura**, o non è utilizzabile per i segreti.
+
+   ```sh
+   gpg --quick-generate-key "Nome Cognome <tua@email>" default default 2y
+   ```
+
+   `default default` non è un segnaposto: sono i due argomenti che chiedono a `gpg` il proprio
+   algoritmo e il proprio uso predefiniti, ed è la forma che produce **in un colpo solo** la
+   chiave principale e la sottochiave di cifratura. Chiedendo un algoritmo per nome — per
+   esempio `ed25519 sign` — la sottochiave di cifratura **non nasce**, e te ne accorgi soltanto
+   alla verifica qui sotto. Se preferisci scegliere gli algoritmi a mano,
+   `gpg --full-generate-key` li chiede uno per uno.
+
+   **Il comando chiede una passphrase**, ed è quella che sblocca la tua chiave privata: te la
+   richiederà `git-crypt unlock` su ogni clone che tiene segreti, quindi scegline una che tu
+   possa ritrovare. La richiesta ha bisogno di un terminale interattivo: senza — dentro uno
+   script di setup, in una sessione che non ne ha uno — il comando muore con
+   `cannot open '/dev/tty'` e la chiave non nasce. Chi genera la chiave da uno script usa la
+   forma che dichiara la passphrase sulla riga di comando:
+
+   ```sh
+   gpg --batch --pinentry-mode loopback --passphrase '' \
+       --quick-generate-key "Nome Cognome <tua@email>" default default 2y
+   ```
+
+   La passphrase vuota di quella riga **è una scelta, non un dettaglio di sintassi**: la chiave
+   privata resta sul disco senza nessuna protezione in più, e chiunque legga quel file la usa.
+   Si accetta dove il disco è già il confine; altrove, fra le due virgolette va una passphrase
+   vera.
+
+   La verifica, e deve mostrare una riga `[E]`:
+
+   ```sh
+   gpg --list-keys --with-subkey-fingerprint "tua@email"
+   ```
+
+   Il **fingerprint** è la riga di quaranta caratteri esadecimali sotto `pub`: è quello che
+   mandi all'owner al passo 5, e non l'identificativo corto.
+
+   La chiave pubblica si esporta così, e il file `.asc` che ne esce è l'artefatto che al passo 5
+   viaggia su un canale, mentre il fingerprint viaggia sull'altro:
+
+   ```sh
+   gpg --armor --export <fingerprint> > chiave-pubblica.asc
+   ```
+
 5. **Manda il fingerprint all'owner su un canale diverso** da quello con cui gli mandi la
    chiave pubblica: se viaggiano insieme, la verifica non prova nulla.
 6. **Leggi**: handbook di questo repo (convenzioni, repo map, profilo org, access matrix) e
@@ -671,7 +721,7 @@ cloni.
 ---
 Questo documento è la copia, dentro questo repo, del template
 `org-annex/umbrella/onboarding.md` del kit di architettura dell'org, che è documentazione
-interna e non viaggia con questi repo. Versione **2026-08-23.1**: la data è quella della
+interna e non viaggia con questi repo. Versione **2026-09-11**: la data è quella della
 revisione del template, il suffisso distingue più revisioni nello stesso giorno.
 
 Serve a chi mantiene la copia per sapere da dove viene; a te che leggi non chiede niente.

@@ -12,6 +12,18 @@
 # procedura. Li' il registro vale, perche' quel testo lo legge chi non era presente quando e'
 # stato scritto, ed e' il kit a scriverlo per tutti.
 #
+# E una SECONDA classe, che il kit spedisce a chi lo installa: la guida d'uso in `docs/`, che
+# qui si dichiara un file per riga e mai col prefisso `docs/`. Il criterio che separa i due casi
+# non e' il genere del documento ma a che cosa si riferiscono i suoi deittici: un documento e'
+# una PROCEDURA, e resta fuori, quando il suo «adesso» e' il momento in cui si ESEGUE, che il
+# lettore ha per definizione — `clone-update.md` qui sotto. I cinque documenti della guida
+# descrivono il kit e si leggono per capire, non con un terminale aperto accanto: li' un
+# «adesso» avrebbe bisogno del momento in cui il testo e' stato scritto, che il lettore non ha.
+# Se una frase di uno dei cinque avesse davvero bisogno di «adesso» per un passo, si riscrive il
+# passo. Gli altri documenti di quella cartella — come si aggiorna un'istanza, come si esegue il
+# gate, come si adotta il kit su un albero preesistente, come si onboarda una persona — sono
+# procedure nel senso appena detto, e per questo il prefisso non si dichiara.
+#
 # NON si dichiarano, e ognuno per una ragione diversa:
 #
 #   - `onboarding.md` e i `README.md`/`CLAUDE.md`: harness/meta, cioe' fuori dallo strato
@@ -26,3 +38,8 @@
 #     porta la propria data nel prefisso.
 templates/org-annex/umbrella/access-matrix.md
 templates/org-annex/umbrella/company-profile.md
+docs/curation.md
+docs/flow.md
+docs/glossary.md
+docs/guide.md
+docs/model.md

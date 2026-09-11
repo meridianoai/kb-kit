@@ -45,6 +45,20 @@ procedura e non manda a cercare istruzioni altrove (dove cita documentazione int
 dichiara come provenienza). Ruoli, servizi e key holder stanno in
 [`access-matrix.md`](access-matrix.md).
 
+## La guida d'uso del kit
+
+<!-- kit:normativo -->
+Questi repo sono materializzati da un kit, e la **guida d'uso di quel kit** — il modello a tre
+strati, come un file entra e diventa conoscenza, come si deriva una pagina curata, il glossario
+dei termini — non vive qui dentro: vive nella cartella `docs/` del repository da cui il kit si
+installa, e comincia da `docs/guide.md`. È uguale per ogni organizzazione, quindi il kit non ne
+materializza una copia in questi repo: una copia divergerebbe al primo aggiornamento.
+
+**Se quel repository non ce l'hai, chiedilo a chi ti ha onboardato.** Non è una lettura
+facoltativa e non è materiale per chi sviluppa il kit: è il documento che risponde a «ho un file
+in mano, che cosa ne faccio?», che qui dentro nessun file risponde per intero.
+<!-- /kit:normativo -->
+
 ## Placement rule
 Prima ancora della collocazione: "quel materiale deve entrare?". Un registro il cui valore è
 essere corrente — chi abbiamo contattato, a che stadio sta una trattativa — ha già il proprio

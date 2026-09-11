@@ -1,0 +1,169 @@
+# Il modello: tre strati, i muri del grafo, e che cosa vede una sessione
+
+Alcuni riferimenti di questa pagina puntano a materiale del repository di sviluppo del kit
+(decisioni di progettazione, registro completo delle modifiche, quaderno di lavorazione): non
+viaggiano con questo repository, per una scelta di perimetro dichiarata, non per un rimando
+rotto.
+
+A chi serve: a chi deve decidere dove mettere qualcosa, e a chi vuole capire perché un agente non
+trova un file che nel repo c'è. È la tappa 1 del percorso di `docs/guide.md`, e si legge prima di
+istanziare.
+
+## Tre strati, e chi scrive in ciascuno
+
+Il modello ha **tre** strati e non due. Il pattern da cui deriva ne ha due — originali, poi wiki —
+perché assume che l'umano curi solo le fonti e che il modello faccia tutta la sintesi. Qui in mezzo
+c'è uno strato che quel pattern non ha: la cura umana di qualità, che è l'input del grafo invece di
+esserne il prodotto.
+
+| strato | che cos'è | chi lo scrive | rispetto al grafo |
+|---|---|---|---|
+| 0 — originali | i binari, gli export, i documenti così come sono arrivati | nessuno: è immutabile | escluso |
+| 1 — contenuto curato | i documenti che **affermano** qualcosa per conto del repo | l'umano, o un agente che passa da review | è l'input |
+| 2 — overlay | `index.md`, `log.md` e le pagine di entità e concetto | anche gli agenti, ed è l'unico strato dove lo fanno da soli | è il grafo |
+
+Accanto ai tre c'è una quarta cosa che non è conoscenza e sta **fuori** dal grafo: l'**harness**
+operativo di un function repo — gli script in `tools/`, le credenziali, le skill di repo, la
+configurazione. È lo strumento con cui si lavora il contenuto, non contenuto esso stesso.
+
+I **domini di scrittura** ne discendono, e sono la regola che un'istanza applica ogni giorno: gli
+agenti scrivono soltanto lo strato 0 e l'overlay; lo strato curato lo scrive l'umano, o ci arriva
+passando da una review.
+
+## Perché lo strato 0 è immutabile
+
+Il proprietario dello strato 0 è **nessuno**: gli originali si depositano e non si toccano più.
+Immutabile vuol dire anche che non si rinomina un file, e che non se ne normalizzano nemmeno i
+fine riga — una normalizzazione è una modifica come un'altra, e su un materiale conservato come
+prova di uno stato precedente cancella proprio la cosa che lo rendeva una prova. L'unica deroga
+riguarda l'**intestazione** di un derivato che il repo stesso ha fabbricato, mai il corpo e mai il
+nome.
+
+**Lo strato 0 è definito dal proprio regime, non dal proprio percorso.** Un file ci appartiene
+quando riproduce e non afferma, conserva la forma e il nome con cui è arrivato, è evidenza e non
+conoscenza navigabile, sta fuori dal grafo e dall'indicizzazione, ed è dominio di scrittura degli
+agenti. Ne segue la conseguenza per cui questa definizione esiste: due file con lo stesso regime
+sono lo stesso strato anche se stanno in posti diversi. E il corollario che chiude un dubbio
+ricorrente: un file depositato fra gli originali che **afferma** invece di riprodurre — un
+documento che dice cosa fare, non cosa è arrivato — non è strato 0 per il fatto di stare lì. Sta
+nel posto sbagliato, e non ha cambiato natura.
+
+Il gesto con cui da un originale nasce un documento curato non è descritto qui: è
+`docs/curation.md`.
+
+## L'overlay linka e non duplica
+
+È il principio cardine, e la trappola che evita ha un nome: il wiki parallelo che diverge dalla
+verità curata. Le pagine dell'overlay **puntano** allo strato 0 e allo strato 1, via wikilink o
+via percorso, e non ne copiano mai il contenuto. C'è un vault solo, e quindi non c'è nessun
+problema di convergenza fra due sistemi.
+
+Da lì discende anche la **granularità**: si fanno pagine per concetti, per serie e formati
+ricorrenti, e per entità durevoli, con i loro aggregati. Mai una pagina per singolo record: i
+record restano dove sono, e la pagina li linka.
+
+## I repo sono i muri del grafo
+
+L'overlay è **per function repo**, e i riferimenti fra un repo e l'altro non sono link del grafo:
+sono **seam espliciti**, nella forma `repo + percorso`. Non esistono wikilink che attraversino due
+repo.
+
+Un **seam** è il punto in cui un riferimento esce dal repo e nessuno strumento lo risolve, quindi
+lo segue una persona. Non è un link rotto: è un confine dichiarato, e il fatto che vada seguito a
+mano è la sua definizione, non un suo difetto. Nel vocabolario del kit la stessa parola compare
+anche in altri due sensi, che non c'entrano: `docs/glossary.md` li elenca alla voce «seam (fra
+repo)», e vale la pena guardarci prima di applicare questa definizione a una riga che parla del
+motore di ingestion o di un banco di test.
+
+**La conseguenza sul numero di repo.** Ogni repo è un muro nel grafo: un punto dove
+l'indicizzazione si ferma. Il numero giusto è il **minimo** che soddisfa tre condizioni — un
+proprietario diverso, un'audience diversa, un regime diverso — e le tre non sono simmetriche.
+Proprietario e regime li regge anche una cartella dentro un repo che esiste già: chi mantiene una
+sottocartella lo si dichiara, e un pattern di cifratura copre un percorso, non un repo.
+L'**audience** no, perché git concede accesso per repo. Quindi l'audience è l'unica delle tre che
+**obbliga** ad aprire un repo; le altre due sono ragioni per valutarlo. Un repo di troppo è un muro
+nel grafo, uno di meno è un perimetro che mente.
+
+## Che cosa vede una sessione
+
+Questa sezione descrive il profilo **vault**, che è quello che i template di questo kit
+istanziano: overlay alla radice del repo, `index.md` e `log.md` minuscoli, wikilink, cifratura
+per-repo, una skill di repo. È il profilo giusto quando il repo è letto da persone e da agenti a
+riga di comando. Il profilo alternativo, **embedding**, ha convenzioni diverse e lo governa il
+template dell'agente che lo consuma: non è renderizzato da questo kit, e i due non si mescolano
+nello stesso repo.
+
+**Index-first.** `index.md` è il catalogo dell'overlay: una riga per pagina, link più sintesi, e si
+legge **prima** di ogni interrogazione e di ogni ingest. Non è decorazione ed è la ragione per cui
+un overlay senza indice non è un overlay.
+
+**`log.md` è il journal**, append-only, con un prefisso parseabile per ogni voce, nella forma
+`## [YYYY-MM-DD] <op> | <titolo>`. Le ultime voci si leggono così, dalla radice del repo:
+
+```sh
+grep "^## \[" log.md | tail
+```
+
+**Quali file un repo dichiara essere pagine lo dice il repo**, nel proprio `.index-rules`, e il
+prefisso dichiarato **non è ricorsivo**, di proposito: con la ricorsione ogni originale depositato
+sotto una cartella di pagine diventerebbe una pagina orfana a ogni giro. Per una sottocartella che
+sia davvero fatta di pagine si dichiara il suo prefisso.
+
+**Che cosa è escluso, e con che forza.** Lo strato 0 è fuori dal grafo e fuori
+dall'indicizzazione, ma l'esclusione va letta **per gradi**, o produce una decisione sbagliata.
+Nel vault si realizza per configurazione, con i file esclusi dall'indice; ovunque altro è una
+**convenzione**, cioè una regola che si applica e non un controllo che scatta: nel perimetro che
+questo kit spedisce non c'è nessuno strumento che impedisca a una sessione a riga di comando di
+leggere gli originali come qualunque altra cartella. Chi deposita materiale sensibile fra gli
+originali credendolo invisibile a un agente sta contando su una garanzia che questo kit non dà: la
+protezione di quel materiale è la cifratura del percorso in cui sta, e la soglia che il repo
+dichiara.
+
+**Che cosa carica una sessione dipende da dove è stata aperta, non da dove sta il file.** Il
+punto di partenza decide: una sessione legge le regole della cartella in cui è stata aperta e di
+quelle sopra di lei, e ignora quelle dei repo annidati sotto. Poiché i function repo sono clonati
+dentro l'umbrella, una sessione aperta nell'umbrella lavora con le regole dell'umbrella anche
+quando scrive in un function repo, e non riceve nessun segnale che le regole di quel repo le sono
+mancate: il difetto non si vede da dentro. Chi deve lavorare su un function repo apre la sessione
+lì. La regola, con la sua unica eccezione, sta nella sezione «Da dove si lavora» di
+`templates/org-annex/umbrella/CLAUDE.md`; nell'istanza lo stesso testo vive nel `CLAUDE.md`
+dell'umbrella materializzato.
+
+**Conseguenza pratica per chi chiede qualcosa a una sessione**: un altro function repo non è
+visibile, e un seam si segue a mano. Una domanda che presuppone materiale di due repo riceve una
+risposta costruita su uno solo, e nessuno strumento segnala la metà mancante.
+
+**Un overlay inizializzato e vuoto è lo stato normale del primo giorno, non un difetto.**
+L'`index.md` che il template spedisce porta una sezione «Pagine» vuota, con scritto che
+l'overlay attende il primo ingest, e i domini che nessuno ha indicizzato ci compaiono col
+marcatore letterale `(non ancora indicizzato)`. Diventa un problema quando lo strato 0 si riempie
+e l'indice resta fermo, ed è la domanda a cui risponde `docs/curation.md`.
+
+## L'interrogazione con provenienza non è costruita
+
+Questo kit **non porta** un motore che risponda a una domanda citando le note da cui la risposta
+viene. È una dichiarazione, non una descrizione: non c'è un indice di ricerca, non c'è una
+proiezione, non c'è un livello di recupero.
+
+Il motore di ingestion lo dice già di sé, ed è la parte del kit in cui qualcuno lo cercherebbe per
+prima: «Not a search index or a projection engine: how promoted edges become discoverable is your
+adapter» (`ingestion/README.md`), e il contratto ripete che l'adattatore di scoperta è dell'host
+(`ingestion/references/pipeline-contract.md`). Quelle due righe parlano della sola pipeline; questa
+dichiarazione è più larga e copre la capacità intera.
+
+**Che cosa si fa al posto suo.** Si interroga **leggendo**, e il punto di partenza è `index.md`: è
+per questo che l'indice si legge per primo e che tenerlo allineato alle pagine non è un lavoro
+accessorio. Un overlay il cui indice è indietro è un archivio in cui la ricerca comincia dal posto
+sbagliato.
+
+## Dove sta il perché
+
+Il perché di queste scelte sta nelle decisioni di progettazione del repository di sviluppo del
+kit, che non viaggiano con questo repository: `adr/0001-architettura-llm-wiki.md` (i tre strati,
+lo strato 0, un overlay per tier), `adr/0002-multi-person-distribution.md` (i repo come confini di
+audience, e quanti aprirne), `adr/0003-ingestion-engine-e-profili.md` (i due profili),
+`adr/0008-curated-layer-standard.md` (che cosa può stare nello strato curato) e
+`adr/0009-layer-zero-placement.md` (il regime dello strato 0).
+
+Un documento del perché viaggia invece con questo repository e si legge: `ontology/ontology.md`,
+che porta i tipi di nota, le relazioni e i file riservati.

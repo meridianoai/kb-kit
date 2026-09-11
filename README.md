@@ -13,9 +13,14 @@ viaggiano fin qui, e da questo repository non c'è modo di dedurne l'esistenza.
 - `CHANGELOG.md` — cosa è cambiato in questo repository e cosa devi rifare sulla tua istanza. Da
   leggere dopo ogni aggiornamento: `scripts/template-check` dice **che** sei indietro, questo file
   dice **di quanto** e **perché**. Parte dal primo rilascio di kb-kit: vedi la testa del file.
+- **docs/guide.md** — la guida d'uso: da dove si comincia, il percorso in ordine, e quale
+  strumento si prende in mano in quale situazione. Se non sai da quale file partire, è questo.
 - **docs/updating.md** — il giro completo per aggiornare un'istanza quando kb-kit cambia.
-- `docs/adoption.md`, `docs/gate.md`, `docs/onboarding-owner.md` — guide d'uso: come adottare il
-  kit, come funziona il review gate, come si fa onboarding lato owner.
+- `docs/model.md`, `docs/flow.md`, `docs/curation.md`, `docs/glossary.md` — il modello a tre
+  strati, come un file entra e diventa conoscenza, come si deriva una pagina curata, e il
+  glossario dei termini che il kit usa.
+- `docs/adoption.md`, `docs/gate.md`, `docs/onboarding-owner.md` — come adottare il kit su un
+  albero che esisteva prima, come funziona il review gate, come si fa onboarding lato owner.
 - `ontology/ontology.md` — tipi di nota, relazioni tipizzate, allineamento schema.org/SKOS/FOAF,
   file riservati.
 - `templates/org-annex/` — scheletro del company-brain per org: umbrella-handbook + function-repo
@@ -53,7 +58,19 @@ Serve a rispondere a una domanda sola: se un file che ti aspettavi qui non c'è,
 perché. La forma dell'esclusione dei test è la parte che inganna: `':!*/tests/*'` esclude,
 `':!**/tests/'` non esclude niente.
 
+**Una seconda specie di assenza, e non è di perimetro.** L'**interrogazione con provenienza** —
+fare una domanda a questa base di conoscenza e ottenere una risposta che cita le note da cui
+viene — questo kit non la costruisce: non c'è in nessun repository, non sta altrove. Quello che
+c'è è il substrato su cui si appoggerebbe: l'ontologia, il registro delle relazioni tipizzate e
+l'indice di ogni overlay, che si legge per primo. Il motore di ingestion lo dice già di sé per la
+propria parte — «Not a search index or a projection engine» — e questa riga estende la stessa
+dichiarazione a tutto il kit, perché è la domanda che si pone per prima chi ha appena riempito
+una kb.
+
 ## Da dove si comincia
+
+Se il kit è nuovo per te, prima di scegliere il tuo caso: `docs/guide.md`, che ordina i
+documenti di questo repository e dice in che sequenza si leggono.
 
 - Un **brain di org** (azienda, community, brand), con più persone che scrivono:
   `templates/org-annex/README.md` è la guida passo-passo.
@@ -61,7 +78,8 @@ perché. La forma dell'esclusione dei test è la parte che inganna: `':!*/tests/
   `templates/personal-tier/README.md`.
 - Solo la **pipeline di ingestion** su una kb che hai già: `ingestion/README.md`.
 - Far **entrare materiale** in un'istanza già costruita: `triage/README.md`.
-- Capire il modello prima di istanziare: `ontology/ontology.md`.
+- Capire il modello prima di istanziare: `docs/model.md`; i tipi di nota e le relazioni fra
+  loro: `ontology/ontology.md`.
 
 ## Installazione
 

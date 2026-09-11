@@ -10,6 +10,8 @@
 # che l'ha intercettata. Tre agenti indipendenti hanno sbagliato questo punto
 # leggendo i file invece di eseguire refs-audit: se hai un dubbio, esegui lo strumento.
 
+docs/guide.md  # la guida d'uso del kit, nel repository da cui il kit si installa: non e' un file di questo repo
+
 # .git-crypt/keys      # directory creata da git-crypt init nei repo che tengono segreti   <-- scommenta quando il riferimento compare davvero
 # org-annex/umbrella   # provenienza del template, nel kit di architettura non distribuito qui   <-- scommenta quando il riferimento compare davvero
 # hooks/pre-push       # guard su main, generato per-clone dall'installer e gitignored: non e' un file tracciato di questo repo   <-- scommenta quando il riferimento compare davvero

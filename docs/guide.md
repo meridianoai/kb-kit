@@ -1,0 +1,147 @@
+# La guida del kit: da dove si comincia
+
+Alcuni riferimenti di questa pagina puntano a materiale del repository di sviluppo del kit
+(decisioni di progettazione, registro completo delle modifiche, quaderno di lavorazione): non
+viaggiano con questo repository, per una scelta di perimetro dichiarata, non per un rimando
+rotto.
+
+A chi serve: a chi ha appena ricevuto questo kit e non sa quale documento prendere in mano per
+primo, e a chi ha un'istanza in piedi e cerca il documento che risponde alla domanda che ha in
+mano. Questa pagina non contiene regole: è un indice per situazione, e rimanda al file che la
+regola la tiene.
+
+**Una convenzione che vale in tutta la guida.** Dove i comandi scrivono `<kit>`, quello è il
+percorso di un **clone git di kb-kit**, il repository di distribuzione (la sezione «Canale 2 —
+clone diretto» del suo README). Chi lo ha installato come plugin non ha un clone, e due cose
+cambiano: gli strumenti di audit rifiutano di partire se il bersaglio è la copia installata, e
+funzionano lo stesso **lanciati contro un proprio repository**; `template-check` invece parte anche
+dalla copia installata e può dare un verdetto pulito a un'istanza a cui manca un file, quindi si
+lancia da un clone. La sezione «Installazione» di quel README porta il dettaglio.
+
+## Che cosa costruisce questo kit
+
+Il kit istanzia una **LLM-wiki** e un **company brain**, e non è contenuto: è un toolkit, che si
+applica a contesti diversi — una kb personale, il brain di una community, il company brain di
+un'azienda.
+
+Il risultato è un'organizzazione di repo: un **umbrella** che fa da handbook dell'org, più un
+**function repo** per ogni funzione, con **tre strati** dentro ciascuno — gli originali immutabili,
+il contenuto curato che un umano scrive, e l'overlay che linka i primi due. Chi vuole il modello
+per esteso lo trova in `docs/model.md`; qui bastano quelle tre righe.
+
+## Il percorso in ordine
+
+Sette tappe, ciascuna con il documento che la esegue e con la condizione che dice quando è finita.
+La quarta colonna è la parte che conta: un passo senza una condizione osservabile non si sa quando
+chiuderlo, e si prosegue lasciandoselo dietro mezzo fatto.
+
+| tappa | cosa si fa | dove sta scritto | come sai che è finita |
+|---|---|---|---|
+| 1 | capire il modello prima di istanziare | `docs/model.md` | sai dire, di un file qualsiasi, in quale dei tre strati va e chi ci scrive |
+| 2 | decidere quanti repo aprire, e istanziarli | `templates/org-annex/README.md`, sezioni «Quante case servono, e come si decide» e «Passi di istanziazione» | `python3 <kit>/scripts/template-check .` dalla radice di ogni repo, fino a `0 divergenze` |
+| 3 | onboardare le persone: due documenti, perché sono due audience | `docs/onboarding-owner.md` per chi detiene le chiavi, e l'`onboarding.md` che l'istanza materializza per chi arriva | l'access matrix dell'umbrella compilata, con la tabella dei key holder che porta un fingerprint per ogni chiave concessa |
+| 4 | capire come entra il materiale, e con quale strumento per ogni fase | `docs/flow.md` | sai dire quale delle quattro fasi stai eseguendo e quale gate la chiude |
+| 5 | far entrare il primo materiale | `triage/README.md`, poi la skill di triage | dalla radice dell'umbrella, `git check-ignore -q _triage/prova.md` esce 0 (la forma con il messaggio a schermo sta nel passo 12 dell'`onboarding.md` che l'istanza materializza), e il primo giro chiude con una voce `seed` nel journal del repo di destinazione |
+| 6 | derivare le pagine curate da ciò che è entrato | `docs/curation.md` | `python3 <kit>/scripts/index-audit .` dalla radice del function repo non risponde più `VUOTO`, e non segnala né `NON IN INDICE` né `VOCE MORTA` |
+| 7 | costruire il grafo di relazioni tipizzate | `ingestion/README.md`, sezione «Quick start» | il runner chiude con `WIKI-PIPELINE-OK` e stampa quanti archi ha promosso e quanti ne ha scartati ciascun gate; il registry esiste nel percorso che la configurazione dichiara |
+
+**La tappa 1 viene prima della 2, e non è un ordine di comodo.** Quanti repo aprire si decide con
+un criterio che dipende dal modello: delle tre condizioni che fanno esaminare un repo nuovo —
+proprietario, audience, regime — soltanto l'**audience** obbliga ad aprirlo, perché git concede
+accesso per repo. Chi decide il numero prima di sapere questo partiziona per organigramma, e ogni
+repo di troppo è un muro nel grafo.
+
+**La tappa 5 ha un prerequisito che il kit non spedisce.** La skill di triage legge un manifest
+per-istanza, `triage.json`, che dice quali repo esistono e che cosa ciascuno accetta: lo scrive
+l'istanza, e senza quel file la skill si ferma e chiede. Il contratto sta in
+`triage/references/manifest.md`, e `docs/flow.md` lo colloca nella fase 2.
+
+**La tappa 7 ha tre innesti che stai per scrivere tu.** Il quick start del motore si esegue con una
+configurazione che nomina `linker_cmd` (il comando che legge la direttiva e propone gli archi),
+`policy_cmd` (il gate che rilegge la tua fonte di verità) e `scrub_cmd` (il ripulitore delle
+etichette). Senza `linker_cmd` il sottocomando `run` si ferma; senza gli altri due il motore
+rifiuta di partire finché non dichiari `allow_no_policy` o `allow_no_scrub`, che sono le due uscite
+di comodo esplicite. `docs/flow.md`, fase 4, le descrive tutte e cinque: la tappa 7 non è eseguibile
+copiando il quick start e basta.
+
+**Due tappe che non stanno in fila perché ricorrono.** Aggiornare un'istanza quando il kit cambia:
+`docs/updating.md`, con il giro in cinque passi che comincia da `git pull` e dal changelog. Passare
+dal review gate prima di mergiare un branch: `docs/gate.md`.
+
+## Quale strumento, e quando
+
+Questa tabella è indicizzata **per situazione**, non per strumento, ed è voluto: non è l'inventario
+di `scripts/`, quello lo tiene git, e una copia a mano sarebbe sbagliata al primo file aggiunto.
+Uno strumento senza una situazione in cui lo si prende in mano non ha una riga qui. La terza colonna
+è l'unica che vale: qui non c'è nessuna regola, solo il rimando al file che la tiene, e se una riga
+e il file che cita dicono cose diverse ha ragione il file.
+
+| Ti trovi a | Strumento | La verità sta in |
+|---|---|---|
+| Avere un file in mano e non sapere in quale repo va | la skill di triage `llm-wiki-triage` | `triage/README.md` per partire, `triage/references/manifest.md` per il manifest dell'istanza |
+| Avere materiale che cambia e volerne relazioni tipizzate | `ingestion/scripts/wiki-pipeline.py` | `ingestion/README.md` per partire, `ingestion/references/pipeline-contract.md` per le regole |
+| Voler interrogare le relazioni già promosse, o ritirarne una | `ingestion/scripts/wiki-links.py`, sottocomandi `list` e `retire` | il `--help` dello script per i sottocomandi, `ingestion/references/pipeline-contract.md` per la semantica del fold e del retire |
+| Cablare la pipeline sotto uno scheduler | il `linker_cmd` della configurazione | `ingestion/references/integration-openclaw.md` |
+| Chiederti se un'istanza è indietro rispetto al kit | `scripts/template-check` | `docs/updating.md`, e il changelog di questo repository per il perché |
+| Stare per committare in un'istanza | `scripts/refs-audit` e il privacy guard | `templates/org-annex/README.md` per `refs-audit`, e il passo 8 dell'`onboarding.md` che l'istanza ha materializzato per il guard |
+| Stare per mergiare un branch `u/**` o `agent/**` | `scripts/review-gate` | `docs/gate.md` |
+| Avere un clone nuovo di un repo con `main` protetto | `scripts/install-main-guard` | `templates/org-annex/umbrella/onboarding.md`, passo 9 |
+| Chiederti cosa di un function repo non è mai entrato nella kb | `scripts/ingest-audit` | `docs/curation.md`, passo 6, e l'intestazione dello script |
+| Chiederti se il frontmatter di un repo dice il vero (un `source:` che risolve, una chiave che c'è) | `scripts/frontmatter-audit` | l'intestazione dello script, e il `.frontmatter-rules` del repo audito |
+| Chiederti se l'indice di un overlay è indietro rispetto alle sue pagine | `scripts/index-audit` | l'intestazione dello script, e il `.index-rules` del repo audito |
+| Chiederti se un documento curato porta un deittico che ha bisogno del momento in cui è stato scritto | `scripts/deixis-audit` | l'intestazione dello script, e il `.deixis-rules` del repo audito |
+| Onboardare una persona, o farti onboardare | niente da eseguire | `docs/onboarding-owner.md` per chi detiene le chiavi, `templates/org-annex/umbrella/onboarding.md` per chi arriva |
+
+**Due nomi che si somigliano e non c'entrano niente.** `scripts/ingest-audit` guarda `index.md` e
+`log.md` di un repo con overlay e dice quali fonti nessuno ha indicizzato; `ingestion/` è il motore
+che trasforma materiale già entrato in relazioni tipizzate. Nessuno dei due sa dell'altro, e
+`docs/glossary.md` porta le due voci separate.
+
+## I documenti di questa guida, e gli altri che il kit porta
+
+**I cinque documenti di questa guida**, tutti in `docs/`: questa pagina, `docs/model.md` (i tre
+strati, i confini del grafo, che cosa vede una sessione), `docs/flow.md` (le quattro fasi con cui
+un file diventa conoscenza), `docs/curation.md` (come si deriva una pagina curata da un originale)
+e `docs/glossary.md` (le parole del kit).
+
+**Gli altri documenti di `docs/`** sono procedure, e si aprono quando il loro momento arriva:
+`docs/updating.md` (aggiornare un'istanza), `docs/gate.md` (il review gate), `docs/adoption.md`
+(applicare le convenzioni del kit a un albero che esisteva prima) e `docs/onboarding-owner.md`
+(onboardare qualcuno, dal lato di chi detiene le chiavi).
+
+**I documenti che vivono dentro i componenti, e non in `docs/`**: `triage/README.md` e
+`triage/references/manifest.md` per la porta d'ingresso; `ingestion/README.md` e
+`ingestion/references/pipeline-contract.md` per il motore del grafo; `ontology/ontology.md` per i
+tipi di nota, le relazioni e i file riservati; `templates/org-annex/README.md` e
+`templates/personal-tier/README.md` per istanziare.
+
+**Quali sono in inglese, e perché.** La cartella `ingestion/` — il motore, il suo contratto, le
+note di cablaggio — è scritta in inglese, perché è stata estratta da un repository che lo era già,
+e tradurla produrrebbe una copia che diverge dall'originale a ogni correzione. Tutto il resto è in
+italiano; gli identificatori (nomi di file, chiavi, flag) sono in inglese ovunque.
+
+## Che cosa questa versione del kit non copre
+
+Quattro cose che qualcuno cercherà e non troverà. Sono confini dichiarati, non rimandi rotti: dove
+la capacità manca, il kit non finge di averla.
+
+1. **Come si ospita un'istanza su un server**, perché i giri della pipeline partano da soli. Il kit
+   porta le note di cablaggio dentro un host specifico — `ingestion/references/integration-openclaw.md`,
+   che dichiara di essere cablaggio e non prodotto, ed è in inglese — e nient'altro: nessuna unit di
+   servizio, nessun pianificatore, nessuna guida di installazione su una macchina.
+2. **Il ritmo con cui si rifà la manutenzione della kb.** Gli strumenti ci sono tutti e sono in
+   questa tabella; la sequenza con cui si eseguono, e ogni quanto, non è scritta in questa versione
+   del kit.
+3. **Uno strumento che esegua la cura.** Derivare una pagina curata da un originale è un gesto a
+   mano: `docs/curation.md` porta la procedura, e nessuna skill del kit la propone.
+4. **L'interrogazione con provenienza**, cioè un motore che risponda a una domanda citando le note
+   da cui la risposta viene. `docs/model.md` lo dichiara nella sua ultima sezione e dice che cosa si
+   fa al posto suo.
+
+## Dove sta il perché
+
+Il perché di queste scelte sta nelle decisioni di progettazione del repository di sviluppo del kit,
+che non viaggiano con questo repository. I record che governano questa pagina sono
+`adr/0001-architettura-llm-wiki.md` (il modello a tre strati),
+`adr/0002-multi-person-distribution.md` (l'organizzazione in umbrella più function repo) e
+`adr/0013-distribution-repo.md` (perché questo repository è generato da un altro).

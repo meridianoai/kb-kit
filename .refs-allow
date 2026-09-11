@@ -9,10 +9,15 @@
 .git/review-gate.lock                          # riferimento che il kit di sviluppo dichiara accettato: non e' un file di questo repository
 .local/privacy-denylist.txt                    # prerequisito per-clone del guard (gitignored): non e' mai un file tracciato
 adr/0001-architettura-llm-wiki.md              # esiste nel kit di sviluppo, fuori dal perimetro distribuito
+adr/0002-multi-person-distribution.md          # esiste nel kit di sviluppo, fuori dal perimetro distribuito
+adr/0003-ingestion-engine-e-profili.md         # esiste nel kit di sviluppo, fuori dal perimetro distribuito
 adr/0005-intake-triage.md                      # esiste nel kit di sviluppo, fuori dal perimetro distribuito
+adr/0008-curated-layer-standard.md             # esiste nel kit di sviluppo, fuori dal perimetro distribuito
 adr/0009-layer-zero-placement.md               # esiste nel kit di sviluppo, fuori dal perimetro distribuito
 adr/0010-personal-kb-adoption.md               # esiste nel kit di sviluppo, fuori dal perimetro distribuito
 adr/0011-audio-derivative-contract.md          # esiste nel kit di sviluppo, fuori dal perimetro distribuito
+adr/0012-deposit-provenance-contract.md        # esiste nel kit di sviluppo, fuori dal perimetro distribuito
+adr/0013-distribution-repo.md                  # esiste nel kit di sviluppo, fuori dal perimetro distribuito
 conventions/LLM-WIKI.md                        # riferimento che il kit di sviluppo dichiara accettato: non e' un file di questo repository
 design/interlink-pollination-portability.md    # riferimento che il kit di sviluppo dichiara accettato: non e' un file di questo repository
 hooks/pre-push                                 # riferimento che il kit di sviluppo dichiara accettato: non e' un file di questo repository

@@ -6,14 +6,14 @@
   },
   "metadata": {
     "description": "Motore e template per istanziare una LLM-wiki e un company brain: profili di ingestion validati, triage del materiale in ingresso, strumenti di verifica di un'istanza contro il template da cui deriva.",
-    "version": "1.0.0"
+    "version": "1.1.0"
   },
   "plugins": [
     {
       "name": "kb",
       "source": "./",
       "description": "Motore e template per istanziare una LLM-wiki e un company brain: profili di ingestion validati, triage del materiale in ingresso, strumenti di verifica di un'istanza contro il template da cui deriva.",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "strict": true,
       "skills": ["./skills/"]
     }

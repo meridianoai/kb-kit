@@ -1,0 +1,313 @@
+# Curare: da un originale a una pagina che qualcuno mantiene
+
+Alcuni riferimenti di questa pagina puntano a materiale del repository di sviluppo del kit
+(decisioni di progettazione, registro completo delle modifiche, quaderno di lavorazione): non
+viaggiano con questo repository, per una scelta di perimetro dichiarata, non per un rimando
+rotto.
+
+A chi serve: a chi ha del materiale nello strato 0 di un function repo e deve produrne il
+documento curato, e non trova nessuno strumento che lo faccia. È la tappa 6 del percorso di
+`docs/guide.md`, ed è il punto in cui il kit chiede un gesto a mano.
+
+**La convenzione sui comandi.** Dove le righe qui sotto scrivono `<kit>`, quello è il percorso di
+un **clone git di questo repository** (il canale 2 dell'installazione, descritto nel README di
+questo repository). Da una copia installata come plugin gli strumenti di audit funzionano lo
+stesso, lanciati **contro un tuo repository**, che è la loro destinazione d'uso vera.
+
+## Che cos'è la cura, e dove comincia
+
+La cura è un file **nuovo**, che linka l'originale: non è mai una modifica dell'originale. Non è
+pedanteria d'archivio — il confronto con lo strato 0 è il criterio principale di ogni review di
+fedeltà, e senza l'originale dentro il repo non c'è contro cosa verificare.
+
+Lo strato curato è **l'unico dei tre in cui un documento afferma qualcosa per conto del repo**: lo
+strato 0 riproduce, l'overlay linka. Da lì la conseguenza che rende questo gesto costoso quando si
+sbaglia: un documento curato sbagliato non è un file di troppo, è una fonte di affermazioni false
+che sembra autorevole.
+
+**La cura è un momento separato dal deposito.** La maggior parte dello strato 0 sta legittimamente
+dov'è senza che nessun documento curato la riassuma, e va bene così: depositare è una cosa,
+affermare è un'altra. È la riga da tenere in mente quando al passo 6 uno strumento elencherà delle
+pendenze, perché quell'elenco non è una lista di compiti arretrati.
+
+## Passo 1 — il criterio di ammissione
+
+Le regole di merito stanno per esteso nella sezione «Cosa può stare nello strato curato, e come si
+scrive» di `templates/org-annex/function-repo/CLAUDE.md`; nell'istanza lo stesso testo vive nel
+`CLAUDE.md` di ciascun function repo, ed è quella la copia che comanda. Qui c'è a che cosa serve
+ciascun criterio, e in che ordine si applica.
+
+**Una domanda decide, e può rifiutare: chi lo aggiorna quando cambia?** La risposta ammessa è un
+nome di persona, non un ruolo. Se quel nome non c'è, il documento nello strato curato non entra: un
+curato senza manutentore invecchia senza che nessuno se ne accorga, e continua a sembrare vero.
+
+**Ne contiene una prima, e va posta per prima perché smista la classe più numerosa: cambia?** Un
+documento che non cambia mai non è un curato rimasto senza manutentore: è una **fonte**, e le fonti
+restano nello strato 0. Un verbale, una trascrizione, il recap di una riunione, un contratto
+firmato, un report consegnato: nessuno di questi si aggiorna, per definizione, e cercare loro un
+manutentore è la domanda sbagliata.
+
+**Quando un materiale grezzo ha comunque prodotto qualcosa che vincola il seguito**, l'artefatto
+resta dov'è e ciò che vincola gradua: diventa una voce di journal, oppure un documento curato che
+linka l'originale. Dare a questa classe una cartella propria dentro lo strato curato non è la via
+d'uscita — sarebbe un quarto strato senza audience dichiarata.
+
+**Restano tre domande di giudizio**, dichiarate come tali perché nessuno strumento può rispondere
+al posto di chi decide: serve all'audience **di questo repo** e non «a tutti», perché qui la kb è
+partizionata per audience e «utile a tutti» spinge il materiale verso il minimo comune denominatore;
+servirà ancora fra qualche tempo; è in scope con ciò che questo repo ospita.
+
+## Passo 2 — il nome
+
+**Il nome di un file curato dice di che cosa quel file parla**, e non ripete il nome
+dell'artefatto da cui è stato derivato. L'artefatto quel nome ce l'ha perché è arrivato con
+quello; il curato è un file nuovo, e il suo nome è la prima cosa che qualcuno legge per decidere
+se aprirlo.
+
+Il nome dell'originale non si perde: resta nello strato 0, dove il materiale conserva la forma e il
+nome con cui è arrivato, e il legame fra i due file lo porta il link che il curato dichiara.
+
+**Adottare la convenzione richiede una scelta esplicita, e non sceglierla non è ammesso.** Una
+convenzione senza passata governa solo il futuro e lascia sbagliata la parte già sbagliata, con
+l'aggravante che a quel punto sembra conforme. Le due strade legittime sono una **passata
+sull'esistente**, che si chiude con una voce di journal `fix`, oppure una **dichiarazione** che la
+convenzione vale dai file nati dopo una certa data, scritta nel `CLAUDE.md` del repo e **fuori** da
+un blocco normativo, perché un blocco normativo si copia verbatim dal kit e questa è una decisione
+del repo. Chi non sceglie ottiene il terzo caso, che è il peggiore: il repo si comporta come la
+seconda e si racconta la prima.
+
+## Passo 3 — il frontmatter, e da dove viene il documento
+
+I tipi di nota e le chiavi per tipo stanno in `ontology/ontology.md`, che viaggia con questo
+repository: sono sette tipi; quattro di essi (`person`, `project`, `source`, `concept`) portano un esempio di
+frontmatter, e per gli altri tre la tabella dei tipi dà l'allineamento a schema.org da cui le chiavi
+discendono.
+
+**La chiave che dichiara l'originale di provenienza è `sources:`**, ed è una **lista**, perché un
+curato può derivare da più di un originale. Compare nell'esempio del tipo `source` di
+`ontology/ontology.md`. Altrove — nella tabella delle fasi di `docs/flow.md`, e nel parlato — la
+stessa cosa si chiama «il `source:` del documento»: è lo stesso concetto, ma la chiave che si
+scrive nel file è al plurale.
+
+**Quali chiavi siano obbligatorie lo dichiara il repo, non lo strumento.** Stanno nel
+`.frontmatter-rules` alla radice del repo audito, e il template ne spedisce uno con le regole del
+kit già dentro. **La riga per la tua area curata la scrivi tu**, e il file lo dice esplicitamente:
+le chiavi dello strato curato sono di quel repo, e nessun kit può sceglierle al posto suo. La
+sintassi è una riga per regola:
+
+```
+<glob>  required  <chiave>...
+```
+
+Il `<glob>` ha la sintassi di un file di esclusione di git, e **la barra iniziale serve**: senza,
+il glob combacia con il **nome** del file a qualunque profondità, quindi un `index.md` nudo prende
+anche ogni indice depositato dentro un lotto dello strato 0, che di frontmatter non ne ha per
+costruzione. Ne esce un rilievo per lotto, su documenti che non hanno niente che non va.
+
+**Un'avvertenza che il kit spedisce già e che vale la pena ripetere qui**: non dichiarare il
+vincolo `resolve` sulla chiave di provenienza dello strato curato senza aver prima guardato i
+valori. Un documento curato dichiara da dove viene, e ciò da cui viene spesso **non** è un percorso
+versionato: una decisione presa in conversazione, il thread di una segnalazione, un repo esterno a
+un certo commit. Se quel vincolo lo vuoi, prima separa la chiave che porta percorsi da quella che
+porta la provenienza in prosa: sono due chiavi, non due usi della stessa.
+
+## Passo 4 — la voce di indice
+
+Che cosa sia l'indice, e perché si legga per primo, sta in `docs/model.md`. Qui c'è la riga da
+scrivere e i due modi in cui può risultare sbagliata.
+
+La voce è **una riga sola**: un trattino, il titolo reso come link alla pagina, e la sintesi dopo
+un trattino.
+
+```
+- [titolo della pagina](percorso/della/pagina.md) - la sintesi
+```
+
+La sintesi non è un riassunto del documento: è ciò che permette a chi legge l'indice di decidere
+se aprirlo.
+
+`scripts/index-audit` segnala i **due versi dello stesso arco**, e sono difetti diversi:
+
+- **`NON IN INDICE`** — un file che il repo dichiara pagina dell'overlay e che l'indice non nomina.
+  È la pagina orfana: esiste e nessuno la troverà.
+- **`VOCE MORTA`** — una voce dell'indice che nomina una pagina che non è un file versionato del
+  repo. È il rimando a una pagina che non esiste.
+
+C'è un terzo esito che **non** è un difetto: **`VUOTO`** su un indice è un overlay inizializzato e
+mai popolato, esce con codice 0, ed è uno stato legittimo. Resta scritto perché «nessun rilievo»
+non si legga come «ho guardato e va bene».
+
+## Passo 5 — la voce di journal
+
+Il journal è `log.md`, append-only, e ogni voce apre con un prefisso parseabile che porta la data.
+Il vocabolario delle operazioni è **estendibile**: chi conia un valore nuovo lo aggiunge
+all'elenco del `CLAUDE.md` del repo, così il prossimo lo trova invece di reinventarlo.
+
+**Quale operazione usa la cura**: `finding` quando si è scoperto qualcosa che non si sapeva,
+`decision` quando ciò che si è scritto vincola il seguito, `fix` quando si è cambiata una cosa nel
+repo. **Non** `seed`, che è del deposito, e **non** `ingest`, che è dell'indicizzazione e porta il
+watermark.
+
+**Una cosa che il journal registra e git non può registrare**, e vale la pena saperla perché
+riguarda il giro dopo: la voce `seed` con cui si chiude un triage porta anche i file **considerati
+e non entrati**, con il motivo, e quelli entrati nello strato 0 e **deliberatamente** non promossi a
+curato, col motivo più il percorso. Git registra ciò che è entrato e non può registrare ciò che non
+è entrato, quindi il journal è l'unico posto in cui un file scartato può esistere. La domanda a cui
+serve è una sola, e se la pone chi cura dopo: *questo file è già stato valutato?*
+
+## Un esempio svolto
+
+I quattro artefatti di un giro di cura, uno accanto all'altro. **Il dominio è inventato di sana
+pianta** — una cooperativa di trasporto che non esiste, con nomi di fantasia — e serve solo a
+mostrare la forma: nomi, percorsi e contenuti non vengono da nessuna istanza reale.
+
+```
+1. l'originale, nello strato 0, col nome con cui è arrivato
+   _raw/2026-03-04-verbale-collaudo-pensiline.pdf
+
+2. la pagina derivata: pensiline/collaudo-delle-pensiline.md
+   ---
+   type: source
+   title: "Collaudo delle pensiline della linea nord"
+   sources: ["_raw/2026-03-04-verbale-collaudo-pensiline.pdf"]
+   summary: "Esito del collaudo: sei pensiline conformi, due da rifare per il drenaggio"
+   updated: 2026-03-05
+   tags: [collaudo, pensiline]
+   ---
+   # Collaudo delle pensiline della linea nord
+   Le sei pensiline della linea nord reggono il carico di neve del capitolato.
+   Due di esse, alle fermate 3 e 7, hanno il drenaggio sottodimensionato e vanno
+   rifatte prima della stagione fredda; le altre quattro non richiedono interventi.
+
+3. la voce di indice, una riga in index.md
+   - [Collaudo delle pensiline della linea nord](pensiline/collaudo-delle-pensiline.md) - stato delle sei pensiline, e le due da rifare
+
+4. la voce di journal, in coda a log.md
+   ## [2026-03-05] finding | Due pensiline su sei hanno il drenaggio sottodimensionato
+   Derivato dal verbale di collaudo in _raw/. La pagina la mantiene chi tiene la linea nord.
+```
+
+Tre cose da notare, e sono quelle che l'esempio esiste per mostrare. Il nome del file curato parla
+delle **pensiline**, non del verbale. Il corpo **afferma** — dice che cosa è vero delle pensiline —
+invece di riprodurre il verbale. E la voce di journal nomina un **manutentore**, che è la risposta
+alla domanda del passo 1.
+
+## Passo 6 — il watermark, e come si sa che cosa resta
+
+Ogni voce `ingest` del journal termina con una riga `coverage: <sha>`, che è HEAD del repo nel
+momento in cui le fonti sono state esaminate. Il controllo incrementale si può fare a mano, dalla
+radice del function repo:
+
+```sh
+grep '^coverage: ' log.md | tail -1
+git diff --name-only <ultimo-coverage>..HEAD
+```
+
+I domini che nessuno ha indicizzato si riconoscono invece dal marcatore letterale
+`(non ancora indicizzato)` accanto alla loro riga in `index.md`.
+
+**`scripts/ingest-audit` fa le due cose in un colpo solo.** Si esegue dalla radice del function
+repo, e i suoi esiti si leggono così — **non** sono tutti sulla stessa scala:
+
+```sh
+<kit>/scripts/ingest-audit .
+```
+
+- **codice 2** — il repo non ha `index.md` e `log.md`: non è un repo con overlay, o non ci è
+  stato onboardato. Non c'è niente da misurare.
+- **codice 0, e dice che non trova nessun watermark** — il primo ingest non è avvenuto. Va
+  considerato pendente tutto lo strato 0 e 1 elencato in `index.md`.
+- **codice 0, con un watermark** — elenca i file di strato 0 e 1 cambiati dopo quel punto, oppure
+  dice che l'overlay è allineato.
+- **codice 3** — il watermark c'è ma **non è nella history** del repo: un rebase, un clone
+  superficiale. Non vuol dire «niente da fare»: vuol dire che la misura non si può fare, e che
+  finché resta così quello strumento non risponde alla domanda.
+
+**E un elenco di pendenze non è un elenco di compiti**: vale quanto dice la prima sezione di questa
+pagina sul rapporto fra deposito e cura.
+
+## Passo 7 — i tre file di regole che il repo scrive di sé
+
+Tre strumenti del kit non portano dentro nessuna conoscenza di dominio: la chiedono al repo, in tre
+file che stanno nella sua radice. Sono `.frontmatter-rules` (quali chiavi il frontmatter deve
+portare), `.index-rules` (dove sta l'indice e quali file sono sue pagine) e `.deixis-rules` (quali
+cartelle sono strato curato). Il template ne spedisce una versione iniziale per ciascuno.
+
+**Un codice 3 non è un pass**: vuol dire che il file di regole manca, o che c'è e non dichiara
+nessuna regola, cioè che non è stato guardato niente. Un controllo che evapora in silenzio si legge
+come un giro pulito, ed è la ragione per cui l'assenza di dichiarazione esce 3 e non 0.
+
+**Due codici 3 che invece sono lo stato giusto**, e non vanno corretti. `index-audit` esce 3 su un
+repo **senza overlay**, come l'umbrella: lì non c'è nessun indice da confrontare con nessuna pagina.
+E `deixis-audit` esce 3 su un function repo appena istanziato, perché uno strato curato in chiaro
+quel repo non ce l'ha: il dominio dati è cifrato, e le cartelle di pagine nascono col primo
+ingest. Diventa 0 quando dichiari la prima area.
+
+**La dichiarazione dei deittici è positiva, e si fa un'area alla volta, dopo la passata
+sull'esistente.** Uno standard non blocca su un corpus che lo precede: dichiarare un'area prima di
+averla riletta produce un elenco di rilievi su testo che nessuno ha riletto, cioè un
+controllo che si smette di eseguire. E il rovescio: un'area curata che nessuna voce dichiara non
+viene guardata, e nessuna cifra della riga di riepilogo lo dice.
+
+**Che cosa presidia `deixis-audit`**, ed è il vincolo di scrittura che riguarda ogni documento
+curato. La sezione «Registro» di `templates/org-annex/function-repo/CLAUDE.md` fissa il registro dello
+strato curato, e nell'istanza lo stesso testo vive nel `CLAUDE.md` di ciascun function repo. Il
+senso dei suoi vincoli è uno: una pagina curata va scritta come se nessuno la stesse leggendo in un
+momento preciso, perché la leggerà chi non era presente, e la leggeranno agenti che del contesto
+hanno solo il file. Quindi niente lettore sottinteso a cui rivolgersi, niente autore che dice «io»,
+e niente parola che per essere capita richieda di sapere quando il testo è nato: «adesso», «ieri»,
+«come dicevo sopra» sono le forme che `deixis-audit` intercetta, e il registro spiega perché.
+
+**Il confine, e senza il journal si romperebbe.** I tre vincoli valgono dove l'affermazione **non
+porta con sé la propria data**. Dove la porta sono corretti e spesso necessari, e le classi sono
+tre: una voce di journal, che il proprio prefisso data per costruzione; il materiale dello strato 0,
+che è congelato; e un documento che porta la data nel proprio nome — un audit, un verbale, uno
+snapshot — perché chi lo apre la data ce l'ha prima di leggere.
+
+I quattro controlli si eseguono così, dalla radice del function repo:
+
+```sh
+python3 <kit>/scripts/frontmatter-audit .
+python3 <kit>/scripts/index-audit .
+python3 <kit>/scripts/deixis-audit .
+python3 <kit>/scripts/refs-audit .
+```
+
+**La riga di riepilogo ha più di una cifra, e servono tutte.** Zero rilievi con accanto una regola o
+un prefisso dichiarati `INUTILE` è una dichiarazione da correggere, non un giro pulito; e un
+perimetro a zero — nessun file preso da nessuna regola — è un giro che non ha guardato niente, e il
+codice di uscita non lo distingue da un repo a posto.
+
+## Passo 8 — il gate
+
+Prima di mergiare si passa dal review gate, e il documento è `docs/gate.md`. Il comando, dalla
+radice del clone del kit, con il branch di persona e il percorso del function repo:
+
+```sh
+<kit>/scripts/review-gate --branch u/<github-username> <percorso-del-function-repo>
+```
+
+Se il branch non ha commit avanti a `main` risponde che non c'è niente da riesaminare, con uscita
+4, senza chiamare nessun modello.
+
+Quello che serve sapere qui è una riga sola: un documento curato nuovo è classificato **tier
+human**, quindi il gate può dare `PASS` e il merge resta di chi possiede il repo. Non è un
+ostacolo: è la conseguenza del fatto che questo strato è l'unico in cui un file afferma qualcosa
+per conto del repo.
+
+## Che cosa questa versione del kit non porta
+
+**Una skill che esegua la cura non esiste.** Il gesto descritto in questa pagina si esegue a mano, e
+nessuno strumento del kit lo propone: il kit spedisce i criteri, i formati e i controlli, non il
+gesto.
+
+**Il ritmo con cui si rifanno questi controlli** — dopo ogni giro di triage, a cadenza fissa, dopo
+un aggiornamento del kit — non è scritto in questa versione del kit. Gli strumenti ci sono tutti; la
+sequenza e la frequenza le decide chi mantiene l'istanza.
+
+## Dove sta il perché
+
+Il perché di queste scelte sta nelle decisioni di progettazione del repository di sviluppo del kit,
+che non viaggiano con questo repository: `adr/0008-curated-layer-standard.md` (ammissione, nome,
+registro dello strato curato), `adr/0005-intake-triage.md` (perché la cura è un file nuovo che linka
+l'originale) e `adr/0012-deposit-provenance-contract.md` (perché la cura è una fase a sé).

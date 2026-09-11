@@ -56,8 +56,8 @@ perché, non il come.)
   incrementale, eseguibile qui senza altri strumenti:
   `git diff --name-only <ultimo coverage>..HEAD` sui path di strato 0/1 (esclusi overlay
   e harness); i domini mai ingeriti sono i marker "(non ancora indicizzato)" in
-  `index.md`. L'owner dispone di uno script che automatizza il controllo, non
-  distribuito con questo repo.
+  `index.md`. Lo script che automatizza il controllo è `ingest-audit`, e viaggia col kit,
+  non con questo repo: si esegue dal clone del kit sulla radice di questo.
 - `log.md` ha `merge=union` (`.gitattributes`): journal append-only multi-writer.
   Non combinare union con file cifrati: un overlay cifrato (es. repo admin/finance)
   rinuncia allo union.
