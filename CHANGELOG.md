@@ -14,6 +14,24 @@ come si verifica di essere arrivati.
 **Questo file parte dal primo rilascio di questo repository**, e non è una perdita: quello che è
 successo prima è già dentro i file che hai in mano. Le versioni sono quelle di `.kb-kit-source`,
 non le date di lavorazione del kit.
+## 2026-09-12 (centodiciottesimo giro: la cura acquista una skill e uno strumento)
+### La cura acquista una skill e uno strumento
+
+**ISTANZE (manuale)**: una skill nuova, `llm-wiki-curate`, e lo strumento che invoca,
+`scripts/curate-page`. Che cosa devi rifare: installare la terza skill accanto alle due che hai
+già, con il gesto per-utente del README del repository di distribuzione. Niente altro nei tuoi
+repo.
+
+Che cosa scoprirai al primo giro, ed è la misura che vale la pena portare: una pagina curata in
+un'area che il repo non ha dichiarato non è guardata da tre controlli su quattro
+(`frontmatter-audit`, `index-audit`, `deixis-audit`), e nessuna cifra della riga di riepilogo lo
+dice. La skill propone le righe che la presidiano come voce separata del piano, e dove la passata
+sull'esistente manca propone un rinvio esplicito invece di bloccarti.
+
+Lo strumento non scrive senza `--apply` e non committa: il commit sul branch di persona resta un
+gesto tuo. Il merge resta di chi possiede il repo, perché un documento curato nuovo è classificato
+tier human.
+
 ## 2026-09-12 (centodiciassettesimo giro: la guida del kit si completa)
 ### La guida del kit adesso copre anche l'impianto e la vita dell'istanza
 

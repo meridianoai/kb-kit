@@ -140,8 +140,9 @@ ricade e un video muto no.
 
 ## Fase 3 — cura: dallo strato 0 al documento curato
 
-Chi la esegue: una persona. Strumento spedito dal kit: **nessuno**, in questa versione. Che cosa
-lascia: un documento curato che dichiara da dove viene. Gate: il review gate.
+Chi la esegue: una persona, con una skill che propone. Strumento spedito dal kit: la skill
+`llm-wiki-curate`, con lo strumento `scripts/curate-page`. Che cosa lascia: un documento curato
+che dichiara da dove viene. Gate: il review gate.
 
 È una fase a sé, separata dal triage, e la ragione è la sola che conta: **è lì che il materiale
 smette di riprodurre e comincia ad affermare**. Il gesto, passo per passo, è `docs/curation.md`.
@@ -199,7 +200,7 @@ watermark. Un triage che scrivesse `ingest` mentirebbe al conteggio di copertura
 |---|---|---|
 | acquisizione | nessuna | — |
 | triage | `llm-wiki-triage` | skill engine, installata per-utente |
-| **cura** | **nessuna** | — |
+| cura | `llm-wiki-curate` | skill engine, installata per-utente |
 | ingest | `llm-wiki-ingest` | skill engine, installata per-utente |
 | trasversale, sull'umbrella | `<org>-block`, la skill di blocco dell'org | dentro l'umbrella dell'istanza |
 | trasversale, su un function repo | `<org>-<function>-ops`, la skill di ops della funzione | dentro ogni function repo |
@@ -209,11 +210,11 @@ watermark. Un triage che scrivesse `ingest` mentirebbe al conteggio di copertura
 su più istanze, quindi si installa per-utente e **non** si copia dentro un repo — un fork per org
 sarebbero N copie dello stesso motore, che divergono al primo caso particolare. Una **skill di
 template** è legata all'harness di un repo e viaggia col clone. Il gesto di installazione delle
-due skill engine sta nella sezione «Canale 2 — clone diretto» del README di kb-kit, il
+tre skill engine sta nella sezione «Canale 2 — clone diretto» del README di kb-kit, il
 repository di distribuzione.
 
-**La fase «cura» non ha skill**, ed è una dichiarazione, non una dimenticanza: il gesto descritto
-in `docs/curation.md` si esegue a mano, e nessuno strumento del kit lo propone.
+**Tre delle quattro fasi hanno una skill spedita dal kit**, e l'acquisizione resta l'unica senza:
+lo dice già la tabella qui sopra.
 
 ## Dove sta il perché
 

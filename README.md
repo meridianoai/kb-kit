@@ -39,6 +39,9 @@ viaggiano fin qui, e da questo repository non c'è modo di dedurne l'esistenza.
   append-only.
 - `triage/` (skill `llm-wiki-triage`) — la porta d'ingresso del materiale: staging unico → tre
   decisioni in ordine (se entra, per quale audience, con quale sensibilità) → deposito → PR.
+- `curation/` (skill `llm-wiki-curate`) — dallo strato 0 al documento curato: ammissione che può
+  rifiutare, nome, frontmatter, voce di indice, voce di journal, le righe di regole che presidiano
+  l'area nuova. Propose-first, e lo strumento che scrive non committa.
 - `.kb-kit-source` — da quale commit del kit di sviluppo e con quale versione questo repository è
   stato generato.
 
@@ -128,22 +131,26 @@ repository abbia eseguito.
   in `hooks/`, perché non è un clone git. È un difetto noto, tracciato su questo registro: finché
   resta aperto, lancia `template-check` da un clone git di kb-kit (canale 2), non dalla copia
   installata.
+- `scripts/curate-page` si comporta come i cinque audit: gira contro un tuo repository, e il
+  piano e il repo di destinazione sono suoi argomenti. Il percorso con cui la skill lo invoca lo
+  risolve da sé, dalla propria directory.
 
 ### Canale 2 — clone diretto
 
 ```sh
 git clone git@github.com:meridianoai/kb-kit.git
 # Codex e gli host dello standard aperto: nessun gesto, se si lavora dentro il clone.
-# Per averle disponibili ovunque, il gesto per-utente, con ENTRAMBE le skill:
+# Per averle disponibili ovunque, il gesto per-utente, con tutte e tre le skill:
 KIT=~/percorso/del/clone-kb-kit
 for r in ~/.claude/skills ~/.agents/skills; do
   mkdir -p "$r"
   ln -sfn "$KIT/skills/llm-wiki-ingest" "$r/llm-wiki-ingest"
   ln -sfn "$KIT/skills/llm-wiki-triage" "$r/llm-wiki-triage"
+  ln -sfn "$KIT/skills/llm-wiki-curate" "$r/llm-wiki-curate"
 done
 # La verifica: che l'agente la TROVI, non che il link ci sia.
 for r in ~/.claude/skills ~/.agents/skills; do
-  for s in llm-wiki-ingest llm-wiki-triage; do
+  for s in llm-wiki-ingest llm-wiki-triage llm-wiki-curate; do
     [ -r "$r/$s/SKILL.md" ] && echo "$r/$s: trovata" || echo "$r/$s: NON trovata"
   done
 done
@@ -153,10 +160,10 @@ Su un clone con `core.symlinks=false` (tipicamente Windows senza il permesso per
 i percorsi di scoperta di sopra si rompono: è un limite noto, non misurato oltre a questo.
 
 Un effetto che vale la pena sapere: **.claude-plugin/plugin.json** non è inerte per Codex, che lo
-legge e usa il suo `name` come spazio dei nomi — le due skill compaiono come `kb:llm-wiki-ingest`
-e `kb:llm-wiki-triage` da qualunque cwd, anche fuori dal clone, per il solo fatto che il clone
-esista e il gesto sopra sia stato fatto. Su Claude Code, che le carica come skill utente, restano
-senza prefisso.
+legge e usa il suo `name` come spazio dei nomi — le tre skill compaiono come `kb:llm-wiki-ingest`,
+`kb:llm-wiki-triage` e `kb:llm-wiki-curate` da qualunque cwd, anche fuori dal clone, per il solo
+fatto che il clone esista e il gesto sopra sia stato fatto. Su Claude Code, che le carica come
+skill utente, restano senza prefisso.
 
 ### Cowork
 

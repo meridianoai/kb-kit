@@ -6,8 +6,9 @@ viaggiano con questo repository, per una scelta di perimetro dichiarata, non per
 rotto.
 
 A chi serve: a chi ha del materiale nello strato 0 di un function repo e deve produrne il
-documento curato, e non trova nessuno strumento che lo faccia. È la tappa 6 del percorso di
-`docs/guide.md`, ed è il punto in cui il kit chiede un gesto a mano.
+documento curato. È la tappa 6 del percorso di `docs/guide.md`. Il gesto si può eseguire a
+mano, passo per passo, come questa pagina lo descrive; oppure farselo proporre dalla skill di
+cura, che lo esegue senza scrivere niente prima che tu abbia confermato il piano.
 
 **La convenzione sui comandi.** Dove le righe qui sotto scrivono `<kit>`, quello è il percorso di
 un **clone git di questo repository** (il canale 2 dell'installazione, descritto nel README di
@@ -133,6 +134,10 @@ se aprirlo.
 - **`VOCE MORTA`** — una voce dell'indice che nomina una pagina che non è un file versionato del
   repo. È il rimando a una pagina che non esiste.
 
+Perché `index-audit` veda la pagina nuova, il suo prefisso va dichiarato in `.index-rules` — e il
+prefisso **non è ricorsivo**: una pagina dentro una sottocartella resta fuori dal perimetro, non
+«pulita».
+
 C'è un terzo esito che **non** è un difetto: **`VUOTO`** su un indice è un overlay inizializzato e
 mai popolato, esce con codice 0, ed è uno stato legittimo. Resta scritto perché «nessun rilievo»
 non si legga come «ho guardato e va bene».
@@ -184,7 +189,8 @@ mostrare la forma: nomi, percorsi e contenuti non vengono da nessuna istanza rea
 
 4. la voce di journal, in coda a log.md
    ## [2026-03-05] finding | Due pensiline su sei hanno il drenaggio sottodimensionato
-   Derivato dal verbale di collaudo in _raw/. La pagina la mantiene chi tiene la linea nord.
+   Derivato dal verbale di collaudo in _raw/. La pagina la mantiene Anna Ferri, che tiene la
+   linea nord.
 ```
 
 Tre cose da notare, e sono quelle che l'esempio esiste per mostrare. Il nome del file curato parla
@@ -232,6 +238,12 @@ Tre strumenti del kit non portano dentro nessuna conoscenza di dominio: la chied
 file che stanno nella sua radice. Sono `.frontmatter-rules` (quali chiavi il frontmatter deve
 portare), `.index-rules` (dove sta l'indice e quali file sono sue pagine) e `.deixis-rules` (quali
 cartelle sono strato curato). Il template ne spedisce una versione iniziale per ciascuno.
+
+**A differenza del prefisso di `.index-rules` (passo 4), l'area che `.deixis-rules` dichiara è
+ricorsiva**: una sottocartella di un'area dichiarata ne fa parte. Il `<glob>` di
+`.frontmatter-rules` ha la stessa sintassi vista al passo 3, quella di un file di esclusione di
+git. Su nessuno dei function repo reali una di queste due dichiarazioni esisteva ancora prima che
+la skill di cura le proponesse.
 
 **Un codice 3 non è un pass**: vuol dire che il file di regole manca, o che c'è e non dichiara
 nessuna regola, cioè che non è stato guardato niente. Un controllo che evapora in silenzio si legge
@@ -295,11 +307,34 @@ human**, quindi il gate può dare `PASS` e il merge resta di chi possiede il rep
 ostacolo: è la conseguenza del fatto che questo strato è l'unico in cui un file afferma qualcosa
 per conto del repo.
 
+## Farselo proporre dalla skill di cura
+
+Gli otto passi qui sopra restano la specifica: la skill `llm-wiki-curate` li esegue, non li
+sostituisce. È una skill engine, installata per-utente come quella di triage, ed è
+**propose-first**: mostra il piano — la pagina, la voce di indice con la sezione dell'`index.md`
+in cui va a finire, la voce di journal, e le righe di regole che presidiano l'area nuova — come un
+file, e non scrive niente finché tu non lo confermi. Confermare con correzioni vuol dire editare
+quel file.
+
+Solo dopo la conferma lo strumento che la skill invoca, `scripts/curate-page`, scrive i byte del
+piano con il gesto esplicito `--apply`: senza, si ferma all'anteprima. **Non committa**: il commit
+sul branch di persona resta un gesto tuo, come nel triage.
+
+I suoi esiti sono quattro: **0** il piano regge, scritto se hai passato `--apply`; **1** il piano
+non regge (una destinazione fuori dallo strato curato dichiarato, una pagina che esiste già, una
+voce di indice che finirebbe fuori dalla sua sezione, un'area senza le righe che la presidiano e
+senza un rinvio esplicito, fra gli altri); **2** un problema d'uso, d'ambiente, o un albero di
+lavoro sporco; **3** NON HO GUARDATO, quando il repo non dichiara niente su cui misurare.
+
+**Il 3 di `curate-page` senza `--apply` è il terzo caso in cui un 3 è lo stato giusto**, accanto ai
+due che il passo 7 elenca (`index-audit` su un repo senza overlay, `deixis-audit` su un repo appena
+istanziato): l'anteprima è riuscita, il piano si legge, e ciò che manca sono le dichiarazioni che
+la voce di regole del piano propone.
+
 ## Che cosa questa versione del kit non porta
 
-**Una skill che esegua la cura non esiste.** Il gesto descritto in questa pagina si esegue a mano, e
-nessuno strumento del kit lo propone: il kit spedisce i criteri, i formati e i controlli, non il
-gesto.
+**Che cosa la skill di cura non fa, ed è il confine vero rimasto.** Non lancia il gate, non
+scrive il watermark, non tocca lo strato 0, non committa.
 
 **Il ritmo con cui si rifanno questi controlli** — dopo ogni giro di triage, a cadenza fissa, dopo
 un aggiornamento del kit — non è di questa pagina: sta in `docs/maintenance.md`, e la frequenza

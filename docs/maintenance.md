@@ -143,9 +143,6 @@ legame fra i due documenti.
 **Nessuno strumento consolida due pagine sullo stesso soggetto, né rigenera un indice** a partire
 dalle pagine che ci sono.
 
-**Nessuna skill esegue la cura.** Il gesto sta in `docs/curation.md` e si esegue a mano: il kit
-spedisce i criteri, i formati e i controlli, non il gesto.
-
 ## Dove sta il perché
 
 Il perché di queste scelte sta nelle decisioni di progettazione del repository di sviluppo del

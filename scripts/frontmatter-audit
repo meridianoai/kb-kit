@@ -1042,12 +1042,20 @@ def glob_re(pat):
 
 
 
-def leggi_regole(path):
+def leggi_regole(path, tool="frontmatter-audit"):
     """[(glob, direttiva, argomenti, riga)], oppure esce 2 dicendo cosa non ha capito.
 
     Una regola che non si legge non si salta: un file di regole in parte ignorato produce
     un perimetro piu' piccolo di quello dichiarato, cioe' meno rilievi, cioe' il verde che
-    questo strumento esiste per non dare."""
+    questo strumento esiste per non dare.
+
+    `tool` e' il nome che le cinque diagnosi si mettono davanti, e ha un default perche' il
+    chiamante normale e' questo strumento. Lo passa diverso chi riusa questa funzione da un
+    altro script del kit - `curate-page` legge lo stesso `.frontmatter-rules` per sapere
+    quali chiavi una pagina nuova deve portare - e senza il parametro una diagnosi su un
+    piano rifiutato direbbe `frontmatter-audit:` mentre a parlare e' un altro comando, cioe'
+    manderebbe chi legge a cercare il difetto nel posto sbagliato. Sono CINQUE e non quattro:
+    la sesta occorrenza di `esci_uso(` nell'intervallo sta dentro un commento."""
     regole = []
     try:
         with open(path, encoding="utf-8") as fh:
@@ -1058,8 +1066,8 @@ def leggi_regole(path):
         # vuol dire "ho trovato dei rilievi". E' il difetto che il commento di `esci_uso()`
         # dichiara di non voler rispedire, nella funzione accanto a cui quel commento sta
         # (rilievo di una lente).
-        esci_uso("frontmatter-audit: .frontmatter-rules non si legge (%s: %s)"
-                 % (e.__class__.__name__, e))
+        esci_uso("%s: .frontmatter-rules non si legge (%s: %s)"
+                 % (tool, e.__class__.__name__, e))
     else:
         for n, riga in righe:
             m = COMMENTO.search(riga)
@@ -1069,19 +1077,20 @@ def leggi_regole(path):
             if not campi:
                 continue
             if len(campi) < 3:
-                esci_uso("frontmatter-audit: .frontmatter-rules:%d: servono almeno "
-                         "<glob> <direttiva> <argomento>: %s" % (n, una_riga(riga.strip())))
+                esci_uso("%s: .frontmatter-rules:%d: servono almeno "
+                         "<glob> <direttiva> <argomento>: %s"
+                         % (tool, n, una_riga(riga.strip())))
             glob, direttiva, argomenti = campi[0], campi[1], campi[2:]
             if direttiva not in DIRETTIVE:
-                esci_uso("frontmatter-audit: .frontmatter-rules:%d: direttiva sconosciuta "
+                esci_uso("%s: .frontmatter-rules:%d: direttiva sconosciuta "
                          "'%s' (le sole sono: %s)"
-                         % (n, una_riga(direttiva), ", ".join(DIRETTIVE)))
+                         % (tool, n, una_riga(direttiva), ", ".join(DIRETTIVE)))
             if "[" in glob or "]" in glob:
-                esci_uso("frontmatter-audit: .frontmatter-rules:%d: le classi di caratteri "
-                         "non sono modellate in un glob: %s" % (n, una_riga(glob)))
+                esci_uso("%s: .frontmatter-rules:%d: le classi di caratteri "
+                         "non sono modellate in un glob: %s" % (tool, n, una_riga(glob)))
             if direttiva == "enum" and len(argomenti) < 2:
-                esci_uso("frontmatter-audit: .frontmatter-rules:%d: `enum` vuole la chiave "
-                         "e almeno un valore lecito" % n)
+                esci_uso("%s: .frontmatter-rules:%d: `enum` vuole la chiave "
+                         "e almeno un valore lecito" % (tool, n))
             regole.append((glob, direttiva, argomenti, n))
     return regole
 

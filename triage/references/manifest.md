@@ -95,11 +95,12 @@ e stanno nella sua voce.
   `_raw/` alla radice del tier è il default che il kit spedisce, non l'unico valore ammesso, e
   un function repo che tiene gli originali accanto al dominio che descrivono non sta divergendo.
   Il campo va qui, accanto a `curated` e `agent_writable`, che dichiarano già fatti gemelli
-  per-repo; se non c'è ancora è perché la strada con cui gli strumenti lo leggerebbero non è
-  aperta — `scripts/review-gate` gira **dentro** un function repo, e `triage.json` per
-  convenzione sta un livello sopra, nella root dell'umbrella. Finché quella strada non c'è vale
-  il default, e un'istanza che lo sposta lo dichiara nel proprio `CLAUDE.md` sapendo che gli
-  strumenti continuano ad assumere `_raw/`: lo scarto è dichiarato, non subito.
+  per-repo. Il campo non c'è ancora, e la ragione non è più che la strada non esista: la skill di
+  cura, e lo strumento che invoca, risalgono a `triage.json` un livello sopra la radice del
+  function repo.
+  Finché il campo non c'è vale il default `_raw/`, e un'istanza che lo sposta lo dichiara nel
+  proprio `CLAUDE.md` sapendo che gli strumenti continuano ad assumere `_raw/`: lo scarto è
+  dichiarato, non subito.
   Che `_raw/` compaia dentro `agent_writable` non è quella dichiarazione: lì è un path che
   un agente può scrivere, non una dichiarazione di dove stia lo strato 0.
   (La regola viene dall'ADR 0009 del kit, che come l'ADR 0005 non viaggia con questa skill: è
