@@ -1,0 +1,236 @@
+# Un'organizzazione: umbrella, repo per funzione, quanti e quando
+
+Alcuni riferimenti di questa pagina puntano a materiale del repository di sviluppo del kit
+(decisioni di progettazione, registro completo delle modifiche, quaderno di lavorazione): non
+viaggiano con questo repository, per una scelta di perimetro dichiarata, non per un rimando
+rotto.
+
+A chi serve: a chi sta per aprire i repo di un'organizzazione e non sa quanti, e a chi due anni
+dopo deve decidere se una funzione nuova merita un repo suo invece di una cartella dentro un repo
+che esiste già. È la tappa 2 del percorso di `docs/guide.md`, e la tappa 1 — `docs/model.md` — si
+legge prima, perché il criterio di questa pagina dipende da quel modello.
+
+## La forma: un handbook più un repo per funzione
+
+Un'organizzazione istanziata con questo kit è **un umbrella più N function repo**.
+
+L'**umbrella** è l'handbook dell'org: struttura, convenzioni, mappa dei repo, profilo
+dell'organizzazione, access matrix. Lo clona chiunque sia onboardato, e per questo non tiene
+**nessun segreto** e non ha overlay: è handbook e basta.
+
+Ogni **function repo** è **self-contained**: il contenuto della funzione, l'harness con cui lo si
+lavora — gli script in `tools/`, le credenziali, la skill di ops — stanno tutti lì dentro. Chi
+lavora su una funzione sola clona quel repo e ha tutto, senza vedere le altre. È la proprietà che
+rende il repo l'unità di consegna: un function repo si può dare a qualcuno da solo.
+
+Dentro ciascuno stanno i **tre strati** — gli originali, il contenuto curato, l'overlay che linka
+i primi due — e chi li vuole per esteso li trova in `docs/model.md`, con chi scrive in ciascuno.
+Qui basta sapere che l'overlay è **per function repo**: i riferimenti che escono da un repo sono
+**seam espliciti**, nella forma `repo + percorso`, e non esistono wikilink che attraversino due
+repo. Il perché sta in `docs/model.md`, sezione «I repo sono i muri del grafo».
+
+## Perché i function repo sono cloni annidati e non submodule
+
+Si clona **prima l'umbrella**, poi ogni function repo **dentro** quella cartella, e il
+`.gitignore` dell'umbrella porta una riga per ciascuno. La ragione che il kit dichiara è una riga
+sola, nel commento di quel `.gitignore`: ognuno gestisce il proprio stato.
+
+La conseguenza che la rende necessaria si può affermare perché è meccanica. Il confine
+dell'accesso è il repo: una persona clona l'umbrella più i soli function repo a cui ha diritto. Un
+legame versionato dall'umbrella verso ogni function repo nominerebbe, **dentro il repo che tutti
+clonano**, anche i repo che quella persona non può leggere.
+
+**Il kit non porta una motivazione di progettazione contro i submodule; porta le tre conseguenze
+operative, e sono quelle che servono** quando si apre per la prima volta un albero di cloni
+annidati:
+
+- un `git pull` nell'umbrella **non tocca** i function repo: ognuno si aggiorna per conto suo
+  (`templates/org-annex/umbrella/clone-update.md`, § 1);
+- vedere una cartella ignorata dentro un repo, qui, **è normale** e non è un clone sbagliato;
+- `git submodule update` **non serve e non fa niente**.
+
+Le ultime due stanno nel passo 1 dell'`onboarding.md` che ogni istanza materializza, cioè nel file
+che legge chi arriva.
+
+La motivazione *di progettazione* — perché questa forma invece dei submodule — nel kit non c'è, e
+questa pagina non la inventa: è un confine dichiarato, e le quattro righe che nel perimetro
+spedito nominano i submodule sono tutte e quattro dichiarative.
+
+## Quante case servono: tre condizioni, e una sola obbliga
+
+Questa è la domanda che costa se la si risponde male, perché si risponde una volta e poi ci si
+convive. Il testo che comanda sta in `templates/org-annex/README.md`, sezione «Quante case
+servono, e come si decide»; qui c'è che cosa dice e come lo si applica.
+
+**Il numero giusto è il minimo che soddisfa tre condizioni**, e non uno per categoria di
+framework. Le tre sono le sole per cui valga la pena **esaminare** un repo nuovo: un
+**proprietario** diverso, un'**audience** diversa, un **regime** diverso (un'altra soglia di
+sensibilità, una consegna separata). Se non ne cambia nessuna la domanda non si pone: la casa è
+una **cartella** dentro un repo che esiste già, costa zero e non spezza il grafo.
+
+**Le tre non sono simmetriche, ed è la riga che decide.** Proprietario e regime li regge anche una
+cartella: chi mantiene una sottocartella lo si dichiara, e un pattern di `.gitattributes` cifra un
+percorso e non un repo. L'audience no, perché git concede accesso **per repo**: due materiali che
+devono essere visti da due insiemi di persone diversi non possono stare nello stesso repo,
+qualunque cosa dica la loro collocazione dentro di esso. Quindi l'audience è l'unica delle tre che
+**obbliga** ad aprire un repo; le altre due sono ragioni per valutarlo, non per farlo.
+
+**Il costo dei due errori non è lo stesso, e nessuno strumento segnala nessuno dei due.** Un repo
+di troppo è un muro nel grafo — il meccanismo lo spiega `docs/model.md` — e uno di meno è un
+perimetro che mente.
+
+**Il volume non è fra le tre**, ed è la trappola in cui cade per prima l'analisi che si mette a
+contare i file. Un materiale voluminoso può essere lo specchio di un sistema che ha già il proprio
+record altrove, e allora non giustifica niente, perché non deve nemmeno entrare: se qualcosa debba
+entrare affatto è una domanda che viene prima di questa, e la porta il blocco «Ingresso di
+materiale» del `CLAUDE.md` di function repo.
+
+**Un framework di processo serve come vocabolario, non come unità di partizione.** Ancorare i nomi
+a uno standard ha due vantaggi reali — un confine contestato si discute contro un riferimento
+invece che contro un'opinione, e chi arriva riconosce le categorie senza che gliele spieghino — e
+quello che non fa è dire quante case aprire. Chi partiziona con quello e basta **sovra-partiziona
+per costruzione**: tredici categorie applicate a un'azienda di tre persone producono confini che
+esistono nel framework e non nell'azienda.
+
+**Quando due funzioni restano candidate le domande sono due, e l'ordine conta.**
+
+1. *Quale funzione smette di funzionare se questo materiale sparisce?* Se la risposta è «nessuna,
+   ma sarebbe un peccato», è **contesto** e non materiale di quella funzione.
+2. *Nessuna risponde?* Ci si ferma e si apre una decisione, invece di depositare «intanto» nel
+   repo più vicino. Un file entrato nel repo sbagliato resta nella history di quel repo, e l'unica
+   uscita è ricrearlo altrove lasciando l'originale dov'era.
+
+## Il nome di una funzione si prova contro due vocabolari
+
+Il primo vocabolario è quello del **mestiere**, e dà i candidati; il secondo è quello del
+**dominio dell'istanza**, e ha diritto di veto: un nome perfetto nel primo può essere già occupato
+nel secondo. È l'avvertenza che un elenco di nomi spedito senza contesto non può portare, e chi ne
+ha più bisogno è proprio l'istanza il cui dominio collide, perché se ne accorgerà quando il repo
+ha già una history.
+
+Il caso che il kit riporta sta sulla categoria commerciale, e quello che vale non è il nome
+scelto: è **come** i due candidati migliori sono caduti.
+
+- Il primo è caduto per una **collisione esterna**. Aveva la provenienza migliore sulla carta, e
+  nell'ambito in cui una SaaS vende quella parola indica un **segmento di mercato**: un repo così
+  chiamato si sarebbe letto come «il team che vende alle piccole imprese».
+- Il secondo è caduto per una **collisione interna**, ed è il caso più istruttivo perché la
+  provenienza ce l'aveva anche migliore: è inutilizzabile in un'istanza il cui prodotto è la
+  gestione di interventi sul campo, dove quella parola è già vocabolario di dominio.
+
+**Una provenienza si scrive con la fonte e la data, o non è una provenienza**: «l'handbook di una
+nota azienda» non è verificabile, quindi è un'opinione con un testimone. Le due provenienze per
+esteso stanno nella sezione citata sopra.
+
+**Il set di default ha una voce sola, ed è voluto.** Le altre non le ha misurate nessuna istanza,
+e un elenco scritto a tavolino sarebbe l'unica parte di questo kit che nessuno può smentire: una
+voce entra lì quando un'istanza chiude la scelta di un nome con le sue alternative scartate e la
+loro provenienza.
+
+## Aprirne uno due anni dopo
+
+La domanda si pone allo stesso modo del primo giorno — le tre condizioni, e solo l'audience
+obbliga — ma c'è una cosa in più da rileggere.
+
+**Quante funzioni servano dipende dallo stadio dell'org, non dalla sua dimensione.** Con un
+prodotto solo la strategia di prodotto è la strategia dell'azienda, e un repo a parte per la
+strategia non ha oggetto. **Con due oggetti da far crescere quella conclusione cade**, e il repo
+che prima non aveva oggetto ce l'ha. È la condizione da rileggere quando l'org cambia stadio:
+senza, la domanda torna ogni sei mesi e ogni volta si risponde da capo.
+
+## Il perimetro si dichiara nel repo, non solo nell'handbook
+
+Ogni function repo dichiara il proprio perimetro nel proprio `CLAUDE.md`, e la dichiarazione porta
+**due elenchi**: che cosa il repo copre, e che cosa non copre. **Il secondo è quello che serve**,
+perché nomina il repo che tiene ciascuna cosa esclusa: dire che cosa un repo copre lo sa fare
+chiunque, dire dove va a finire ciò che non copre è quello che impedisce di depositare lì per
+comodità.
+
+**Perché sta in quel file e non nell'handbook**, ed è una ragione meccanica: il reviewer del
+review gate ha davanti il `CLAUDE.md` del repo in review e non l'handbook dell'org, quindi è
+l'unico posto in cui una riga di perimetro diventa **citabile**. Senza, un diff che porta
+materiale fuori perimetro si contesta solo con un'impressione, e un'impressione non regge contro
+un verdetto.
+
+Il testo che comanda sta in `templates/org-annex/function-repo/CLAUDE.md`, sezione «Perimetro»;
+nell'istanza lo stesso testo vive nel `CLAUDE.md` di ciascun function repo, e i due elenchi si
+riscrivono lì.
+
+## L'access matrix: che cos'è, e che cosa decide
+
+È la tabella dell'umbrella che incrocia **ruoli, function repo e servizi**, e si compila **prima**
+di collocare qualunque credenziale condivisa. Compilarla dopo vuol dire aver già deciso senza il
+criterio.
+
+La legenda ha tre caselle: `rw` è clone più chiave di cifratura, `r` è clone senza chiave (o con
+una chiave parziale), `-` è nessun accesso.
+
+**La regola access-lattice**: una credenziale usata da più funzioni vive nel repo **meno
+privilegiato** fra quelli la cui audience la usa. Collocarla nel più privilegiato costringerebbe a
+dare quella chiave a chi la credenziale gli serve e il resto del repo no.
+
+**Il registro dei key holder è una sezione obbligatoria**, e la ragione è che lo strumento di
+cifratura registra **fingerprint, non persone**: in `.git-crypt/keys/` ci sono file nominati con
+il fingerprint, e l'associazione con la persona esiste solo nella keyring di chi ha eseguito il
+comando che l'ha concessa. Senza quella tabella, a un offboarding non sai quale chiave togliere.
+Si aggiorna nello stesso momento in cui una chiave si aggiunge o si toglie, non dopo.
+
+**Lo UID della chiave è solo un'etichetta**: git-crypt identifica per fingerprint, quindi una
+chiave generata con un indirizzo personale va bene. L'email che conta è quella del **committer**,
+che finisce nella history e si configura per-clone.
+
+**Le credenziali derivate** hanno la loro riga di collocazione nello stesso file: una credenziale
+di servizio sta in `credentials/` del repo che la usa, i segreti genuinamente org-wide stanno nel
+repo di back-office, e l'umbrella non ne tiene nessuno. Con un caveat che vale la pena leggere
+prima di averne bisogno: se un repo con segreti avrà key holder esterni, quelle credenziali vanno
+sotto una **named key**.
+
+**Il gesto di concedere e togliere una chiave non è qui**: è `docs/encryption.md`, che porta anche
+i due casi della chiave e che cosa vuol dire davvero revocare.
+
+## Il come: la guida di istanziazione, per nome e numero
+
+Gli otto passi dell'istanziazione stanno in `templates/org-annex/README.md`, sezione «Passi di
+istanziazione», e questa pagina non li ricopia. Vale la pena nominare per numero quelli che questa
+pagina ha appena motivato:
+
+- **passo 1** — creare i repo remoti e le **quattro label di stato** su ognuno: le label non si
+  propagano fra repo, e un repo nuovo nasce senza;
+- **passo 2** — i cloni annidati, nell'ordine detto sopra;
+- **passo 3** — copiare i template e sostituire i placeholder, con la distinzione fra i
+  placeholder che sostituisci tu e quelli che **devono restare** perché li riempie chi legge;
+- **passo 6** — compilare l'access matrix, inclusa la tabella dei key holder;
+- **passo 8** — l'onboarding delle persone, due documenti per due audience.
+
+La condizione che dice quando il giro è finito è una sola, e si esegue dalla radice di ogni repo
+dell'istanza:
+
+```sh
+python3 <kit>/scripts/template-check .
+```
+
+Fino a `0 divergenze`. La riga di riepilogo porta anche quanti **placeholder** restano da
+verificare, e su un'istanza appena nata non sono zero: sono i segnaposto che il template lascia
+apposta a chi legge.
+
+**La prova a secco toglie la paura del primo giro**, e vale la pena nominarla: non serve creare
+niente di reale, `git init --bare` in una directory temporanea fa da remote e il resto della guida
+vale identico.
+
+## Che cosa questa versione del kit non porta
+
+**Nessuno strumento propone la partizione, né misura se quella che hai è sbagliata.** Gli
+eseguibili che il kit spedisce guardano altro — i riferimenti, il frontmatter, l'indice, i
+deittici, l'allineamento col template, il gate — e nessuno di loro guarda quanti repo hai aperto.
+La decisione è di chi possiede l'istanza, e quello che il kit spedisce è il criterio.
+
+**Un set di funzioni di default non esiste**, e la tabella che lo porterebbe ha una voce sola per
+decisione dichiarata, non per lavoro lasciato a metà.
+
+## Dove sta il perché
+
+Il perché di queste scelte sta nelle decisioni di progettazione del repository di sviluppo del
+kit, che non viaggiano con questo repository: `adr/0002-multi-person-distribution.md`
+(l'organizzazione multi-persona, il function repo self-contained, il doppio gate per repo),
+`adr/0001-architettura-llm-wiki.md` (i tre strati e la topologia) e
+`adr/0004-harness-taxonomy.md` (dove vive l'harness, e le tre specie di credenziali).

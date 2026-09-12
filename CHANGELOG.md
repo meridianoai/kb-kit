@@ -14,6 +14,45 @@ come si verifica di essere arrivati.
 **Questo file parte dal primo rilascio di questo repository**, e non è una perdita: quello che è
 successo prima è già dentro i file che hai in mano. Le versioni sono quelle di `.kb-kit-source`,
 non le date di lavorazione del kit.
+## 2026-09-12 (centodiciassettesimo giro: la guida del kit si completa)
+### La guida del kit adesso copre anche l'impianto e la vita dell'istanza
+
+**ISTANZE (manuale)**, e non c'è nessun file da copiare: un `git pull` basta. Il giro precedente
+aveva portato in `docs/` l'uso quotidiano della kb — i tre strati, come un file entra e diventa
+conoscenza, come si deriva una pagina curata, le parole del kit. Restava fuori tutto il resto:
+come si organizzano i repo di un'organizzazione e perché, come funziona la cifratura dai due lati,
+come si configura la pipeline che costruisce il grafo su una kb costruita col template, come si
+ospita un'istanza su un server perché i giri partano da soli, e con che ritmo si rifà la
+manutenzione. Da questo giro sta in cinque documenti nuovi: `docs/organization.md`,
+`docs/encryption.md`, `docs/ingestion.md`, `docs/hosting.md` e `docs/maintenance.md`.
+
+**Che cosa devi rifare nei tuoi repo: niente.** Nessun blocco normativo nuovo, nessun documento
+derivato indietro, nessuna riga da aggiungere a mano: su un'istanza allineata
+`scripts/template-check` continua a rispondere `0 divergenze`, e risponderebbe così anche se
+questo giro non fosse mai esistito. È la ragione per cui la voce è marcata `(manuale)`: non c'è
+nessun file su cui lo strumento possa dire MANCA o DIVERGE, quindi senza quella marcatura non ti
+arriverebbe per nessuna strada.
+
+**Che cosa conviene leggere, e in che ordine.** `docs/guide.md`, che è l'indice del resto: il suo
+elenco porta dieci documenti invece di cinque, la tabella «Quale strumento, e quando» risponde a
+quattro situazioni in più — decidere quanti repo aprire, concedere o togliere a qualcuno l'accesso
+ai file cifrati, ogni quanto rifare i controlli, far partire i giri da soli su un server (tre righe
+nuove, e la quarta è la riga dello scheduler riscritta) — e la sezione
+«Che cosa questa versione del kit non copre» si è accorciata di due voci, perché quelle due
+domande adesso hanno una risposta. Da lì si scende al documento che serve.
+
+**Tre cose che scoprirai se cabli la pipeline sotto uno scheduler**, e che stanno con la loro
+meccanica in `docs/hosting.md` e `docs/ingestion.md`:
+
+1. **Il clone su cui gira il job va sbloccato.** Su un clone bloccato il primo file di un dominio
+   cifrato è un blob binario, e il giro non si ferma con un messaggio: muore con un traceback.
+2. **La cartella di stato della pipeline va aggiunta al `.gitignore` del function repo.** Il
+   `.gitignore` che il template spedisce non la contiene, quindi dopo il primo giro il working
+   tree risulta sporco e il review gate si rifiuta di partire.
+3. **Il job scrive su un branch suo**, e il merge in `main` lo fa una persona passando dal gate.
+   Spingere diritto su `main` chiederebbe di saltare il gate proprio sui commit che il gate
+   classifica come human.
+
 ## 2026-09-11 (centosedicesimo giro: la guida d'uso del kit)
 ### La guida d'uso del kit vive in `docs/`, e i tuoi repo ne ricevono il rimando
 

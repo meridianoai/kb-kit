@@ -16,9 +16,13 @@ viaggiano fin qui, e da questo repository non c'è modo di dedurne l'esistenza.
 - **docs/guide.md** — la guida d'uso: da dove si comincia, il percorso in ordine, e quale
   strumento si prende in mano in quale situazione. Se non sai da quale file partire, è questo.
 - **docs/updating.md** — il giro completo per aggiornare un'istanza quando kb-kit cambia.
-- `docs/model.md`, `docs/flow.md`, `docs/curation.md`, `docs/glossary.md` — il modello a tre
-  strati, come un file entra e diventa conoscenza, come si deriva una pagina curata, e il
-  glossario dei termini che il kit usa.
+- `docs/model.md`, `docs/flow.md`, `docs/curation.md`, `docs/glossary.md` — usare la kb: il
+  modello a tre strati, come un file entra e diventa conoscenza, come si deriva una pagina
+  curata, e il glossario dei termini che il kit usa.
+- `docs/organization.md`, `docs/encryption.md`, `docs/ingestion.md`, `docs/hosting.md`,
+  `docs/maintenance.md` — impiantarla e tenerla viva: come si organizzano i repo di
+  un'organizzazione, la cifratura dai due lati, la pipeline che costruisce il grafo, come si
+  ospita un'istanza su un server, e con che ritmo si rifà la manutenzione.
 - `docs/adoption.md`, `docs/gate.md`, `docs/onboarding-owner.md` — come adottare il kit su un
   albero che esisteva prima, come funziona il review gate, come si fa onboarding lato owner.
 - `ontology/ontology.md` — tipi di nota, relazioni tipizzate, allineamento schema.org/SKOS/FOAF,

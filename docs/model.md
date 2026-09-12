@@ -76,13 +76,8 @@ repo)», e vale la pena guardarci prima di applicare questa definizione a una ri
 motore di ingestion o di un banco di test.
 
 **La conseguenza sul numero di repo.** Ogni repo è un muro nel grafo: un punto dove
-l'indicizzazione si ferma. Il numero giusto è il **minimo** che soddisfa tre condizioni — un
-proprietario diverso, un'audience diversa, un regime diverso — e le tre non sono simmetriche.
-Proprietario e regime li regge anche una cartella dentro un repo che esiste già: chi mantiene una
-sottocartella lo si dichiara, e un pattern di cifratura copre un percorso, non un repo.
-L'**audience** no, perché git concede accesso per repo. Quindi l'audience è l'unica delle tre che
-**obbliga** ad aprire un repo; le altre due sono ragioni per valutarlo. Un repo di troppo è un muro
-nel grafo, uno di meno è un perimetro che mente.
+l'indicizzazione si ferma. Un repo di troppo è un muro in più, uno di meno è un perimetro che
+mente; quante case aprire, e con quale criterio si decide, lo dice `docs/organization.md`.
 
 ## Che cosa vede una sessione
 

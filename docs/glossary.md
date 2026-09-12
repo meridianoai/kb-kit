@@ -23,7 +23,7 @@ funzioni: il repo **meno privilegiato** fra quelli la cui audience la usa. *Dove
 
 **audience** — l'insieme di persone che può vedere un materiale. È l'unica delle tre condizioni che
 **obbliga** ad aprire un function repo, perché git concede accesso per repo. *Dove vive nel kit*:
-`templates/org-annex/README.md`, e `docs/model.md`.
+`templates/org-annex/README.md`, e `docs/organization.md`.
 
 **blocco normativo** (`kit:normativo`) — le righe che ogni istanza porta uguali dentro un file che
 per il resto è suo. Uno strumento del kit verifica che siano arrivate, marcatori compresi. *Dove
@@ -91,6 +91,11 @@ vive nel kit*: `ingestion/README.md`, `ingestion/references/pipeline-contract.md
 alla skill di triage quali repo esistono e che cosa ciascuno accetta. *Dove vive nel kit*:
 `triage/references/manifest.md`.
 
+**named key** — una chiave di cifratura **con un nome**, distinta da quella di default, che copre
+un sottoinsieme dei file cifrati di un repo: serve quando un repo con segreti ha key holder che non
+devono vederli tutti. *Dove vive nel kit*: `templates/org-annex/umbrella/access-matrix.md`, e
+`docs/encryption.md`.
+
 **novelty** — la fase deterministica che sta **davanti** al linker: confronta l'impronta di ogni
 unità di materiale con quella del giro precedente e passa al modello solo ciò che è nuovo o
 cambiato. *Dove vive nel kit*: `ingestion/references/pipeline-contract.md`.
@@ -154,6 +159,11 @@ universale: dipende dall'audience di quel repo. *Dove vive nel kit*:
 **staging** (del triage) — la cartella unica nella radice dell'umbrella, ignorata da git, in cui il
 materiale si lascia cadere prima che sia decisa la sua destinazione. *Dove vive nel kit*:
 `templates/org-annex/function-repo/CLAUDE.md`, e `docs/flow.md`.
+
+**staging** (della pipeline) — tutt'altra cosa: l'area di scratch in cui il linker deposita gli
+archi che **propone**, e da cui il verifier li ripesca; il registry non la vede finché il verifier
+non promuove. I due staging non si incontrano mai. *Dove vive nel kit*:
+`ingestion/references/pipeline-contract.md`, e `docs/ingestion.md`.
 
 **strato 0 / 1 / 2** — gli originali immutabili, il contenuto curato, l'overlay. *Dove vive nel
 kit*: `docs/model.md`.

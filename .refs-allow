@@ -3,6 +3,7 @@
 .claude/settings.json                          # esiste nel kit di sviluppo, fuori dal perimetro distribuito
 .claude/skills/org-block/                      # convenzione di layout di un'istanza, descritta nel kit di sviluppo
 .git-crypt/keys/                               # riferimento che il kit di sviluppo dichiara accettato: non e' un file di questo repository
+.git/config                                    # riferimento che il kit di sviluppo dichiara accettato: non e' un file di questo repository
 .git/git-crypt/                                # riferimento che il kit di sviluppo dichiara accettato: non e' un file di questo repository
 .git/hooks/                                    # riferimento che il kit di sviluppo dichiara accettato: non e' un file di questo repository
 .git/info/exclude                              # riferimento che il kit di sviluppo dichiara accettato: non e' un file di questo repository
@@ -11,7 +12,9 @@
 adr/0001-architettura-llm-wiki.md              # esiste nel kit di sviluppo, fuori dal perimetro distribuito
 adr/0002-multi-person-distribution.md          # esiste nel kit di sviluppo, fuori dal perimetro distribuito
 adr/0003-ingestion-engine-e-profili.md         # esiste nel kit di sviluppo, fuori dal perimetro distribuito
+adr/0004-harness-taxonomy.md                   # esiste nel kit di sviluppo, fuori dal perimetro distribuito
 adr/0005-intake-triage.md                      # esiste nel kit di sviluppo, fuori dal perimetro distribuito
+adr/0007-enforcement-boundary.md               # esiste nel kit di sviluppo, fuori dal perimetro distribuito
 adr/0008-curated-layer-standard.md             # esiste nel kit di sviluppo, fuori dal perimetro distribuito
 adr/0009-layer-zero-placement.md               # esiste nel kit di sviluppo, fuori dal perimetro distribuito
 adr/0010-personal-kb-adoption.md               # esiste nel kit di sviluppo, fuori dal perimetro distribuito

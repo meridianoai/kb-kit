@@ -302,8 +302,8 @@ nessuno strumento del kit lo propone: il kit spedisce i criteri, i formati e i c
 gesto.
 
 **Il ritmo con cui si rifanno questi controlli** — dopo ogni giro di triage, a cadenza fissa, dopo
-un aggiornamento del kit — non è scritto in questa versione del kit. Gli strumenti ci sono tutti; la
-sequenza e la frequenza le decide chi mantiene l'istanza.
+un aggiornamento del kit — non è di questa pagina: sta in `docs/maintenance.md`, e la frequenza
+la decide chi mantiene l'istanza su ciò che quella pagina dice.
 
 ## Dove sta il perché
 

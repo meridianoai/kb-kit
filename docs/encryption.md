@@ -1,0 +1,310 @@
+# La cifratura: la tua chiave, quelle degli altri, sbloccare, revocare
+
+Alcuni riferimenti di questa pagina puntano a materiale del repository di sviluppo del kit
+(decisioni di progettazione, registro completo delle modifiche, quaderno di lavorazione): non
+viaggiano con questo repository, per una scelta di perimetro dichiarata, non per un rimando
+rotto.
+
+A chi serve: a chi deve concedere a qualcuno l'accesso ai file cifrati di un repo, a chi deve
+ottenerlo, e a chi deve toglierlo. È il documento che mette in fila il **meccanismo** che i due
+lati eseguono, e che nel kit vive in due file scritti per due audience diverse.
+
+## Che cosa protegge la cifratura, e contro chi
+
+È la domanda da cui si parte, perché decide che cosa si cifra.
+
+Su un repo **privato**, la cifratura protegge da un accesso al **remote** — un forge compromesso,
+un collaboratore aggiunto per errore, un fork. **Non protegge dal team**, che la chiave ce l'ha
+per definizione.
+
+**Il prezzo va nominato prima di decidere**: chi non ha la chiave non legge quel materiale, e
+quindi non può nemmeno triaggiarlo. Cifrare ciò che il team deve leggere paga un costo certo
+contro un rischio che non è quello.
+
+**Il presidio contro la diffusione va dove la diffusione avviene**, cioè alla **pubblicazione** —
+un sito, un'app, un allegato, un dataset consegnato a un servizio esterno — non all'ingresso e non
+a ogni commit.
+
+**La soglia la dichiara ogni function repo nel proprio `CLAUDE.md`**, e non questo kit: quale dato
+personale sia contenuto di lavoro e quale sia materiale che lì non dovrebbe stare dipende
+dall'audience di quel repo, e l'audience la conosce chi la dichiara nell'access matrix. Il testo
+che comanda sta in `templates/org-annex/function-repo/CLAUDE.md`, sezione «Dato personale: la
+soglia di questa org»; nell'istanza lo stesso testo vive nel `CLAUDE.md` di ciascun function repo,
+insieme alla soglia vera di quell'org, che è la parte da adattare.
+
+**Il rimedio per-file esiste, e non obbliga a cifrare una cartella intera**: il suffisso
+`.secret.`, che `.gitattributes` porta come `*.secret.*` e che vale quindi anche sui binari. **Il
+punto finale è parte del suffisso**: `contratto.secret.pdf` è coperto, `contratto.secret` no.
+
+## I due lati, e i due documenti che li eseguono
+
+Concedere e ottenere sono due procedure diverse, ed è per questo che nel kit sono due file:
+
+- **chi concede** segue `docs/onboarding-owner.md`, dieci passi, e resta nel kit perché contiene
+  passi che esegue solo chi detiene le chiavi;
+- **chi arriva** segue l'`onboarding.md` che la sua istanza materializza nell'handbook, passi 4, 5
+  e 7.
+
+Sono due file perché sono **due audience**: chi viene onboardato non ha questo kit, e per la
+regola di audience non può ricevere un rimando a un documento che non possiede.
+
+Questa pagina non sostituisce nessuno dei due: spiega il meccanismo, e dove i due eseguono rimanda
+al passo per numero.
+
+## Generare la propria chiave
+
+Serve una chiave con una **sottochiave di cifratura**, o non è utilizzabile per i segreti.
+
+```sh
+gpg --quick-generate-key "Nome Cognome <tua@email>" default default 2y
+```
+
+I due `default` non sono segnaposto da sostituire: dicono a `gpg` di usare l'algoritmo e l'uso
+che ha come predefiniti, ed è così che nascono insieme la chiave principale e la sottochiave di
+cifratura. Nominare un algoritmo al posto loro — `ed25519 sign`, per esempio — produce una chiave
+che firma e non cifra, e la sottochiave mancante si vede solo alla verifica più sotto.
+
+Il comando chiede una **passphrase**, ed è la stessa che `git-crypt unlock` richiederà su ogni
+clone con segreti: va scelta in modo da ritrovarla. Chiederla presuppone un terminale, e dove non
+c'è — uno script di setup, una sessione senza TTY — `gpg` si ferma con `cannot open '/dev/tty'`
+senza generare niente. La forma per uno script la passa sulla riga di comando:
+
+```sh
+gpg --batch --pinentry-mode loopback --passphrase '<passphrase>' \
+    --quick-generate-key "Nome Cognome <tua@email>" default default 2y
+```
+
+Lasciare vuoto il valore fra le virgolette è una decisione con un costo preciso: la chiave privata
+sul disco non ha nessuna protezione oltre ai permessi del file, e chi lo legge la usa.
+
+La verifica, che deve mostrare una riga `[E]`:
+
+```sh
+gpg --list-keys --with-subkey-fingerprint "tua@email"
+```
+
+Il **fingerprint** che si manda a chi concede è la sequenza di quaranta esadecimali stampata sotto
+`pub`, non l'identificativo corto. La chiave pubblica si esporta così:
+
+```sh
+gpg --armor --export <fingerprint> > chiave-pubblica.asc
+```
+
+**`gpg` e `git-crypt` sono prerequisiti che il tooling non installa**, e la verifica che ci siano
+è che `gpg --version` e `git-crypt --version` rispondano entrambi con un numero. Su Windows
+git-crypt non ha binari ufficiali: o lo si compila, o si lavora dentro WSL, e conviene dirlo a chi
+concede **prima** che conceda.
+
+## Mandarla: due artefatti, due canali
+
+Il file `.asc` e il fingerprint viaggiano su **canali diversi**. Se viaggiano insieme la verifica
+è circolare: si sarebbe verificato che il file corrisponde al fingerprint, non che il fingerprint
+viene dalla persona giusta.
+
+## Concedere: i tre passi di chi detiene le chiavi, e il secondo è quello che si salta
+
+Il repo deve avere una chiave propria prima di tutto questo: `git-crypt init`, dalla radice, e
+**prima** che dentro ci finisca qualunque segreto. È il passo 4 dell'istanziazione, e su un repo
+che una chiave ce l'ha già non si rifà — la sezione «Verificare che un file sia davvero cifrato»
+qui sotto dice perché.
+
+**Verifica prima di usare** (passo 4 di `docs/onboarding-owner.md`). La sottochiave `[E]` deve
+esserci, o il comando che concede fallisce a metà procedura. E il fingerprint si riscontra sul
+canale diverso, che è la metà che rende la verifica una verifica.
+
+**Certifica localmente** (passo 5), perché gpg rifiuta di cifrare verso una chiave non
+certificata:
+
+```sh
+gpg --lsign-key <fingerprint>
+```
+
+Senza questo passo, `git-crypt add-gpg-user` esce **1** con
+`gpg: … There is no assurance this key belongs to the named user`, `Unusable public key` e
+`git-crypt: GPG error: Failed to encrypt`. Con la certificazione lo stesso comando esce 0.
+
+La firma locale **chiede la passphrase e vuole un terminale**: senza, muore con
+`cannot open '/dev/tty'`. Da uno script la forma che regge è
+`gpg --batch --yes --pinentry-mode loopback --passphrase '<passphrase>' --lsign-key <fingerprint>`,
+che esce 0 e avverte che la firma è non esportabile. **Alzare l'ownertrust a *ultimate* per
+evitare la passphrase non è la stessa cosa**: funziona, e afferma qualcosa di molto più largo,
+cioè che quella chiave è autorizzata a validarne altre.
+
+**`--trusted` non è la scorciatoia del passo 5: è la sua cancellazione.** La usage di
+`git-crypt add-gpg-user` lo offre, e salta il rifiuto di gpg. Quello che la firma locale afferma è
+che *quel* fingerprint è di *quella* persona, riscontrato su un canale diverso; con `--trusted`
+quell'affermazione non la fa nessuno.
+
+**Concedi** (passo 6), su ogni repo a cui quella persona ha diritto ai segreti:
+
+```sh
+git-crypt add-gpg-user <fingerprint>
+```
+
+Il comando **crea da solo un commit** — `[main <sha>] Add 1 git-crypt collaborator` — e aggiunge
+`.git-crypt/keys/default/0/<FINGERPRINT>.gpg`. Su un clone con il guard che rifiuta i push su
+`main` quel commit chiede il bypass consapevole, e `docs/onboarding-owner.md` lo dice nel passo
+stesso.
+
+**E `-n` (`--no-commit`) esiste, e cambia che cosa serve dopo**: senza il commit automatico non
+c'è niente da spingere su `main`, quindi la forma che non chiede nessun bypass è quella — si
+committa sul proprio branch e si passa dal gate. Per un **processo** che gira da solo vale l'altra
+strada, perché un commit lo deve fare davvero: è `docs/hosting.md`.
+
+**La conseguenza irreversibile, che è una decisione e non un dettaglio**: da quel momento la
+persona decifra **tutta la history**, non i soli commit successivi. Se il repo contiene materiale
+che non deve vedere, la strada è un altro repo o una **named key**, non la fiducia.
+
+**Registra il key holder subito** (passo 7), nella tabella dell'access matrix: fingerprint,
+persona, UID, repo, data. Se gli hook sono attivi e lo UID della chiave porta un indirizzo del
+dominio dell'org, il privacy guard rifiuta quel commit: si dichiara **una volta per repo** in
+`.kit-tier`, che è committato e vale quindi su ogni clone di ogni persona. Sono due righe, e la
+prima non è facoltativa. **Non si passa a `--no-verify`**: un guard installato che si scavalca per
+abitudine è un guard che non protegge più.
+
+## Sbloccare, dall'altro lato
+
+Dopo `add-gpg-user`, **`git pull` non basta**: serve `git-crypt unlock` nel clone, perché i file
+già scaricati compaiano in chiaro. La verifica è aprire un file cifrato e leggerlo: è il passo che
+trasforma il diritto in accesso.
+
+**Prima della concessione i file cifrati sono blob illeggibili nel working tree**, ed è lo stato
+normale, non un clone rotto. **Non si modificano e non si committano**: senza chiave quello che si
+vede è il contenuto cifrato, e un commit ci scrive dentro il blob alterato, rendendo il file
+illeggibile per tutti, incluso chi ha concesso.
+
+**Dove sta la chiave, e perché il percorso conta.** Da `git-crypt` 0.6 la chiave **di quel clone**
+vive in `.git/git-crypt/`, dentro la directory di git; le versioni precedenti usavano
+`.git-crypt/` nella working tree. Guardare nel posto sbagliato dà un «no» su un clone sbloccato,
+cioè manda a rifare un `unlock` già fatto. Da non confondere con `.git-crypt/keys/`, che è
+un'altra cosa ancora: sono le **chiavi dei key holder**, committate, e ci sono in tutti i cloni.
+Su un clone sbloccato esistono entrambe.
+
+**Una `.gpg` nuova comparsa sotto `.git-crypt/keys/` è un altro key holder**, e non chiede niente
+a chi la vede: `unlock` serve solo se il key holder nuovo sei tu.
+
+## Verificare che un file sia davvero cifrato, e la verifica che non basta
+
+`git check-attr filter -- <file>` legge `.gitattributes` e non sa niente di `.git/config`:
+risponde `git-crypt` anche se git-crypt non è installato, se `init` è fallito o se il clone non è
+sbloccato. È **necessaria e non sufficiente**, e fermarsi lì significa committare segreti in
+chiaro credendo di averli cifrati, in silenzio.
+
+La verifica conclusiva guarda il blob nell'index:
+
+```sh
+git config --get-regexp '^filter\.git-crypt'
+git add <file> && git cat-file -p :<file> | head -c 9
+```
+
+Il primo deve stampare tre righe (`smudge`, `clean`, `required true`): `init` ha davvero girato in
+questo clone. Il secondo deve rispondere `GITCRYPT`, preceduto da un byte nullo. **Il controllo sa
+dire di no**: sullo stesso repo, su un file che il pattern non copre, quei nove byte sono i primi
+nove caratteri del testo in chiaro.
+
+**Il pattern `<domain>/**` che il template porta non si lascia com'è.** Su un function repo appena
+nato non ha con cosa essere sostituito, e non è inerte: matcherebbe una cartella chiamata
+letteralmente `<domain>`. Si cancella la riga e si rimette, una per dominio, quando il primo
+dominio dati esiste davvero.
+
+**`.git-crypt/keys/` c'è solo dove esistono key holder GPG, e la sua assenza non è una diagnosi.**
+Un repo che usa la sola chiave simmetrica — la forma che `docs/hosting.md` consiglia per un server
+— quella cartella non ce l'ha affatto, ed è cifrato lo stesso: `ls -d .git-crypt` risponde «No
+such file or directory», `check-attr` risponde `git-crypt`, il blob nell'index è `GITCRYPT` e
+`git-crypt status -e` elenca il file. **Quindi quell'assenza non autorizza nessun
+`git-crypt init`**: `init` su un repo che ha già una chiave ne genera un'altra, e il contenuto
+cifrato esistente non si decifra più con la chiave che c'era.
+
+**Il caso che costa davvero è un altro**: pattern dichiarati in `.gitattributes` e
+`git cat-file -p :<file>` che risponde **testo in chiaro**. Lì `init` non è girato in questo
+clone, e i file già committati sono in chiaro nella history.
+
+## I due casi della chiave: una per persona, oppure una esportata
+
+**Chiave GPG per persona** — `git-crypt add-gpg-user`. Ogni key holder ha la sua, il repo registra
+il fingerprint, e la tabella dell'access matrix dice a chi appartiene. È la forma per le persone,
+perché il fingerprint le identifica e il registro le rende revocabili sul piano contabile.
+
+**Chiave simmetrica esportata** — `git-crypt export-key <file>`. È un file solo, di 148 byte, in
+modo `600`, che sblocca quel repo a **chiunque lo abbia**: `git-crypt unlock <file>` funziona su
+un clone mai sbloccato, senza nessuna chiave GPG.
+
+**E qui la regola del kit si restringe al suo attore**, perché per una persona e per un processo
+la stessa chiave costa cose diverse:
+
+- per una **persona**, la chiave esportata è un **ponte** e si cancella su entrambi i lati: una
+  chiave in circolazione non si ritira, e il fingerprint di quella persona non la identifica più.
+  È la regola del passo 6 di `docs/onboarding-owner.md`;
+- per un **processo** che gira da solo, il ponte non si può smontare: la chiave resta. È per
+  questo che il suo costo si paga in un altro modo — il file leggibile solo dall'utente del job, e
+  la sola revoca possibile è ruotare la chiave del repo.
+
+**È l'unica eccezione dichiarata** a quella regola, e vale perché l'attore è un processo e non una
+persona. La forma completa, con il resto di quello che un server chiede, è `docs/hosting.md`.
+
+**Quando l'una e quando l'altra**, in una riga: per una persona la chiave GPG; per un processo che
+gira su un server — che una keyring GPG con passphrase non la può usare, perché non ha un
+terminale — la chiave esportata.
+
+**Il vincolo che non dipende da quale delle due si sceglie**: non si consegna la chiave di
+cifratura di un **tier personale** a un'istanza ospitata da terzi, perché farlo dichiara quell'host
+parte del tier. Gli accessi previsti, in ordine di preferenza, sono tre: una vista derivata e
+depurata, prodotta dal nodo che detiene le chiavi; un tool eseguito sul nodo con le chiavi e
+invocato dall'istanza; il clone completo con la chiave, solo su un host la cui superficie è
+consapevolmente accettata come parte del tier.
+
+## Revocare: git-crypt non sa revocare
+
+Non è una limitazione sulla history: **il comando non esiste**. `rm-gpg-user` risponde che non è
+implementato. Chi è stato key holder ha già la chiave simmetrica nel suo clone sbloccato, e quella
+chiave non cambia perché si cancelli qualcosa.
+
+L'offboarding è quindi una **sequenza**, e ogni passo protegge una cosa diversa:
+
+1. **rimozione dai team del remote** — è l'unico passo che ferma l'accesso ai commit **futuri**, e
+   va fatto per primo;
+2. **rotazione dei segreti presso i servizi** di ogni repo a cui quella persona aveva la chiave —
+   è l'unico passo che protegge il **passato**, perché la history resta cifrata con la chiave che
+   quella persona ha già nella copia che si è portata via. Senza, l'offboarding è cosmetico;
+3. **riga del key holder tolta dalla tabella**, con la data: il fingerprint serve qui e al passo
+   4, ed è **il nome del file da togliere, non l'argomento di un comando**;
+4. **solo se serve che il contenuto futuro sia illeggibile anche a chi conserva una copia**, la
+   rotazione della chiave del repo: si cancellano i file delle chiavi, si rifà `git-crypt init`
+   con una chiave nuova, si riaggiungono uno per uno i key holder rimasti e si ricommittano i file
+   cifrati. Ogni altro collaboratore deve rifare `unlock`, quindi va coordinata, e la history
+   resta comunque leggibile con la chiave vecchia: il passo 2 non diventa opzionale.
+
+**Cancellare il solo file della chiave senza ruotare rende veritiera la tabella e non revoca
+niente**: è una scrittura contabile, utile, e non è sicurezza.
+
+## Perdere la chiave
+
+**Perdere la chiave GPG non è perdere il repo, se c'è ancora un clone sbloccato.** La chiave del
+repo vive in `.git/git-crypt/` di quel clone e da GPG non dipende più: `git-crypt export-key
+<file>` la estrae e `git-crypt unlock <file>` sblocca qualunque altro clone. Misurato su un repo
+con un solo key holder: distrutta la keyring, il clone sbloccato continua a leggere i file
+cifrati, e l'export produce gli stessi 148 byte dell'export fatto prima della distruzione.
+
+Da lì si rientra generando una chiave GPG nuova e rifacendo i passi 4, 5 e 7; il fingerprint
+vecchio si toglie dalla tabella dei key holder e il file della chiave dal repo.
+
+**Il caso senza uscita è un altro, e va nominato per quello che è**: nessun clone sbloccato da
+nessuna parte, e nessuna chiave esportata. Lì non esiste comando, e lo strumento lo dice —
+`git-crypt unlock` risponde «no GPG secret key available to unlock this repository» ed esce **1**.
+Il contenuto cifrato resta cifrato.
+
+**Il caso della chiave persa non è trattato in nessun altro documento del kit**: nel documento
+dell'owner il fingerprint compare nell'offboarding, cioè nel caso in cui la persona se ne va **con**
+la chiave, non in quello in cui la perde.
+
+**E la chiave esportata di un job è anche la copia di servizio del repo**: se un server ce l'ha, il
+caso senza uscita non si presenta. È una ragione in più per sapere dove sta quel file e chi lo
+legge, e `docs/hosting.md` ci si sofferma.
+
+## Dove sta il perché
+
+Il perché di queste scelte sta nelle decisioni di progettazione del repository di sviluppo del
+kit, che non viaggiano con questo repository: `adr/0002-multi-person-distribution.md` (il doppio
+gate per repo e il registro dei key holder), `adr/0004-harness-taxonomy.md` (le tre specie di
+credenziali e il confine di fiducia dell'host) e `adr/0007-enforcement-boundary.md` (dove va il
+presidio, e perché alla pubblicazione e non al commit).

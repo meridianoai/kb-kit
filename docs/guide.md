@@ -38,8 +38,8 @@ chiuderlo, e si prosegue lasciandoselo dietro mezzo fatto.
 | tappa | cosa si fa | dove sta scritto | come sai che è finita |
 |---|---|---|---|
 | 1 | capire il modello prima di istanziare | `docs/model.md` | sai dire, di un file qualsiasi, in quale dei tre strati va e chi ci scrive |
-| 2 | decidere quanti repo aprire, e istanziarli | `templates/org-annex/README.md`, sezioni «Quante case servono, e come si decide» e «Passi di istanziazione» | `python3 <kit>/scripts/template-check .` dalla radice di ogni repo, fino a `0 divergenze` |
-| 3 | onboardare le persone: due documenti, perché sono due audience | `docs/onboarding-owner.md` per chi detiene le chiavi, e l'`onboarding.md` che l'istanza materializza per chi arriva | l'access matrix dell'umbrella compilata, con la tabella dei key holder che porta un fingerprint per ogni chiave concessa |
+| 2 | decidere quanti repo aprire, e istanziarli | `docs/organization.md` per il criterio, poi `templates/org-annex/README.md`, sezioni «Quante case servono, e come si decide» e «Passi di istanziazione» | `python3 <kit>/scripts/template-check .` dalla radice di ogni repo, fino a `0 divergenze` |
+| 3 | onboardare le persone: due documenti, perché sono due audience | `docs/onboarding-owner.md` per chi detiene le chiavi, l'`onboarding.md` che l'istanza materializza per chi arriva, e `docs/encryption.md` per il meccanismo che i due eseguono | l'access matrix dell'umbrella compilata, con la tabella dei key holder che porta un fingerprint per ogni chiave concessa |
 | 4 | capire come entra il materiale, e con quale strumento per ogni fase | `docs/flow.md` | sai dire quale delle quattro fasi stai eseguendo e quale gate la chiude |
 | 5 | far entrare il primo materiale | `triage/README.md`, poi la skill di triage | dalla radice dell'umbrella, `git check-ignore -q _triage/prova.md` esce 0 (la forma con il messaggio a schermo sta nel passo 12 dell'`onboarding.md` che l'istanza materializza), e il primo giro chiude con una voce `seed` nel journal del repo di destinazione |
 | 6 | derivare le pagine curate da ciò che è entrato | `docs/curation.md` | `python3 <kit>/scripts/index-audit .` dalla radice del function repo non risponde più `VUOTO`, e non segnala né `NON IN INDICE` né `VOCE MORTA` |
@@ -61,8 +61,9 @@ configurazione che nomina `linker_cmd` (il comando che legge la direttiva e prop
 `policy_cmd` (il gate che rilegge la tua fonte di verità) e `scrub_cmd` (il ripulitore delle
 etichette). Senza `linker_cmd` il sottocomando `run` si ferma; senza gli altri due il motore
 rifiuta di partire finché non dichiari `allow_no_policy` o `allow_no_scrub`, che sono le due uscite
-di comodo esplicite. `docs/flow.md`, fase 4, le descrive tutte e cinque: la tappa 7 non è eseguibile
-copiando il quick start e basta.
+di comodo esplicite. `docs/flow.md`, fase 4, le descrive tutte e cinque, e `docs/ingestion.md`
+porta la configurazione per una kb costruita col template: la tappa 7 non è eseguibile copiando il
+quick start e basta.
 
 **Due tappe che non stanno in fila perché ricorrono.** Aggiornare un'istanza quando il kit cambia:
 `docs/updating.md`, con il giro in cinque passi che comincia da `git pull` e dal changelog. Passare
@@ -78,10 +79,11 @@ e il file che cita dicono cose diverse ha ragione il file.
 
 | Ti trovi a | Strumento | La verità sta in |
 |---|---|---|
+| Dover decidere quanti repo aprire, o se una funzione nuova ne merita uno | niente da eseguire | `docs/organization.md` |
 | Avere un file in mano e non sapere in quale repo va | la skill di triage `llm-wiki-triage` | `triage/README.md` per partire, `triage/references/manifest.md` per il manifest dell'istanza |
-| Avere materiale che cambia e volerne relazioni tipizzate | `ingestion/scripts/wiki-pipeline.py` | `ingestion/README.md` per partire, `ingestion/references/pipeline-contract.md` per le regole |
+| Avere materiale che cambia e volerne relazioni tipizzate | `ingestion/scripts/wiki-pipeline.py` | `docs/ingestion.md` per configurarla su una kb costruita col template, `ingestion/README.md` per il quick start generico, e `ingestion/references/pipeline-contract.md` per le regole |
 | Voler interrogare le relazioni già promosse, o ritirarne una | `ingestion/scripts/wiki-links.py`, sottocomandi `list` e `retire` | il `--help` dello script per i sottocomandi, `ingestion/references/pipeline-contract.md` per la semantica del fold e del retire |
-| Cablare la pipeline sotto uno scheduler | il `linker_cmd` della configurazione | `ingestion/references/integration-openclaw.md` |
+| Voler far partire i giri da soli su un server | `cron`, e lo script del job | `docs/hosting.md` |
 | Chiederti se un'istanza è indietro rispetto al kit | `scripts/template-check` | `docs/updating.md`, e il changelog di questo repository per il perché |
 | Stare per committare in un'istanza | `scripts/refs-audit` e il privacy guard | `templates/org-annex/README.md` per `refs-audit`, e il passo 8 dell'`onboarding.md` che l'istanza ha materializzato per il guard |
 | Stare per mergiare un branch `u/**` o `agent/**` | `scripts/review-gate` | `docs/gate.md` |
@@ -91,6 +93,8 @@ e il file che cita dicono cose diverse ha ragione il file.
 | Chiederti se l'indice di un overlay è indietro rispetto alle sue pagine | `scripts/index-audit` | l'intestazione dello script, e il `.index-rules` del repo audito |
 | Chiederti se un documento curato porta un deittico che ha bisogno del momento in cui è stato scritto | `scripts/deixis-audit` | l'intestazione dello script, e il `.deixis-rules` del repo audito |
 | Onboardare una persona, o farti onboardare | niente da eseguire | `docs/onboarding-owner.md` per chi detiene le chiavi, `templates/org-annex/umbrella/onboarding.md` per chi arriva |
+| Dover concedere o togliere a qualcuno l'accesso ai file cifrati | `git-crypt`, `gpg` | `docs/encryption.md` |
+| Chiederti ogni quanto rifare i controlli, e che cosa vuol dire che una pagina è vecchia | niente da eseguire | `docs/maintenance.md` |
 
 **Due nomi che si somigliano e non c'entrano niente.** `scripts/ingest-audit` guarda `index.md` e
 `log.md` di un repo con overlay e dice quali fonti nessuno ha indicizzato; `ingestion/` è il motore
@@ -99,21 +103,30 @@ che trasforma materiale già entrato in relazioni tipizzate. Nessuno dei due sa 
 
 ## I documenti di questa guida, e gli altri che il kit porta
 
-**I cinque documenti di questa guida**, tutti in `docs/`: questa pagina, `docs/model.md` (i tre
+**I dieci documenti di questa guida**, tutti in `docs/`, raggruppati per la domanda a cui
+rispondono. Questa pagina è l'indice. Quattro servono a **usare** la kb: `docs/model.md` (i tre
 strati, i confini del grafo, che cosa vede una sessione), `docs/flow.md` (le quattro fasi con cui
 un file diventa conoscenza), `docs/curation.md` (come si deriva una pagina curata da un originale)
-e `docs/glossary.md` (le parole del kit).
+e `docs/glossary.md` (le parole del kit). Cinque servono a **impiantarla e tenerla viva**:
+`docs/organization.md` (quanti repo aprire, e con quale criterio), `docs/encryption.md` (la
+cifratura dai due lati, da chi concede l'accesso e da chi lo riceve), `docs/ingestion.md` (la
+pipeline che costruisce il grafo, configurata su una kb costruita col template),
+`docs/hosting.md` (come si ospita un'istanza su un server, perché i giri partano da soli) e
+`docs/maintenance.md` (con che ritmo si rifà la manutenzione, e che cosa vuol dire che una pagina
+è vecchia).
 
-**Gli altri documenti di `docs/`** sono procedure, e si aprono quando il loro momento arriva:
+**Gli altri quattro documenti di `docs/`** sono procedure — si aprono quando il loro momento
+arriva e si eseguono con un terminale accanto, che è quello che i dieci qui sopra non sono:
 `docs/updating.md` (aggiornare un'istanza), `docs/gate.md` (il review gate), `docs/adoption.md`
 (applicare le convenzioni del kit a un albero che esisteva prima) e `docs/onboarding-owner.md`
 (onboardare qualcuno, dal lato di chi detiene le chiavi).
 
 **I documenti che vivono dentro i componenti, e non in `docs/`**: `triage/README.md` e
 `triage/references/manifest.md` per la porta d'ingresso; `ingestion/README.md` e
-`ingestion/references/pipeline-contract.md` per il motore del grafo; `ontology/ontology.md` per i
-tipi di nota, le relazioni e i file riservati; `templates/org-annex/README.md` e
-`templates/personal-tier/README.md` per istanziare.
+`ingestion/references/pipeline-contract.md` per il motore del grafo;
+`ingestion/references/integration-openclaw.md` per il cablaggio dentro un host che ha già un agente
+residente, in inglese; `ontology/ontology.md` per i tipi di nota, le relazioni e i file riservati;
+`templates/org-annex/README.md` e `templates/personal-tier/README.md` per istanziare.
 
 **Quali sono in inglese, e perché.** La cartella `ingestion/` — il motore, il suo contratto, le
 note di cablaggio — è scritta in inglese, perché è stata estratta da un repository che lo era già,
@@ -122,19 +135,12 @@ italiano; gli identificatori (nomi di file, chiavi, flag) sono in inglese ovunqu
 
 ## Che cosa questa versione del kit non copre
 
-Quattro cose che qualcuno cercherà e non troverà. Sono confini dichiarati, non rimandi rotti: dove
+Due cose che qualcuno cercherà e non troverà. Sono confini dichiarati, non rimandi rotti: dove
 la capacità manca, il kit non finge di averla.
 
-1. **Come si ospita un'istanza su un server**, perché i giri della pipeline partano da soli. Il kit
-   porta le note di cablaggio dentro un host specifico — `ingestion/references/integration-openclaw.md`,
-   che dichiara di essere cablaggio e non prodotto, ed è in inglese — e nient'altro: nessuna unit di
-   servizio, nessun pianificatore, nessuna guida di installazione su una macchina.
-2. **Il ritmo con cui si rifà la manutenzione della kb.** Gli strumenti ci sono tutti e sono in
-   questa tabella; la sequenza con cui si eseguono, e ogni quanto, non è scritta in questa versione
-   del kit.
-3. **Uno strumento che esegua la cura.** Derivare una pagina curata da un originale è un gesto a
+1. **Uno strumento che esegua la cura.** Derivare una pagina curata da un originale è un gesto a
    mano: `docs/curation.md` porta la procedura, e nessuna skill del kit la propone.
-4. **L'interrogazione con provenienza**, cioè un motore che risponda a una domanda citando le note
+2. **L'interrogazione con provenienza**, cioè un motore che risponda a una domanda citando le note
    da cui la risposta viene. `docs/model.md` lo dichiara nella sua ultima sezione e dice che cosa si
    fa al posto suo.
 
