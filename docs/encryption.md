@@ -104,9 +104,13 @@ viene dalla persona giusta.
 ## Concedere: i tre passi di chi detiene le chiavi, e il secondo è quello che si salta
 
 Il repo deve avere una chiave propria prima di tutto questo: `git-crypt init`, dalla radice, e
-**prima** che dentro ci finisca qualunque segreto. È il passo 4 dell'istanziazione, e su un repo
-che una chiave ce l'ha già non si rifà — la sezione «Verificare che un file sia davvero cifrato»
-qui sotto dice perché.
+**prima** che dentro ci finisca qualunque segreto. È il secondo stadio del passo 4
+dell'istanziazione, quello che si accende quando esiste qualcosa da proteggere: prima, il repo
+ha i pattern dichiarati e il filtro non configurato, ed è il pre-commit del kit, sui cloni con gli
+hook attivi, a impedire che un file dichiarato cifrato entri in chiaro, rifiutandolo e stampando
+i comandi del secondo stadio (`init` e `add-gpg-user`). Su un
+repo che una chiave ce l'ha già non si rifà — la sezione «Verificare che un file sia davvero
+cifrato» qui sotto dice perché.
 
 **Verifica prima di usare** (passo 4 di `docs/onboarding-owner.md`). La sottochiave `[E]` deve
 esserci, o il comando che concede fallisce a metà procedura. E il fingerprint si riscontra sul
@@ -194,13 +198,16 @@ La verifica conclusiva guarda il blob nell'index:
 
 ```sh
 git config --get-regexp '^filter\.git-crypt'
-git add <file> && git cat-file -p :<file> | head -c 9
+git add <file> && git cat-file -p :0:<file> | head -c 10 | od -An -tx1 | tr -d ' \n'
 ```
 
 Il primo deve stampare tre righe (`smudge`, `clean`, `required true`): `init` ha davvero girato in
-questo clone. Il secondo deve rispondere `GITCRYPT`, preceduto da un byte nullo. **Il controllo sa
-dire di no**: sullo stesso repo, su un file che il pattern non copre, quei nove byte sono i primi
-nove caratteri del testo in chiaro.
+questo clone. Il secondo deve rispondere `00474954435259505400`, cioè `\0GITCRYPT\0`, i dieci
+byte esatti dell'intestazione letti in esadecimale: è la stessa misura che il pre-commit del kit
+fa su ogni file dichiarato, e si leggono tutti e dieci perché un testo in chiaro che cominci con
+`GITCRYPT` seguito da un a capo, confrontato senza i byte nulli, passerebbe. **Il controllo sa
+dire di no**: sullo stesso repo, su un file che il pattern non copre, quei dieci byte sono i primi
+dieci caratteri del testo in chiaro.
 
 **Il pattern `<domain>/**` che il template porta non si lascia com'è.** Su un function repo appena
 nato non ha con cosa essere sostituito, e non è inerte: matcherebbe una cartella chiamata
@@ -216,8 +223,9 @@ such file or directory», `check-attr` risponde `git-crypt`, il blob nell'index 
 cifrato esistente non si decifra più con la chiave che c'era.
 
 **Il caso che costa davvero è un altro**: pattern dichiarati in `.gitattributes` e
-`git cat-file -p :<file>` che risponde **testo in chiaro**. Lì `init` non è girato in questo
-clone, e i file già committati sono in chiaro nella history.
+`git cat-file -p :0:<file>` che risponde **testo in chiaro**. Lì `init` non è girato in questo
+clone, e i file committati in quello stato sono in chiaro nella history (quelli cifrati prima
+restano cifrati): li elenca il comando del changelog del kit, giro del 2026-10-17.
 
 ## I due casi della chiave: una per persona, oppure una esportata
 

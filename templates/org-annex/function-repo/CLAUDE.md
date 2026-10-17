@@ -46,7 +46,7 @@ perché, non il come.)
 - **Confine del grafo = questo repo.** Mai wikilink cross-repo; i riferimenti ad
   altri function repo sono seam espliciti (`repo + path`), non link del grafo.
 - **Privacy dell'overlay**: l'overlay è in chiaro; i domini dati (`<domain>/**`)
-  sono git-crypt. Cosa può comparire in una pagina overlay lo dice la regola dura,
+  sono dichiarati git-crypt, e si cifrano dal secondo stadio in poi. Cosa può comparire in una pagina overlay lo dice la regola dura,
   che sta sotto «Dato personale: la soglia di questa org», in questo stesso file.
 - **Granularità**: pagine per concetti, serie/formati ricorrenti ed entità durevoli,
   con aggregati; MAI una pagina per singolo record: i record restano strato 0/1 e le
@@ -100,8 +100,8 @@ repo». Non c'è niente da correggere in quello stato: è troppo presto, ed è u
 cui un rosso di questi strumenti non chiede nulla.
 
 **L'altro caso è il 3 di `.deixis-rules` su un repo che uno strato curato in chiaro non ce l'ha
-ancora**, ed è lo stato normale di un function repo appena nato: il dominio dati è cifrato e le
-cartelle di pagine nascono col primo ingest. Diventa 0 quando dichiari la prima area, e un'area
+ancora**, ed è lo stato normale di un function repo appena nato: il dominio dati è dichiarato
+cifrato (e si cifra dal secondo stadio in poi) e le cartelle di pagine nascono col primo ingest. Diventa 0 quando dichiari la prima area, e un'area
 si dichiara **dopo** la passata sull'esistente e non prima: uno standard non blocca su un corpus
 che lo precede, e un elenco di rilievi su testo che nessuno ha ancora riletto è il modo in cui un
 controllo appena prescritto si smette di eseguire.
@@ -258,7 +258,9 @@ istanzi, e se la cambi cambia questa lista, non il blocco qui sopra.
 
 Il rimedio per-file è il suffisso `.secret.`, e `.gitattributes` lo porta come
 `*.secret.*`: vale quindi anche sui binari, che finché il pattern era markdown-only non
-avevano nessun rimedio per-file. È la ragione per cui cifrare una cartella intera non è
+avevano nessun rimedio per-file. Vale nei repo che hanno acceso la cifratura: prima, sui
+cloni con gli hook attivi, un file così chiamato viene rifiutato al commit, perché
+entrerebbe in chiaro. È la ragione per cui cifrare una cartella intera non è
 mai la sola uscita disponibile. Il punto finale è parte del suffisso: `contratto.secret.pdf`
 è coperto, `contratto.secret` no.
 
@@ -485,15 +487,17 @@ nell'indice e non sul file. Vuole `bash`:
 
 ```bash
 while IFS= read -r -d '' f; do
-  git check-attr filter -- "$f" | grep -q 'filter: git-crypt' || continue
-  [ "$(git cat-file -p ":$f" | head -c 9 | tr -d '\0')" = GITCRYPT ] || echo "IN CHIARO: $f"
+  git check-attr --cached filter -- "$f" | grep -q 'filter: git-crypt' || continue
+  [ "$(git cat-file -p ":0:$f" | head -c 10 | od -An -tx1 | tr -d ' \n')" = 00474954435259505400 ] || echo "IN CHIARO: $f"
 done < <(git diff --cached --name-only --diff-filter=d -z)
 ```
 
-Quattro accorgimenti, e nessuno è cosmetico: ognuno è un modo in cui questo comando
+Cinque accorgimenti, e nessuno è cosmetico: ognuno è un modo in cui questo comando
 smette di misurare quello che sembra misurare.
 
-- **`check-attr` in testa** restringe ai path che dichiarano un filtro git-crypt. Senza,
+- **`check-attr --cached` in testa** restringe ai path che dichiarano un filtro git-crypt,
+  letto dal `.gitattributes` nell'index, cioè quello che il commit scrive: senza `--cached`
+  una modifica non staged a quel file farebbe saltare un blob staged dichiarato. Senza,
   il comando stampa una riga per **ogni** file legittimamente in chiaro — e con la
   soglia qui sopra sono quasi tutti. Un allarme che urla su ciò che è corretto smette di
   essere letto. Il confronto è per sottostringa apposta, così prende anche
@@ -503,9 +507,14 @@ smette di misurare quello che sembra misurare.
 - **`-z`**: senza, git **cita** i path con caratteri non-ASCII, quindi il loop non li
   vede e il controllo esce «zero file in chiaro» avendone esaminati zero. Un verde vuoto,
   che è il guasto peggiore perché si legge come un successo.
-- **`tr -d '\0'`**: senza, il confronto fallisce su **tutti** i file, perché il magic di
-  git-crypt comincia con un byte nullo e l'output si *legge* `GITCRYPT` senza esserlo
-  come stringa. Un falso allarme, che almeno si nota.
+- **`:0:` davanti al path**: è l'entry dell'index allo stadio 0; con il solo `:` un path che
+  comincia con una cifra e due punti (`2:z.md`) viene letto come lo stadio 2 del file `z.md`,
+  e `cat-file` fallisce segnalando in chiaro un file che non lo è.
+- **`od -An -tx1` sui dieci byte esatti**: il magic di git-crypt è `\0GITCRYPT\0`, e una
+  sostituzione di comando non sa tenere i byte nulli né gli a capo in coda. Confrontare il
+  testo che resta dopo averli tolti accettava un file in chiaro che comincia con `GITCRYPT`
+  seguito da un a capo, cioè un falso negativo; i dieci byte in esadecimale no. È la stessa
+  misura che il pre-commit del kit fa su ogni file dichiarato.
 
 Il primo passo riduce il rumore e non garantisce niente: `check-attr` risponde
 `git-crypt` anche su un clone che la chiave non ce l'ha. A decidere è il secondo.

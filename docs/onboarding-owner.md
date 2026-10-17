@@ -17,11 +17,24 @@ toccare credenziali.
 
 ## Due fasi
 
-**Fase 1** (lettura) si può fare subito: team, clone, identità git, chiave. **Fase 2**
+**Fase 1** (lettura) si può fare subito: team, clone, identità git, e la chiave GPG che la
+persona genera da sé, se il ruolo riceve materiale cifrato (la concessione è fase 2). **Fase 2**
 (scrittura) concede segreti e branch. Tenerle separate non è burocrazia: la fase 1 è
 l'unico momento in cui una persona legge davvero l'handbook, perché non ha ancora niente
 da fare, ed è quando si verifica la catena delle chiavi senza fretta. Si accorpano quando
 il collaboratore è già pratico e il tooling non è in movimento.
+
+**La fase 2 ha senso solo nei repo che cifrano.** Un'istanza nasce con la cifratura spenta
+(pattern dichiarati, filtro non configurato, nessuna chiave: è lo stato normale, e il
+pre-commit del kit rifiuta intanto ogni file che un pattern prende, perché entrerebbe in
+chiaro, sui cloni con gli hook attivi), e la accende repo per repo quando c'è qualcosa da
+proteggere. Finché un repo non
+l'ha accesa, della fase 2 restano per quel repo i passi 9 e 10, guard e branch e il clone del
+kit, e la persona lo sa da due cose scritte nel suo file: la misura sul repo (`git ls-files
+.git-crypt` risponde qualcosa solo in un repo che cifra e ha almeno un key holder; un repo con la
+sola chiave simmetrica non ce l'ha, lì glielo dici tu) e l'access matrix, che dice se il suo ruolo
+riceve la chiave. Quando accendi un repo che prima non cifrava, rifai tu i passi 4-8 per i key
+holder di quel repo, allora.
 
 ## Fase 1 — quello che fai tu
 
@@ -29,10 +42,12 @@ il collaboratore è già pratico e il tooling non è in movimento.
    scopa per-repo). L'handbook (repo root) lo clonano tutti.
 2. **Rimandalo a `onboarding.md`** dell'handbook: è dentro il repo che ha appena clonato,
    quindi può seguirlo per intero senza chiedere niente.
-3. Nessuna chiave in questa fase. I file cifrati restano blob illeggibili nel suo working
-   tree: è normale, ed è scritto nel suo file.
+3. Nessuna **concessione** di chiave in questa fase: la persona genera la propria chiave GPG
+   seguendo il suo file, se il ruolo riceve materiale cifrato, e tu la aggiungi ai repo solo
+   nella fase 2. Fino ad allora i file cifrati restano blob illeggibili nel suo working tree:
+   è normale, ed è scritto nel suo file.
 
-## Fase 2 — concessione dell'accesso ai segreti
+## Fase 2 — concessione dell'accesso ai segreti (nei repo che cifrano)
 
 4. **Verifica la chiave PRIMA di usarla.**
    - Deve avere una **sottochiave di cifratura**:

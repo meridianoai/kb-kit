@@ -29,8 +29,8 @@ branch, cioè il lavoro che ti viene chiesto.
 Il tooling assume un ambiente POSIX. Su Windows, prima di iniziare:
 
 - **git-crypt non ha binari ufficiali per Windows**: o lo compili, o lavori dentro WSL.
-  Senza, cloni e leggi tutto il resto ma non sblocchi i file cifrati. Dillo subito
-  all'owner, prima che ti conceda le chiavi.
+  Senza, cloni e leggi tutto il resto ma non sblocchi i file cifrati. Se il tuo ruolo
+  riceve materiale cifrato, dillo subito all'owner, prima che ti conceda le chiavi.
 - **Fine riga.** Dipende da chi vince fra la configurazione del tuo git e quella del
   repo, e vince il repo: dove il `.gitattributes` porta `* text=auto eol=lf`, il tuo
   `core.autocrlf` non ha effetto e non devi toccarlo.
@@ -55,12 +55,24 @@ Il tooling assume un ambiente POSIX. Su Windows, prima di iniziare:
   agenti trovino le skill. Serve `git config core.symlinks true` e, su Windows, i
   privilegi per crearli (Developer Mode). Senza, arriva come file di testo con dentro un
   path e la skill non viene scoperta: nessun errore, semplicemente non funziona.
-- **`gpg` e `git-crypt` devono esserci prima della fase 2**, e il tooling non li installa. Su
-  macOS con Homebrew: `brew install gnupg git-crypt`. Su Debian e Ubuntu:
-  `sudo apt install gnupg git-crypt`. Su Windows vale il primo punto di questa sezione:
-  git-crypt non ha binari ufficiali, quindi o lo compili o lavori dentro WSL. La verifica che
-  siano arrivati è `gpg --version` e `git-crypt --version`: rispondono entrambi con un numero,
-  oppure non ci sono.
+- **`gpg` e `git-crypt` devono esserci prima della fase 2, se il tuo ruolo riceve materiale
+  cifrato**, e il tooling non li installa. Su macOS con Homebrew:
+  `brew install gnupg git-crypt`. Su Debian e Ubuntu: `sudo apt install gnupg git-crypt`. Su
+  Windows vale il primo punto di questa sezione: git-crypt non ha binari ufficiali, quindi o
+  lo compili o lavori dentro WSL. La verifica che siano arrivati è `gpg --version` e
+  `git-crypt --version`: rispondono entrambi con un numero, oppure non ci sono.
+
+  **Se lo ricevi lo dicono due cose, e servono tutte e due.** La prima è se il repo cifra: un
+  repo che cifra ha una cartella `.git-crypt/` versionata, e `git ls-files .git-crypt` dentro
+  il clone risponde qualcosa (un repo cifrato con la sola chiave simmetrica quella cartella
+  non ce l'ha, e allora è chi ti ha onboardato a dirtelo). La seconda è se **il tuo ruolo**
+  riceve la chiave di quel repo, ed è scritta nella tabella di `access-matrix.md`: `rw` sì,
+  `r` di norma no (la legenda ammette una chiave parziale: in quel caso te lo dice chi ti
+  onboarda). Ricevi materiale cifrato solo se per almeno un repo del tuo ruolo valgono
+  entrambe, ed è quella la condizione dei passi 4, 5 e 7. Se nessun repo del tuo ruolo cifra,
+  la cifratura non è ancora accesa, che è lo stato normale di un'istanza appena nata: quei
+  passi non ti riguardano finché non cambia, e quando cambia chi ti ha onboardato te lo dice e
+  li esegui allora. Il resto di questo documento vale identico nei due casi.
 
 ## Fase 1 — lettura
 
@@ -145,8 +157,10 @@ Il tooling assume un ambiente POSIX. Su Windows, prima di iniziare:
    la pipe, quindi su un commit con un messaggio molto lungo `git` prende SIGPIPE ed esce
    diverso da zero. A mano non lo noti; dentro uno script con `set -o pipefail` quella forma
    dichiara **non firmato** un commit firmato.
-4. **Chiave GPG**: se non ne hai una, generala. Deve avere una **sottochiave di
-   cifratura**, o non è utilizzabile per i segreti.
+4. **Chiave GPG**, solo se il tuo ruolo riceve materiale cifrato, cioè se almeno un repo del
+   tuo ruolo cifra **e** `access-matrix.md` ti dà `rw` su di esso (i due predicati sono nei
+   prerequisiti); altrimenti salta al passo 6. Se non ne hai una, generala. Deve avere una
+   **sottochiave di cifratura**, o non è utilizzabile per i segreti.
 
    ```sh
    gpg --quick-generate-key "Nome Cognome <tua@email>" default default 2y
@@ -193,7 +207,8 @@ Il tooling assume un ambiente POSIX. Su Windows, prima di iniziare:
    ```
 
 5. **Manda il fingerprint all'owner su un canale diverso** da quello con cui gli mandi la
-   chiave pubblica: se viaggiano insieme, la verifica non prova nulla.
+   chiave pubblica: se viaggiano insieme, la verifica non prova nulla. Vale solo se hai
+   eseguito il passo 4.
 6. **Leggi**: handbook di questo repo (convenzioni, repo map, profilo org, access matrix) e
    il `CLAUDE.md` dei function repo che ti competono. Poi la sezione «Il tracker delle issue
    è il canale fra sessioni», in fondo a questo documento: dice dove ci si coordina e che a
@@ -210,17 +225,26 @@ come **blob illeggibili**. È normale, non è un clone rotto.
 che vedi è il contenuto cifrato: un tuo commit ci scrive dentro il blob alterato e rende
 il file illeggibile per tutti, owner compreso.
 
+**In un repo che non cifra ancora** non ci sono file cifrati, e il suffisso `.secret.` non si
+usa: i pattern nel `.gitattributes` sono dichiarati ma il filtro non è configurato, quindi
+un file così chiamato entrerebbe nella storia **in chiaro**. Il pre-commit del passo 8 lo
+rifiuta, e il rifiuto dice come si accende la cifratura: non è un passo tuo, è di chi
+detiene le chiavi, e finché non è fatto quel materiale non entra in quel repo.
+
 ## Fase 2 — scrittura
 
-7. **Sblocca**: quando l'owner ti ha aggiunto come key holder, `git pull` **non basta**.
+7. **Sblocca**, se ricevi materiale cifrato: quando l'owner ti ha aggiunto come key holder,
+   `git pull` **non basta**.
    Serve `git-crypt unlock` nel clone, perché i file già scaricati compaiano in chiaro.
    Verifica aprendo un file cifrato: se lo leggi, l'accesso è completo.
 8. **Attiva i controlli sul tuo clone.** I repo dell'org portano una cartella `hooks/`
    committata: quei file arrivano con il clone, ma **committati non vuol dire attivi**. Git
    esegue gli hook di una directory sola, e finché nessuno gliela indica su quel clone non
-   gira nessuno dei due controlli che ci sono dentro: il **privacy guard** sul contenuto che
-   stai per committare, e il **rifiuto dei commit mentre una review è in corso** (in quella
-   finestra il repo è su HEAD staccato, e un commit atterra dove nessun branch lo seguirà).
+   gira nessuno dei tre controlli che ci sono dentro: il **privacy guard** sul contenuto che
+   stai per committare, il **rifiuto dei commit mentre una review è in corso** (in quella
+   finestra il repo è su HEAD staccato, e un commit atterra dove nessun branch lo seguirà), e
+   il **rifiuto di un file dichiarato cifrato** (dal suffisso `.secret.` o da un pattern di
+   dominio) **su un clone dove la cifratura non è accesa**, perché entrerebbe in chiaro.
 
    Nessuno strumento te lo segnala: i file ci sono, e il controllo che verifica che ci
    siano resta verde su un clone dove non gira niente.
@@ -714,14 +738,14 @@ scrivendo una frase. L'unico controllo è rileggere prima di inviare.
 
 ## Se un giorno esci
 
-L'owner rimuove la tua chiave dai repo e ruota i segreti. git-crypt non ha revoca
+L'owner rimuove la tua chiave dai repo, se ne avevi una, e ruota i segreti. git-crypt non ha revoca
 retroattiva: quello che hai potuto leggere resta leggibile nelle copie che hai. Cancella i
 cloni.
 
 ---
 Questo documento è la copia, dentro questo repo, del template
 `org-annex/umbrella/onboarding.md` del kit di architettura dell'org, che è documentazione
-interna e non viaggia con questi repo. Versione **2026-09-11**: la data è quella della
+interna e non viaggia con questi repo. Versione **2026-10-17**: la data è quella della
 revisione del template, il suffisso distingue più revisioni nello stesso giorno.
 
 Serve a chi mantiene la copia per sapere da dove viene; a te che leggi non chiede niente.

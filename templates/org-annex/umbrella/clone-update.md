@@ -551,10 +551,18 @@ opposte non è un esito.
 - **pattern `no`**: quel repo non dichiara file cifrati. Non c'è niente da fare, ed è normale;
 - **pattern `si`, chiave `si`**: questo clone è sbloccato. Conferma aprendo uno dei file elencati
   e leggendolo: se lo leggi, l'accesso è completo;
-- **pattern `si`, chiave `no`**: questo clone **non** può leggere i file cifrati di quel repo. Se
-  sei già key holder è `git-crypt unlock`, cioè il passo 7 di `onboarding.md`, che vale anche
-  dopo il primo impianto. Se non lo sei ancora, è lo stato normale e i blob restano illeggibili:
-  non modificarli e non committarli.
+- **pattern `si`, chiave `no`**, e sono due stati diversi. Se quel repo **cifra già** (ha
+  `.git-crypt/` versionato, oppure un file qualunque il cui blob in HEAD porta i
+  dieci byte esatti dell'intestazione `\0GITCRYPT\0`: `git cat-file blob HEAD:<file> | head -c
+  10 | od -An -tx1 | tr -d ' \n'` stampa `00474954435259505400`, mentre un testo in chiaro che
+  cominci per `GITCRYPT` non li ha), questo clone **non** può leggerne i file cifrati: se sei già key holder è `git-crypt
+  unlock`, cioè il passo 7 di `onboarding.md`, che vale anche dopo il primo impianto; se non
+  lo sei ancora, i blob restano illeggibili, non modificarli e non committarli. Se invece
+  quel repo **non ha ancora cifrato niente**, è il primo stadio, lo stato normale di un repo
+  appena nato: non c'è nessun `unlock` da fare, e sui cloni con gli hook attivi il pre-commit
+  del kit rifiuta intanto ogni file che un pattern prende, perché entrerebbe in chiaro. `git-crypt init` non si esegue in
+  nessuno dei due casi da qui: nel primo creerebbe una seconda chiave, nel secondo è il
+  secondo stadio e lo accende chi detiene le chiavi.
 
 **Dove sta la chiave, e perché il path conta.** Da `git-crypt` 0.6 in poi la chiave di questo
 clone vive in `.git/git-crypt/`, dentro la directory di git; le versioni precedenti usavano
@@ -709,7 +717,7 @@ e **ogni** skill uscirebbe «tracciata». Un verde per tutte, che è la direzion
 ---
 Questo documento è la copia, dentro questo repo, del template
 `org-annex/umbrella/clone-update.md` del kit di architettura dell'org, che è documentazione
-interna e non viaggia con questi repo. Versione **2026-09-08**: la data è quella della revisione
+interna e non viaggia con questi repo. Versione **2026-10-17**: la data è quella della revisione
 del template, il suffisso distingue più revisioni nello stesso giorno.
 
 Serve a chi mantiene la copia per sapere da dove viene; a te che leggi non chiede niente.

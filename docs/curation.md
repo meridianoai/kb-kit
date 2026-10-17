@@ -252,7 +252,7 @@ come un giro pulito, ed è la ragione per cui l'assenza di dichiarazione esce 3 
 **Due codici 3 che invece sono lo stato giusto**, e non vanno corretti. `index-audit` esce 3 su un
 repo **senza overlay**, come l'umbrella: lì non c'è nessun indice da confrontare con nessuna pagina.
 E `deixis-audit` esce 3 su un function repo appena istanziato, perché uno strato curato in chiaro
-quel repo non ce l'ha: il dominio dati è cifrato, e le cartelle di pagine nascono col primo
+quel repo non ce l'ha: il dominio dati è dichiarato cifrato (e si cifra dal secondo stadio), e le cartelle di pagine nascono col primo
 ingest. Diventa 0 quando dichiari la prima area.
 
 **La dichiarazione dei deittici è positiva, e si fa un'area alla volta, dopo la passata

@@ -111,8 +111,9 @@ Nel vault si realizza per configurazione, con i file esclusi dall'indice; ovunqu
 questo kit spedisce non c'è nessuno strumento che impedisca a una sessione a riga di comando di
 leggere gli originali come qualunque altra cartella. Chi deposita materiale sensibile fra gli
 originali credendolo invisibile a un agente sta contando su una garanzia che questo kit non dà: la
-protezione di quel materiale è la cifratura del percorso in cui sta, e la soglia che il repo
-dichiara.
+protezione di quel materiale è la cifratura del percorso in cui sta, dove è accesa (un pattern
+dichiarato senza chiave non cifra niente, e il commit di un file preso viene rifiutato), e la
+soglia che il repo dichiara.
 
 **Che cosa carica una sessione dipende da dove è stata aperta, non da dove sta il file.** Il
 punto di partenza decide: una sessione legge le regole della cartella in cui è stata aperta e di

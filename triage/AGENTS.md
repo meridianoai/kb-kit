@@ -170,19 +170,25 @@ non sul file:
 
 ```bash
 while IFS= read -r -d '' f; do
-  git check-attr filter -- "$f" | grep -q 'filter: git-crypt' || continue
-  [ "$(git cat-file -p ":$f" | head -c 9 | tr -d '\0')" = GITCRYPT ] || echo "IN CHIARO: $f"
+  git check-attr --cached filter -- "$f" | grep -q 'filter: git-crypt' || continue
+  [ "$(git cat-file -p ":0:$f" | head -c 10 | od -An -tx1 | tr -d ' \n')" = 00474954435259505400 ] || echo "IN CHIARO: $f"
 done < <(git diff --cached --name-only --diff-filter=d -z)
 ```
 
-Vuole `bash`, e nessuno dei quattro accorgimenti è cosmetico. `check-attr` in testa restringe ai
-path che dichiarano un filtro git-crypt (per sottostringa, così prende anche le chiavi con
-nome): senza, il comando urla su ogni file legittimamente in chiaro, che con una soglia stretta
-sono quasi tutti. `--diff-filter=d` toglie le cancellazioni, su cui `git cat-file` esce `fatal:`
+Vuole `bash`, e nessuno dei cinque accorgimenti è cosmetico. `check-attr --cached` in testa
+restringe ai path che dichiarano un filtro git-crypt nel `.gitattributes` dell'index, cioè
+quello che il commit scrive (per sottostringa, così prende anche le chiavi con nome): senza, il
+comando urla su ogni file legittimamente in chiaro, che con una soglia stretta sono quasi tutti,
+e senza `--cached` una modifica non staged a `.gitattributes` farebbe saltare un blob staged. `--diff-filter=d` toglie le cancellazioni, su cui `git cat-file` esce `fatal:`
 e il file finirebbe fra quelli in chiaro. Senza `-z`, git cita i path non-ASCII, il loop non li
 vede e il controllo esce «zero file in chiaro» avendone esaminati zero, cioè un verde vuoto.
-Senza `tr`, il confronto fallisce su tutti i file, perché il magic di git-crypt comincia con un
-byte nullo. Il primo passo riduce il rumore e non garantisce niente: a decidere è il secondo.
+`:0:` davanti al path legge l'entry dell'index allo stadio 0: con il solo `:` un path che comincia
+con una cifra e due punti (`2:z.md`) viene letto come lo stadio 2 di `z.md`, e `cat-file` fallisce
+segnalando in chiaro un file che non lo è. Il confronto è sui dieci byte esatti del magic (`\0GITCRYPT\0`) letti in esadecimale con `od`,
+perché una sostituzione di comando non tiene i byte nulli né gli a capo in coda, e un confronto
+sul testo che resta accettava un file in chiaro che comincia con `GITCRYPT` seguito da un a capo;
+è la stessa misura del pre-commit del kit. Il primo passo riduce il rumore e non garantisce
+niente: a decidere è il secondo.
 
 ## 7. Log e commit
 

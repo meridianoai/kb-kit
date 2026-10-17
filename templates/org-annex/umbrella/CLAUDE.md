@@ -18,16 +18,26 @@ Vedi README.md per la mappa repo.
 - Nuovo function repo: `<github-org>/kb-<function>`, clonato in `<path-umbrella>/<function>/`.
 - Materiale sensibile: git-crypt nel repo pertinente (pattern `.gitattributes`:
   `*.secret.*`, `secrets.md`, cartelle di dominio). Il suffisso `.secret.` conserva
-  l'estensione vera, quindi il rimedio per-file vale anche su un binario.
+  l'estensione vera, quindi il rimedio per-file vale anche su un binario. La cifratura si
+  accende repo per repo, in un secondo stadio: finché un repo non l'ha accesa, un file che un
+  pattern prende viene **rifiutato** al commit sui cloni che hanno attivato gli hook del kit
+  (un clone senza hook non esegue nessun controllo), perché entrerebbe in chiaro. Quindi il
+  suffisso si usa solo nei repo che cifrano. Un repo cifra se `git ls-files .git-crypt`
+  risponde qualcosa; un repo cifrato con la sola chiave simmetrica quella cartella non ce
+  l'ha, e lo dice chi lo ha impostato. Che il tuo ruolo riceva la chiave lo dice
+  `access-matrix.md`, non il repo.
 - Harness (tools, credentials, skills, MCP config) vive **dentro il function repo**
   che lo usa. Secrets org-wide di back-office: nel repo admin (o equivalente).
   **Root = handbook condiviso con tutti gli onboardati, zero segreti** (i pattern
-  git-crypt restano come safety net); tiene convenzioni, repo map, profilo org e
-  `access-matrix.md`.
+  git-crypt restano dichiarati: finché la root non cifra, la rete è il rifiuto al commit,
+  non la cifratura); tiene convenzioni, repo map, profilo org e `access-matrix.md`.
 - Branch per persona: `u/<github-username>` (lo username GitHub dell'autore, NON
   quello unix; un agente lo ricava con `gh api user -q .login` e crea il branch al
-  primo lavoro), identico su tutti i function repo dell'org; `main` protetto, merge
-  dopo review. Agenti autonomi non riconducibili a una persona: `agent/<nome>`.
+  primo lavoro), identico su tutti i function repo dell'org; merge su `main` solo dopo
+  review. La protezione di `main` sul remote: <attiva / assente, perché il piano del forge
+  non la offre su repo privati>; dove è assente, `main` lo protegge il pre-push
+  `install-main-guard` di ogni clone, cioè una regola che il clone applica a sé, e un clone
+  senza il guard non è protetto. Agenti autonomi non riconducibili a una persona: `agent/<nome>`.
   **Questa regola PREVALE su qualunque default commit-immediate**: mai commit diretti
   su `main`. I commit proposti da un agente portano SEMPRE il trailer di provenance
   (`Co-Authored-By: <modello>` o `Agent: <nome>`).

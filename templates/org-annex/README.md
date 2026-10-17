@@ -9,7 +9,7 @@ Architettura: ADR 0001 (tre strati) + ADR 0002 (distribuzione multi-persona).
 
 Struttura: un repo **umbrella "handbook"** condiviso con tutti gli onboardati (zero
 segreti) + un repo per **funzione**, ciascuno self-contained (contenuto + harness +
-credenziali), con git-crypt per-repo.
+credenziali), con git-crypt per-repo, acceso in un secondo stadio (passo 4).
 
 ## Quante case servono, e come si decide
 
@@ -229,10 +229,11 @@ capo.
      sull'indice e esce 0. La riga `fresh` di `.frontmatter-rules` arriva commentata proprio per
      non rompere quello zero: il segnaposto `<YYYY-MM-DD>` una data non e', e il commento accanto
      dice quando toglierla. **Il terzo file no, e su un function repo esce 3**: uno strato curato in
-     chiaro un repo appena nato non ce l'ha ancora, perche' il dominio dati e' git-crypt e le
-     cartelle di pagine nascono col primo ingest. Non e' un difetto tuo e non c'e' niente da
+     chiaro un repo appena nato non ce l'ha ancora, perché il dominio dati è dichiarato
+     cifrato (la cifratura si accende al secondo stadio del passo 4) e le cartelle di pagine
+     nascono col primo ingest. Non è un difetto tuo e non c'è niente da
      correggere: diventa 0 quando dichiari la prima area, e un'area si dichiara **dopo** la
-     passata sull'esistente. Sull'umbrella invece esce a zero, perche' i due documenti che
+     passata sull'esistente. Sull'umbrella invece esce a zero, perché i due documenti che
      dichiara — `access-matrix.md` e `company-profile.md` — il template li spedisce.
      Quello che aggiungi tu viene dopo, e il `CLAUDE.md` del function repo dice cosa e
      quando, nella sezione «Che cosa questo repo dichiara di se'». Senza uno dei tre file lo
@@ -255,28 +256,55 @@ capo.
      **E se lo tieni altrove, dillo a chi onboardi.** Quel passo manda a chiedertelo apposta,
      perche' dove sta il manifest e' una decisione dell'istanza e non una convenzione del
      kit: senza la tua risposta l'assenza resta ambigua per chi legge.
-4. In ogni repo: `git-crypt init` + `git-crypt add-gpg-user <KEYID dell'owner>` PRIMA
-   di aggiungere qualunque segreto.
+4. **La cifratura ha due stadi, e il primo è non accenderla.** Un repo appena istanziato ha i
+   pattern dichiarati nel `.gitattributes` (`*.secret.*`, `secrets.md`, `.mcp.json`, i domini
+   dati), il filtro `git-crypt` **non configurato** e nessuna chiave. È lo stato **normale**
+   di un'istanza, non un'eccezione: creare una chiave e configurarla non è immediato, e quella
+   frizione messa qui scoraggia l'uso di tutto il resto. Quello che rende sicuro questo stato
+   è uno dei controlli del passo 5, **sui cloni che li hanno attivati**: finché il filtro non
+   è configurato, il pre-commit **rifiuta** ogni file che un pattern prende, nel commit in cui
+   lo prende, perché senza
+   filtro entrerebbe nella storia in chiaro con una riga `OK` sopra (misurato su git-crypt
+   0.7.0, prima del controllo), e il rifiuto nomina il pattern e i due comandi del secondo
+   stadio. Un clone senza hook non esegue nessun controllo, ed è la ragione per cui il passo
+   5 è raccomandato e l'onboarding lo prescrive a ogni persona. Quindi finché non accendi il
+   suffisso `.secret.` non si usa, e `.mcp.json`, che i template dichiarano cifrato e che non
+   si può rinominare, non si versiona: un file così non entra.
 
-   **La verifica che conta e' una sola, e non e' `check-attr`.** `git check-attr filter --
+   **Il secondo stadio si accende quando esiste qualcosa da proteggere**, nei repo che devono
+   tenerlo e non negli altri: `git-crypt init` + `git-crypt add-gpg-user <KEYID dell'owner>`,
+   PRIMA di aggiungere il primo segreto. Fra i due stadi possono passare mesi, e chi esegue il
+   secondo può non essere chi ha eseguito il primo; la procedura guidata è lavoro a sé
+   (`#578`), e il meccanismo sta in `docs/encryption.md`. Due cose che l'accensione non fa:
+   non cifra ciò che è già nella storia (con il controllo attivo un file dichiarato non ci
+   arriva più in chiaro da quando il pattern lo dichiara; ciò che era già in storia quando il
+   pattern è stato aggiunto resta com'è, e lo elenca il comando del changelog del kit; e un
+   segreto incollato in un file che nessun pattern prende passa, e per quello il controllo non
+   vede niente), e `init` da solo non rende il repo leggibile a nessun
+   altro: `add-gpg-user` è il passo che concede.
+
+   **La verifica che conta è una sola, e non è `check-attr`.** `git check-attr filter --
    <file>` legge `.gitattributes` e non sa niente di `.git/config`: risponde `git-crypt`
-   anche se git-crypt non e' installato, se `init` e' fallito o se il clone non e'
-   sbloccato. E' condizione necessaria e **non sufficiente**: fermarsi li' significa
+   anche se git-crypt non è installato, se `init` è fallito o se il clone non è
+   sbloccato. È condizione necessaria e **non sufficiente**: fermarsi lì significa
    committare segreti in chiaro credendo di averli cifrati, in silenzio.
 
-   Quella conclusiva guarda il blob nell'index:
+   Quella conclusiva guarda il blob nell'index, ed è la stessa misura che il pre-commit fa
+   su ogni file dichiarato, dieci byte esatti letti in esadecimale:
 
    ```sh
    git config --get-regexp '^filter\.git-crypt'   # deve esistere: init ha davvero girato
-   git add <file> && git cat-file -p :<file> | head -c 9    # deve dire GITCRYPT
+   git add <file> && git cat-file -p :0:<file> | head -c 10 | od -An -tx1 | tr -d ' \n'
+   # deve stampare 00474954435259505400, cioe' \0GITCRYPT\0
    ```
 5. (Raccomandato) attiva gli hook del kit sui cloni: copia in `hooks/` i file che il kit
-   tiene nella sua cartella `hooks/` **tranne `pre-commit`** (che e' lo slot: sotto) e
-   committali, e' cosi' che arrivano a chi clona.
-   Sono due controlli con rimedi diversi: il **privacy guard** sul contenuto staged, e il
+   tiene nella sua cartella `hooks/` **tranne `pre-commit`** (che è lo slot: sotto) e
+   committali, è così che arrivano a chi clona.
+   Sono tre controlli con rimedi diversi: il **privacy guard** sul contenuto staged, il
    **rifiuto dei commit mentre un review gate tiene il repo su HEAD staccato** (in quella
-   finestra un commit atterra dove nessun branch lo seguira', e il push del branch riesce
-   senza portarlo).
+   finestra un commit atterra dove nessun branch lo seguirà, e il push del branch riesce
+   senza portarlo), e il **rifiuto di un file dichiarato cifrato il cui blob staged è in
+   chiaro**, che è ciò che rende sicuro il primo stadio del passo 4 sui cloni dove gira.
 
    **Prima di attivarli, guarda cosa c'e' gia' in `.git/hooks/`** su quel clone:
 
@@ -432,7 +460,8 @@ capo.
    persone, e senza quella tabella un offboarding non sa quale chiave rimuovere. Regola access-lattice: una credenziale usata da più funzioni va nel repo
    meno privilegiato tra quelli la cui audience la usa.
 7. MCP: oggi la config si scrive a mano (`.mcp.json` cifrato nel repo per gli agenti
-   CLI; config per-istanza sul gateway per gli agenti gateway). Il generatore da fonte
+   CLI, quindi solo dal secondo stadio del passo 4 in poi: prima non si versiona, e il
+   pre-commit lo rifiuta; config per-istanza sul gateway per gli agenti gateway). Il generatore da fonte
    unica `harness.json` è previsto dal design (ADR 0002 D5.2) ma NON è ancora nel kit.
 8. Onboarding delle persone, due documenti per due audience: `docs/onboarding-owner.md`
    nel kit (cosa fai tu: verifica della chiave, concessione, registro key holder) e
@@ -592,7 +621,8 @@ Lo strumento li tratta in due modi diversi, e conviene non confonderli.
 
 ## Regole portanti (dettagli e razionali negli ADR del kit)
 
-- Umbrella = handbook, zero segreti (i pattern git-crypt restano armati come safety net).
+- Umbrella = handbook, zero segreti (i pattern git-crypt restano dichiarati: finché la root
+  non cifra, la rete è il rifiuto al commit, non la cifratura).
 - Harness dentro il function repo che lo usa; secrets org-wide di back-office nel repo
   admin (o equivalente), mai nella root. Regola generale (ADR 0004): lo **scope minimo
   che possiede l'audience** — un engine multi-tenant NON si forka nel function repo, riceve
@@ -600,7 +630,13 @@ Lo strumento li tratta in due modi diversi, e conviene non confonderli.
   entrano nel repo, stanno nello store di nodo.
 - Overlay LLM-wiki per function repo; mai grafo cross-repo (seam espliciti repo+path).
 - Branch `u/<github-username>` per le persone, `agent/<nome>` per agenti autonomi;
-  `main` protetto, merge dopo review; trailer di provenance sui commit da agente.
+  merge su `main` solo dopo review; trailer di provenance sui commit da agente. **Contro chi
+  vale la protezione di `main`**: sul remote esiste solo dove il piano del forge la offre, e
+  su un'organizzazione sul piano gratuito con repo privati il forge la rifiuta (misurato: 403
+  su ogni repo, con «Upgrade to GitHub Pro or make this repository public»). Altrove `main`
+  lo protegge il pre-push `install-main-guard` installato su ogni clone, cioè una regola che
+  ciascun clone applica a sé, non una che il remote impone a tutti: un clone senza il guard
+  non è protetto, e nessuno strumento lo vede da fuori.
 - I dotfile del template (`.gitattributes`, `.gitignore`) sono file reali: si copiano
   così come sono. Il `.gitattributes` normalizza i fine riga a LF e marca `-text` i
   pattern cifrati: serve se anche un solo collaboratore lavora da Windows. I tre

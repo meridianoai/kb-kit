@@ -69,8 +69,8 @@ sensibilità, una consegna separata). Se non ne cambia nessuna la domanda non si
 una **cartella** dentro un repo che esiste già, costa zero e non spezza il grafo.
 
 **Le tre non sono simmetriche, ed è la riga che decide.** Proprietario e regime li regge anche una
-cartella: chi mantiene una sottocartella lo si dichiara, e un pattern di `.gitattributes` cifra un
-percorso e non un repo. L'audience no, perché git concede accesso **per repo**: due materiali che
+cartella: chi mantiene una sottocartella lo si dichiara, e un pattern di `.gitattributes` dichiara
+cifrato un percorso e non un repo (e lo cifra quando la chiave c'è). L'audience no, perché git concede accesso **per repo**: due materiali che
 devono essere visti da due insiemi di persone diversi non possono stare nello stesso repo,
 qualunque cosa dica la loro collocazione dentro di esso. Quindi l'audience è l'unica delle tre che
 **obbliga** ad aprire un repo; le altre due sono ragioni per valutarlo, non per farlo.

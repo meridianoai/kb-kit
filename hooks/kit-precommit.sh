@@ -15,7 +15,8 @@ kit_main() {
 # spedisce i controlli sotto un nome proprio; chi ha un `pre-commit` suo lo invoca da li'
 # invece di farsi sovrascrivere.
 #
-# Due controlli indipendenti, con rimedi diversi: il lock del review gate e il privacy guard.
+# Tre controlli indipendenti, con rimedi diversi: il lock del review gate, il rifiuto di un
+# file dichiarato cifrato il cui blob staged e' in chiaro (#570), e il privacy guard.
 # Uscita: 0 si puo' committare, 1 no.
 set -uo pipefail
 
@@ -128,6 +129,287 @@ else
       echo "    confronto con la copia del kit dice se e' quella giusta." >&2
       exit 1 ;;
   esac
+fi
+
+# Un file che il repo DICHIARA cifrato, committato da un clone che non cifra, entra in chiaro
+# nella storia. Misurato su git-crypt 0.7.0, con il `.gitattributes` del template e questi
+# hook attivi: senza `git-crypt init` il commit esce 0, sopra stampa `OK: privacy-precheck
+# (staged): clean`, e il blob in HEAD e' il testo in chiaro. Il filtro `git-crypt` lo esegue
+# git al `git add` SOLO se `.git/config` lo definisce, e `.gitattributes` da solo non lo
+# definisce: e' una dichiarazione, e un clone che non ha mai eseguito `git-crypt init` - lo
+# stato NORMALE di un'istanza appena nata, che cifra in un secondo stadio - la legge e non fa
+# niente. Nessuno dei controlli qui sopra guardava: la direzione dell'errore era quella
+# cattiva, una conferma esplicita sopra un segreto in chiaro. (#570)
+#
+# Si misura lo STATO, non la dichiarazione, e si misura quello che il commit SCRIVE: i modi e i
+# path vengono da `git diff --cached --raw -z` (un path che comincia con `:` o che contiene un
+# `*` o un a capo, passato a `ls-files` come pathspec, veniva letto come magia o come glob e il
+# file saltava il controllo: misurato in review), gli attributi da `git check-attr --cached`,
+# cioe' dal `.gitattributes` nell'INDEX e non da quello del working tree (una modifica non
+# staged al `.gitattributes` non e' nel commit, e col working tree il tree committato
+# dichiarava il file e il blob era in chiaro), e il blob e' quello nell'index (`:0:<path>`,
+# e `:0:` e non `:` apposta: con il solo `:` un path che comincia con una cifra e due punti,
+# come `2:z.md`, viene letto come lo stadio 2 del file `z.md`, e `cat-file` fallisce; con
+# `:0:` davanti si legge intero. Misurato: `::x.md` invece si legge bene anche col solo `:`). Per ogni blob regolare dichiarato `filter=git-crypt` (o `git-crypt-<chiave>`,
+# la forma a chiave nominata) si pretende che i primi DIECI BYTE siano esattamente
+# `\0GITCRYPT\0`, confrontati in esadecimale: togliere i NUL e confrontare il resto accettava
+# `GITCRYPT` seguito da due a capo e `\0\0GITCRYPT` (misurato in review). git-crypt mette
+# quell'intestazione a ogni file cifrato, anche vuoto (22 byte, misurato). Guardare
+# `.git/config` direbbe se il filtro e' CONFIGURATO, non se ha girato su QUESTO blob: un blob
+# messo in index senza passare dal filtro (staging prima del pattern o del filtro, un rename)
+# resta in chiaro col filtro a posto, e quello stato ha un rimedio suo (`git add
+# --renormalize`), diverso dagli altri due.
+#
+# TRE stati, con tre rimedi, e il secondo e' quello che costava di piu' sbagliare: (a) filtro
+# non configurato e repo che non ha mai cifrato -> accendi (i due comandi del secondo stadio);
+# (b) filtro configurato e blob in chiaro -> `git add --renormalize`; (c) filtro non
+# configurato ma la CHIAVE DI QUESTO FILTRO e' versionata (`.git-crypt/keys/<nome>/`, `default`
+# per il filtro senza nome: ci sono titolari GPG) - cioe' un clone non sbloccato, o un clone
+# dell'owner dopo `git-crypt lock` -> `git-crypt unlock`, e MAI `init`: `init` con lo stesso
+# nome su un repo che ha gia' quella chiave ne genera un'altra, e i file cifrati con la prima
+# non si aprono piu'. Misurato in review: il messaggio della prima stesura mandava a `init`
+# anche li', e dopo averlo eseguito il clone del titolare falliva il pull con `smudge filter
+# git-crypt failed`. E (c') filtro non configurato, chiave NON versionata, ma in HEAD ci sono
+# gia' file con l'intestazione: da qui non si sa con QUALE chiave (l'intestazione non la
+# nomina, e una chiave simmetrica senza titolari GPG non lascia niente nel repo), quindi il
+# messaggio porta le due uscite - `unlock` se la chiave esiste su un altro clone, `init -k
+# <nome>` se e' nuova - invece di sceglierne una. Misurato in review: su un repo cifrato con la
+# chiave senza nome, un dominio appena dichiarato `filter=git-crypt-ops` finiva in (c) e il
+# messaggio vietava proprio l'`init -k ops` che serviva; e `init -k ops` non tocca la chiave
+# senza nome, i file cifrati con quella restano leggibili.
+#
+# Il pattern che ha preso il file si nomina, perche' chi legge deve decidere fra le uscite e
+# la decisione dipende da QUALE riga lo dichiara. `git check-attr` non lo dice: si ricostruisce
+# copiando in un file di attributi temporaneo le sole righe `pattern filter=<valore>` del
+# `.gitattributes` alla radice (quello nell'index), ciascuna con un attributo numerato, e
+# chiedendo a git quale valore vince via `core.attributesFile`. E' lo stesso motore di
+# matching che ha applicato il filtro, quindi «ultima riga che combacia» e' la stessa riga nei
+# due casi. L'attributo si chiama `kit-crypt-riga` e nessuna riga dei template lo definisce;
+# se un `.gitattributes` del repo lo definisse avrebbe la precedenza (i file del repo vincono
+# su `core.attributesFile`) e il nome stampato sarebbe sbagliato: il rifiuto no. Si guarda
+# SOLO la radice e SOLO le righe semplici: una riga in un `.gitattributes` di sottocartella,
+# una macro `[attr]`, un pattern fra virgolette con `\"` dentro, dichiarano lo stesso e il
+# rifiuto non dipende da questo passo, ma il messaggio allora dice che non ha ricostruito la
+# riga invece di inventarne una.
+#
+# CONTRO CHI vale: presidia la CONVENZIONE DICHIARATA, cioe' i file che un pattern prende. Un
+# segreto incollato dentro un file che nessun pattern copre questo controllo non lo vede, e
+# per quello valgono i layer qui sotto. Un contenuto in chiaro che cominci per caso con i
+# dieci byte dell'intestazione passa: e' il limite di un controllo sull'intestazione, e un
+# file cosi' contiene dei NUL, che il layer 1 non guarda comunque. Non si accumula con i layer
+# della privacy: e' un difetto del CLONE (o dello stato dell'index), non del contenuto del
+# diff, e il suo rimedio non c'entra con dichiarazioni di tier o denylist, quindi esce con il
+# proprio messaggio come fa il lock. Il prezzo, dichiarato: un leak nello stesso commit si
+# vede al giro dopo. E vale sui cloni dove questi hook sono ATTIVI: un clone senza
+# `core.hooksPath` non esegue niente di questo file.
+#
+# Se una delle due interrogazioni a git fallisce, o la cartella temporanea non si crea, il
+# controllo NON ha guardato, e un controllo che non ha guardato rifiuta dicendolo invece di
+# lasciar passare col verdetto di un commit pulito: e' la regola del segnale positivo che il
+# layer 1 applica piu' sotto. Prima la pipe stava dentro un `< <(...)` e il suo codice si
+# perdeva (misurato in review con un `git` che fallisce su `check-attr`: commit a 0).
+#
+# `--no-verify` qui NON e' un falso positivo, e il messaggio lo dice: il blob in chiaro resta
+# nella storia, e la cifratura accesa dopo cifra i commit successivi, non quello.
+# La riga con i due comandi dello stato (a) e' quella che un test della suite asserisce alla
+# lettera: e' l'ingresso del secondo stadio, e chi lo rende una procedura guidata (#578)
+# allinea QUELLA riga e il test insieme.
+#
+# Niente array: questi hook girano anche sulla bash 3.2 di macOS, dove `"${a[@]}"` su un
+# array vuoto e' un errore sotto `set -u` (banco rifatto li': stesso esito). `od -An -tx1`
+# e non `$(... | tr -d '\000')`: bash scarta i NUL avvertendo su stderr, e qui i NUL sono
+# proprio cio' che si confronta. `head -c` e non `grep -q`: il codice della pipe non si
+# legge (#36), si confronta la stringa catturata.
+# La cartella temporanea: `mktemp` dove `TMPDIR` lo permette, altrimenti dentro `.git/`, che
+# esiste e si scrive per forza (git ci sta per scrivere il commit). Il ripiego c'e' perche' il
+# layer 2a piu' sotto ha un ramo suo per un `TMPDIR` che non si scrive, e questo controllo non
+# deve coprirglielo rifiutando prima con un'altra diagnosi; e perche' un controllo che puo'
+# girare lo stesso gira. Se non si scrive nemmeno li', non si e' guardato niente e si rifiuta.
+crypt_tmpd="$(mktemp -d "${TMPDIR:-/tmp}/kit-crypt.XXXXXX" 2>/dev/null)"
+if [ -z "$crypt_tmpd" ] || [ ! -d "$crypt_tmpd" ]; then
+  crypt_tmpd="$(git rev-parse --git-dir 2>/dev/null)/kit-crypt.$$"
+  mkdir -p "$crypt_tmpd" 2>/dev/null || crypt_tmpd=""
+fi
+if [ -z "$crypt_tmpd" ] || [ ! -d "$crypt_tmpd" ]; then
+  echo "!!! kit-precommit: non riesco a creare una cartella temporanea (ne' in TMPDIR ne' in .git/),"
+  echo "    quindi il controllo sui file dichiarati cifrati NON sta girando. Il commit e' rifiutato"
+  echo "    per questo e non per un file in chiaro: un controllo che non ha guardato non lascia"
+  echo "    passare."
+  exit 1
+fi
+crypt_non_guardato() {  # $1 = quale interrogazione a git e' fallita
+  rm -rf "$crypt_tmpd"
+  echo "!!! kit-precommit: '$1' e' fallito, quindi il controllo sui file dichiarati cifrati"
+  echo "    NON ha guardato questo commit. Il commit e' rifiutato per questo e non per un file"
+  echo "    in chiaro: un controllo che non ha guardato non lascia passare. L'errore di git e'"
+  echo "    qui sopra."
+  exit 1
+}
+git diff --cached --raw -z --diff-filter=d > "$crypt_tmpd/raw" || crypt_non_guardato "git diff --cached --raw"
+# I soli blob regolari: un symlink git non lo passa mai per un filtro (il suo blob e' il path
+# di destinazione), e un sottomodulo non e' un blob. Un rifiuto su quei due manderebbe a un
+# rimedio che non puo' cambiare niente. Il record di `--raw -z` e' `:srcmode dstmode srcsha
+# dstsha status\0path\0`, e con R o C porta due path: quello che il commit scrive e' il secondo.
+# Anche le scritture dell'elenco si controllano: un `printf` che fallisce (disco pieno) lascia
+# un elenco corto che `[ -s ]` legge come «niente da guardare» (gate).
+: > "$crypt_tmpd/paths" || crypt_non_guardato "la scrittura dell'elenco dei file staged"
+while IFS= read -r -d '' crypt_meta && IFS= read -r -d '' crypt_p1; do
+  crypt_path="$crypt_p1"
+  case "${crypt_meta##* }" in
+    R*|C*) IFS= read -r -d '' crypt_p2 || break; crypt_path="$crypt_p2" ;;
+  esac
+  # i campi del record, per nome: il SECONDO e' il modo di destinazione, cioe' quello che
+  # il commit scrive (su un file nuovo il primo e' `000000`, e non e' quello che si guarda)
+  IFS=' ' read -r crypt_srcmode crypt_dstmode crypt_resto <<< "${crypt_meta#:}"
+  case "$crypt_dstmode" in
+    100644|100755) printf '%s\0' "$crypt_path" >> "$crypt_tmpd/paths" \
+                     || crypt_non_guardato "la scrittura dell'elenco dei file staged" ;;
+  esac
+done < "$crypt_tmpd/raw"
+crypt_chiaro=""        # i file dichiarati cifrati il cui blob staged e' in chiaro, uno per riga
+crypt_accendi=""       # i filtri (uno per riga, senza doppioni) dei file nello stato (a)
+crypt_rinormalizza=0   # quanti nello stato (b)
+crypt_sblocca=0        # quanti nello stato (c)
+crypt_nonso=0          # quanti nello stato (c'): cifra gia', ma con quale chiave da qui non si vede
+if [ -s "$crypt_tmpd/paths" ]; then
+  git check-attr --cached --stdin -z filter < "$crypt_tmpd/paths" > "$crypt_tmpd/attrs" \
+    || crypt_non_guardato "git check-attr --cached"
+  while IFS= read -r -d '' crypt_path && IFS= read -r -d '' crypt_attr && IFS= read -r -d '' crypt_val; do
+    case "$crypt_val" in
+      git-crypt|git-crypt-*) ;;
+      *) continue ;;
+    esac
+    case "$(git cat-file blob ":0:$crypt_path" 2>/dev/null | head -c 10 | od -An -tx1 | tr -d ' \n')" in
+      00474954435259505400) continue ;;
+    esac
+    # In chiaro. Quale riga lo dichiara, dal `.gitattributes` alla radice nell'index.
+    crypt_pattern=""
+    if git cat-file blob :0:.gitattributes > "$crypt_tmpd/ga" 2>/dev/null; then
+      : > "$crypt_tmpd/righe"
+      crypt_n=0
+      while IFS= read -r crypt_line || [ -n "$crypt_line" ]; do
+        crypt_line="${crypt_line%$'\r'}"                       # un file CRLF: git legge \r come spazio
+        crypt_line="${crypt_line//$'\t'/ }"
+        crypt_line="${crypt_line#"${crypt_line%%[! ]*}"}"   # senza gli spazi in testa
+        case "$crypt_line" in ''|'#'*|'['*) continue ;; esac    # vuota, commento, macro
+        case " $crypt_line " in *" filter=$crypt_val "*) ;; *) continue ;; esac
+        case "$crypt_line" in
+          '"'*) crypt_rest="${crypt_line#\"}"; crypt_pat="\"${crypt_rest%%\"*}\""
+                case "$crypt_pat" in *'\'*) continue ;; esac ;;  # un escape dentro le virgolette: non si ricostruisce
+          *)    crypt_pat="${crypt_line%% *}" ;;
+        esac
+        crypt_n=$((crypt_n + 1))
+        printf '%s kit-crypt-riga=%s\n' "$crypt_pat" "$crypt_n" >> "$crypt_tmpd/righe"
+      done < "$crypt_tmpd/ga"
+      crypt_hit="$(git -c core.attributesFile="$crypt_tmpd/righe" check-attr --cached kit-crypt-riga -- "$crypt_path" 2>/dev/null | sed 's/.*: //')"
+      case "$crypt_hit" in
+        ''|*[!0-9]*) ;;
+        *) crypt_pattern="$(sed -n "${crypt_hit}p" "$crypt_tmpd/righe" | sed 's/ kit-crypt-riga=[0-9]*$//')" ;;
+      esac
+    fi
+    [ -n "$crypt_pattern" ] || crypt_pattern="(riga non ricostruita: non e' una riga semplice 'pattern filter=$crypt_val' del .gitattributes alla radice)"
+    if [ -n "$(git config --get "filter.$crypt_val.clean")" ]; then
+      crypt_rinormalizza=$((crypt_rinormalizza + 1))
+      crypt_chiaro="$crypt_chiaro
+    - $crypt_path, preso dal pattern $crypt_pattern: il filtro '$crypt_val' e' configurato, ma il blob staged e' in chiaro"
+      continue
+    fi
+    # La chiave di QUESTO filtro e' versionata? `.git-crypt/keys/<nome>/` (titolari GPG), in
+    # index o in HEAD: allora (c). Altrimenti il repo ha gia' file cifrati in HEAD? allora (c'):
+    # qualunque file di HEAD con l'intestazione, senza passare da pattern ne' attributi, perche'
+    # «cifra gia'» e' una proprieta' della STORIA: letto dall'index spariva a un commit che
+    # toglie i file cifrati, filtrato per attributi spariva a un commit che cambia i pattern
+    # (gate, tre giri). I candidati li da' `git grep` su HEAD, in un processo solo, per la
+    # parte stampabile dell'intestazione; i dieci byte si verificano su ciascuno, fino al primo
+    # cifrato e senza tetto (un tetto diceva «mai cifrato» dopo N file in chiaro, gate). Su un
+    # repo senza HEAD non c'e' storia, e «mai cifrato» e' vero. `git grep` esce 1 senza match,
+    # che non e' un errore: errore e' da 2 in su, e allora non si e' guardato. Tutto questo
+    # gira solo sulla strada del rifiuto.
+    crypt_key=default
+    case "$crypt_val" in git-crypt-*) crypt_key="${crypt_val#git-crypt-}" ;; esac
+    crypt_gia=""
+    if [ -n "$(git ls-files -z -- ".git-crypt/keys/$crypt_key/" | head -c 1)" ] \
+       || [ -n "$(git ls-tree -z --name-only HEAD -- ".git-crypt/keys/$crypt_key" 2>/dev/null | head -c 1)" ]; then
+      crypt_gia="chiave"
+    elif git rev-parse -q --verify HEAD > /dev/null 2>&1; then
+      if [ ! -f "$crypt_tmpd/candidati" ]; then
+        git grep -l -z --text -F -e GITCRYPT HEAD -- . > "$crypt_tmpd/candidati"
+        crypt_rc=$?
+        [ "$crypt_rc" -le 1 ] || crypt_non_guardato "git grep su HEAD (alla ricerca di file gia' cifrati)"
+      fi
+      while IFS= read -r -d '' crypt_t; do
+        crypt_t="${crypt_t#HEAD:}"
+        case "$(git cat-file blob "HEAD:$crypt_t" 2>/dev/null | head -c 10 | od -An -tx1 | tr -d ' \n')" in
+          00474954435259505400) crypt_gia="blob"; break ;;
+        esac
+      done < "$crypt_tmpd/candidati"
+    fi
+    if [ "$crypt_gia" = "chiave" ]; then
+      crypt_sblocca=$((crypt_sblocca + 1))
+      crypt_chiaro="$crypt_chiaro
+    - $crypt_path, preso dal pattern $crypt_pattern: questo repo cifra gia' con la chiave '$crypt_key' (versionata), e questo clone NON e' sbloccato"
+    elif [ "$crypt_gia" = "blob" ]; then
+      crypt_nonso=$((crypt_nonso + 1))
+      crypt_chiaro="$crypt_chiaro
+    - $crypt_path, preso dal pattern $crypt_pattern: questo repo cifra gia' (file con l'intestazione in HEAD), ma la chiave '$crypt_key' non risulta fra quelle versionate: o sta su un altro clone, o e' nuova"
+    else
+      case "$crypt_accendi" in
+        "$crypt_val"|"$crypt_val"$'\n'*|*$'\n'"$crypt_val"|*$'\n'"$crypt_val"$'\n'*) ;;
+        '') crypt_accendi="$crypt_val" ;;
+        *)  crypt_accendi="$crypt_accendi
+$crypt_val" ;;
+      esac
+      crypt_chiaro="$crypt_chiaro
+    - $crypt_path, preso dal pattern $crypt_pattern: il filtro '$crypt_val' NON e' configurato su questo clone, e questo repo non ha ancora cifrato niente"
+    fi
+  done < "$crypt_tmpd/attrs"
+fi
+rm -rf "$crypt_tmpd"
+if [ -n "$crypt_chiaro" ]; then
+  echo "!!! kit-precommit: questo commit scriverebbe IN CHIARO nella storia un file che il repo"
+  echo "    dichiara cifrato. Un segreto committato cosi' resta leggibile a chiunque abbia il"
+  echo "    repo, anche dopo che la cifratura viene accesa: cifra i commit dopo, non questo."
+  printf '%s\n' "${crypt_chiaro#$'\n'}"
+  echo "    'git commit --no-verify' non e' un'uscita: lascerebbe il blob in chiaro nella storia."
+  if [ -n "$crypt_accendi" ]; then
+    echo "    Per un repo che non ha ancora cifrato, due uscite:"
+    echo "    - accendi la cifratura in questo repo, poi rifai lo staging del file:"
+    printf '%s\n' "$crypt_accendi" | while IFS= read -r crypt_f; do
+      case "$crypt_f" in
+        git-crypt) echo "        git-crypt init && git-crypt add-gpg-user <fingerprint della chiave dell'owner>" ;;
+        *) echo "        git-crypt init -k ${crypt_f#git-crypt-} && git-crypt add-gpg-user -k ${crypt_f#git-crypt-} <fingerprint della chiave dell'owner>" ;;
+      esac
+    done
+    echo "        git add --renormalize -- <file>"
+    echo "      (il secondo comando serve: 'git add' da solo puo' non riscrivere un blob gia' staged);"
+    echo "    - oppure, se questo repo per ora NON cifra, tieni il file fuori dal repo finche' non"
+    echo "      cifra, o dagli un nome o una collocazione che nessun pattern prende: il suffisso"
+    echo "      '.secret.' e un pattern di cartella dichiarano un file cifrato, e usarli senza"
+    echo "      cifratura promette una protezione che non c'e'. Un file a nome fisso (.mcp.json)"
+    echo "      non si rinomina: non si versiona finche' il repo non cifra."
+  fi
+  if [ "$crypt_sblocca" -gt 0 ]; then
+    echo "    Per un repo che cifra gia' con quella chiave, NON eseguire 'git-crypt init' (ne' con"
+    echo "    '-k' con lo stesso nome): creerebbe una seconda chiave e i file cifrati con la prima"
+    echo "    non si aprirebbero piu'. Serve la chiave di questo repo: 'git-crypt unlock' se sei"
+    echo "    gia' fra i titolari (o dopo 'git-crypt lock'), altrimenti chiedi a chi la detiene di"
+    echo "    aggiungerti, e intanto non committare quel file."
+  fi
+  if [ "$crypt_nonso" -gt 0 ]; then
+    echo "    Per un repo che cifra gia' con una chiave che da qui non si vede, due casi e li"
+    echo "    distingui tu: se quella chiave esiste gia' su un altro clone, serve 'git-crypt"
+    echo "    unlock' con quella chiave (chiedila a chi la detiene) e NON 'init', che ne creerebbe"
+    echo "    una seconda; se invece e' una chiave NUOVA che nessuno ha mai creato (un dominio"
+    echo "    appena dichiarato con filter=git-crypt-<nome>), la crei con 'git-crypt init -k <nome>'"
+    echo "    ('git-crypt init' per quella senza nome), che non tocca le chiavi esistenti, poi"
+    echo "    'git add --renormalize -- <file>'."
+  fi
+  if [ "$crypt_rinormalizza" -gt 0 ]; then
+    echo "    Con il filtro configurato un blob in chiaro e' stato messo in index senza passare dal"
+    echo "    filtro (staging fatto prima del pattern o del filtro, oppure un rename):"
+    echo "    'git add --renormalize -- <file>' lo rifa' cifrato."
+  fi
+  exit 1
 fi
 
 # Chi ha impostato `fail` si ricorda, layer per layer: i tre leggono liste diverse e solo il
