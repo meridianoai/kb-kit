@@ -14,6 +14,61 @@ come si verifica di essere arrivati.
 **Questo file parte dal primo rilascio di questo repository**, e non è una perdita: quello che è
 successo prima è già dentro i file che hai in mano. Le versioni sono quelle di `.kb-kit-source`,
 non le date di lavorazione del kit.
+## 2026-10-18 (centoventitreesimo giro: una sessione non scrive in un repo di cui non ha caricato le regole)
+### Il hook «leggi prima di scrivere» viaggia nei due template, e `template-check` lo confronta
+
+**ISTANZE**, e sono quattro cose. La prima: copia nell'umbrella e in ogni function repo i due
+file nuovi che il template porta sotto `.claude/`, il `settings.json` e
+`.claude/hooks/read-before-write.py`, identici al template (lo script si copia byte per byte,
+come i controlli di `hooks/`; se un `settings.json` sotto `.claude/` ce l'hai già, aggiungi le
+quattro voci di hook accanto alle tue, compreso `onFailure: block` sulla voce di controllo). Il
+hook vuole `python3`, che il kit già richiede. La seconda: il blocco normativo «Da dove si lavora»
+del `CLAUDE.md` dell'umbrella è cambiato, e `template-check` te lo dirà come `MANCA BLOCCO`:
+rimetti il testo del template. La terza: `onboarding.md` e `clone-update.md` passano alla versione
+`2026-10-18` (il passo 8 dice che il hook non ha un passo di attivazione ma vuole la fiducia della
+cartella e `python3`; il passo 2 della procedura di aggiornamento guarda anche i due file nuovi):
+rigenerali. La quarta: `template-check` da questo giro confronta anche quei due file, quindi
+un'istanza che non li ha vede due `MANCA` in più; una copia toccata dello script, o un path che
+non è un file leggibile, un `DIVERGE`; e un `settings.json` senza una delle voci, senza `onFailure: block` sulla
+voce di controllo, che non si legge come JSON, o con `disableAllHooks` acceso, un `DIVERGE` che
+dice quale voce manca o perché gli hook non girano. Un matcher più largo o riordinato di quello del template non è una divergenza.
+
+Che cosa fa il hook. Il `CLAUDE.md` di un function repo clonato dentro l'umbrella entra in
+contesto solo quando la sessione legge, scrive o modifica un file di quella cartella: una
+sessione aperta nella radice poteva scrivere in un function repo senza averne mai caricato le
+regole, e niente lo diceva. Il hook nega una scrittura fatta con Write, Edit o NotebookEdit in
+un repo annidato, cioè una cartella che porta un file di istruzioni proprio (`CLAUDE.md`, un
+`CLAUDE.md` dentro `.claude/`, o `CLAUDE.local.md`) ed è la radice di un repo git, finché quel file non è
+entrato in contesto per chi scrive, e il rifiuto dice quale file leggere; una copia di un repo
+depositata fra gli originali porta un `CLAUDE.md` senza essere la radice di un repo, e non conta.
+Registra i caricamenti con l'evento che Claude Code emette quando un file di istruzioni entra in
+contesto, più la lettura diretta e intera di quel file con lo strumento Read, perché quella
+lettura l'evento non lo produce (misurato: scatta leggendo un altro file della cartella, non il
+`CLAUDE.md` stesso, né con Read né con `cat`); una lettura parziale non vale. Conta per agente,
+perché così si comporta il caricamento: un subagent non eredita il `CLAUDE.md` annidato caricato
+dalla sessione madre, e la sessione madre non eredita quello caricato da un subagent. Dopo una
+compattazione del contesto i file annidati escono e si ricaricano a richiesta, e il hook azzera i
+marcatori di quell'agente. Se lo script non parte o va in errore, la voce di registrazione dice a
+Claude Code di negare la scrittura. Sei limiti, scritti nel testo normativo accanto al hook:
+una scrittura da Bash non passa dal hook; un `AGENTS.md` letto dall'impostazione delle istruzioni
+di progetto non produce l'evento, mentre un `CLAUDE.md` che è un symlink a un `AGENTS.md` sì; la
+skill operativa del repo non è guardata; un `CLAUDE.local.md` accanto a un `CLAUDE.md` letto con
+Read entra solo leggendo un altro file della cartella; una lettura e una scrittura composte nello
+stesso turno; e in un clone di cui non si è accettata la fiducia Claude Code non esegue nessun hook
+del repo.
+
+Due fatti misurati che il testo dell'umbrella adesso dice: `/cd` carica `CLAUDE.md`, settings,
+hook e skill della nuova cartella; `--add-dir` non carica il `CLAUDE.md` senza la variabile
+`CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD=1`, e la skill operativa di un function repo, che è
+un clone annidato, non si carica in una sessione aperta nella radice nemmeno dopo una lettura là
+dentro, mentre arriva con `/cd` o con `--add-dir` di quella cartella; la skill di una sottocartella
+dello stesso repo, invece, si carica dopo una lettura.
+
+Il review gate non classifica ancora `.claude/hooks/` come copia byte per byte del kit: un
+rilievo del reviewer su quel file in una PR di un'istanza esce `[FAIL]` e non `[UPSTREAM]`, e
+l'azione resta la stessa di un `[UPSTREAM]`, aprire una segnalazione sul tracker del kit invece
+di correggere la copia.
+
 ## 2026-10-18 (centoventiduesimo giro: l'istanziazione è una skill, e i tre file di regole si confrontano fra loro)
 ### Un'organizzazione si istanzia con la skill `llm-wiki-setup`, e la parte meccanica la fa `scripts/setup-instance`
 

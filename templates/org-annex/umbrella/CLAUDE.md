@@ -48,19 +48,20 @@ Vedi README.md per la mappa repo.
 ## Da dove si lavora
 
 <!-- kit:normativo -->
-Le direttive che una sessione carica sono quelle della cartella da cui parte e quelle delle
-cartelle che la contengono. Quelle dei repo clonati più in basso non sono fra queste: una
-sessione aperta qui parte con le regole di questo repo, non con quelle dei repo su cui potrebbe
-finire a lavorare nel corso del turno. Non è un dettaglio di configurazione: quello con cui la
-sessione parte è l'unico insieme di regole che conosce, e dall'interno non ha modo di
+Le direttive con cui una sessione parte sono quelle della cartella da cui parte e quelle delle
+cartelle che la contengono. Quelle dei repo clonati più in basso non sono fra queste: entrano
+solo quando la sessione legge, scrive o modifica un file di quella cartella, e fino a quel
+momento una sessione aperta qui ha le regole di questo repo, non quelle dei repo su cui potrebbe
+finire a lavorare nel corso del turno. Non è un dettaglio di configurazione: quello che la
+sessione ha caricato è l'unico insieme di regole che conosce, e dall'interno non ha modo di
 accorgersi di quelle che le mancano. Le regole che si vanno a leggere a mano sono quelle che si
 sa già di dover cercare; le altre, per quella sessione, non esistono.
 
 Da cui una regola sola: **il lavoro su un repo si fa da una sessione aperta in quel repo**. Se
-durante un turno il lavoro si sposta altrove, la sessione si chiude e se ne apre una nuova là,
-invece di proseguire da qui. Vale dentro l'istanza — un function repo porta regole sue, che non
-sono fra quelle con cui parte una sessione aperta nella root dell'umbrella — e vale verso
-fuori.
+durante un turno il lavoro si sposta altrove, ci si sposta là con `/cd`, che carica le regole di
+quella cartella, o si chiude la sessione e se ne apre una nuova là, invece di proseguire da
+qui. Vale dentro l'istanza — un function repo porta regole sue, che non sono fra quelle con cui
+parte una sessione aperta nella root dell'umbrella — e vale verso fuori.
 
 **Un'eccezione, e non è un mestiere: è una condizione.** Vale per **un lavoro le cui
 destinazioni sono note prima di cominciare**, cioè che sa quali repo tocca prima di toccarne il
@@ -89,11 +90,48 @@ sessione che doveva leggere, quindi non si legge come un controllo. Vale perché
 traccia dove non ce n'era nessuna, e chi rilegge il journal vede almeno se il passo è stato
 dichiarato: è più di quanto la regola generale ottenga, che è solo che nessuno si sposti.
 
-**La condizione vale per chi scrive, non per chi coordina.** Un subagente non carica le
-direttive della cartella su cui lavora: eredita quelle della sessione che l'ha spawnato. Se a
-scrivere è un subagente, la lettura del `CLAUDE.md` e della skill operativa della destinazione
-sta quindi **nel suo brief, come passo bloccante, e la dichiarazione nel suo report**. Una
-sessione che legge al posto suo soddisfa la condizione in apparenza e non nei fatti.
+**La condizione vale per chi scrive, non per chi coordina.** Un subagente parte con le
+direttive con cui è partita la sessione che l'ha spawnato, e non con il `CLAUDE.md` di un
+function repo che quella sessione ha caricato dopo: quello lo carica da sé, alla propria prima
+lettura in quella cartella, e nel verso opposto vale lo stesso. Se a scrivere è un subagente, la
+lettura del `CLAUDE.md` e della skill operativa della destinazione sta quindi **nel suo brief,
+come passo bloccante, e la dichiarazione nel suo report**. Una sessione che legge al posto suo
+soddisfa la condizione in apparenza e non nei fatti, e il controllo qui sotto non gliela
+riconosce.
+
+**La lettura prima di scrivere ha un controllo che scatta, con un perimetro preciso.** Questo
+repo registra in `.claude/settings.json` un hook di Claude Code,
+`.claude/hooks/read-before-write.py`, che nega una scrittura fatta con gli strumenti Write, Edit
+o NotebookEdit dentro un repo annidato, cioè una cartella che porta un file di istruzioni proprio
+(`CLAUDE.md`, un `CLAUDE.md` dentro `.claude/`, o `CLAUDE.local.md`) ed è la radice di un repo
+git, finché quel file non è entrato in contesto per chi scrive: o perché ha letto un altro file
+di quella cartella, che è il modo in cui Claude Code carica un `CLAUDE.md` annidato, o perché ha
+letto per intero quel file con lo strumento Read. Una copia di un repo depositata fra gli
+originali porta il suo `CLAUDE.md` senza essere la radice di un repo, e il controllo non la
+conta. Il rifiuto dice quale file leggere, e conta per agente: un subagente negato legge da sé.
+Dopo una compattazione del contesto i file annidati escono e si ricaricano a richiesta, e il
+controllo ricomincia da capo.
+Se lo script non parte, la scrittura è negata lo stesso: un controllo che non riesce a guardare
+non lascia passare. Sei cose che il controllo non vede, e lì la condizione vale senza nessun
+controllo: una scrittura fatta da Bash (`sed -i`, un heredoc, una redirezione), che passa senza
+che nessuno l'abbia guardata; un `AGENTS.md` letto attraverso l'impostazione delle istruzioni di
+progetto, che non produce l'evento su cui il controllo si appoggia, mentre un `CLAUDE.md` che è
+un symlink a un `AGENTS.md` sì; la skill operativa del repo, che la condizione chiede di leggere
+e che il controllo non guarda; i file di istruzioni accanto a quello letto con Read (un
+`CLAUDE.local.md` vicino a un `CLAUDE.md`), che entrano solo leggendo un altro file della
+cartella; una lettura e una scrittura composte nello stesso turno, dove il contenuto da scrivere
+è nato prima che le regole entrassero; e una cartella di cui chi apre la sessione non ha
+accettato la fiducia, perché Claude Code non esegue gli hook di un repo finché non la accorda.
+
+**Per spostarsi davvero in un repo si usa `/cd`**, che carica `CLAUDE.md`, settings, hook e
+skill della nuova cartella. `--add-dir` dà accesso ai file e porta skill e comandi, ma **non**
+carica il `CLAUDE.md` di quella cartella se non con la variabile
+`CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD=1`; per un function repo dentro l'albero
+dell'umbrella non serve, è già una sottocartella. La skill operativa di un function repo, invece,
+a una sessione aperta nella radice non si carica nemmeno dopo una lettura là dentro, e invocarla
+risponde che non esiste: il suo file si può leggere come ogni altro, ma la skill arriva con
+`/cd`, o con `--add-dir` di quella cartella. Vale per un function repo, che è un clone annidato:
+la skill di una sottocartella dello stesso repo si carica dopo una lettura là dentro.
 
 **Non si estende a quello che si incontra per strada**: se in un repo c'è dell'altro da fare,
 quello è lavoro suo e ricade nella regola. È qui che la proprietà porta il peso — un lavoro che
@@ -129,8 +167,9 @@ descrive per meccanica - quale comando hai eseguito, che cosa è uscito, che cos
 quale versione del kit hai - perché quel registro è un canale verso fuori, e nessuno strumento lo
 controlla al posto tuo.
 
-Nessuno strumento sa da dove sta lavorando una sessione: questa è una regola che si applica,
-non un controllo che scatta, e va chiamata così.
+Nessuno strumento sa da dove sta lavorando una sessione: la regola di sopra, aprire la sessione
+nel repo su cui si lavora, si applica e non scatta, e va chiamata così. Quello che scatta è il
+controllo sulla lettura prima di scrivere, nel perimetro detto, e niente di più.
 <!-- /kit:normativo -->
 
 ## Scoping delle sessioni

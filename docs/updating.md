@@ -12,7 +12,8 @@ Il kit cambia; le istanze non si aggiornano da sole. Il giro è sempre lo stesso
 1. `git pull` del kit, poi **`CHANGELOG.md`**: dice cosa è cambiato e quali voci
    richiedono un'azione (marcate ISTANZE).
 2. `scripts/template-check <istanza>`: file mancanti, righe normative dei dotfile assenti,
-   documento derivato da una versione precedente, copia di `hooks/` indietro. Fino a
+   documento derivato da una versione precedente, copia di `hooks/` o di `.claude/hooks/`
+   indietro, voce di `.claude/settings.json` che registra un hook assente. Fino a
    `0 divergenze`.
 3. Rigenera i file derivati che il changelog indica e risostituisci i placeholder. Quali
    siano non è scritto qui: sono i markdown del template che portano un footer di versione,

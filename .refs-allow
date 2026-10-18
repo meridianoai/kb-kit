@@ -1,5 +1,6 @@
 # .refs-allow - DERIVATO da packaging/build-kb-kit, non si scrive a mano.
 ../.claude/skills                              # riferimento che il kit di sviluppo dichiara accettato: non e' un file di questo repository
+.claude/hooks/                                 # convenzione di layout di un'istanza, descritta nel kit di sviluppo
 .claude/settings.json                          # esiste nel kit di sviluppo, fuori dal perimetro distribuito
 .claude/skills/org-block/                      # convenzione di layout di un'istanza, descritta nel kit di sviluppo
 .git-crypt/keys/                               # riferimento che il kit di sviluppo dichiara accettato: non e' un file di questo repository

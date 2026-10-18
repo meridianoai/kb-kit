@@ -573,9 +573,9 @@ sceglierla sotto pressione.
 
 | Classe | Contratto | Esempi | Cosa ne verifica `template-check` |
 |---|---|---|---|
-| **Verbatim** | si copia byte per byte, non si edita mai | `hooks/*.sh` | uguaglianza esatta |
+| **Verbatim** | si copia byte per byte, non si edita mai | `hooks/*.sh`, `.claude/hooks/*.py` | uguaglianza esatta |
 | **Render target** | si rigenera dal template, mai si corregge a mano; versionato nel footer | `onboarding.md`, `clone-update.md` | la versione del footer contro quella del template, **e i blocchi `kit:normativo`** |
-| **Seed** | l'istanza lo possiede dopo l'istanziazione e lo fa suo | `CLAUDE.md`, `README.md`, `access-matrix.md` | presenza del file, e presenza dei blocchi `kit:normativo` |
+| **Seed** | l'istanza lo possiede dopo l'istanziazione e lo fa suo | `CLAUDE.md`, `README.md`, `access-matrix.md`, il `settings.json` sotto `.claude/` | presenza del file, e presenza dei blocchi `kit:normativo`; nel `settings.json` la presenza di ogni voce che registra un hook del kit |
 
 La conseguenza che costa di piu' se la si ignora: **una riga scritta a mano dentro un render
 target sparisce alla rigenerazione successiva, senza lasciare traccia di essere esistita.**
@@ -585,7 +585,10 @@ e si apre una issue qui per il render target.
 
 Sui seed vale il contrario: il kit ci mette il minimo indispensabile, perche' tutto quello che
 scrive li' l'istanza lo riscrivera'. Cio' che deve arrivare **davvero** a ogni istanza va
-marcato `kit:normativo`, altrimenti resta nel template e non lo riceve nessuno.
+marcato `kit:normativo`, altrimenti resta nel template e non lo riceve nessuno. L'unico seed
+senza marcatori e' il `settings.json` sotto `.claude/`, che e' JSON e non li puo' portare: li'
+cio' che deve arrivare sono le voci che registrano gli hook del kit, e `template-check` le cerca
+una per una.
 
 Una nota che vale per chi mantiene il kit: aggiungere un blocco normativo fa comparire un
 `MANCA BLOCCO` su **ogni istanza esistente**, finche' non lo adottano. E' voluto, ed e' il

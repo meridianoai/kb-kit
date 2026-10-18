@@ -122,7 +122,7 @@ if [ -f "$PRIMA" ] && [ -s "$PRIMA" ]; then
   while IFS="$(printf '\t')" read -r d sha; do
     printf '== %s (da %s)\n' "$d" "$sha"
     git -C "$d" diff --stat "$sha"..HEAD -- CLAUDE.md README.md onboarding.md clone-update.md \
-      || ok=0
+      .claude/settings.json .claude/hooks || ok=0
   done < "$PRIMA"
   if [ "$ok" = 1 ]; then rm -f "$PRIMA"
   else echo "-- registro NON rimosso: un repo che elenca non ha risposto --"; fi
@@ -717,7 +717,7 @@ e **ogni** skill uscirebbe «tracciata». Un verde per tutte, che è la direzion
 ---
 Questo documento è la copia, dentro questo repo, del template
 `org-annex/umbrella/clone-update.md` del kit di architettura dell'org, che è documentazione
-interna e non viaggia con questi repo. Versione **2026-10-17**: la data è quella della revisione
+interna e non viaggia con questi repo. Versione **2026-10-18**: la data è quella della revisione
 del template, il suffisso distingue più revisioni nello stesso giorno.
 
 Serve a chi mantiene la copia per sapere da dove viene; a te che leggi non chiede niente.

@@ -116,14 +116,17 @@ dichiarato senza chiave non cifra niente, e il commit di un file preso viene rif
 soglia che il repo dichiara.
 
 **Che cosa carica una sessione dipende da dove è stata aperta, non da dove sta il file.** Il
-punto di partenza decide: una sessione legge le regole della cartella in cui è stata aperta e di
-quelle sopra di lei, e ignora quelle dei repo annidati sotto. Poiché i function repo sono clonati
-dentro l'umbrella, una sessione aperta nell'umbrella lavora con le regole dell'umbrella anche
-quando scrive in un function repo, e non riceve nessun segnale che le regole di quel repo le sono
-mancate: il difetto non si vede da dentro. Chi deve lavorare su un function repo apre la sessione
-lì. La regola, con la sua unica eccezione, sta nella sezione «Da dove si lavora» di
-`templates/org-annex/umbrella/CLAUDE.md`; nell'istanza lo stesso testo vive nel `CLAUDE.md`
-dell'umbrella materializzato.
+punto di partenza decide: una sessione parte con le regole della cartella in cui è stata aperta e
+di quelle sopra di lei, e quelle di un repo annidato sotto entrano solo quando legge, scrive o
+modifica un file di quella cartella. Poiché i function repo sono clonati dentro l'umbrella, una
+sessione aperta nell'umbrella può scrivere in un function repo prima di averne caricato le regole,
+e da dentro non se ne accorge. Il segnale lo dà il hook di Claude Code che l'umbrella registra in
+`.claude/settings.json`: nega la scrittura in un repo annidato finché il suo file di istruzioni
+non è entrato in contesto per chi scrive, e dice quale file leggere; non vede una scrittura fatta
+da Bash, né la skill operativa di quel repo. Chi deve lavorare su un function repo apre la sessione
+lì, o ci si sposta con `/cd`. La regola, con la sua unica eccezione e i limiti del controllo, sta
+nella sezione «Da dove si lavora» di `templates/org-annex/umbrella/CLAUDE.md`; nell'istanza lo
+stesso testo vive nel `CLAUDE.md` dell'umbrella materializzato.
 
 **Conseguenza pratica per chi chiede qualcosa a una sessione**: un altro function repo non è
 visibile, e un seam si segue a mano. Una domanda che presuppone materiale di due repo riceve una

@@ -249,6 +249,12 @@ detiene le chiavi, e finché non è fatto quel materiale non entra in quel repo.
    Nessuno strumento te lo segnala: i file ci sono, e il controllo che verifica che ci
    siano resta verde su un clone dove non gira niente.
 
+   I repo portano anche un hook di **Claude Code**, `.claude/hooks/read-before-write.py`,
+   registrato in `.claude/settings.json`: non ha un passo di attivazione, gira appena accetti
+   la fiducia della cartella alla prima sessione che ci apri, e vuole `python3` (senza, Claude
+   Code nega la scrittura che il hook doveva guardare). Che cosa fa, e che cosa non vede, lo
+   dice il `CLAUDE.md` dell'umbrella, sezione «Da dove si lavora».
+
    **Guarda prima cosa c'è**, perché la strada dipende da questo:
 
    ```sh
@@ -745,7 +751,7 @@ cloni.
 ---
 Questo documento è la copia, dentro questo repo, del template
 `org-annex/umbrella/onboarding.md` del kit di architettura dell'org, che è documentazione
-interna e non viaggia con questi repo. Versione **2026-10-17.2**: la data è quella della
+interna e non viaggia con questi repo. Versione **2026-10-18**: la data è quella della
 revisione del template, il suffisso distingue più revisioni nello stesso giorno.
 
 Serve a chi mantiene la copia per sapere da dove viene; a te che leggi non chiede niente.
