@@ -14,7 +14,7 @@ come si verifica di essere arrivati.
 **Questo file parte dal primo rilascio di questo repository**, e non è una perdita: quello che è
 successo prima è già dentro i file che hai in mano. Le versioni sono quelle di `.kb-kit-source`,
 non le date di lavorazione del kit.
-## 2026-10-17 (centoventiduesimo giro: l'istanziazione è una skill, e i tre file di regole si confrontano fra loro)
+## 2026-10-18 (centoventiduesimo giro: l'istanziazione è una skill, e i tre file di regole si confrontano fra loro)
 ### Un'organizzazione si istanzia con la skill `llm-wiki-setup`, e la parte meccanica la fa `scripts/setup-instance`
 
 **ISTANZE (manuale)**, una cosa sola: chi ha installato il kit dal clone (canale 2) aggiunge il

@@ -136,9 +136,10 @@ repository abbia eseguito.
   in `hooks/`, perché non è un clone git. È un difetto noto, tracciato su questo registro: finché
   resta aperto, lancia `template-check` da un clone git di kb-kit (canale 2), non dalla copia
   installata.
-- `scripts/setup-instance` vuole un **clone git** del kit, non la copia installata: chiede a git
-  quali file il template spedisce, e dalla copia esce 3 dicendo `NON HO GUARDATO`. La skill
-  `llm-wiki-setup` si attiva dal plugin, e per costruire passa allo strumento il clone con `--kit`.
+- `scripts/setup-instance` vuole un **clone git** del kit: chiede a git quali file il template
+  spedisce, e se la copia che il plugin carica non è un clone esce 3 dicendo `NON HO GUARDATO`
+  (il clone di un marketplace lo è, una cache estratta no). La skill `llm-wiki-setup` si attiva
+  dal plugin, e se serve passa allo strumento un clone con `--kit`.
 - `scripts/curate-page` si comporta come i sei audit: gira contro un tuo repository, e il
   piano e il repo di destinazione sono suoi argomenti. Il percorso con cui la skill lo invoca lo
   risolve da sé, dalla propria directory.

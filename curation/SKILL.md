@@ -103,7 +103,8 @@ kit può scriverli al posto suo. È la ragione per cui le righe che li dichiaran
 separata del piano, e non un consiglio.
 
 **E qui sta il fatto che regge tutto il resto.** Un giro di cura eseguito alla lettera — pagina,
-voce di indice, voce di journal — e nient'altro lascia i quattro controlli del passo 7 in questo
+voce di indice, voce di journal — e nient'altro lascia i quattro controlli del passo 7 che lo
+strumento esegue (il quinto, `rules-audit`, si lancia a mano dopo il giro) in questo
 stato, misurato su un function repo costruito dal template:
 
 | controllo | prima | dopo la pagina, regole non dichiarate | dopo, con le righe di regole |
@@ -289,7 +290,8 @@ Dopo la conferma, in quest'ordine.
    non la nomina, che è esattamente il difetto che il passo 4 presidia. **Lo strumento scrive i
    file, li mette in staging e si ferma**: non committa.
 
-2. **I quattro controlli**, che lo strumento invoca da sé e di cui riporta riga di riepilogo e
+2. **I quattro controlli** (`rules-audit`, il quinto del passo 7, non ancora: si lancia a mano
+   dopo il giro), che lo strumento invoca da sé e di cui riporta riga di riepilogo e
    codice. Si leggono come il passo 7 di `docs/curation.md` prescrive: la riga di riepilogo ha
    più di una cifra e servono tutte, un perimetro a zero è un giro che non ha guardato niente, e
    una regola o un prefisso dichiarati `INUTILE` accanto a zero rilievi sono una dichiarazione

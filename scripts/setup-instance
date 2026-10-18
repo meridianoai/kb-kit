@@ -46,7 +46,10 @@ JSON, un oggetto. Chiavi sconosciute si rifiutano, cosi' un refuso non sparisce 
     date              (opzionale, YYYY-MM-DD, default oggi)
     clones_path       (opzionale) <path-dei-cloni-org> senza `~/`: derivato da
                       `path_umbrella` quando comincia con `~/`, altrimenti obbligatorio
-    tier              (opzionale, «private» o «public», default «private»): il `.kit-tier`
+    tier              (opzionale, «private» o «public», default «private»): il `.kit-tier`,
+                      cioe' il regime del privacy guard al commit, NON la visibilita' sul forge
+    visibility        (opzionale, «private» o «public», default «private»): la visibilita' dei
+                      repo sul forge, nei comandi `gh repo create` stampati in coda
     kind              (opzionale, «company» o «community», default «company»): il profilo
     profile           (opzionale) righe del profilo: legal_name, legal_form, vat,
                       registered_office, pec, representative, founded; cio' che manca
@@ -75,7 +78,11 @@ repo con quel nome finirebbe dentro di lei (misurato: l'umbrella usciva senza `h
 
 ## Le quattro condizioni in cui si ferma e stampa, invece di decidere
 
-Tutte e quattro osservate sul campo, e nessuna produce un commit:
+Tutte e quattro osservate sul campo; le prime due non scrivono niente, la terza lascia l'albero
+sul disco, la quarta lo lascia committato. Oltre a queste si ferma, sempre con uscita 1 e lo
+stato scritto accanto, per un guasto suo: una riga del template che non trova piu' (il template
+e' cambiato sotto di lui: `replace_once`), la nota di istanziazione sparita, `git init`,
+`git add` o `install-main-guard` che falliscono.
 
   1. un segnaposto di prima specie e' sopravvissuto alla sostituzione (l'elenco e'
      `FIRST_SPECIES` di `template-check`, letto da li' e non ricopiato, piu' quelli che
@@ -100,8 +107,9 @@ Tutte e quattro osservate sul campo, e nessuna produce un commit:
 Lo stato atteso, che e' quello che la guida dichiara e questo strumento misura:
 
     template-check      0 divergenze
-    refs-audit          0 errori, 0 avvisi
-    frontmatter-audit   0 rilievi, 0 regole inutili, perimetro NON vuoto
+    refs-audit          0 errori, 0 avvisi, 0 voci inutili
+    frontmatter-audit   0 rilievi, 0 regole inutili, perimetro ESATTO: 1 file sull'umbrella
+                        (la SKILL.md), 2 sul function repo (index.md e la SKILL.md)
     index-audit         umbrella: 3 (non ha overlay, quindi non ha `.index-rules`);
                         function repo: `VUOTO`, uscita 0
     deixis-audit        umbrella: 0 rilievi; function repo: 3, «non dichiara nessuna
@@ -221,7 +229,7 @@ def versionati(kit, prefisso):
 
 CHIAVI = {"org", "org_name", "github_org", "path_umbrella", "primary_node", "owner",
           "functions", "mirror_nodes", "commit_signature", "date", "clones_path", "tier",
-          "kind", "profile", "roles"}
+          "visibility", "kind", "profile", "roles"}
 CHIAVI_FUNZIONE = {"name", "description", "covers", "excludes", "audience", "team"}
 CHIAVI_PROFILO = {"legal_name", "legal_form", "vat", "registered_office", "pec",
                   "representative", "founded"}
@@ -290,6 +298,7 @@ def leggi_manifest(path):
         else "non richiesta",
         "date": _stringa(m, "date") if "date" in m else datetime.date.today().isoformat(),
         "tier": _stringa(m, "tier") if "tier" in m else "private",
+        "visibility": _stringa(m, "visibility") if "visibility" in m else "private",
         "kind": _stringa(m, "kind") if "kind" in m else "company",
     }
     if cfg["commit_signature"] not in ("richiesta", "non richiesta"):
@@ -302,6 +311,8 @@ def leggi_manifest(path):
         esci_uso("`date` non e' una data YYYY-MM-DD del calendario: %r" % cfg["date"])
     if cfg["tier"] not in ("private", "public"):
         esci_uso("`tier` vale «private» o «public», non %r" % cfg["tier"])
+    if cfg["visibility"] not in ("private", "public"):
+        esci_uso("`visibility` vale «private» o «public», non %r" % cfg["visibility"])
     if cfg["kind"] not in ("company", "community"):
         esci_uso("`kind` vale «company» o «community», non %r" % cfg["kind"])
     if "clones_path" in m:
@@ -328,6 +339,9 @@ def leggi_manifest(path):
         dove = "`functions[%d]`" % i
         if not isinstance(f, dict):
             esci_uso("%s non e' un oggetto" % dove)
+        if "key_holder" in f:
+            esci_uso("%s: `key_holder` non esiste: al primo stadio nessuna chiave e' concessa, "
+                     "e il README del repo lo dice da se'. Togli la chiave." % dove)
         if "encrypted_overlay" in f:
             esci_uso("%s: `encrypted_overlay` non e' una scelta del primo stadio. La variante "
                      "dichiara cifrati `index.md` e `log.md`, e il pre-commit del kit rifiuta "
@@ -337,9 +351,6 @@ def leggi_manifest(path):
         ignote = sorted(set(f) - CHIAVI_FUNZIONE)
         if ignote:
             esci_uso("chiavi sconosciute in %s: %s" % (dove, ", ".join(ignote)))
-        if "key_holder" in f:
-            esci_uso("%s: `key_holder` non esiste: al primo stadio nessuna chiave e' concessa, "
-                     "e il README del repo lo dice da se'. Togli la chiave." % dove)
         nome = _stringa(f, "name", dove)
         if not SLUG.match(nome) or nome in RISERVATI:
             esci_uso("%s: `name` non e' uno slug di funzione, o e' riservato (%s): %r"
@@ -892,8 +903,8 @@ def stampa_piano(cfg, dest, kit, n_umb, n_fun, hooks):
     print("org: %s (slug `%s`, sul forge `%s`); umbrella in %s; nodo primario %s; mirror: %s"
           % (cfg["org_name"], cfg["org"], cfg["github_org"], cfg["path_umbrella"],
              cfg["primary_node"], cfg["mirror_nodes"]))
-    print("firma dei commit: %s; tier: %s; profilo: %s; data: %s"
-          % (cfg["commit_signature"], cfg["tier"], cfg["kind"], cfg["date"]))
+    print("firma dei commit: %s; tier: %s; repo sul forge: %s; profilo: %s; data: %s"
+          % (cfg["commit_signature"], cfg["tier"], cfg["visibility"], cfg["kind"], cfg["date"]))
     print("kit: %s (hook spediti: %s)" % (una_riga(kit), ", ".join(hooks)))
     # l'identita' che i commit dell'istanza porteranno: quella che git risolve FUORI dal kit
     # (ambiente e configurazione globale), non quella per-clone del kit, che l'istanza non ha
@@ -915,7 +926,7 @@ def stampa_piano(cfg, dest, kit, n_umb, n_fun, hooks):
 
 def stampa_coda(cfg, dest):
     gh = cfg["github_org"]
-    vis = "--private" if cfg["tier"] == "private" else "--public"
+    vis = "--private" if cfg["visibility"] == "private" else "--public"
     repi = [("kb-meta", dest)] + [("kb-%s" % f["name"], os.path.join(dest, f["name"]))
                                   for f in cfg["functions"]]
     print("\n== cosa resta, e tocca a una persona ==")
@@ -932,7 +943,7 @@ def stampa_coda(cfg, dest):
     for nome, _ in repi:
         for l, d in label:
             print("   gh label create %s -R %s/%s -f -d %s" % (l, gh, nome, shlex.quote(d)))
-    print("   La verifica, che la guida non aveva (filtrata sui quattro nomi, perche' il forge")
+    print("   La verifica, filtrata sui quattro nomi (perche' il forge")
     print("   ne crea altre di suo): deve stampare 4 per ogni repo.")
     for nome, _ in repi:
         print("   gh label list -R %s/%s --limit 100 --json name --jq '[.[].name | select(. == "
@@ -948,7 +959,10 @@ def stampa_coda(cfg, dest):
     print("5. `triage.json`, se questa istanza fara' triage: non si crea alla nascita, perche'")
     print("   dichiara lo strato curato e alla nascita non ce n'e'. E' il passo «Il materiale")
     print("   in ingresso» di `onboarding.md`.")
-    print("6. La sessione cambia cartella: da qui in poi il lavoro su questi repo si fa da una")
+    print("6. La configurazione MCP (`.mcp.json`) non si versiona finche' il repo non cifra: e' un")
+    print("   file che i template dichiarano cifrato, e il pre-commit lo rifiuterebbe.")
+    print("7. L'onboarding delle persone: due documenti per due audience (passo 8 della guida).")
+    print("8. La sessione cambia cartella: da qui in poi il lavoro su questi repo si fa da una")
     print("   sessione aperta in %s, come le regole spedite prescrivono." % una_riga(dest))
 
 

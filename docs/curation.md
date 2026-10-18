@@ -291,7 +291,9 @@ perché è in un giro di cura che una pagina nuova viene dichiarata su un asse s
 tre strumenti sopra risponde bene sul proprio perimetro, e una pagina dichiarata in
 `.deixis-rules` e non in `.frontmatter-rules` esce pulita da tutti e tre, perché due non la
 stanno guardando; il rilievo di `rules-audit` nomina il file e l'asse che gli manca, e cade con
-la riga di regole del passo.
+la riga di regole del passo. La skill di cura e `curate-page` eseguono da sé i primi quattro:
+`rules-audit` si lancia a mano dopo il giro, finché lo strumento non lo include (è tracciato
+come segnalazione nel registro del kit).
 
 **La riga di riepilogo ha più di una cifra, e servono tutte.** Zero rilievi con accanto una regola o
 un prefisso dichiarati `INUTILE` è una dichiarazione da correggere, non un giro pulito; e un

@@ -34,11 +34,12 @@ il lato kit.
 | dopo ogni giro di triage | `ingest-audit` sul repo che ha ricevuto, per sapere che cosa è entrato e nessuno ha indicizzato | `docs/curation.md`, passo 6 |
 | ogni settimana | `ingest-audit` su ogni function repo, e uno sguardo al watermark | `docs/curation.md`, passo 6 |
 | ogni settimana | una persona mergia in `main` il branch del job di ingestion, passando dal gate | `docs/hosting.md`, § «Dove scrive il job»; `docs/gate.md` |
-| ogni mese | l'indice riletto **voce per voce**, e un giro dei sei controlli **sui soli repo in cui nessuno ha committato nel frattempo** | `docs/curation.md`, passo 7; `docs/updating.md`, passo 2 |
+| ogni mese | l'indice riletto **voce per voce**, e un giro dei sei controlli **sui soli repo in cui nessuno ha committato nel frattempo** | la skill di blocco per i sei; `docs/curation.md`, passo 7, per i cinque che leggono il repo; `docs/updating.md`, passo 2, per `template-check` |
 | dopo un aggiornamento del kit | il giro di `docs/updating.md`, per intero | `docs/updating.md` |
 
-**I sei controlli e come si legge la loro riga di riepilogo non si ridicono qui**: li tiene
-`docs/curation.md`, passo 7, e la skill di blocco li porta dentro l'istanza, dove chi committa se
+**I sei controlli e come si legge la loro riga di riepilogo non si ridicono qui**: cinque li
+tiene `docs/curation.md`, passo 7, `template-check` lo tiene `docs/updating.md`, e la skill di
+blocco li porta tutti e sei dentro l'istanza, dove chi committa se
 li trova senza doverli cercare.
 
 **`ingest-audit` sta fuori da quei sei e non è un controllo pre-commit**: non si esegue prima di

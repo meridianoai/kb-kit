@@ -45,7 +45,7 @@ python3 <kit>/scripts/rules-audit .
 `refs-audit` si legge in due colonne: zero avvisi non basta, una voce di `.refs-allow` o di
 `.refs-ignore` che non copre più niente esce `INUTILE` e va tolta.
 
-I tre di mezzo leggono le regole che il repo dichiara di sé, non le portano dentro: le trovano
+Il terzo, il quarto e il quinto leggono le regole che il repo dichiara di sé, non le portano dentro: le trovano
 in `.frontmatter-rules`, `.index-rules` e `.deixis-rules` nella radice, e il `CLAUDE.md` del
 function repo dice cosa ci va, nella sezione «Che cosa questo repo dichiara di sé». Come si
 leggono:
@@ -82,7 +82,7 @@ il numero coincida.
 
 ## 1-bis. Quando ti chiedi cosa non è ancora entrato nella kb
 
-C'è un sesto strumento, e **non è un controllo pre-commit**: non si esegue prima di committare e
+C'è un settimo strumento, e **non è un controllo pre-commit**: non si esegue prima di committare e
 la sua risposta non è un compito. Risponde a un'altra domanda, «cosa di questo repo non è ancora
 entrato nella kb», e si prende in mano quando quella domanda te la fai.
 

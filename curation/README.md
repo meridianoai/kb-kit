@@ -63,7 +63,7 @@ di `ingestion/`, e per lo stesso motivo.
 
 - **Lo strumento sta in `scripts/`, non qui.** `scripts/curate-page` è della stessa specie dei
   sei audit: gira **contro** un repo, dal clone del kit, e chi lo invoca lo invoca nella
-  forma `python3 <kit>/scripts/<nome> .` che `docs/curation.md` già prescrive quattro volte
+  forma `python3 <kit>/scripts/<nome> .` che `docs/curation.md` già prescrive cinque volte
   nella stessa pagina. Metterlo qui produrrebbe una seconda forma di invocazione nella stessa
   pagina, e una terza radice di suite da nominare accanto alle due che il kit già ha. La
   cartella `ingestion/scripts/` non è il precedente che sembra: esiste perché quel componente è

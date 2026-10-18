@@ -37,10 +37,11 @@ Vale per tutti e due i canali di installazione, perché in tutti e due la direct
 ~/.claude/skills/llm-wiki-setup                       ->  <clone del kit>/setup
 ```
 
-**Lo strumento vuole un clone git del kit**, non una copia: chiede a git quali file il
-template spedisce, e una copia installata come plugin non risponde. Se esce `NON HO GUARDATO`
-(uscita 3), fermati e chiedi il percorso di un clone del kit, poi passalo con `--kit`. È il
-solo caso in cui questa skill ha bisogno di qualcosa oltre al plugin.
+**Lo strumento vuole un clone git del kit**: chiede a git quali file il template spedisce, e
+la copia che il plugin carica può non esserlo (dipende dal canale: il clone di un marketplace lo
+è, una cache estratta no). Se esce `NON HO GUARDATO` (uscita 3), fermati e chiedi il percorso di
+un clone del kit, poi passalo con `--kit`. È il solo caso in cui questa skill ha bisogno di
+qualcosa oltre al plugin.
 
 ## Passo 0 — il forge, prima di ogni altra cosa
 
@@ -105,6 +106,11 @@ nodo primario, il nodo primario, chi possiede l'istanza, e una voce per funzione
 descrizione, Copre, Non copre e audience. **Una chiave sconosciuta viene rifiutata**, così un
 refuso non sparisce in silenzio.
 
+Due chiavi che sembrano una: `tier` è il regime del privacy guard al commit (`.kit-tier`,
+default `private`), `visibility` è la visibilità dei repo sul forge nei comandi che lo
+strumento stampa (default `private`). Chi vuole i rilevatori di dati personali accesi sceglie
+`tier: public` senza rendere pubblici i repo.
+
 Scritto il manifest, **mostra il piano** e fallo confermare:
 
 ```sh
@@ -155,8 +161,10 @@ ancora oltre misura dopo la ricomposizione del suo paragrafo (niente scritto), u
 rifiutato (l'albero resta sul disco con l'uscita del hook: si riparte cancellando la
 destinazione, dopo aver tolto la causa), uno strumento che risponde diversamente dalla tabella
 (l'albero resta committato, la divergenza è stampata con lo stato atteso accanto, e i comandi
-per il forge non escono). In tutti e quattro i casi riporta l'uscita così com'è, e non
-aggirarla. I valori del manifest hanno vincoli di forma, e lo strumento li rifiuta con il
+per il forge non escono). Si ferma anche per un guasto suo (una riga del template che non trova
+più, perché il template è cambiato sotto di lui; git o il guard su `main` che falliscono), con
+la stessa uscita 1 e lo stato scritto accanto. In tutti i casi riporta l'uscita così com'è, e
+non aggirarla. I valori del manifest hanno vincoli di forma, e lo strumento li rifiuta con il
 perché: niente `|` (atterra in tabelle), niente ` #` né `: ` nel nome dell'organizzazione e
 delle funzioni (atterrano nel frontmatter YAML delle skill), niente segnaposto `<...>`, e i
 nomi `meta` e `hooks` sono riservati.
@@ -180,7 +188,8 @@ sì**: da qui in poi le cose sono irreversibili.
 
 Nell'ordine: `gh repo create` da ogni repo (crea il remoto, imposta `origin`, spinge); le
 quattro label di stato su ogni repo; la verifica filtrata sui quattro nomi, che deve stampare
-`4` per ogni repo. Poi `git -C <repo> remote -v` su ciascuno, e un `gh repo view`.
+`4` per ogni repo. Poi, da te e non dalla coda, `git -C <repo> remote -v` su ciascuno e un
+`gh repo view`, che confermano remoto e visibilità.
 
 La protezione di `main` sul forge si tenta e può essere rifiutata: su un'organizzazione sul
 piano gratuito con repo privati il forge risponde `403`, e allora vale il solo guard per-clone
