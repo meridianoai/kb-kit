@@ -644,11 +644,11 @@ scritto a mano è sbagliato dal primo valore che l'org aggiunge, e sbaglia nella
 non si nota — restituisce **meno** issue, non un errore.
 
 ```sh
-ASSE=$(gh label list -R <org>/<un-repo> --limit 100 --json name \
+ASSE=$(gh label list -R <github-org>/<un-repo> --limit 100 --json name \
          --jq '[.[] | select(.name | startswith("needs-")) | "\"\(.name)\""] | join(",")')
 
 gh api --paginate -X GET search/issues -f per_page=100 \
-  -f q="org:<org> is:issue is:open label:$ASSE" \
+  -f q="org:<github-org> is:issue is:open label:$ASSE" \
   --jq '.items[] | "\(.repository_url | split("/") | last)#\(.number)  \(.title)"'
 ```
 
@@ -745,7 +745,7 @@ cloni.
 ---
 Questo documento è la copia, dentro questo repo, del template
 `org-annex/umbrella/onboarding.md` del kit di architettura dell'org, che è documentazione
-interna e non viaggia con questi repo. Versione **2026-10-17**: la data è quella della
+interna e non viaggia con questi repo. Versione **2026-10-17.2**: la data è quella della
 revisione del template, il suffisso distingue più revisioni nello stesso giorno.
 
 Serve a chi mantiene la copia per sapere da dove viene; a te che leggi non chiede niente.

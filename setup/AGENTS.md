@@ -1,0 +1,221 @@
+# llm-wiki-setup
+
+Istanziare è una procedura in nove passi, da 0 a 8, che una persona esegue leggendo la guida
+`templates/org-annex/README.md`. Questa skill la esegue al posto suo nella parte che una
+persona sbaglia e uno script no, e si ferma nella parte in cui serve una persona. Il confine
+fra le due è misurato su un'istanziazione reale: la partizione dei repo derivata dai soli
+documenti disponibili era di tre repo, dopo il confronto con chi conosce l'organizzazione
+sono diventati sette, e quattro dei sette nascevano da informazioni dette a voce. **La fase
+delle domande non si automatizza**, ed è la ragione per cui questa skill esiste accanto allo
+strumento invece di essere lo strumento.
+
+Le regole di merito stanno nella guida, che resta la specifica: quante case servono e come si
+decide, le due specie di segnaposto, i tre file di regole, la cifratura a due stadi. Quello che
+segue non le ricopia: dice in che ordine si eseguono, che cosa si chiede, e che cosa si legge.
+
+## Da dove gira
+
+**Da una sessione aperta nella cartella che conterrà l'umbrella, o nel suo genitore.** Non
+esiste ancora nessun repo, quindi non c'è nessun `CLAUDE.md` di istanza da cui partire: è
+l'unica fase in cui questo è inevitabile. Alla fine la sessione cambia cartella (passo 6), e
+da lì in poi vale la regola che le istanze spediscono: il lavoro su un repo si fa da una
+sessione aperta in quel repo.
+
+### Come trova il kit, cioè lo strumento
+
+Lo strumento si risolve dal path **reale** della directory di questa skill:
+
+```
+<realpath della directory di questa skill>/../scripts/setup-instance
+```
+
+Vale per tutti e due i canali di installazione, perché in tutti e due la directory della skill
+è raggiunta attraverso un symlink che punta dentro l'albero del kit:
+
+```
+<copia installata come plugin>/skills/llm-wiki-setup  ->  ../setup
+~/.claude/skills/llm-wiki-setup                       ->  <clone del kit>/setup
+```
+
+**Lo strumento vuole un clone git del kit**, non una copia: chiede a git quali file il
+template spedisce, e una copia installata come plugin non risponde. Se esce `NON HO GUARDATO`
+(uscita 3), fermati e chiedi il percorso di un clone del kit, poi passalo con `--kit`. È il
+solo caso in cui questa skill ha bisogno di qualcosa oltre al plugin.
+
+## Passo 0 — il forge, prima di ogni altra cosa
+
+Lo slug dell'organizzazione può essere già di qualcun altro, ed è successo. Si interroga
+**prima** di scegliere nomi e di scrivere un solo file:
+
+```sh
+gh api users/<slug> --jq '"\(.login) \(.type)"'
+```
+
+Risponde `404` se lo slug è libero; altrimenti dice chi lo ha (`Organization` o `User`) e la
+grafia esatta. **Non `gh api orgs/<slug>`**, che risponde `404` anche su uno slug occupato da
+un utente, perché lo spazio dei nomi è uno solo (misurato). Da qui in poi tieni **due
+valori**, anche quando coincidono: lo slug (`org`, usato per cartelle e skill) e il
+nome sul forge (`github_org`, usato nelle URL di clone, nei comandi e nei titoli `…/kb-…`, che
+sono nomi di repo). Se l'organizzazione sul
+forge esiste già ed è della persona che istanzia, il nome è quello e si prende com'è.
+
+## Passo 1 — le domande, con risposte candidate e una raccomandata
+
+Il criterio è nella guida, sezione «Quante case servono, e come si decide», e non si
+ricopia: **l'audience è l'unica delle tre condizioni che obbliga ad aprire un repo**,
+proprietario e regime li regge anche una cartella, e il volume non conta. Si parte da ciò
+che la persona ha dato (documenti, una trascrizione, una descrizione a voce), se ne deriva
+una proposta, e si **chiede**, perché la proposta derivata dai soli documenti sarà sbagliata
+per difetto: le informazioni che spostano la partizione stanno nella testa di chi conosce
+l'organizzazione, non nei file.
+
+Ogni domanda porta risposte candidate e una raccomandata, mai una domanda aperta. Le domande
+che pagano, misurate:
+
+- **c'è qualcuno dello staff che deve vedere una parte del lavoro e non il resto?** È la
+  domanda che fa nascere un repo (audience diversa). Raccomandata: no, finché non emerge un
+  gruppo con accesso asimmetrico;
+- **chi prepara le offerte o le gare vede l'amministrazione?** Se no, è un repo a parte;
+- **c'è un materiale esterno con una sua audience** (un fornitore, un programma con un
+  partner) che non deve entrare altrove? Se sì, è un repo a parte;
+- **due attività che sembrano una sono di natura diversa**, con persone diverse? Se sì, due
+  repo; se le persone sono le stesse, una cartella.
+
+**Non chiedere ciò che si può misurare**: se uno slug è libero lo dice il forge, se una label
+esiste lo dice `gh label list`, se un primo commit è stato fatto lo dice `git log`.
+
+**I nomi delle funzioni si provano contro due vocabolari**, quello del mestiere e quello del
+dominio dell'istanza, e il secondo può bocciare il candidato migliore del primo: la guida
+porta il caso misurato e la forma in cui si scrive la provenienza. Un nome che nel dominio
+dell'organizzazione significa già un'altra cosa (`ops` dove «operations» vuol dire cloud,
+`bid` dove in edilizia è l'offerta in gara) non si adotta, e lo si dice.
+
+**La prosa di perimetro la leggono le persone.** Per ogni function repo il manifest porta la
+descrizione dei domini dati, il «Copre» e il «Non copre», con il repo che tiene ciascuna
+cosa esclusa: sono affermazioni per conto del repo, e il reviewer del gate le giudicherà.
+Proponile, e falle leggere prima di scriverle nel manifest.
+
+## Passo 2 — il manifest, letto e confermato
+
+Le risposte diventano un file JSON, e il file è l'unico modo in cui lo strumento riceve una
+decisione: nessun argomento di riga di comando porta una scelta di merito. Lo schema, chiave
+per chiave, sta nell'intestazione di `scripts/setup-instance` e non si ricopia qui; le chiavi
+obbligatorie sono lo slug, il nome in prosa, il nome sul forge, il percorso dell'umbrella sul
+nodo primario, il nodo primario, chi possiede l'istanza, e una voce per funzione con nome,
+descrizione, Copre, Non copre e audience. **Una chiave sconosciuta viene rifiutata**, così un
+refuso non sparisce in silenzio.
+
+Scritto il manifest, **mostra il piano** e fallo confermare:
+
+```sh
+python3 <kit>/scripts/setup-instance manifest.json <cartella dell'umbrella>
+```
+
+Senza `--apply` non scrive niente: stampa quali repo, con quali valori, quanti file, e in coda
+la lista di ciò che resterà a una persona, comandi del forge compresi. È quella lista che la
+persona legge prima di dire sì.
+
+**Che cosa il manifest non può chiedere, e perché.** La variante a overlay cifrato
+(`encrypted_overlay`) non è una scelta del primo stadio: dichiara cifrati `index.md` e
+`log.md`, e il pre-commit del kit rifiuta di committarli in chiaro su un repo che non ha
+acceso la cifratura, cioè rifiuta il primo commit (misurato). Un repo il cui overlay è esso
+stesso sensibile la adotta al secondo stadio, insieme a `git-crypt init`. Se la persona la
+chiede adesso, dillo così e procedi senza.
+
+## Passo 3 — la costruzione, e come si legge l'esito
+
+```sh
+python3 <kit>/scripts/setup-instance manifest.json <cartella dell'umbrella> --apply
+```
+
+Costruisce l'umbrella e un function repo per voce, ciascuno `git init` sul branch principale
+con gli hook del kit attivati (`core.hooksPath hooks`, i quattro file, il guard su `main`), due
+commit (prima `.kit-tier` da solo, poi il resto: è l'ordine che la guida prescrive, così i
+controlli governano già il secondo commit), e poi esegue i sei strumenti su ogni repo e li
+confronta con lo stato che un repo appena nato **deve** avere:
+
+| strumento | umbrella | function repo |
+|---|---|---|
+| `template-check` | 0 divergenze | 0 divergenze |
+| `refs-audit` | 0 errori, 0 avvisi, 0 voci inutili | idem |
+| `frontmatter-audit` | 0 rilievi, 1 file in perimetro (la `SKILL.md`) | 0 rilievi, 2 file (`index.md` e la `SKILL.md`) |
+| `index-audit` | 3: non ha overlay, quindi non ha `.index-rules` | `VUOTO`, uscita 0 |
+| `deixis-audit` | 0 rilievi sui due documenti curati | 3, «non dichiara nessuna voce» |
+| `rules-audit` | 0 rilievi, con l'asse `.index-rules` dichiarato assente | 0 rilievi |
+
+Il 3 di `deixis-audit` su un function repo **è lo stato dichiarato**, non un difetto: una
+pagina curata alla nascita non c'è, e la prima area si dichiara dopo la passata
+sull'esistente. Le cifre «non leggibili» si pretendono a zero come le altre. Il perimetro di `frontmatter-audit` si pretende **esatto** e non solo non
+vuoto, perché se una riga attiva del template sparisse lo strumento continuerebbe a uscire 0
+e a cambiare sarebbe il perimetro, che nessun exit code distingue da un repo pulito.
+
+Lo strumento **si ferma e stampa** in quattro condizioni, e in nessuna decide: un segnaposto
+di prima specie sopravvissuto (niente scritto), una riga di prosa prodotta dalla sostituzione
+ancora oltre misura dopo la ricomposizione del suo paragrafo (niente scritto), un commit
+rifiutato (l'albero resta sul disco con l'uscita del hook: si riparte cancellando la
+destinazione, dopo aver tolto la causa), uno strumento che risponde diversamente dalla tabella
+(l'albero resta committato, la divergenza è stampata con lo stato atteso accanto, e i comandi
+per il forge non escono). In tutti e quattro i casi riporta l'uscita così com'è, e non
+aggirarla. I valori del manifest hanno vincoli di forma, e lo strumento li rifiuta con il
+perché: niente `|` (atterra in tabelle), niente ` #` né `: ` nel nome dell'organizzazione e
+delle funzioni (atterrano nel frontmatter YAML delle skill), niente segnaposto `<...>`, e i
+nomi `meta` e `hooks` sono riservati.
+
+**Un rifiuto che nomina il licenziante del kit non è un errore di chi istanzia.** Il blocco
+di licenza dell'umbrella lo nomina, come i documenti di licenza devono, e un controllo di
+riservatezza sul nodo può tenerlo fra i propri termini: lo strumento lo riconosce e lo dice.
+Se il controllo nasconde la riga bloccata, lo strumento non può leggerla e dice solo che la
+causa può essere quella: chiedi al controllo di mostrarla prima di concludere. Il rimedio è
+dichiarare quel termine nell'allowlist del controllo, non spegnerlo né togliere il nome dal
+testo.
+
+## Passo 4 — il forge, un comando alla volta, dopo una conferma esplicita
+
+Lo strumento non invoca mai `gh`: **un comando lanciato da dentro uno script passa sotto i
+controlli che chi esegue ha sul proprio canale** (misurato: un hook locale che scansiona
+prima di inviare non vede un comando lanciato da uno script, e un ciclo `for` con una
+variabile dentro `-R` non passa quel hook). Quindi i comandi li stampa in coda, uno per riga,
+e li esegui tu, **uno alla volta e solo dopo che la persona ha riletto l'albero e ha detto
+sì**: da qui in poi le cose sono irreversibili.
+
+Nell'ordine: `gh repo create` da ogni repo (crea il remoto, imposta `origin`, spinge); le
+quattro label di stato su ogni repo; la verifica filtrata sui quattro nomi, che deve stampare
+`4` per ogni repo. Poi `git -C <repo> remote -v` su ciascuno, e un `gh repo view`.
+
+La protezione di `main` sul forge si tenta e può essere rifiutata: su un'organizzazione sul
+piano gratuito con repo privati il forge risponde `403`, e allora vale il solo guard per-clone
+che lo strumento ha già installato. Si dice, non si aggira.
+
+## Passo 5 — ciò che resta a una persona, detto per intero
+
+Lo strumento lo stampa in coda, e tu lo ripeti alla persona con i nomi dei suoi repo:
+
+- **l'access matrix per persone**, a ogni onboarding: il manifest ha scritto i ruoli, le
+  righe con nome e cognome le scrive chi onboarda;
+- **la cifratura non è accesa**, per decisione: si accende repo per repo quando esiste
+  qualcosa da proteggere (passo 4 della guida, secondo stadio), e fino ad allora il
+  pre-commit rifiuta ogni file che un pattern prende. Non è un passo di questa skill;
+- **`triage.json`** non si crea alla nascita, perché dichiara lo strato curato e alla nascita
+  non ce n'è: è il passo «Il materiale in ingresso» dell'`onboarding.md` che l'istanza ha
+  appena materializzato;
+- **la configurazione MCP** non si versiona finché il repo non cifra;
+- **l'onboarding delle persone**, due documenti per due audience (passo 8 della guida).
+
+## Passo 6 — la sessione cambia cartella
+
+Da qui in poi il lavoro su questi repo si fa da una sessione aperta nell'umbrella appena
+costruito, come le regole spedite prescrivono. Dillo, e chiudi: il prossimo gesto (il primo
+materiale, con la skill di triage; o l'onboarding) parte da là, non da qui.
+
+## Che cosa questa skill non fa
+
+- **Non decide la partizione**: la propone, e la persona la corregge. Il numero di repo che
+  esce dai documenti è sbagliato per difetto, misurato;
+- **non accende la cifratura** e non esegue `git-crypt init`: secondo stadio, a sé;
+- **non adotta la variante a overlay cifrato**: stessa ragione, stesso stadio;
+- **non invoca il forge da dentro uno strumento**, e non crea niente di irreversibile prima
+  di una conferma esplicita sull'albero già costruito;
+- **non aggiorna un'istanza che esiste**: costruisce da zero in una cartella vuota, e per il
+  resto c'è `template-check` con il changelog del kit;
+- **non riscrive il testo del template**: ricompone solo i paragrafi in cui una sostituzione
+  è atterrata, e le righe oltre misura che il template già porta restano sue.

@@ -190,13 +190,20 @@ i due casi della chiave e che cosa vuol dire davvero revocare.
 
 ## Il come: la guida di istanziazione, per nome e numero
 
-Gli otto passi dell'istanziazione stanno in `templates/org-annex/README.md`, sezione «Passi di
-istanziazione», e questa pagina non li ricopia. Vale la pena nominare per numero quelli che questa
-pagina ha appena motivato:
+I passi dell'istanziazione, da 0 a 8, stanno in `templates/org-annex/README.md`, sezione «Passi di
+istanziazione», e questa pagina non li ricopia. **Il passo 0 è invocare la skill
+`llm-wiki-setup`**, che fa le domande di questa pagina, scrive un manifest che leggi e confermi,
+e passa la parte meccanica a `scripts/setup-instance`: costruisce tutto in locale, esegue i
+sei strumenti e si ferma prima del forge. I passi restano la specifica di ciò che la skill
+fa, e il modo di farlo a mano. Vale la pena nominare per numero quelli che questa pagina ha
+appena motivato:
 
-- **passo 1** — creare i repo remoti e le **quattro label di stato** su ognuno: le label non si
-  propagano fra repo, e un repo nuovo nasce senza;
-- **passo 2** — i cloni annidati, nell'ordine detto sopra;
+- **passo 1** — interrogare il forge prima di scegliere lo slug, poi i repo remoti e le
+  **quattro label di stato** su ognuno: le label non si propagano fra repo, e un repo nuovo
+  nasce senza. Il percorso che la skill esegue è locale-prima: si costruisce tutto in locale e
+  il remoto si crea alla fine da ogni repo;
+- **passo 2** — i cloni annidati, nell'ordine detto sopra (nel percorso locale-prima nascono
+  già così);
 - **passo 3** — copiare i template e sostituire i placeholder, con la distinzione fra i
   placeholder che sostituisci tu e quelli che **devono restare** perché li riempie chi legge;
 - **passo 6** — compilare l'access matrix, inclusa la tabella dei key holder;
@@ -210,8 +217,10 @@ python3 <kit>/scripts/template-check .
 ```
 
 Fino a `0 divergenze`. La riga di riepilogo porta anche quanti **placeholder** restano da
-verificare, e su un'istanza appena nata non sono zero: sono i segnaposto che il template lascia
-apposta a chi legge.
+verificare: su un'istanza fatta a mano possono non essere zero, e sono i segnaposto che il
+template lascia apposta a chi legge. Un'istanza costruita dalla skill esce a zero da `template-check`,
+`refs-audit` e `frontmatter-audit` su ogni repo al primo giro, e lo strumento lo misura da sé
+prima di dire di aver finito.
 
 **La prova a secco toglie la paura del primo giro**, e vale la pena nominarla: non serve creare
 niente di reale, `git init --bare` in una directory temporanea fa da remote e il resto della guida
@@ -219,10 +228,11 @@ vale identico.
 
 ## Che cosa questa versione del kit non porta
 
-**Nessuno strumento propone la partizione, né misura se quella che hai è sbagliata.** Gli
-eseguibili che il kit spedisce guardano altro — i riferimenti, il frontmatter, l'indice, i
-deittici, l'allineamento col template, il gate — e nessuno di loro guarda quanti repo hai aperto.
-La decisione è di chi possiede l'istanza, e quello che il kit spedisce è il criterio.
+**Nessuno strumento decide la partizione, né misura se quella che hai è sbagliata.** La skill
+di istanziazione la **propone** e la chiede, con risposte candidate; gli eseguibili che il kit
+spedisce guardano altro — i riferimenti, il frontmatter, l'indice, i deittici, l'allineamento col
+template, il gate — e nessuno di loro guarda quanti repo hai aperto. La decisione è di chi
+possiede l'istanza, e quello che il kit spedisce è il criterio.
 
 **Un set di funzioni di default non esiste**, e la tabella che lo porterebbe ha una voce sola per
 decisione dichiarata, non per lavoro lasciato a metà.

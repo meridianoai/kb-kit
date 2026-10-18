@@ -20,7 +20,9 @@ _raw/** -text
 *.docx -text
 
 # VARIANTE per function repo il cui overlay è esso stesso sensibile (es. admin/finance):
-# usala AL POSTO di .gitattributes. L'overlay è cifrato e NON usa merge=union
+# usala AL POSTO di .gitattributes, e SOLO al secondo stadio, insieme a git-crypt init:
+# dichiara cifrati index.md e log.md, e su un repo che non cifra il pre-commit del kit
+# rifiuta di committarli in chiaro, cioè rifiuta il primo commit (misurato). L'overlay è cifrato e NON usa merge=union
 # (driver testuale, incompatibile coi blob git-crypt): adatta a repo a scrittore
 # quasi-singolo.
 

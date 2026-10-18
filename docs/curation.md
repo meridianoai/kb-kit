@@ -251,9 +251,9 @@ come un giro pulito, ed è la ragione per cui l'assenza di dichiarazione esce 3 
 
 **Due codici 3 che invece sono lo stato giusto**, e non vanno corretti. `index-audit` esce 3 su un
 repo **senza overlay**, come l'umbrella: lì non c'è nessun indice da confrontare con nessuna pagina.
-E `deixis-audit` esce 3 su un function repo appena istanziato, perché uno strato curato in chiaro
-quel repo non ce l'ha: il dominio dati è dichiarato cifrato (e si cifra dal secondo stadio), e le cartelle di pagine nascono col primo
-ingest. Diventa 0 quando dichiari la prima area.
+E `deixis-audit` esce 3 su un function repo appena istanziato, perché una pagina curata quel
+repo non ce l'ha ancora: le cartelle di pagine nascono col primo ingest, e le cartelle di dominio
+col primo materiale. Diventa 0 quando dichiari la prima area.
 
 **La dichiarazione dei deittici è positiva, e si fa un'area alla volta, dopo la passata
 sull'esistente.** Uno standard non blocca su un corpus che lo precede: dichiarare un'area prima di
@@ -276,14 +276,22 @@ tre: una voce di journal, che il proprio prefisso data per costruzione; il mater
 che è congelato; e un documento che porta la data nel proprio nome — un audit, un verbale, uno
 snapshot — perché chi lo apre la data ce l'ha prima di leggere.
 
-I quattro controlli si eseguono così, dalla radice del function repo:
+I cinque controlli si eseguono così, dalla radice del function repo:
 
 ```sh
 python3 <kit>/scripts/frontmatter-audit .
 python3 <kit>/scripts/index-audit .
 python3 <kit>/scripts/deixis-audit .
+python3 <kit>/scripts/rules-audit .
 python3 <kit>/scripts/refs-audit .
 ```
+
+**`rules-audit` non legge il repo: legge i tre file di regole fra loro**, ed è qui che serve,
+perché è in un giro di cura che una pagina nuova viene dichiarata su un asse solo. Ognuno dei
+tre strumenti sopra risponde bene sul proprio perimetro, e una pagina dichiarata in
+`.deixis-rules` e non in `.frontmatter-rules` esce pulita da tutti e tre, perché due non la
+stanno guardando; il rilievo di `rules-audit` nomina il file e l'asse che gli manca, e cade con
+la riga di regole del passo.
 
 **La riga di riepilogo ha più di una cifra, e servono tutte.** Zero rilievi con accanto una regola o
 un prefisso dichiarati `INUTILE` è una dichiarazione da correggere, non un giro pulito; e un

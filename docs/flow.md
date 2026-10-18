@@ -198,6 +198,7 @@ watermark. Un triage che scrivesse `ingest` mentirebbe al conteggio di copertura
 
 | fase | skill spedita dal kit | dove vive |
 |---|---|---|
+| istanziazione, prima di tutte | `llm-wiki-setup` | skill engine, installata per-utente |
 | acquisizione | nessuna | — |
 | triage | `llm-wiki-triage` | skill engine, installata per-utente |
 | cura | `llm-wiki-curate` | skill engine, installata per-utente |
@@ -210,11 +211,12 @@ watermark. Un triage che scrivesse `ingest` mentirebbe al conteggio di copertura
 su più istanze, quindi si installa per-utente e **non** si copia dentro un repo — un fork per org
 sarebbero N copie dello stesso motore, che divergono al primo caso particolare. Una **skill di
 template** è legata all'harness di un repo e viaggia col clone. Il gesto di installazione delle
-tre skill engine sta nella sezione «Canale 2 — clone diretto» del README di kb-kit, il
+quattro skill engine sta nella sezione «Canale 2 — clone diretto» del README di kb-kit, il
 repository di distribuzione.
 
-**Tre delle quattro fasi hanno una skill spedita dal kit**, e l'acquisizione resta l'unica senza:
-lo dice già la tabella qui sopra.
+**Tre delle quattro fasi hanno una skill spedita dal kit**, e l'acquisizione resta l'unica senza;
+la quarta skill, quella di istanziazione, viene prima di tutte le fasi: lo dice già la tabella
+qui sopra.
 
 ## Dove sta il perché
 

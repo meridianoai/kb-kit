@@ -21,11 +21,11 @@ solo aggregati e riferimenti. L'harness sta fuori dal grafo: è strumento, non c
 
 Le cartelle `tools/`, `credentials/`, `references/`, `_raw/` e le entity dir nascono on
 demand: non esistono a vuoto. Unica eccezione, `tools/README.md`: le convenzioni degli
-script viaggiano col repo perche' servono a chi scrive il primo script, non dopo.
+script viaggiano col repo perché servono a chi scrive il primo script, non dopo.
 
 ## Accesso
 
-- Clone: <ruoli> (team GitHub `<github-org>/<team>`); chiave git-crypt: <chi la ha>.
+- Clone: <ruoli> (team <team> dell'organizzazione sul forge); chiave git-crypt: <chi la ha>.
 - Ruoli × repo × servizi: `access-matrix.md` nell'umbrella.
 
 ## Come si lavora qui

@@ -127,15 +127,53 @@ capo.
 
 ## Passi di istanziazione
 
+0. **Invoca la skill `llm-wiki-setup`**, che il kit spedisce accanto alle altre tre ed è
+   l'unica cosa installata nel momento in cui si istanzia: niente di quello che segue esiste
+   ancora. La skill fa le domande (quanti repo, con quali nomi, con quale perimetro), scrive
+   un manifest che leggi e confermi, e passa la parte meccanica a `scripts/setup-instance`,
+   che costruisce tutto in locale, committa nell'ordine giusto, esegue i sei strumenti e
+   **si ferma prima del forge**. Lo strumento vuole un **clone git** del kit, perché chiede
+   a git quali file il template spedisce: dalla copia installata come plugin esce 3 dicendo
+   `NON HO GUARDATO`, e la skill passa allo strumento il clone con `--kit`. I passi qui sotto
+   restano la specifica di quello che la skill fa, e il modo di farlo a mano se la skill non
+   parte; chi li esegue a mano accanto a
+   una skill che non sa di avere fa il lavoro due volte, ed è il modo in cui una skill
+   installata resta inerte.
 1. Crea la GitHub org (o namespace) e i repo remoti: `kb-meta` + `kb-<function>` per
    ogni funzione iniziale. **Quante siano lo decide la sezione «Quante case servono» qui
    sopra**, non un elenco di esempio: `marketing`, `brand`, `admin` sono esempi e non default.
+
+   **Prima di scegliere il nome, interroga il forge.** Lo slug dell'organizzazione può
+   essere già di qualcun altro, ed è successo: su un'istanziazione reale lo slug scelto
+   apparteneva a un'altra azienda, e il nome vero è finito diverso dallo slug usato per
+   cartelle, skill e titoli. Da quel momento `<org>` (lo slug) e `<github-org>` (il nome sul
+   forge) sono **due valori**, e lo sono fin dall'inizio anche quando coincidono: chi li
+   scrive l'uno per l'altro lo scopre alla prima istanza in cui divergono. Lo slug va negli
+   identificatori (`<org>-block`, `~/.gitconfig-<org>`), il nome sul forge nei titoli
+   `<org>/kb-…` (è il nome del repo) e nei comandi `gh`, e in prosa va il nome per esteso
+   dell'organizzazione: è così che la skill li sostituisce.
+
+   ```sh
+   gh api users/<slug> --jq '"\(.login) \(.type)"'   # 404 = libero; altrimenti chi lo ha
+   ```
+
+   Non `gh api orgs/<slug>`: lo spazio dei nomi del forge è uno solo per utenti e
+   organizzazioni, e quella forma risponde 404 anche su uno slug occupato da un **utente**
+   (misurato). `users/` risponde per entrambi, e `.login` restituisce la grafia esatta.
+
+   **Due ordini possibili, e il secondo è quello che la skill esegue.** Remoto-prima: crea
+   l'org e i repo sul forge, poi clona (passo 2) e copia i template (passo 3). Locale-prima:
+   costruisci tutto in locale, `git init`, i primi commit, gli strumenti a zero, e **solo
+   allora**, da ogni repo, `gh repo create <github-org>/<repo> --private --source=.
+   --remote=origin --push`, che crea il remoto, imposta `origin` e spinge. Funziona, e mette
+   tutta la parte fragile prima di qualunque cosa irreversibile sul forge.
 
    **Per una prova a secco** non serve creare niente di reale: `git init --bare` in una
    directory temporanea fa da remote, e il resto della guida vale identico. E' il modo di
    esercitare l'istanziazione prima di farla sul serio.
 
-   **Crea le quattro label di stato su ogni repo**, ora e non dopo aver onboardato qualcuno.
+   **Crea le quattro label di stato su ogni repo** appena i repo esistono sul forge (nel
+   percorso locale-prima, subito dopo `gh repo create`), e non dopo aver onboardato qualcuno.
    Le label **non si propagano fra repo**: ognuno ha le sue, e un repo nuovo nasce senza.
    L'`onboarding.md` che l'istanza materializza copiando `umbrella/` le nomina nella sezione
    «Il tracker delle issue è il canale fra sessioni» e ci appoggia sopra la convenzione del
@@ -144,13 +182,26 @@ capo.
    `template-check` confronta file e non interroga il forge.
 
    ```sh
-   for r in <owner>/<repo>...; do
+   for r in <github-org>/<repo>...; do
      gh label create needs-answer     -R "$r" -f -d "aspetta una risposta da chi è assegnato"
      gh label create needs-decision   -R "$r" -f -d "aspetta una decisione, e non è di chi l'ha aperta"
      gh label create blocked-upstream -R "$r" -f -d "aspetta qualcosa che deve muoversi fuori da qui"
      gh label create blocking         -R "$r" -f -d "aspetta una risposta, e intanto un lavoro è fermo"
    done
    ```
+
+   **E dopo, la verifica**, che `-f` non fa per te: il comando non dice se ha creato o
+   aggiornato, e il forge aggiunge a ogni repo nuovo delle label sue, quindi si filtra sui
+   quattro nomi. Deve stampare `4` per ogni repo:
+
+   ```sh
+   gh label list -R <github-org>/<repo> --limit 100 --json name --jq '[.[].name | select(. == "needs-answer" or . == "needs-decision" or . == "blocked-upstream" or . == "blocking")] | length'
+   ```
+
+   Su un nodo che ha un controllo sul canale `gh` (un hook che scansiona il corpo prima di
+   inviare) il ciclo `for` può non passare, perché una variabile dentro `-R` non è leggibile
+   come `<github-org>/<repo>` da chi controlla: un comando per riga, uno per repo, passa, ed è la
+   forma in cui la skill li stampa.
 
    `-f` crea se la label manca e la aggiorna se c'e', quindi il comando si rilancia
    sull'elenco intero senza sapere quali repo sono gia' a posto. **Qui va bene proprio
@@ -163,7 +214,7 @@ capo.
    che dice diventano azioni tue e non sue: che l'asse dell'input e' **aperto** (un valore nuovo
    si crea su tutti i repo insieme, ed e' un comando che sai lanciare solo tu), e che la
    descrizione di `blocking` qui sopra vale un riallineamento — non dovuto, e in ogni caso
-   `gh label edit blocking -R <owner>/<repo> --description '...'`, che tocca quella e nessun'altra.
+   `gh label edit blocking -R <github-org>/<repo> --description '...'`, che tocca quella e nessun'altra.
 
    **Se un repo dell'istanza vive senza tracker, il ripiego lo dichiari tu.** `onboarding.md`
    dice a chi arriva di chiedertelo, e finche' non l'hai scritto da qualche parte quella
@@ -172,7 +223,9 @@ capo.
    default da proporre, ed e' una scelta dell'org e non una convenzione che uno strumento
    possa verificare.
 2. Clona in locale: prima `kb-meta` (umbrella), poi ogni `kb-<function>` DENTRO
-   l'umbrella (cloni annidati gitignored, NON submodule).
+   l'umbrella (cloni annidati gitignored, NON submodule). Nel percorso locale-prima questo
+   passo non c'è: i repo nascono già in locale, annidati nello stesso modo, e il remoto
+   arriva alla fine.
 3. Copia i template: `umbrella/` dentro il clone di `kb-meta`, `function-repo/` dentro
    ogni function repo. L'umbrella porta anche `company-profile.md` (da rinominare
    `community-profile.md` per una community) e i **due documenti derivati**:
@@ -202,10 +255,14 @@ capo.
      lavorazione di un blocco, non sostituirla: la nota di istanziazione dentro
      `.claude/skills/org-block/SKILL.md` dice cosa fare invece (aggiungere il blocco
      `kit:normativo` alla skill esistente, senza fonderle).
-   - Funzione con overlay esso stesso sensibile (es. admin/finance): usa
-     `.gitattributes-encrypted-overlay` come `.gitattributes` (overlay cifrato,
-     NIENTE merge=union). **In tutti gli altri casi cancellalo dall'istanza**: e' una
-     variante, non un file in piu'.
+   - `.gitattributes-encrypted-overlay` **si cancella dall'istanza, sempre, al primo
+     stadio**: è una variante, non un file in più, e non è una scelta di questo stadio.
+     Dichiara cifrati `index.md` e `log.md`, e il pre-commit del passo 5 rifiuta di
+     committarli in chiaro su un repo che non ha acceso la cifratura, cioè rifiuta il
+     **primo commit** di quel repo (misurato). Una funzione il cui overlay è esso stesso
+     sensibile (admin, finance) la adotta al secondo stadio del passo 4, insieme a
+     `git-crypt init`: lì sostituisce `.gitattributes` (overlay cifrato, NIENTE
+     merge=union) e i file dell'overlay si rinormalizzano.
    - `<domain>/** filter=git-crypt` nel `.gitattributes` di un function repo **appena
      nato** non ha con cosa essere sostituito, e non e' inerte: matcherebbe una cartella
      chiamata letteralmente `<domain>`. Cancella la riga e rimettila (una per dominio)
@@ -228,16 +285,18 @@ capo.
      appena istanziato, dove `concepts/` non esiste ancora — `index-audit` stampa `VUOTO`
      sull'indice e esce 0. La riga `fresh` di `.frontmatter-rules` arriva commentata proprio per
      non rompere quello zero: il segnaposto `<YYYY-MM-DD>` una data non e', e il commento accanto
-     dice quando toglierla. **Il terzo file no, e su un function repo esce 3**: uno strato curato in
-     chiaro un repo appena nato non ce l'ha ancora, perché il dominio dati è dichiarato
-     cifrato (la cifratura si accende al secondo stadio del passo 4) e le cartelle di pagine
-     nascono col primo ingest. Non è un difetto tuo e non c'è niente da
+     dice quando toglierla. **Il terzo file no, e su un function repo esce 3**: una pagina
+     curata un repo appena nato non ce l'ha ancora, perché le cartelle di pagine nascono col
+     primo ingest e le cartelle di dominio col primo materiale. Non è un difetto tuo e non c'è niente da
      correggere: diventa 0 quando dichiari la prima area, e un'area si dichiara **dopo** la
      passata sull'esistente. Sull'umbrella invece esce a zero, perché i due documenti che
      dichiara — `access-matrix.md` e `company-profile.md` — il template li spedisce.
      Quello che aggiungi tu viene dopo, e il `CLAUDE.md` del function repo dice cosa e
      quando, nella sezione «Che cosa questo repo dichiara di se'». Senza uno dei tre file lo
-     strumento corrispondente esce **3** stampando `NON HO GUARDATO`, che non e' un pass.
+     strumento corrispondente esce **3** stampando `NON HO GUARDATO`, che non e' un pass. E
+     che i tre dichiarino la stessa pagina su tutti gli assi che la riguardano lo verifica
+     `scripts/rules-audit`, il quarto controllo: una pagina dichiarata su un asse solo esce
+     pulita dagli altri tre, perché due non la stanno guardando.
    - **`triage.json`, se questa istanza fa triage.** Non e' un file del template e il kit non
      ne spedisce nessuna copia: lo scrive l'host, ed e' cio' che dice alla skill di triage
      quali repo esistono e cosa ciascuno accetta. La convenzione e' la root dell'umbrella, la
@@ -273,7 +332,10 @@ capo.
 
    **Il secondo stadio si accende quando esiste qualcosa da proteggere**, nei repo che devono
    tenerlo e non negli altri: `git-crypt init` + `git-crypt add-gpg-user <KEYID dell'owner>`,
-   PRIMA di aggiungere il primo segreto. Fra i due stadi possono passare mesi, e chi esegue il
+   PRIMA di aggiungere il primo segreto. Se l'overlay di quel repo è esso stesso sensibile
+   (admin, finance), è qui che si adotta la variante `.gitattributes-encrypted-overlay` del
+   kit al posto di `.gitattributes`, con `git add --renormalize` sui file dell'overlay che
+   dichiara cifrati. Fra i due stadi possono passare mesi, e chi esegue il
    secondo può non essere chi ha eseguito il primo; la procedura guidata è lavoro a sé
    (`#578`), e il meccanismo sta in `docs/encryption.md`. Due cose che l'accensione non fa:
    non cifra ciò che è già nella storia (con il controllo attivo un file dichiarato non ci
@@ -455,6 +517,15 @@ capo.
    saperlo prima di prenderne una: `--no-verify` a ogni commit che tocca quelle righe, cioe'
    un guard installato che non protegge piu'; la divergenza permanente; oppure non compilare
    la tabella dei key holder che il passo qui sotto chiede.
+
+   **Se il commit che porta il `README.md` dell'umbrella viene rifiutato nominando il
+   licenziante del kit, non è un errore tuo.** Il blocco di licenza di quel file lo nomina,
+   come i documenti di licenza devono per essere veri, e un controllo di riservatezza sul
+   tuo nodo può tenerlo fra i propri termini: due cose corrette che si incontrano, e il
+   costo cade su chi istanzia, al primo commit, quando non sa ancora se ha sbagliato a
+   copiare. Il rimedio è dichiarare quel termine nell'allowlist del tuo controllo; non
+   spegnere il controllo, e non togliere il nome dal testo. Vale per ogni istanza, perché il
+   nome sta nel testo spedito.
 6. Compila `access-matrix.md` (ruoli × repo × servizi) PRIMA di collocare credenziali
    condivise, **inclusa la tabella dei key holder**: git-crypt registra fingerprint, non
    persone, e senza quella tabella un offboarding non sa quale chiave rimuovere. Regola access-lattice: una credenziale usata da più funzioni va nel repo

@@ -1,0 +1,207 @@
+#!/usr/bin/env python3
+"""rules-audit - i tre file di regole di un repo, confrontati FRA loro.
+
+  rules-audit [<repo-path>]
+
+`.frontmatter-rules`, `.index-rules` e `.deixis-rules` rispondono a tre domande diverse e «si
+scrivono nello stesso momento, perche' il lettore e' uno solo», dice il blocco normativo del
+function repo. Ognuno dei tre strumenti che li leggono guarda il proprio perimetro e risponde
+bene sul proprio; il difetto che nessuno dei tre puo' vedere sta FRA di loro (#577): una
+pagina dichiarata su un asse solo esce pulita da tutti e tre, perche' due non la stanno
+guardando, e la cifra dei file in perimetro mostra un numero piu' piccolo del vero senza che
+niente lo dica. Misurato su un'istanza reale: una pagina nuova dichiarata in `.deixis-rules`
+e non in `.frontmatter-rules`, trovata dal reviewer del gate e da nessuno strumento.
+
+Il nome: `rules` e' il suffisso dei tre file che legge, `audit` la forma degli strumenti
+accanto. Non `perimeter`, che nel `CLAUDE.md` di un function repo e' gia' la sezione
+«Perimetro» (che cosa il repo copre), cioe' un'altra cosa.
+
+## Le due implicazioni, dichiarate qui e non dedotte
+
+I tre assi NON coincidono per costruzione, quindi le combinazioni legittime vanno scritte
+una volta, ed e' questa la lista:
+
+  SENZA FRONTMATTER-RULES  un file che il repo dichiara strato curato (`.deixis-rules`) o
+                           pagina dell'overlay (`.index-rules`), che APRE con un
+                           frontmatter, e che nessuna regola di `.frontmatter-rules`
+                           seleziona: le sue chiavi non le guarda nessuno.
+  SENZA DEIXIS-RULES       una pagina dell'overlay (`.index-rules`) che nessuna voce di
+                           `.deixis-rules` dichiara: per l'ontologia e' strato curato, e i
+                           suoi deittici non li guarda nessuno.
+
+Quello che NON e' un rilievo, e perche':
+
+  - una `SKILL.md` ha frontmatter e non e' strato curato: `.frontmatter-rules` la seleziona,
+    `.deixis-rules` no, e l'implicazione va nell'altro verso;
+  - un documento curato SENZA frontmatter (`access-matrix.md` nell'umbrella) non ha chiavi
+    da presidiare: dichiarato in `.deixis-rules` e basta, e' completo;
+  - un documento curato fuori dall'overlay non e' una pagina: in `.deixis-rules` e non in
+    `.index-rules`;
+  - un originale di `_raw/` che apre con `---`: nessuno lo dichiara, e nessuno deve.
+
+## Come legge
+
+I tre file li leggono i parser dei tre strumenti, caricati dal loro file accanto a questo e
+non ricopiati: una riga che uno di loro rifiuta esce 2 qui come la', con il nome di questo
+strumento davanti, perche' un perimetro letto a meta' e' piu' piccolo di quello dichiarato.
+La selezione e' la loro: il glob di `.frontmatter-rules` con la semantica di `.gitignore`
+(`glob_re`), la voce di `.deixis-rules` ricorsiva (`seleziona`), e il prefisso di
+`.index-rules` NON ricorsivo e sui soli `.md` con l'estensione confrontata com'e' scritta,
+che e' la riga di `index-audit` ricopiata alla lettera perche' li' non e' una funzione: una
+copia con `.lower()` contava `NOTA.MD` fra le pagine e `index-audit` no (rilievo di due
+lenti, misurato). Che `deixis-audit` l'estensione la confronti in minuscolo e' una
+divergenza fra quei due strumenti, non di questo.
+
+Un file di regole che manca si nomina nella riga di riepilogo e si confronta come vuoto: un
+`.frontmatter-rules` assente lascia ogni pagina curata con frontmatter senza regole, e si
+dice; un `.index-rules` assente vuol dire nessuna pagina, che sul repo senza overlay e' lo
+stato giusto, e l'umbrella esce 0 dicendo quale asse non ha. Se mancano tutti e tre non c'e'
+niente da confrontare, e l'uscita e' 3.
+
+Exit: 0 nessun rilievo, 1 almeno un rilievo, 2 uso o un file di regole che non si legge,
+3 NON HO GUARDATO (nessuno dei tre file nella radice).
+"""
+import contextlib, importlib.machinery, importlib.util, io, os, re, subprocess, sys
+
+QUI = os.path.dirname(os.path.realpath(__file__))
+CTRL = re.compile(r"[\x00-\x1f\x7f\u0085  ]")
+
+
+def una_riga(testo):
+    return CTRL.sub(lambda m: ("\\x%02x" % ord(m.group())) if ord(m.group()) <= 0xFF
+                    else ("\\u%04x" % ord(m.group())), testo.replace("\\", "\\\\"))
+
+
+def esci_uso(messaggio):
+    print(messaggio, file=sys.stderr)
+    sys.exit(2)
+
+
+_MOTORI = {}
+
+
+def motore(nome):
+    """Il modulo di uno strumento del kit, dal proprio path accanto a questo file (la stessa
+    forma di `curate-page`, per la stessa ragione: due semantiche divergono al primo caso)."""
+    if nome not in _MOTORI:
+        path = os.path.join(QUI, nome)
+        if not os.path.exists(path):
+            esci_uso("rules-audit: %s non esiste: questo strumento gira da dentro un clone del "
+                     "kit, accanto agli altri" % una_riga(path))
+        loader = importlib.machinery.SourceFileLoader("motore_" + nome.replace("-", "_"), path)
+        spec = importlib.util.spec_from_loader(loader.name, loader)
+        mod = importlib.util.module_from_spec(spec)
+        loader.exec_module(mod)
+        _MOTORI[nome] = mod
+    return _MOTORI[nome]
+
+
+def parsa(mod, funzione, *args, **kw):
+    """Il parser di un altro strumento, con la diagnosi rifirmata: quei parser escono 2
+    scrivendo il PROPRIO nome su stderr, e chi legge andrebbe a cercare il difetto nello
+    strumento sbagliato."""
+    buf = io.StringIO()
+    try:
+        with contextlib.redirect_stderr(buf):
+            return getattr(mod, funzione)(*args, **kw)
+    except SystemExit as e:
+        righe = [r for r in buf.getvalue().strip().split("\n") if r.strip()]
+        diag = righe[-1] if righe else "uscita %s senza nessuna diagnosi" % e.code
+        diag = re.sub(r"^(?:frontmatter|index|deixis)-audit: ", "", diag)
+        print("rules-audit: %s" % diag, file=sys.stderr)
+        sys.exit(2)
+
+
+def tracked_all(repo):
+    out = subprocess.run(["git", "-C", repo, "ls-files", "-z"], capture_output=True)
+    if out.returncode != 0:
+        esci_uso("rules-audit: %s non risponde a git ls-files: non e' un repo"
+                 % una_riga(repo))
+    return sorted(os.fsdecode(p) for p in out.stdout.split(b"\0") if p)
+
+
+def apre_con_frontmatter(repo, rel, apre):
+    try:
+        with open(os.path.join(repo, rel), encoding="utf-8") as fh:
+            prima = fh.readline()
+    except (OSError, UnicodeDecodeError):
+        return False
+    # il BOM si toglie come fa `frontmatter-audit`, che quel file lo legge: senza, una pagina
+    # con BOM usciva «senza frontmatter» e quindi senza rilievo (rilievo di una lente)
+    return bool(apre.match(prima.lstrip("\ufeff").rstrip("\n")))
+
+
+def main():
+    sys.stdout.reconfigure(errors="backslashreplace")
+    args = sys.argv[1:]
+    if len(args) > 1:
+        esci_uso(__doc__)
+    repo = args[0] if args else "."
+    if not os.path.isdir(repo):
+        esci_uso("rules-audit: non e' una directory: %s" % una_riga(repo))
+    presenti = {f: os.path.exists(os.path.join(repo, f))
+                for f in (".frontmatter-rules", ".index-rules", ".deixis-rules")}
+    if not any(presenti.values()):
+        print("NON HO GUARDATO: nessuno dei tre file di regole nella radice del repo.")
+        return 3
+    versionati = tracked_all(repo)
+    fm = motore("frontmatter-audit")
+    ia = motore("index-audit")
+    da = motore("deixis-audit")
+
+    con_regole = set()
+    if presenti[".frontmatter-rules"]:
+        regole = parsa(fm, "leggi_regole", os.path.join(repo, ".frontmatter-rules"),
+                       tool="rules-audit")
+        compilate = [fm.glob_re(g) for g, _d, _a, _n in regole]
+        con_regole = {rel for rel in versionati if any(rx.match(rel) for rx in compilate)}
+    pagine, di_quale_indice = set(), {}
+    if presenti[".index-rules"]:
+        # la selezione di `index-audit` alla lettera (non e' una funzione, la'): NON
+        # ricorsiva, `.md` con l'estensione com'e' scritta, l'indice escluso dalle proprie pagine
+        pagine_md = [p for p in versionati if p.endswith(".md")]
+        for indice, prefissi, _n in parsa(ia, "leggi_regole", os.path.join(repo, ".index-rules")):
+            indice_norm = os.path.normpath(indice)
+            for pre in prefissi:
+                for p in pagine_md:
+                    if p.startswith(pre) and "/" not in p[len(pre):] and p != indice_norm:
+                        pagine.add(p)
+                        di_quale_indice.setdefault(p, indice)
+    curati = set()
+    if presenti[".deixis-rules"]:
+        for voce, _n in parsa(da, "leggi_voci", os.path.join(repo, ".deixis-rules")):
+            curati.update(da.seleziona(voce, versionati))
+
+    rilievi = 0
+    for rel in sorted(curati | pagine):
+        if rel not in con_regole and apre_con_frontmatter(repo, rel, fm.APRE):
+            dove = []
+            if rel in curati:
+                dove.append(".deixis-rules")
+            if rel in pagine:
+                dove.append(".index-rules")
+            print("SENZA FRONTMATTER-RULES  %s  apre con un frontmatter ed e' dichiarato in "
+                  "%s, ma nessuna regola di .frontmatter-rules lo seleziona%s: le sue chiavi "
+                  "non le guarda nessuno"
+                  % (una_riga(rel), " e ".join(dove),
+                     "" if presenti[".frontmatter-rules"] else " (il file non c'e')"))
+            rilievi += 1
+    for rel in sorted(pagine - curati):
+        print("SENZA DEIXIS-RULES  %s  e' pagina di %s per .index-rules, e nessuna voce di "
+              ".deixis-rules la dichiara%s: i suoi deittici non li guarda nessuno"
+              % (una_riga(rel), una_riga(di_quale_indice[rel]),
+                 "" if presenti[".deixis-rules"] else " (il file non c'e')"))
+        rilievi += 1
+
+    assenti = [f for f, c in presenti.items() if not c]
+    print("-- rules-audit: %d rilievi (%s curati, %s pagine, %s con regole di frontmatter%s) --"
+          % (rilievi,
+             len(curati) if presenti[".deixis-rules"] else "-",
+             len(pagine) if presenti[".index-rules"] else "-",
+             len(con_regole) if presenti[".frontmatter-rules"] else "-",
+             "; assi non dichiarati: " + ", ".join(assenti) if assenti else ""))
+    return 1 if rilievi else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

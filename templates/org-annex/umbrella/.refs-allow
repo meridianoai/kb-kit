@@ -12,8 +12,13 @@
 
 docs/guide.md  # la guida d'uso del kit, nel repository da cui il kit si installa: non e' un file di questo repo
 
-# .git-crypt/keys      # directory creata da git-crypt init nei repo che tengono segreti   <-- scommenta quando il riferimento compare davvero
-# org-annex/umbrella   # provenienza del template, nel kit di architettura non distribuito qui   <-- scommenta quando il riferimento compare davvero
-# hooks/pre-push       # guard su main, generato per-clone dall'installer e gitignored: non e' un file tracciato di questo repo   <-- scommenta quando il riferimento compare davvero
-# .git/hooks           # directory interna di git, non un file di questo repo   <-- scommenta quando il riferimento compare davvero
-# .git/git-crypt       # chiave locale di git-crypt, per-clone: dalla 0.6 sta qui e non in .git-crypt/   <-- scommenta quando il riferimento compare davvero
+# Le voci qui sotto le portano i documenti che il template spedisce (`onboarding.md`,
+# `clone-update.md`, un blocco normativo di `access-matrix.md`), quindi servono gia' al
+# primo commit: arrivano attive, non da scommentare. Misurato su un umbrella appena
+# costruito: senza, `refs-audit` esce con avvisi su righe che sono tutte del kit.
+.git-crypt/keys      # directory creata da git-crypt init nei repo che tengono segreti
+org-annex/umbrella   # provenienza del template, nel kit di architettura non distribuito qui
+hooks/pre-push       # guard su main, generato per-clone dall'installer e gitignored: non e' un file tracciato di questo repo
+.git/hooks           # directory interna di git, non un file di questo repo
+.git/git-crypt       # chiave locale di git-crypt, per-clone: dalla 0.6 sta qui e non in .git-crypt/
+.git/info/exclude    # file interno di git, per-clone: non e' un file di questo repo

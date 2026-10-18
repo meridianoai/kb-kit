@@ -14,6 +14,87 @@ come si verifica di essere arrivati.
 **Questo file parte dal primo rilascio di questo repository**, e non è una perdita: quello che è
 successo prima è già dentro i file che hai in mano. Le versioni sono quelle di `.kb-kit-source`,
 non le date di lavorazione del kit.
+## 2026-10-17 (centoventiduesimo giro: l'istanziazione è una skill, e i tre file di regole si confrontano fra loro)
+### Un'organizzazione si istanzia con la skill `llm-wiki-setup`, e la parte meccanica la fa `scripts/setup-instance`
+
+**ISTANZE (manuale)**, una cosa sola: chi ha installato il kit dal clone (canale 2) aggiunge il
+quarto link di scoperta, `skills/llm-wiki-setup`, accanto ai tre che ha già, con lo stesso
+gesto del README del repository di distribuzione; chi lo ha dal plugin la riceve con
+l'aggiornamento. Per il resto riguarda chi istanzia da zero. Il kit spedisce una quarta skill, `llm-wiki-setup`, accanto alle tre di triage, cura e ingestion, ed è la prima
+in ordine d'uso: nel momento in cui si istanzia non esiste ancora nessun repo, quindi l'unica
+cosa installata è il plugin. La skill fa le domande sulla partizione (quanti repo, con quali
+nomi, con quale perimetro), con risposte candidate e una raccomandata, scrive un manifest che
+una persona legge e conferma, e passa la parte meccanica allo strumento, che costruisce in
+locale l'umbrella e un function repo per voce, con gli hook attivi, due commit nell'ordine che
+la guida prescrive (prima `.kit-tier` da solo), il guard su `main` installato, e poi esegue i
+sei strumenti su ogni repo e li confronta con lo stato che un repo appena nato deve avere.
+Il forge non si tocca mai da dentro lo strumento, perché un comando lanciato da uno script
+passa sotto i controlli che chi esegue ha sul proprio canale: i comandi escono in coda, uno per
+riga, e si eseguono dopo una conferma esplicita. Lo strumento si ferma e stampa in quattro
+condizioni invece di decidere: un segnaposto sopravvissuto, una riga oltre misura che la
+sostituzione ha prodotto, un commit rifiutato, uno strumento che risponde diversamente
+dall'atteso. Perché la fase delle domande non si automatizza: misurato su un'istanziazione
+reale, la partizione derivata dai soli documenti era di tre repo, dopo il confronto con chi
+conosce l'organizzazione sette, e quattro dei sette nascevano da informazioni dette a voce.
+
+**La variante a overlay cifrato non è una scelta del primo stadio, e il manifest la rifiuta.**
+Dichiara cifrati `index.md` e `log.md`, e il pre-commit del giro precedente rifiuta di
+committarli in chiaro su un repo che non ha acceso la cifratura, cioè rifiuta il primo commit
+di quel repo (misurato costruendo un'istanza di prova). Si adotta al secondo stadio, insieme a
+`git-crypt init`, e il passo 3 della guida di istanziazione adesso lo dice.
+
+La guida di istanziazione ha un passo 0 (invocare la skill), dice di interrogare il forge
+prima di scegliere lo slug (`gh api users/<slug>`, non `orgs/`, che risponde 404 anche su uno
+slug occupato da un utente), descrive il percorso locale-prima (`git init`, commit,
+`gh repo create --source=. --push`), porta la verifica delle quattro label dopo averle create, e
+dice che un primo commit rifiutato per il nome del licenziante del kit non è un errore di chi
+istanzia: il rimedio è l'allowlist del proprio controllo, non spegnerlo. Un'istanza costruita
+dalla skill esce a zero da `template-check`, `refs-audit` e `frontmatter-audit` su ogni repo al
+primo giro, e lo strumento lo misura prima di dire di aver finito; un test della suite lo rifà
+a ogni giro. Tutto questo parte dalla decisione che un'istanza nasce senza cifratura, presa
+nel giro precedente.
+
+### I tre file di regole si confrontano fra loro: `scripts/rules-audit`
+
+**ISTANZE**, e sono due cose. La prima è un blocco normativo del `CLAUDE.md` del function repo
+che cambia: `template-check` segnalerà `MANCA BLOCCO` su «Che cosa questo repo dichiara di sé»
+finché non lo ricopi dal template, con i marcatori. La seconda è **manuale su ogni istanza**: la
+lista dei comandi «Prima di committare» nella skill di blocco dell'umbrella ha adesso un sesto
+comando, `python3 <kit>/scripts/rules-audit .`, e quella lista non è testo normativo, quindi
+nessuno strumento ti dirà che manca: si aggiunge a mano, nella tua copia della skill, riscritta
+o no.
+
+Perché serve: ognuno dei tre strumenti che leggono `.frontmatter-rules`, `.index-rules` e
+`.deixis-rules` guarda il proprio perimetro e risponde bene sul proprio, e il difetto che
+nessuno dei tre può vedere sta fra di loro. Una pagina dichiarata su un asse solo esce pulita
+da tutti e tre, perché due non la stanno guardando, e la cifra dei file in perimetro mostra un
+numero più piccolo del vero senza che niente lo dica: è successo su un'istanza reale, con una
+pagina nuova dichiarata in `.deixis-rules` e non in `.frontmatter-rules`, e l'ha vista il
+reviewer del gate. Il nuovo strumento legge i tre file con i parser dei tre strumenti e segnala
+due cose: un file dichiarato curato o pagina dell'overlay che apre con un frontmatter e che
+nessuna regola di `.frontmatter-rules` seleziona, e una pagina dell'overlay che nessuna voce di
+`.deixis-rules` dichiara. Le combinazioni legittime sono scritte nella sua intestazione (una
+`SKILL.md` ha frontmatter e non è curata; un documento curato senza frontmatter è completo),
+non dedotte. Sul repo senza overlay dice quale asse non ha ed esce 0; con nessuno dei tre file
+esce 3.
+
+### Due comandi di `onboarding.md` interrogavano l'org sbagliata quando slug e nome sul forge differiscono
+
+**ISTANZE**: `onboarding.md` passa alla versione `2026-10-17.2`, e `template-check` ti dirà
+`VECCHIO` finché non lo rigeneri dal template. I due comandi della sezione «Il tracker delle
+issue è il canale fra sessioni» (`gh label list -R ...` e la ricerca `org:...`) usavano il
+segnaposto dello slug dove serve il nome dell'organizzazione sul forge: su un'istanza in cui i
+due coincidono non si vedeva, su una in cui differiscono il primo fallisce e il secondo
+restituisce zero issue senza errore. Adesso portano il segnaposto giusto.
+
+### Le dichiarazioni dei riferimenti dell'umbrella arrivano attive
+
+**ISTANZE (manuale)**: nel `.refs-allow` del tuo umbrella attiva le cinque voci che il template
+portava commentate «da scommentare quando il riferimento compare davvero» e aggiungi
+`.git/info/exclude`, perché quei riferimenti li portano i documenti che il template spedisce e
+compaiono già al primo commit. Misurato su un umbrella appena costruito: senza, `refs-audit`
+esce con diciassette avvisi, tutti su righe del kit; con le voci attive, zero.
+
 ## 2026-10-17 (centoventunesimo giro: un file dichiarato cifrato non entra più in chiaro)
 ### Un file dichiarato cifrato il cui blob staged è in chiaro non entra più: il commit lo rifiuta
 

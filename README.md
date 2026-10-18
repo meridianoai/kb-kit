@@ -42,6 +42,11 @@ viaggiano fin qui, e da questo repository non c'è modo di dedurne l'esistenza.
 - `curation/` (skill `llm-wiki-curate`) — dallo strato 0 al documento curato: ammissione che può
   rifiutare, nome, frontmatter, voce di indice, voce di journal, le righe di regole che presidiano
   l'area nuova. Propose-first, e lo strumento che scrive non committa.
+- `setup/` (skill `llm-wiki-setup`) — l'istanziazione di un'organizzazione: le domande sulla
+  partizione, un manifest che una persona legge e conferma, poi `scripts/setup-instance`
+  costruisce umbrella e function repo in locale, committa nell'ordine giusto, esegue i sei
+  strumenti e si ferma prima del forge, che si tocca un comando alla volta. È la prima delle
+  quattro in ordine d'uso: le altre tre presuppongono un'istanza che esiste.
 - `.kb-kit-source` — da quale commit del kit di sviluppo e con quale versione questo repository è
   stato generato.
 
@@ -122,8 +127,8 @@ repository abbia eseguito.
 è che la copia non è un clone git.
 
 - `git pull` non è il gesto di aggiornamento: usa `claude plugin update kb@kb-kit`.
-- I cinque strumenti di audit (`refs-audit`, `frontmatter-audit`, `deixis-audit`, `index-audit`,
-  `ingest-audit`) rifiutano di partire se il **bersaglio** è la copia installata. Funzionano
+- I sei strumenti di audit (`refs-audit`, `frontmatter-audit`, `deixis-audit`, `index-audit`,
+  `rules-audit`, `ingest-audit`) rifiutano di partire se il **bersaglio** è la copia installata. Funzionano
   normalmente lanciati **contro un tuo repository** (la loro destinazione d'uso vera), anche
   eseguiti dalla copia installata.
 - `scripts/template-check` invece **parte**, e può dare un verdetto pulito su un'istanza a cui
@@ -131,7 +136,10 @@ repository abbia eseguito.
   in `hooks/`, perché non è un clone git. È un difetto noto, tracciato su questo registro: finché
   resta aperto, lancia `template-check` da un clone git di kb-kit (canale 2), non dalla copia
   installata.
-- `scripts/curate-page` si comporta come i cinque audit: gira contro un tuo repository, e il
+- `scripts/setup-instance` vuole un **clone git** del kit, non la copia installata: chiede a git
+  quali file il template spedisce, e dalla copia esce 3 dicendo `NON HO GUARDATO`. La skill
+  `llm-wiki-setup` si attiva dal plugin, e per costruire passa allo strumento il clone con `--kit`.
+- `scripts/curate-page` si comporta come i sei audit: gira contro un tuo repository, e il
   piano e il repo di destinazione sono suoi argomenti. Il percorso con cui la skill lo invoca lo
   risolve da sé, dalla propria directory.
 
@@ -140,17 +148,18 @@ repository abbia eseguito.
 ```sh
 git clone git@github.com:meridianoai/kb-kit.git
 # Codex e gli host dello standard aperto: nessun gesto, se si lavora dentro il clone.
-# Per averle disponibili ovunque, il gesto per-utente, con tutte e tre le skill:
+# Per averle disponibili ovunque, il gesto per-utente, con tutte e quattro le skill:
 KIT=~/percorso/del/clone-kb-kit
 for r in ~/.claude/skills ~/.agents/skills; do
   mkdir -p "$r"
   ln -sfn "$KIT/skills/llm-wiki-ingest" "$r/llm-wiki-ingest"
   ln -sfn "$KIT/skills/llm-wiki-triage" "$r/llm-wiki-triage"
   ln -sfn "$KIT/skills/llm-wiki-curate" "$r/llm-wiki-curate"
+  ln -sfn "$KIT/skills/llm-wiki-setup" "$r/llm-wiki-setup"
 done
 # La verifica: che l'agente la TROVI, non che il link ci sia.
 for r in ~/.claude/skills ~/.agents/skills; do
-  for s in llm-wiki-ingest llm-wiki-triage llm-wiki-curate; do
+  for s in llm-wiki-ingest llm-wiki-triage llm-wiki-curate llm-wiki-setup; do
     [ -r "$r/$s/SKILL.md" ] && echo "$r/$s: trovata" || echo "$r/$s: NON trovata"
   done
 done
@@ -160,15 +169,15 @@ Su un clone con `core.symlinks=false` (tipicamente Windows senza il permesso per
 i percorsi di scoperta di sopra si rompono: è un limite noto, non misurato oltre a questo.
 
 Un effetto che vale la pena sapere: **.claude-plugin/plugin.json** non è inerte per Codex, che lo
-legge e usa il suo `name` come spazio dei nomi — le tre skill compaiono come `kb:llm-wiki-ingest`,
-`kb:llm-wiki-triage` e `kb:llm-wiki-curate` da qualunque cwd, anche fuori dal clone, per il solo
+legge e usa il suo `name` come spazio dei nomi — le quattro skill compaiono come `kb:llm-wiki-ingest`,
+`kb:llm-wiki-triage`, `kb:llm-wiki-curate` e `kb:llm-wiki-setup` da qualunque cwd, anche fuori dal clone, per il solo
 fatto che il clone esista e il gesto sopra sia stato fatto. Su Claude Code, che le carica come
 skill utente, restano senza prefisso.
 
 ### Cowork
 
 In Cowork il kit arriva per la via del plugin. Le skill installate a mano nella tua home non
-vengono lette. Che gli strumenti a riga di comando del kit (`template-check`, i cinque audit, il
+vengono lette. Che gli strumenti a riga di comando del kit (`template-check`, i sei audit, il
 review gate, gli hook) girino dentro Cowork **non è misurato**: se ti servono, usali su una
 postazione con Claude Code o Codex.
 

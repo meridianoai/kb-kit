@@ -30,18 +30,18 @@ il lato kit.
 
 | quando | che cosa | dove sta scritto |
 |---|---|---|
-| a ogni commit in un repo dell'istanza | i cinque controlli della skill di blocco dell'org | la skill di blocco che l'umbrella materializza, § «Prima di committare» |
+| a ogni commit in un repo dell'istanza | i sei controlli della skill di blocco dell'org | la skill di blocco che l'umbrella materializza, § «Prima di committare» |
 | dopo ogni giro di triage | `ingest-audit` sul repo che ha ricevuto, per sapere che cosa è entrato e nessuno ha indicizzato | `docs/curation.md`, passo 6 |
 | ogni settimana | `ingest-audit` su ogni function repo, e uno sguardo al watermark | `docs/curation.md`, passo 6 |
 | ogni settimana | una persona mergia in `main` il branch del job di ingestion, passando dal gate | `docs/hosting.md`, § «Dove scrive il job»; `docs/gate.md` |
-| ogni mese | l'indice riletto **voce per voce**, e un giro dei cinque controlli **sui soli repo in cui nessuno ha committato nel frattempo** | `docs/curation.md`, passo 7; `docs/updating.md`, passo 2 |
+| ogni mese | l'indice riletto **voce per voce**, e un giro dei sei controlli **sui soli repo in cui nessuno ha committato nel frattempo** | `docs/curation.md`, passo 7; `docs/updating.md`, passo 2 |
 | dopo un aggiornamento del kit | il giro di `docs/updating.md`, per intero | `docs/updating.md` |
 
-**I cinque controlli e come si legge la loro riga di riepilogo non si ridicono qui**: li tiene
+**I sei controlli e come si legge la loro riga di riepilogo non si ridicono qui**: li tiene
 `docs/curation.md`, passo 7, e la skill di blocco li porta dentro l'istanza, dove chi committa se
 li trova senza doverli cercare.
 
-**`ingest-audit` è il sesto strumento e non è un controllo pre-commit**: non si esegue prima di
+**`ingest-audit` sta fuori da quei sei e non è un controllo pre-commit**: non si esegue prima di
 committare, e la sua risposta non è un compito. I suoi quattro esiti li spiega `docs/curation.md`,
 passo 6, e qui si rimanda invece di ricopiarli.
 
@@ -58,12 +58,12 @@ con cui entra materiale. In un'istanza in cui entra materiale ogni giorno si ese
 una in cui entra due volte l'anno, quel giro settimanale risponde sempre la stessa cosa e smette di
 essere letto.
 
-**Sui repo attivi i cinque sono già passati a ogni commit, e ripeterli non aggiunge niente**: sono
-gli stessi cinque, con lo stesso nome, della prima riga della tabella. Quello che il giro mensile
+**Sui repo attivi i sei sono già passati a ogni commit, e ripeterli non aggiunge niente**: sono
+gli stessi sei, con lo stesso nome, della prima riga della tabella. Quello che il giro mensile
 aggiunge sono i repo **dove nessuno ha committato**, e dove quindi la skill di blocco non è mai
 partita; più la rilettura dell'indice, che è umana e che nessuno strumento fa.
 
-**Perché il mensile è mensile**: fra i cinque c'è `template-check`, che risponde a una domanda che
+**Perché il mensile è mensile**: fra i sei c'è `template-check`, che risponde a una domanda che
 dipende dal kit e non da te, e il kit si muove a giri, non a giorni. I passi 2 e 4 del giro di
 aggiornamento sono deterministici e gratuiti, e si fanno anche quando si pensa di non aver toccato
 niente: è così che ci si accorge di aver toccato qualcosa.
@@ -106,6 +106,7 @@ si legge come si legge il suo esito.
 | il frontmatter porta le chiavi che il repo pretende | `scripts/frontmatter-audit` | `docs/curation.md`, passo 3 e passo 7 |
 | i riferimenti risolvono, e le dichiarazioni servono ancora | `scripts/refs-audit` | `docs/curation.md`, passo 7 |
 | il curato non porta deittici che hanno bisogno del momento in cui è stato scritto | `scripts/deixis-audit` | `docs/curation.md`, passo 7 |
+| i tre file di regole dichiarano la stessa pagina su tutti gli assi che la riguardano | `scripts/rules-audit` | `docs/curation.md`, passo 7, e l'intestazione dello script |
 | l'istanza è indietro rispetto al kit | `scripts/template-check` | `docs/updating.md`, passo 2 |
 
 **La riga di riepilogo di questi strumenti ha più di una cifra, e servono tutte**: un perimetro a
@@ -138,7 +139,7 @@ legame fra i due documenti.
 
 ## Che cosa questa versione del kit non porta
 
-**Nessuno strumento ripara.** I cinque controlli elencano, e la correzione è a mano.
+**Nessuno strumento ripara.** I sei controlli elencano, e la correzione è a mano.
 
 **Nessuno strumento consolida due pagine sullo stesso soggetto, né rigenera un indice** a partire
 dalle pagine che ci sono.

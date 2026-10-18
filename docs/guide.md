@@ -38,7 +38,7 @@ chiuderlo, e si prosegue lasciandoselo dietro mezzo fatto.
 | tappa | cosa si fa | dove sta scritto | come sai che è finita |
 |---|---|---|---|
 | 1 | capire il modello prima di istanziare | `docs/model.md` | sai dire, di un file qualsiasi, in quale dei tre strati va e chi ci scrive |
-| 2 | decidere quanti repo aprire, e istanziarli | `docs/organization.md` per il criterio, poi `templates/org-annex/README.md`, sezioni «Quante case servono, e come si decide» e «Passi di istanziazione» | `python3 <kit>/scripts/template-check .` dalla radice di ogni repo, fino a `0 divergenze` |
+| 2 | decidere quanti repo aprire, e istanziarli | `docs/organization.md` per il criterio, poi la skill `llm-wiki-setup`, che chiede e costruisce; `templates/org-annex/README.md`, sezioni «Quante case servono, e come si decide» e «Passi di istanziazione», resta la specifica | `python3 <kit>/scripts/template-check .` dalla radice di ogni repo, fino a `0 divergenze` |
 | 3 | onboardare le persone: due documenti, perché sono due audience | `docs/onboarding-owner.md` per chi detiene le chiavi, l'`onboarding.md` che l'istanza materializza per chi arriva, e `docs/encryption.md` per il meccanismo che i due eseguono | l'access matrix dell'umbrella compilata, con la tabella dei key holder che porta un fingerprint per ogni chiave concessa |
 | 4 | capire come entra il materiale, e con quale strumento per ogni fase | `docs/flow.md` | sai dire quale delle quattro fasi stai eseguendo e quale gate la chiude |
 | 5 | far entrare il primo materiale | `triage/README.md`, poi la skill di triage | dalla radice dell'umbrella, `git check-ignore -q _triage/prova.md` esce 0 (la forma con il messaggio a schermo sta nel passo 12 dell'`onboarding.md` che l'istanza materializza), e il primo giro chiude con una voce `seed` nel journal del repo di destinazione |
@@ -93,6 +93,8 @@ e il file che cita dicono cose diverse ha ragione il file.
 | Chiederti se il frontmatter di un repo dice il vero (un `source:` che risolve, una chiave che c'è) | `scripts/frontmatter-audit` | l'intestazione dello script, e il `.frontmatter-rules` del repo audito |
 | Chiederti se l'indice di un overlay è indietro rispetto alle sue pagine | `scripts/index-audit` | l'intestazione dello script, e il `.index-rules` del repo audito |
 | Chiederti se un documento curato porta un deittico che ha bisogno del momento in cui è stato scritto | `scripts/deixis-audit` | l'intestazione dello script, e il `.deixis-rules` del repo audito |
+| Chiederti se i tre file di regole di un repo dichiarano la stessa pagina su tutti gli assi che la riguardano | `scripts/rules-audit` | l'intestazione dello script |
+| Dover costruire da zero i repo di un'organizzazione | la skill di istanziazione `llm-wiki-setup`, e `scripts/setup-instance` | `templates/org-annex/README.md` per la specifica, `setup/README.md` per partire |
 | Onboardare una persona, o farti onboardare | niente da eseguire | `docs/onboarding-owner.md` per chi detiene le chiavi, `templates/org-annex/umbrella/onboarding.md` per chi arriva |
 | Dover concedere o togliere a qualcuno l'accesso ai file cifrati | `git-crypt`, `gpg` | `docs/encryption.md` |
 | Chiederti ogni quanto rifare i controlli, e che cosa vuol dire che una pagina è vecchia | niente da eseguire | `docs/maintenance.md` |
@@ -122,7 +124,8 @@ arriva e si eseguono con un terminale accanto, che è quello che i dieci qui sop
 (applicare le convenzioni del kit a un albero che esisteva prima) e `docs/onboarding-owner.md`
 (onboardare qualcuno, dal lato di chi detiene le chiavi).
 
-**I documenti che vivono dentro i componenti, e non in `docs/`**: `triage/README.md` e
+**I documenti che vivono dentro i componenti, e non in `docs/`**: `setup/README.md` per la
+skill di istanziazione; `triage/README.md` e
 `triage/references/manifest.md` per la porta d'ingresso; `curation/README.md` e
 `curation/references/plan.md` per la skill di cura; `ingestion/README.md` e
 `ingestion/references/pipeline-contract.md` per il motore del grafo;

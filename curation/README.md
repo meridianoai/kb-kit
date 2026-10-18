@@ -62,7 +62,7 @@ di `ingestion/`, e per lo stesso motivo.
 ## Cosa non c'è, ed è dichiarato invece che omesso
 
 - **Lo strumento sta in `scripts/`, non qui.** `scripts/curate-page` è della stessa specie dei
-  cinque audit: gira **contro** un repo, dal clone del kit, e chi lo invoca lo invoca nella
+  sei audit: gira **contro** un repo, dal clone del kit, e chi lo invoca lo invoca nella
   forma `python3 <kit>/scripts/<nome> .` che `docs/curation.md` già prescrive quattro volte
   nella stessa pagina. Metterlo qui produrrebbe una seconda forma di invocazione nella stessa
   pagina, e una terza radice di suite da nominare accanto alle due che il kit già ha. La
@@ -79,7 +79,7 @@ di `ingestion/`, e per lo stesso motivo.
   reimplementa, e il guard sull'albero sporco dello strumento ha senso proprio perché dopo
   `--apply` ciò che è in staging è esattamente ciò che ha scritto lui.
 - **La via con cui una skill engine arriva a chi si onboarda** non è dichiarata da nessun
-  documento, e i tenant su cui opera non sono enumerati da nessuna parte. Vale per tutte e tre
+  documento, e i tenant su cui opera non sono enumerati da nessuna parte. Vale per tutte e quattro
   le skill engine del kit, e questo componente non lo risolve.
 
 ## Dove sta il perché

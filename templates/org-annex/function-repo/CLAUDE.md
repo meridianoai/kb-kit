@@ -73,7 +73,10 @@ perché, non il come.)
 
 Tre controlli del kit non sanno niente di questo repo e glielo chiedono: le regole non stanno
 dentro di loro, stanno qui, in tre file per-repo nella radice. Rispondono a domande diverse e si
-scrivono nello stesso momento, perché il lettore è uno solo.
+scrivono nello stesso momento, perché il lettore è uno solo. **E che lo siano stati lo verifica
+un quarto controllo, `rules-audit`**, che non legge il repo ma i tre file fra loro: una pagina
+dichiarata su un asse solo esce pulita da tutti e tre, perché due non la stanno guardando, e il
+suo rilievo nomina il file e l'asse che gli manca.
 
     .frontmatter-rules    quali chiavi le note devono portare
     .index-rules          dove sta l'indice e quali file sono pagine dell'overlay
@@ -84,11 +87,11 @@ che regge tutto il resto: un controllo che evapora in silenzio si legge come un 
 l'assenza dei tre file non è uno stato pulito, è uno stato non misurato. Il commento in testa a
 ciascuno dice la sintassi; qui c'è che cosa dichiarare e quando cambiarlo.
 
-**I tre controlli si eseguono prima di committare**, accanto a quelli che già si eseguono sui
-riferimenti e sul confronto col template. Il kit li mette nella lista di comandi della skill del
-ciclo di lavorazione di un blocco; **una skill riscritta da questa org non li eredita**, perché
-quella lista non è testo normativo e nessuno strumento la confronta: se la vostra è riscritta, i
-tre comandi si aggiungono a mano, una volta.
+**I quattro controlli si eseguono prima di committare**, accanto a quelli che già si eseguono
+sui riferimenti e sul confronto col template. Il kit li mette nella lista di comandi della skill
+del ciclo di lavorazione di un blocco; **una skill riscritta da questa org non li eredita**,
+perché quella lista non è testo normativo e nessuno strumento la confronta: se la vostra è
+riscritta, i quattro comandi si aggiungono a mano, una volta.
 
 Si leggono come gli altri, su più di una cifra: zero rilievi non basta se accanto c'è una regola
 `INUTILE`, e nessuno dei due conteggi vale niente se il perimetro è zero.
@@ -99,9 +102,10 @@ presidiano benissimo escono `INUTILE` e l'indice dichiarato risulta «non un fil
 repo». Non c'è niente da correggere in quello stato: è troppo presto, ed è uno dei due casi in
 cui un rosso di questi strumenti non chiede nulla.
 
-**L'altro caso è il 3 di `.deixis-rules` su un repo che uno strato curato in chiaro non ce l'ha
-ancora**, ed è lo stato normale di un function repo appena nato: il dominio dati è dichiarato
-cifrato (e si cifra dal secondo stadio in poi) e le cartelle di pagine nascono col primo ingest. Diventa 0 quando dichiari la prima area, e un'area
+**L'altro caso è il 3 di `.deixis-rules` su un repo che una pagina curata non ce l'ha
+ancora**, ed è lo stato normale di un function repo appena nato: le cartelle di pagine nascono
+col primo ingest, e le cartelle di dominio col primo materiale. Diventa 0 quando dichiari la
+prima area, e un'area
 si dichiara **dopo** la passata sull'esistente e non prima: uno standard non blocca su un corpus
 che lo precede, e un elenco di rilievi su testo che nessuno ha ancora riletto è il modo in cui un
 controllo appena prescritto si smette di eseguire.
@@ -166,7 +170,7 @@ profondità: `index.md` nudo prende anche ogni `_raw/<lotto>/index.md`, che di f
 ne ha per costruzione, perché lo strato 0 riproduce e non afferma. Fa **un rilievo per lotto**,
 su documenti che non hanno niente che non va, e il conto cresce a ogni deposito.
 
-**Che cosa i due file non sono.** Non sono documenti curati e non sono contenuto: sono
+**Che cosa i tre file non sono.** Non sono documenti curati e non sono contenuto: sono
 dichiarazioni di configurazione, e le scrive chi possiede il repo insieme a chi decide
 l'ontologia, mai un agente per conto suo. E non si copiano da un altro repo: due repo della
 stessa org hanno strati curati diversi, e una copia è sbagliata dal primo documento che il

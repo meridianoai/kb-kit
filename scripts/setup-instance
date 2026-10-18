@@ -1,0 +1,1094 @@
+#!/usr/bin/env python3
+"""setup-instance - la parte meccanica dell'istanziazione di un'org, da un manifest che una
+persona ha letto, e che si ferma invece di decidere.
+
+  setup-instance <manifest.json> <destinazione> [--apply] [--kit <clone del kit>]
+
+Senza `--apply` stampa il piano - quali repo, con quali valori, e cosa resta a una persona -
+e non scrive niente. Con `--apply` costruisce l'albero: l'umbrella nella destinazione e un
+function repo per voce di `functions`, ciascuno `git init` sul proprio branch principale con
+gli hook del kit attivati e due commit (prima `.kit-tier` da solo, poi il resto, che e' l'ordine
+che il passo 5 della guida prescrive), poi esegue i sei strumenti del kit su ogni repo e
+confronta l'esito con lo stato che un repo appena nato DEVE avere. Non tocca mai il forge: i
+comandi che lo toccano li stampa in coda, uno per riga, perche' uno strumento che invocasse
+`gh` dall'interno passerebbe sotto i controlli che chi esegue ha sul proprio canale
+(misurato su un'istanziazione reale: un hook locale sul canale `gh` non vede un comando
+lanciato da dentro uno script).
+
+I passi li fa una persona leggendo la guida (`templates/org-annex/README.md`); questo
+strumento fa la parte che una persona sbaglia e uno script no - sostituzioni, rinomine,
+cancellazioni di varianti, commit nell'ordine giusto - e si ferma dove serve una persona:
+quanti repo e con quali nomi, la prosa di perimetro, la cifratura, l'org sul forge. Quelle
+decisioni arrivano gia' prese nel manifest, che e' il modo in cui la skill `llm-wiki-setup`
+gliele consegna dopo averle chieste.
+
+## Il manifest
+
+JSON, un oggetto. Chiavi sconosciute si rifiutano, cosi' un refuso non sparisce in silenzio.
+
+    org               slug dell'org: identificatori (skill `<org>-block`, `~/.gitconfig-<org>`)
+    org_name          nome in prosa («Acme S.r.l.»)
+    github_org        nome dell'organizzazione sul forge, verificato PRIMA (la skill lo
+                      interroga): puo' differire dallo slug, e nei file sono due valori
+    path_umbrella     dove vive l'umbrella sul nodo primario («~/kb/orgs/acme»)
+    primary_node      slug del nodo primario
+    owner             chi possiede l'istanza, come compare nell'access matrix
+    functions         lista non vuota; per ciascuna:
+        name              slug della funzione (`kb-<name>`)
+        description       <descrizione dei domini dati>, una frase
+        covers            il «Copre» del perimetro
+        excludes          il «Non copre» del perimetro, con il repo che tiene ciascuna cosa
+        audience          chi clona il repo, in prosa
+        team              (opzionale) il team sul forge; senza, l'accesso e' per persona
+
+    mirror_nodes      (opzionale, default «nessuno ancora»)
+    commit_signature  (opzionale, «richiesta» o «non richiesta», default la seconda)
+    date              (opzionale, YYYY-MM-DD, default oggi)
+    clones_path       (opzionale) <path-dei-cloni-org> senza `~/`: derivato da
+                      `path_umbrella` quando comincia con `~/`, altrimenti obbligatorio
+    tier              (opzionale, «private» o «public», default «private»): il `.kit-tier`
+    kind              (opzionale, «company» o «community», default «company»): il profilo
+    profile           (opzionale) righe del profilo: legal_name, legal_form, vat,
+                      registered_office, pec, representative, founded; cio' che manca
+                      esce «da compilare», che e' uno stato dichiarato e non un segnaposto
+    roles             (opzionale) righe dell'access matrix oltre all'owner: role, access
+                      (`{"<function>": "rw"|"r"|"-"}`, le funzioni non nominate escono
+                      `-`), services
+
+**La variante a overlay cifrato non e' una scelta del primo stadio, e il manifest la
+rifiuta.** `.gitattributes-encrypted-overlay` dichiara cifrati `index.md` e `log.md`, e su un
+repo che non ha acceso la cifratura il pre-commit del kit rifiuta di committarli in chiaro -
+misurato: e' il primo commit del repo a essere rifiutato. Quindi un'istanza nasce con il
+`.gitattributes` standard in ogni function repo, e la variante si adotta nel secondo stadio,
+insieme a `git-crypt init` (#578): la variante e' una proprieta' di un repo che cifra, non
+di uno che dichiara di volerlo fare.
+
+Ogni valore e' una stringa su una riga. Si rifiutano i valori che romperebbero cio' in cui
+atterrano senza che nessuno strumento lo veda: una barra verticale (`|`) in una cella di
+tabella spezza la tabella; `#` preceduto da spazio e `: ` in `org_name` e nei nomi delle
+funzioni troncano o rompono il frontmatter YAML delle skill, e una skill con `description`
+troncata si attiva male senza dirlo; un segnaposto `<...>` scritto in un valore uscirebbe
+come residuo del template o verrebbe espanso in silenzio. I nomi di funzione `meta` e `hooks`
+sono riservati: il primo e' l'umbrella, il secondo e' la cartella degli hook, e un function
+repo con quel nome finirebbe dentro di lei (misurato: l'umbrella usciva senza `hooks/`).
+`key_holder` non esiste: al primo stadio nessuna chiave e' concessa, e il README lo dice.
+
+## Le quattro condizioni in cui si ferma e stampa, invece di decidere
+
+Tutte e quattro osservate sul campo, e nessuna produce un commit:
+
+  1. un segnaposto di prima specie e' sopravvissuto alla sostituzione (l'elenco e'
+     `FIRST_SPECIES` di `template-check`, letto da li' e non ricopiato, piu' quelli che
+     questo strumento sostituisce da se'): niente viene scritto;
+  2. una riga di prosa che la sostituzione ha prodotto resta oltre misura anche dopo la
+     ricomposizione del suo paragrafo. La ricomposizione tocca SOLO i paragrafi in cui una
+     sostituzione e' atterrata, mai il testo del template: righe oltre misura nei file
+     spediti esistono gia', quindi «nessuna riga oltre N» non puo' essere il predicato.
+     Le righe di tabella non si ricompongono e non si misurano, perche' non si possono
+     spezzare. Niente viene scritto;
+  3. un commit rifiutato dagli hook del kit, o da un controllo del nodo: l'albero resta sul
+     disco e l'uscita del hook viene ristampata; si riparte cancellando la destinazione e
+     rilanciando, dopo aver tolto la causa. Se il rifiuto nomina il licenziante del kit - il
+     testo spedito lo nomina, come i documenti di licenza devono - non e' un difetto tuo: e'
+     un controllo di riservatezza del tuo nodo, e il rimedio e' dichiarare quel termine nella
+     sua allowlist, non spegnerlo. Un controllo che NASCONDE la riga bloccata (il guard
+     personale di un nodo lo fa, finche' non gli si chiede di mostrarla) non puo' essere
+     letto: allora si dice solo che la causa puo' essere quella;
+  4. uno dei sei strumenti risponde diversamente da come un repo appena nato deve: la
+     divergenza viene stampata con accanto lo stato atteso. L'albero resta committato.
+
+Lo stato atteso, che e' quello che la guida dichiara e questo strumento misura:
+
+    template-check      0 divergenze
+    refs-audit          0 errori, 0 avvisi
+    frontmatter-audit   0 rilievi, 0 regole inutili, perimetro NON vuoto
+    index-audit         umbrella: 3 (non ha overlay, quindi non ha `.index-rules`);
+                        function repo: `VUOTO`, uscita 0
+    deixis-audit        umbrella: 0 rilievi; function repo: 3, «non dichiara nessuna
+                        voce», perche' una pagina curata alla nascita non c'e' (#574)
+    rules-audit         0 rilievi su entrambi (sull'umbrella con l'asse `.index-rules`
+                        dichiarato assente)
+
+Le cifre «non leggibili» delle righe di riepilogo devono essere zero come le altre: un file
+in perimetro che lo strumento non ha aperto esce 0 insieme a un repo pulito (#266).
+
+Exit: 0 costruito e nello stato atteso; 1 fermo su una delle quattro condizioni (lo stato
+dell'albero e' scritto accanto, e i comandi per il forge NON escono: prima si ripara); 2 uso,
+o manifest che non regge (niente scritto); 3 NON HO GUARDATO: il kit non risponde a git,
+quindi non si sa che cosa spedisce (niente scritto).
+"""
+import datetime, importlib.machinery, importlib.util, io, json, os, re, shlex, shutil
+import subprocess, sys, textwrap
+
+QUI = os.path.dirname(os.path.realpath(__file__))
+LIMITE = 100          # la misura oltre cui una riga di prosa prodotta qui si ricompone
+SLUG = re.compile(r"^[a-z0-9]([a-z0-9-]*[a-z0-9])?$")
+FORGE = re.compile(r"^[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?$")
+DATA = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+SEGNAPOSTO = re.compile(r"<[A-Za-z][^<>\n]*>")
+RISERVATI = ("meta", "hooks")
+CTRL = re.compile(r"[\x00-\x1f\x7f\u0085  ]")
+# Il nome del licenziante NON sta scritto qui: si legge dal blocco di licenza del README
+# dell'umbrella, che e' l'unico posto in cui il kit lo porta. Serve solo a riconoscere il
+# rifiuto di un controllo di riservatezza del nodo (#576) e dire che non e' un errore di chi
+# istanzia; un letterale in piu' in questo file sarebbe un secondo posto da tenere allineato,
+# e sui nodi che quel nome lo sorvegliano bloccherebbe il commit di questo stesso strumento.
+RE_LICENZIANTE = re.compile(r"licenziante\s+(.+?)\s+S\.r\.l\.")
+
+
+def licenziante(tpl_umbrella):
+    """Il nome del licenziante come il README dell'umbrella lo scrive, o None se il blocco di
+    licenza non ha piu' quella forma: allora il suggerimento sul rifiuto non si da'."""
+    try:
+        with io.open(os.path.join(tpl_umbrella, "README.md"), encoding="utf-8") as fh:
+            m = RE_LICENZIANTE.search(" ".join(fh.read().split()))
+    except (OSError, UnicodeDecodeError):
+        return None
+    return m.group(1) if m else None
+
+
+def nomina_il_licenziante(uscita, nome):
+    """Un rifiuto che nomina il licenziante: nel template il nome attraversa un a capo, quindi
+    una riga bloccata ne porta una parte, e si cerca per coppie di parole consecutive (il nome
+    intero, se e' una parola sola)."""
+    if not nome:
+        return False
+    parole = nome.split()
+    piatto = " ".join(uscita.split())
+    if len(parole) == 1:
+        return parole[0] in piatto
+    return any(" ".join(parole[i:i + 2]) in piatto for i in range(len(parole) - 1))
+
+
+NASCONDE = re.compile(r"riga nascosta|righe nascoste|PRIVACY_SHOW_LINES")
+
+
+class Fermo(Exception):
+    """Una delle quattro condizioni: il messaggio e' quello che si stampa."""
+
+
+def una_riga(testo):
+    return CTRL.sub(lambda m: ("\\x%02x" % ord(m.group())) if ord(m.group()) <= 0xFF
+                    else ("\\u%04x" % ord(m.group())), testo.replace("\\", "\\\\"))
+
+
+def esci_uso(messaggio):
+    print("setup-instance: " + messaggio, file=sys.stderr)
+    sys.exit(2)
+
+
+def esci_non_guardato(messaggio):
+    print("setup-instance: NON HO GUARDATO: " + messaggio, file=sys.stderr)
+    sys.exit(3)
+
+
+# --- il kit, chiesto a git ---------------------------------------------------------------
+
+def modulo(nome, kit):
+    """Uno strumento del kit caricato dal proprio file, per leggerne le costanti: la lista dei
+    segnaposto di prima specie sta in `template-check` e si legge da li', o le due copie
+    divergono al primo che si aggiunge."""
+    path = os.path.join(kit, "scripts", nome)
+    if not os.path.exists(path):
+        esci_non_guardato("%s non esiste: il kit in %s non e' un clone completo"
+                          % (una_riga(path), una_riga(kit)))
+    loader = importlib.machinery.SourceFileLoader("kit_" + nome.replace("-", "_"), path)
+    spec = importlib.util.spec_from_loader(loader.name, loader)
+    mod = importlib.util.module_from_spec(spec)
+    loader.exec_module(mod)
+    return mod
+
+
+def versionati(kit, prefisso):
+    """I file che il kit VERSIONA sotto `prefisso`, chiesti a git: camminare la directory
+    prenderebbe anche il junk che il `.gitignore` del kit esclude, e ognuno finirebbe
+    nell'istanza. La stessa domanda che `template-check` fa per `hooks/`."""
+    out = subprocess.run(["git", "-C", kit, "ls-files", "-z", "--", prefisso],
+                         capture_output=True)
+    if out.returncode != 0:
+        esci_non_guardato("%s non risponde a git ls-files: serve un clone git del kit, non "
+                          "una copia (la copia installata come plugin non lo e')"
+                          % una_riga(kit))
+    rel = [os.fsdecode(p)[len(prefisso):] for p in out.stdout.split(b"\0")
+           if p.startswith(prefisso.encode())]
+    if not rel:
+        esci_non_guardato("il kit in %s non versiona niente sotto %s"
+                          % (una_riga(kit), prefisso))
+    return sorted(rel)
+
+
+# --- il manifest -------------------------------------------------------------------------
+
+CHIAVI = {"org", "org_name", "github_org", "path_umbrella", "primary_node", "owner",
+          "functions", "mirror_nodes", "commit_signature", "date", "clones_path", "tier",
+          "kind", "profile", "roles"}
+CHIAVI_FUNZIONE = {"name", "description", "covers", "excludes", "audience", "team"}
+CHIAVI_PROFILO = {"legal_name", "legal_form", "vat", "registered_office", "pec",
+                  "representative", "founded"}
+CHIAVI_RUOLO = {"role", "access", "services"}
+
+
+def _stringa(m, chiave, dove="il manifest"):
+    v = m.get(chiave)
+    if not isinstance(v, str) or not v.strip():
+        esci_uso("%s: `%s` manca o non e' una stringa non vuota" % (dove, chiave))
+    if CTRL.search(v):
+        esci_uso("%s: `%s` non puo' contenere un a capo o un carattere di controllo" % (dove, chiave))
+    if "|" in v:
+        esci_uso("%s: `%s` non puo' contenere `|`: atterra in una tabella markdown, e la "
+                 "spezzerebbe senza che nessuno strumento lo veda" % (dove, chiave))
+    if SEGNAPOSTO.search(v):
+        esci_uso("%s: `%s` contiene un segnaposto `<...>`: uscirebbe come residuo del template "
+                 "o verrebbe espanso in silenzio" % (dove, chiave))
+    return v.strip()
+
+
+def _nome_in_yaml(v, chiave, dove="il manifest"):
+    """Un valore che finisce nel frontmatter di una SKILL.md, in uno scalare YAML non quotato:
+    ` #` apre un commento e tronca, `: ` spezza la chiave, e una skill con `description`
+    troncata si attiva male senza dirlo (misurato con «Studio #7»)."""
+    if " #" in v or v.startswith("#") or ": " in v or v.endswith(":"):
+        esci_uso("%s: `%s` non puo' contenere ` #` ne' `: `: finisce nel frontmatter YAML delle "
+                 "skill, dove troncherebbe o spezzerebbe la descrizione" % (dove, chiave))
+    return v
+
+
+def _data_vera(v):
+    if not DATA.match(v):
+        return False
+    try:
+        datetime.date.fromisoformat(v)
+    except ValueError:
+        return False
+    return True
+
+
+def leggi_manifest(path):
+    try:
+        with io.open(path, encoding="utf-8") as fh:
+            m = json.load(fh)
+    except (OSError, UnicodeDecodeError, ValueError) as e:
+        esci_uso("il manifest %s non si legge: %s" % (una_riga(path), e))
+    if not isinstance(m, dict):
+        esci_uso("il manifest non e' un oggetto JSON")
+    ignote = sorted(set(m) - CHIAVI)
+    if ignote:
+        esci_uso("chiavi sconosciute nel manifest: %s" % ", ".join(ignote))
+    org = _stringa(m, "org")
+    if not SLUG.match(org):
+        esci_uso("`org` non e' uno slug (minuscole, cifre, trattini, non in coda): %r" % org)
+    gh = _stringa(m, "github_org")
+    if not FORGE.match(gh):
+        esci_uso("`github_org` non ha la forma di un nome sul forge: %r" % gh)
+    cfg = {
+        "org": org, "org_name": _nome_in_yaml(_stringa(m, "org_name"), "org_name"),
+        "github_org": gh,
+        "path_umbrella": _stringa(m, "path_umbrella").rstrip("/"),
+        "primary_node": _stringa(m, "primary_node"), "owner": _stringa(m, "owner"),
+        "mirror_nodes": _stringa(m, "mirror_nodes") if "mirror_nodes" in m else "nessuno ancora",
+        "commit_signature": _stringa(m, "commit_signature") if "commit_signature" in m
+        else "non richiesta",
+        "date": _stringa(m, "date") if "date" in m else datetime.date.today().isoformat(),
+        "tier": _stringa(m, "tier") if "tier" in m else "private",
+        "kind": _stringa(m, "kind") if "kind" in m else "company",
+    }
+    if cfg["commit_signature"] not in ("richiesta", "non richiesta"):
+        esci_uso("`commit_signature` vale «richiesta» o «non richiesta», non %r"
+                 % cfg["commit_signature"])
+    if not SLUG.match(cfg["primary_node"]):
+        esci_uso("`primary_node` e' uno slug di nodo (minuscole, cifre, trattini): %r"
+                 % cfg["primary_node"])
+    if not _data_vera(cfg["date"]):
+        esci_uso("`date` non e' una data YYYY-MM-DD del calendario: %r" % cfg["date"])
+    if cfg["tier"] not in ("private", "public"):
+        esci_uso("`tier` vale «private» o «public», non %r" % cfg["tier"])
+    if cfg["kind"] not in ("company", "community"):
+        esci_uso("`kind` vale «company» o «community», non %r" % cfg["kind"])
+    if "clones_path" in m:
+        cfg["clones_path"] = _stringa(m, "clones_path").strip("/")
+    elif cfg["path_umbrella"].startswith("~/"):
+        cfg["clones_path"] = cfg["path_umbrella"][2:]
+    else:
+        esci_uso("`clones_path` e' obbligatorio quando `path_umbrella` non comincia con `~/`:"
+                 " l'onboarding lo scrive come `~/<path-dei-cloni-org>/`")
+    prof = m.get("profile", {})
+    if not isinstance(prof, dict):
+        esci_uso("`profile` deve essere un oggetto")
+    ignote = sorted(set(prof) - CHIAVI_PROFILO)
+    if ignote:
+        esci_uso("chiavi sconosciute in `profile`: %s" % ", ".join(ignote))
+    cfg["profile"] = {k: _stringa(prof, k, "`profile`") for k in prof}
+    if "founded" in cfg["profile"] and not _data_vera(cfg["profile"]["founded"]):
+        esci_uso("`profile.founded` non e' una data YYYY-MM-DD del calendario")
+    funzioni = m.get("functions")
+    if not isinstance(funzioni, list) or not funzioni:
+        esci_uso("`functions` manca o e' vuota: un'istanza ha almeno un function repo")
+    cfg["functions"] = []
+    for i, f in enumerate(funzioni):
+        dove = "`functions[%d]`" % i
+        if not isinstance(f, dict):
+            esci_uso("%s non e' un oggetto" % dove)
+        if "encrypted_overlay" in f:
+            esci_uso("%s: `encrypted_overlay` non e' una scelta del primo stadio. La variante "
+                     "dichiara cifrati `index.md` e `log.md`, e il pre-commit del kit rifiuta "
+                     "di committarli in chiaro su un repo che non ha acceso la cifratura: si "
+                     "adotta nel secondo stadio, insieme a `git-crypt init`. Togli la chiave."
+                     % dove)
+        ignote = sorted(set(f) - CHIAVI_FUNZIONE)
+        if ignote:
+            esci_uso("chiavi sconosciute in %s: %s" % (dove, ", ".join(ignote)))
+        if "key_holder" in f:
+            esci_uso("%s: `key_holder` non esiste: al primo stadio nessuna chiave e' concessa, "
+                     "e il README del repo lo dice da se'. Togli la chiave." % dove)
+        nome = _stringa(f, "name", dove)
+        if not SLUG.match(nome) or nome in RISERVATI:
+            esci_uso("%s: `name` non e' uno slug di funzione, o e' riservato (%s): %r"
+                     % (dove, ", ".join("`%s`" % r for r in RISERVATI), nome))
+        _nome_in_yaml(nome, "name", dove)
+        if any(g["name"] == nome for g in cfg["functions"]):
+            esci_uso("%s: la funzione `%s` compare due volte" % (dove, nome))
+        cfg["functions"].append({
+            "name": nome, "description": _stringa(f, "description", dove).rstrip("."),
+            "covers": _stringa(f, "covers", dove), "excludes": _stringa(f, "excludes", dove),
+            "audience": _stringa(f, "audience", dove),
+            "team": _stringa(f, "team", dove) if "team" in f else None,
+        })
+    noti = [f["name"] for f in cfg["functions"]]
+    ruoli = m.get("roles", [])
+    if not isinstance(ruoli, list):
+        esci_uso("`roles` deve essere una lista")
+    cfg["roles"] = []
+    for i, r in enumerate(ruoli):
+        dove = "`roles[%d]`" % i
+        if not isinstance(r, dict):
+            esci_uso("%s non e' un oggetto" % dove)
+        ignote = sorted(set(r) - CHIAVI_RUOLO)
+        if ignote:
+            esci_uso("chiavi sconosciute in %s: %s" % (dove, ", ".join(ignote)))
+        acc = r.get("access", {})
+        if not isinstance(acc, dict):
+            esci_uso("%s: `access` deve essere un oggetto funzione -> rw|r|-" % dove)
+        for k, v in acc.items():
+            if k not in noti:
+                esci_uso("%s: `access` nomina la funzione `%s`, che il manifest non ha"
+                         % (dove, k))
+            if v not in ("rw", "r", "-"):
+                esci_uso("%s: `access.%s` vale rw, r o -, non %r" % (dove, k, v))
+        cfg["roles"].append({"role": _stringa(r, "role", dove),
+                             "access": {n: acc.get(n, "-") for n in noti},
+                             "services": _stringa(r, "services", dove) if "services" in r
+                             else "nessuno ancora"})
+    return cfg
+
+
+# --- il rendering, tutto in memoria -------------------------------------------------------
+
+def replace_once(testo, vecchio, nuovo, dove):
+    """La proprieta' di sicurezza che regge tutto: una sostituzione che non trova esattamente
+    una occorrenza e' il template che e' cambiato sotto questo strumento, e si ferma invece di
+    scegliere la prima."""
+    n = testo.count(vecchio)
+    if n != 1:
+        raise Fermo("%s: attesa 1 occorrenza di %r, trovate %d: il template e' cambiato e "
+                    "questo strumento va aggiornato" % (dove, vecchio[:60], n))
+    return testo.replace(vecchio, nuovo)
+
+
+def togli_nota_di_istanziazione(testo, dove):
+    """Il paragrafo `> Istanziazione: ...` di una SKILL.md del template, fino alla riga vuota."""
+    i = testo.find("> Istanziazione:")
+    if i == -1:
+        raise Fermo("%s: la nota di istanziazione non c'e' piu' nel template" % dove)
+    j = testo.find("\n\n", i)
+    if j == -1:
+        raise Fermo("%s: la nota di istanziazione non chiude" % dove)
+    return testo[:i] + testo[j + 2:]
+
+
+def sostituzioni_comuni(testo, cfg, funzione=None):
+    """L'ordine conta: `<org>` ha tre significati a seconda del contesto, e il generico va
+    per ultimo. `<org>/kb-` e' il nome del repo sul forge; `<org>-` e `-<org>` sono
+    identificatori (skill, gitconfig); il resto e' prosa."""
+    testo = testo.replace("<org>/kb-", cfg["github_org"] + "/kb-")
+    testo = testo.replace("<org>-", cfg["org"] + "-").replace("-<org>", "-" + cfg["org"])
+    testo = testo.replace("<org>", cfg["org_name"])
+    if cfg["org_name"].endswith("."):
+        # «di <org>.» con un nome che finisce in «S.r.l.» produrrebbe due punti di fila
+        testo = testo.replace(cfg["org_name"] + ".", cfg["org_name"])
+    testo = testo.replace("<github-org>", cfg["github_org"])
+    testo = testo.replace("<path-umbrella>", cfg["path_umbrella"])
+    testo = testo.replace("<path-dei-cloni-org>", cfg["clones_path"])
+    testo = testo.replace("<primary-node>", cfg["primary_node"])
+    testo = testo.replace("<nodi mirror>", cfg["mirror_nodes"])
+    testo = testo.replace("<richiesta / non richiesta>", cfg["commit_signature"])
+    testo = testo.replace("<YYYY-MM-DD>", cfg["date"])
+    if funzione:
+        # nel function repo `<function>` e' SEMPRE questa funzione: `template-check` lo
+        # tratta come schema e non lo elenca, ma qui ogni occorrenza e' un campo
+        testo = testo.replace("<function>", funzione)
+    return testo
+
+
+def nessun_dominio_gitattributes(testo, dove):
+    return replace_once(
+        testo,
+        "# Domini dati cifrati (un pattern per dominio)\n"
+        "<domain>/** filter=git-crypt diff=git-crypt -text\n",
+        "# Domini dati cifrati (un pattern per dominio): nessuno ancora. La riga si aggiunge\n"
+        "# nel commit che crea la cartella, mai prima: un pattern su una cartella che non\n"
+        "# esiste non protegge niente, e un segnaposto letterale prenderebbe una cartella\n"
+        "# chiamata cosi'.\n", dove)
+
+
+def rendi_umbrella(cfg, tpl, files):
+    """{rel: testo | bytes | ('link', target)} per l'umbrella."""
+    out = {}
+    slug = cfg["org"]
+    for rel in files:
+        src = os.path.join(tpl, rel)
+        if os.path.islink(src):
+            out[rel] = ("link", os.readlink(src))
+            continue
+        with open(src, "rb") as fh:
+            raw = fh.read()
+        try:
+            testo = raw.decode("utf-8")
+        except UnicodeDecodeError:
+            out[rel] = raw
+            continue
+        dest = rel
+        if rel == ".gitignore":
+            testo = replace_once(testo, "<function-1>/\n<function-2>/\n",
+                                 "".join("%s/\n" % f["name"] for f in cfg["functions"]),
+                                 "umbrella/.gitignore")
+        elif rel == "README.md":
+            riga = ("| `kb-<function>` | `<path-umbrella>/<function>/` | team <function> | "
+                    "contenuto di funzione + ops stack (tools + credentials + skill + MCP "
+                    "config) | git-crypt (domini + secrets) |\n")
+            righe = "".join(
+                "| `kb-%s` | `%s/%s/` | %s | %s | %s |\n"
+                % (f["name"], cfg["path_umbrella"], f["name"], f["audience"],
+                   f["description"], "git-crypt dichiarato (domini + segreti), non acceso")
+                for f in cfg["functions"])
+            testo = replace_once(testo, riga, righe, "umbrella/README.md tabella dei repo")
+        elif rel == "access-matrix.md":
+            vecchia = ("| Ruolo | kb-meta (root) | kb-<function-1> | kb-<function-2> | "
+                       "Servizi usati |\n|---|---|---|---|---|\n"
+                       "| <owner> | rw | rw | rw | tutti |\n"
+                       "| <ruolo> (TBD) | r | rw | - | <servizi> |\n")
+            nomi = [f["name"] for f in cfg["functions"]]
+            nuova = ("| Ruolo | kb-meta (root) | %s | Servizi usati |\n|---|---|%s---|\n"
+                     % (" | ".join("kb-%s" % n for n in nomi), "---|" * len(nomi)))
+            nuova += "| %s | rw | %s | tutti |\n" % (cfg["owner"], " | ".join("rw" for _ in nomi))
+            for r in cfg["roles"]:
+                nuova += "| %s | r | %s | %s |\n" % (
+                    r["role"], " | ".join(r["access"][n] for n in nomi), r["services"])
+            testo = replace_once(testo, vecchia, nuova, "umbrella/access-matrix.md tabella")
+            testo = replace_once(
+                testo,
+                "| `<FPR>` | <persona> | <uid, può essere diverso dall'email dell'org> | "
+                "<repo> | <YYYY-MM-DD> |\n",
+                "| — | nessuno ancora: la cifratura non è accesa | — | — | — |\n",
+                "umbrella/access-matrix.md key holder")
+        elif rel == "company-profile.md":
+            p = cfg["profile"]
+            testo = replace_once(testo, "Per una community o un'associazione rinomina il file "
+                                 "in `community-profile.md`.\n\n", "",
+                                 "umbrella/company-profile.md nota")
+            testo = replace_once(testo, "| Denominazione | <ragione sociale> |\n",
+                                 "| Denominazione | %s |\n"
+                                 % p.get("legal_name", cfg["org_name"]), "profilo denominazione")
+            for etichetta, chiave in (("Forma giuridica", "legal_form"), ("P.IVA / CF", "vat"),
+                                      ("Sede legale", "registered_office"), ("PEC", "pec"),
+                                      ("Rappresentante", "representative")):
+                testo = replace_once(testo, "| %s | <...> |\n" % etichetta,
+                                     "| %s | %s |\n" % (etichetta, p.get(chiave, "da compilare")),
+                                     "profilo " + etichetta)
+            testo = replace_once(testo, "| Data di costituzione | <YYYY-MM-DD> |\n",
+                                 "| Data di costituzione | %s |\n"
+                                 % p.get("founded", "da compilare"), "profilo costituzione")
+            if cfg["kind"] == "community":
+                dest = "community-profile.md"
+        elif rel == ".deixis-rules":
+            if cfg["kind"] == "community":
+                testo = replace_once(testo, "\ncompany-profile.md\n", "\ncommunity-profile.md\n",
+                                     "umbrella/.deixis-rules profilo")
+        elif rel == ".claude/skills/org-block/SKILL.md":
+            testo = replace_once(testo, "name: org-block\n", "name: %s-block\n" % slug,
+                                 "umbrella skill name")
+            testo = togli_nota_di_istanziazione(testo, "umbrella skill")
+            dest = ".claude/skills/%s-block/SKILL.md" % slug
+        if rel.endswith(".md"):
+            testo = sostituzioni_comuni(testo, cfg)
+        out[dest] = testo
+    return out
+
+
+def rendi_function_repo(cfg, f, tpl, files):
+    out = {}
+    slug, fn = cfg["org"], f["name"]
+    variante = ".gitattributes-encrypted-overlay"
+    for rel in files:
+        src = os.path.join(tpl, rel)
+        if os.path.islink(src):
+            out[rel] = ("link", os.readlink(src))
+            continue
+        with open(src, "rb") as fh:
+            raw = fh.read()
+        try:
+            testo = raw.decode("utf-8")
+        except UnicodeDecodeError:
+            out[rel] = raw
+            continue
+        dest = rel
+        if rel == variante:
+            continue              # e' una variante del secondo stadio, non un file in piu'
+        elif rel == ".gitattributes":
+            testo = nessun_dominio_gitattributes(testo, "%s/.gitattributes" % fn)
+        elif rel == "CLAUDE.md":
+            testo = replace_once(testo, "<descrizione dei domini dati>", f["description"],
+                                 fn + "/CLAUDE.md descrizione")
+            testo = replace_once(
+                testo, "- `<domain>/` — data lake di dominio (git-crypt): input del grafo.\n",
+                "- cartelle di dominio: nessuna ancora, nascono col primo materiale, ciascuna "
+                "con il proprio pattern git-crypt nel commit che la crea: input del grafo.\n",
+                fn + "/CLAUDE.md strato")
+            testo = replace_once(testo, "- **Copre**: <i domini di materiale di questa funzione>.\n",
+                                 "- **Copre**: %s.\n" % f["covers"].rstrip("."),
+                                 fn + "/CLAUDE.md copre")
+            testo = replace_once(
+                testo, "- **Non copre**: <ciò che appartiene a un'altra funzione, e per "
+                "ciascuna cosa il repo che la\n  tiene>.\n",
+                "- **Non copre**: %s.\n" % f["excludes"].rstrip("."), fn + "/CLAUDE.md non copre")
+        elif rel == "README.md":
+            testo = replace_once(testo, "<descrizione dei domini dati>", f["description"],
+                                 fn + "/README.md descrizione")
+            testo = replace_once(
+                testo, "| `<domain>/` | curato | <descrizione del dominio dati> (git-crypt) |\n",
+                "| cartelle di dominio | curato | nessuna ancora: nascono col primo materiale, "
+                "ciascuna con il proprio pattern git-crypt nel commit che la crea |\n",
+                fn + "/README.md riga dei domini")
+            chiave = "nessuna, la cifratura non è accesa"
+            if f["team"]:
+                # il team NON va fra backtick: un token con la barra fra backtick e' un path
+                # per `refs-audit`, ed esce «fuori perimetro» su un repo appena nato
+                clone = ("- Clone: %s (team %s dell'organizzazione sul forge); chiave "
+                         "git-crypt: %s.\n" % (f["audience"], f["team"], chiave))
+            else:
+                clone = ("- Clone: %s, accesso per persona (nessun team sul forge); chiave "
+                         "git-crypt: %s.\n" % (f["audience"], chiave))
+            testo = replace_once(testo, "- Clone: <ruoli> (team <team> dell'organizzazione sul "
+                                 "forge); chiave git-crypt: <chi la ha>.\n", clone,
+                                 fn + "/README.md clone")
+        elif rel == "index.md":
+            testo = replace_once(
+                testo, "- `<domain>/` — <descrizione> [git-crypt] (non ancora indicizzato)\n",
+                "- nessuna cartella di dominio ancora: nascono col primo materiale\n",
+                fn + "/index.md domini")
+        elif rel == ".claude/skills/org-function-ops/SKILL.md":
+            testo = replace_once(testo, "name: org-function-ops\n",
+                                 "name: %s-%s-ops\n" % (slug, fn), fn + " skill name")
+            testo = togli_nota_di_istanziazione(testo, fn + " skill")
+            dest = ".claude/skills/%s-%s-ops/SKILL.md" % (slug, fn)
+        if rel.endswith(".md"):
+            testo = sostituzioni_comuni(testo, cfg, fn)
+        out[dest] = testo
+    return out
+
+
+# --- la ricomposizione dei paragrafi toccati -----------------------------------------------
+
+LISTA = re.compile(r"^(\s*)([-*+]|\d+[.)])\s+")
+# Non prosa: tabella, titolo, fence, commento, riga vuota, riga orizzontale (`---`, `***`,
+# `___`) e sottolineatura di un titolo setext (`====`). Le ultime due le ha trovate una lente
+# ricomponendo un paragrafo che le seguiva senza riga vuota: finivano dentro il paragrafo.
+NON_PROSA = re.compile(r"^\s*(\||#|```|~~~|<!--|$|(?:[-*_]\s*){3,}$|=+\s*$)")
+
+
+def _paragrafo(righe, i):
+    """(inizio, fine, prefisso_prima, prefisso_dopo) del paragrafo di prosa che contiene la
+    riga i, o None se quella riga non e' prosa ricomponibile. Tre forme: una citazione `> `,
+    una voce di lista con le sue righe rientrate, un paragrafo semplice."""
+    r = righe[i]
+    if NON_PROSA.match(r):
+        return None
+    if r.startswith(">"):
+        j = i
+        while j > 0 and righe[j - 1].startswith(">") and not NON_PROSA.match(righe[j - 1]):
+            j -= 1
+        k = i + 1
+        while k < len(righe) and righe[k].startswith(">") and not NON_PROSA.match(righe[k]):
+            k += 1
+        return j, k, "> ", "> "
+    if LISTA.match(r) or r.startswith((" ", "\t")):
+        j = i
+        while not LISTA.match(righe[j]):
+            if j == 0 or NON_PROSA.match(righe[j - 1]) or not righe[j].startswith((" ", "\t")):
+                return None   # un rientro che non segue una voce: non si riconosce, non si tocca
+            j -= 1
+        prima = LISTA.match(righe[j]).group(0)
+        dopo = " " * len(prima)
+        k = j + 1
+        while k < len(righe) and righe[k].startswith((" ", "\t")) \
+                and not NON_PROSA.match(righe[k]) and not LISTA.match(righe[k]):
+            k += 1
+        return j, k, prima, dopo
+    j = i
+    while j > 0 and not NON_PROSA.match(righe[j - 1]) and not LISTA.match(righe[j - 1]) \
+            and not righe[j - 1].startswith((">", " ", "\t")):
+        j -= 1
+    k = i + 1
+    while k < len(righe) and not NON_PROSA.match(righe[k]) and not LISTA.match(righe[k]) \
+            and not righe[k].startswith((">", " ", "\t")):
+        k += 1
+    return j, k, "", ""
+
+
+def _parole(blocco, prima):
+    """Il testo di un paragrafo senza i suoi prefissi, pronto da ricomporre."""
+    if prima.startswith(">"):
+        pezzi = [x.strip()[1:].strip() for x in blocco]
+    else:
+        pezzi = [x.strip() for x in blocco]
+        if prima:
+            pezzi[0] = pezzi[0][len(prima.strip()):].strip()
+    return " ".join(pezzi)
+
+
+def _senza_prefissi(righe):
+    return [w for w in " ".join(righe).split() if w not in ("-", ">")]
+
+
+def _ricomponi_sicuro(parole, prima, dopo):
+    """Il paragrafo ricomposto, con nessuna riga oltre la prima che cominci come una voce di
+    lista, un titolo, una citazione o una tabella: un ` - ` in mezzo alla prosa che finisce a
+    inizio riga diventa una voce di lista per markdown (rilievo di una lente). Si stringe la
+    misura finche' non succede; se non c'e' misura che regga, None."""
+    for larghezza in range(LIMITE, LIMITE - 20, -1):
+        nuovo = textwrap.wrap(parole, width=larghezza, initial_indent=prima,
+                              subsequent_indent=dopo, break_long_words=False,
+                              break_on_hyphens=False)
+        coda = [r[len(dopo):] for r in nuovo[1:]]
+        if not any(LISTA.match(r) or r.startswith(("#", ">", "|")) for r in coda):
+            return nuovo
+    return None
+
+
+def ricomponi(testo, originale, dove):
+    """Ricompone i soli paragrafi in cui e' atterrata una sostituzione. Le righe toccate sono
+    quelle che nel template non c'erano; ogni altra resta byte per byte. Un paragrafo non
+    riconoscibile come prosa (tabella, titolo, fence, frontmatter) non si tocca; una riga
+    toccata che resta oltre misura dopo la ricomposizione e' la condizione 2. Si procede dal
+    fondo, cosi' ricomporre un paragrafo non sposta gli indici di quelli sopra."""
+    righe = testo.split("\n")
+    vecchie = set(originale.split("\n"))
+    in_fence = False
+    in_frontmatter = bool(righe) and righe[0] == "---"
+    toccate = []
+    for i, r in enumerate(righe):
+        if in_frontmatter:
+            if i > 0 and r in ("---", "..."):
+                in_frontmatter = False
+            continue
+        if r.lstrip().startswith(("```", "~~~")):
+            in_fence = not in_fence
+            continue
+        if in_fence or r in vecchie:
+            continue
+        toccate.append(i)
+    fatti = set()
+    lunghe = []
+    for i in sorted(toccate, reverse=True):
+        if i in fatti:
+            continue
+        p = _paragrafo(righe, i)
+        if p is None:
+            # non prosa: non si ricompone. Una tabella e un titolo non si possono spezzare e
+            # non si misurano (un nome d'org lungo in «# Onboarding su <org>» fermava tutto).
+            if not righe[i].lstrip().startswith(("|", "#")) and len(righe[i]) > LIMITE:
+                lunghe.append(righe[i])
+            continue
+        inizio, fine, prima, dopo = p
+        blocco = righe[inizio:fine]
+        if any(r.endswith("  ") or r.endswith("\\") for r in blocco) \
+                or (prima.startswith(">") and any(LISTA.match(r.lstrip("> ")) for r in blocco)):
+            # un a capo forzato (due spazi o `\` in coda) o una lista dentro una citazione:
+            # ricomporre appiattirebbe una struttura che le sole parole non vedono
+            if any(len(r) > LIMITE for r in blocco if r not in vecchie):
+                lunghe += [r for r in blocco if r not in vecchie and len(r) > LIMITE]
+            continue
+        nuovo = _ricomponi_sicuro(_parole(blocco, prima), prima, dopo)
+        if nuovo is None:
+            raise Fermo("%s: il paragrafo alla riga %d non si ricompone senza che una riga nuova "
+                        "cominci con un marcatore di struttura" % (dove, inizio + 1))
+        if _senza_prefissi(nuovo) != _senza_prefissi(blocco):
+            raise Fermo("%s: la ricomposizione del paragrafo alla riga %d avrebbe cambiato le "
+                        "parole: non si tocca" % (dove, inizio + 1))
+        righe[inizio:fine] = nuovo
+        fatti.update(range(inizio, fine))
+        lunghe += [r for r in nuovo if len(r) > LIMITE]
+    if lunghe:
+        raise Fermo("%s: righe prodotte dalla sostituzione oltre %d caratteri, che non si "
+                    "ricompongono (un titolo, una riga di struttura) o restano lunghe anche "
+                    "ricomposte:\n%s" % (dove, LIMITE,
+                                             "\n".join("  " + una_riga(r[:120]) for r in lunghe)))
+    return "\n".join(righe)
+
+
+# --- i residui ---------------------------------------------------------------------------
+
+PROPRI = ("<nodi mirror>", "<function-1>", "<function-2>", "<path-dei-cloni-org>",
+          "<richiesta / non richiesta>", "<descrizione dei domini dati>",
+          "<descrizione del dominio dati>", "<ragione sociale>", "<...>", "<ruoli>", "<team>",
+          "<chi la ha>", "<i domini di materiale di questa funzione>",
+          "<ciò che appartiene a un'altra funzione")
+
+
+def residui(reso, originali, prima_specie):
+    """I segnaposto di prima specie sopravvissuti, per file e riga. Un file identico al
+    template non e' stato istanziato ma copiato, e i suoi segnaposto sono contenuto del kit:
+    stessa regola della sezione 4 di `template-check`."""
+    trovati = []
+    for rel, testo in reso.items():
+        if not isinstance(testo, str) or testo == originali.get(rel):
+            continue
+        for n, riga in enumerate(testo.split("\n"), 1):
+            for ph in tuple(prima_specie) + PROPRI:
+                if ph in riga:
+                    trovati.append("%s:%d  %s" % (rel, n, ph))
+    return trovati
+
+
+# --- scrittura, git, strumenti -----------------------------------------------------------
+
+def scrivi(radice, reso):
+    for rel, contenuto in sorted(reso.items()):
+        path = os.path.join(radice, rel)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        if isinstance(contenuto, tuple):
+            os.symlink(contenuto[1], path)
+        elif isinstance(contenuto, bytes):
+            with open(path, "wb") as fh:
+                fh.write(contenuto)
+        else:
+            with io.open(path, "w", encoding="utf-8") as fh:
+                fh.write(contenuto)
+
+
+def g(repo, *args):
+    return subprocess.run(["git", "-C", repo] + list(args), capture_output=True, text=True)
+
+
+def prepara_repo(radice, kit, hooks, tier):
+    """git init, hook attivati, `.kit-tier`: lo stato del passo 5 della guida, PRIMA del
+    primo commit, cosi' i controlli girano gia' sul commit genesi."""
+    for cmd in (("init", "-q", "-b", "main"), ("config", "core.hooksPath", "hooks")):
+        r = g(radice, *cmd)
+        if r.returncode != 0:
+            raise Fermo("%s: git %s: %s" % (radice, " ".join(cmd), r.stderr.strip()))
+    os.makedirs(os.path.join(radice, "hooks"), exist_ok=True)
+    for h in hooks:
+        shutil.copy2(os.path.join(kit, "hooks", h), os.path.join(radice, "hooks", h))
+    with io.open(os.path.join(radice, ".kit-tier"), "w", encoding="utf-8") as fh:
+        fh.write("tier: %s\n" % tier)
+
+
+def committa(radice, messaggio, nome_licenziante, *pathspec):
+    r = g(radice, "add", "--", *pathspec)
+    if r.returncode != 0:
+        raise Fermo("%s: git add: %s" % (radice, r.stderr.strip()))
+    r = g(radice, "commit", "-q", "-m", messaggio)
+    if r.returncode != 0:
+        uscita = (r.stdout + r.stderr).strip()
+        nota = ""
+        if nomina_il_licenziante(uscita, nome_licenziante):
+            nota = ("\n  Il rifiuto nomina il licenziante del kit, che il testo spedito nomina "
+                    "come i documenti di licenza devono: non e' un errore tuo, e' un "
+                    "controllo di riservatezza del tuo nodo. Dichiara quel termine nella "
+                    "sua allowlist e rilancia; non spegnere il controllo.")
+        elif NASCONDE.search(uscita):
+            nota = ("\n  Il controllo del nodo ha nascosto la riga bloccata, quindi da qui non "
+                    "si legge la causa. Se, mostrata, nomina il licenziante del kit (il "
+                    "testo spedito lo nomina, come i documenti di licenza devono), non e' un "
+                    "errore tuo: dichiara quel termine nell'allowlist del controllo, non "
+                    "spegnerlo.")
+        raise Fermo("%s: commit rifiutato. Si riparte cancellando la destinazione e rilanciando, "
+                    "dopo aver tolto la causa:\n%s%s" % (radice, textwrap.indent(uscita, "  "), nota))
+
+
+def strumento(kit, nome, repo, *args):
+    p = subprocess.run([sys.executable, os.path.join(kit, "scripts", nome)] + list(args) + [repo],
+                       capture_output=True, text=True)
+    return p.returncode, p.stdout + p.stderr
+
+
+def riepilogo(out, nome):
+    for r in out.split("\n"):
+        if r.startswith("-- %s:" % nome):
+            return r
+    return (out.strip().split("\n") or [""])[-1]
+
+
+def verifica(kit, radice, umbrella):
+    """I sei strumenti su un repo, contro lo stato atteso. Torna le righe inattese."""
+    inattese = []
+    rc, out = strumento(kit, "template-check", radice,
+                        "--template", "umbrella" if umbrella else "function-repo")
+    if rc != 0 or [r for r in out.split("\n") if r.startswith(("MANCA", "DIVERGE", "VECCHIO"))]:
+        inattese.append("template-check: uscita %d, atteso 0 divergenze\n%s"
+                        % (rc, textwrap.indent(out.strip(), "    ")))
+    rc, out = strumento(kit, "refs-audit", radice)
+    r = riepilogo(out, "refs-audit")
+    if rc != 0 or " 0 errori, 0 avvisi," not in r or ", 0 voci inutili (" not in r:
+        inattese.append("refs-audit: uscita %d, atteso 0 errori, 0 avvisi e 0 voci inutili\n%s"
+                        % (rc, textwrap.indent(out.strip(), "    ")))
+    rc, out = strumento(kit, "frontmatter-audit", radice)
+    r = riepilogo(out, "frontmatter-audit")
+    # il perimetro si pretende ESATTO, non solo non vuoto: se una delle righe attive del
+    # template sparisce lo strumento continua a uscire 0 e a cambiare e' il perimetro, che
+    # nessun exit code distingue da un repo pulito (#471)
+    n_attesi = 1 if umbrella else 2
+    if rc != 0 or r != ("-- frontmatter-audit: 0 rilievi, 0 regole inutili (%d file in perimetro, "
+                        "0 non leggibili) --" % n_attesi):
+        inattese.append("frontmatter-audit: uscita %d, atteso 0 rilievi, 0 regole inutili, "
+                        "%d file in perimetro (%s) e 0 non leggibili\n%s"
+                        % (rc, n_attesi, "la SKILL.md" if umbrella else "index.md e la SKILL.md",
+                           textwrap.indent(out.strip(), "    ")))
+    rc, out = strumento(kit, "index-audit", radice)
+    if umbrella:
+        if rc != 3:
+            inattese.append("index-audit: uscita %d, atteso 3 (l'umbrella non ha overlay ne' "
+                            "`.index-rules`)\n%s" % (rc, textwrap.indent(out.strip(), "    ")))
+    elif rc != 0 or "VUOTO" not in out:
+        inattese.append("index-audit: uscita %d, atteso 0 con `VUOTO` (overlay inizializzato "
+                        "e mai popolato)\n%s" % (rc, textwrap.indent(out.strip(), "    ")))
+    rc, out = strumento(kit, "deixis-audit", radice)
+    if umbrella:
+        r = riepilogo(out, "deixis-audit")
+        if rc != 0 or not r.startswith("-- deixis-audit: 0 rilievi, 0 voci inutili (2 file in "
+                                       "perimetro, ") or ", 0 non leggibili) --" not in r:
+            inattese.append("deixis-audit: uscita %d, atteso 0 rilievi, 0 voci inutili, 2 file "
+                            "in perimetro e 0 non leggibili\n%s"
+                            % (rc, textwrap.indent(out.strip(), "    ")))
+    elif rc != 3 or "non dichiara nessuna voce" not in out:
+        inattese.append("deixis-audit: uscita %d, atteso 3 con «non dichiara nessuna voce»: "
+                        "una pagina curata alla nascita non c'e'\n%s"
+                        % (rc, textwrap.indent(out.strip(), "    ")))
+    rc, out = strumento(kit, "rules-audit", radice)
+    r = riepilogo(out, "rules-audit")
+    atteso = ("-- rules-audit: 0 rilievi (2 curati, - pagine, 1 con regole di frontmatter; assi "
+              "non dichiarati: .index-rules) --" if umbrella
+              else "-- rules-audit: 0 rilievi (0 curati, 0 pagine, 2 con regole di frontmatter) --")
+    if rc != 0 or r != atteso:
+        inattese.append("rules-audit: uscita %d, atteso 0 con `%s`\n%s"
+                        % (rc, atteso, textwrap.indent(out.strip(), "    ")))
+    return inattese
+
+
+# --- il piano e la coda -------------------------------------------------------------------
+
+def stampa_piano(cfg, dest, kit, n_umb, n_fun, hooks):
+    print("== setup-instance: piano per %s ==" % una_riga(dest))
+    print("org: %s (slug `%s`, sul forge `%s`); umbrella in %s; nodo primario %s; mirror: %s"
+          % (cfg["org_name"], cfg["org"], cfg["github_org"], cfg["path_umbrella"],
+             cfg["primary_node"], cfg["mirror_nodes"]))
+    print("firma dei commit: %s; tier: %s; profilo: %s; data: %s"
+          % (cfg["commit_signature"], cfg["tier"], cfg["kind"], cfg["date"]))
+    print("kit: %s (hook spediti: %s)" % (una_riga(kit), ", ".join(hooks)))
+    # l'identita' che i commit dell'istanza porteranno: quella che git risolve FUORI dal kit
+    # (ambiente e configurazione globale), non quella per-clone del kit, che l'istanza non ha
+    r = subprocess.run(["git", "var", "GIT_COMMITTER_IDENT"], capture_output=True, text=True,
+                       cwd=os.path.dirname(os.path.abspath(dest)) or ".")
+    ident = r.stdout.strip().rsplit(">", 1)[0] + ">" if r.returncode == 0 and ">" in r.stdout else ""
+    print("identita' dei commit, dall'ambiente di chi esegue: %s"
+          % (ident or "NESSUNA: git si rifiutera' di committare (%s)" % r.stderr.strip()))
+    print("repo: kb-meta (%d file dal template umbrella) + %d function repo (%d file ciascuno):"
+          % (n_umb, len(cfg["functions"]), n_fun))
+    for f in cfg["functions"]:
+        print("  kb-%-14s %s" % (f["name"], f["description"]))
+    print("access matrix: owner `%s`%s" % (cfg["owner"], ", %d ruoli" % len(cfg["roles"])
+                                            if cfg["roles"] else ", nessun altro ruolo"))
+    print("per ogni repo: git init -b main, core.hooksPath hooks, i %d hook del kit, un commit "
+          "con il solo .kit-tier, un commit con il resto, poi i sei strumenti." % len(hooks))
+    print("Il forge non si tocca: i comandi escono in coda, uno per riga.")
+
+
+def stampa_coda(cfg, dest):
+    gh = cfg["github_org"]
+    vis = "--private" if cfg["tier"] == "private" else "--public"
+    repi = [("kb-meta", dest)] + [("kb-%s" % f["name"], os.path.join(dest, f["name"]))
+                                  for f in cfg["functions"]]
+    print("\n== cosa resta, e tocca a una persona ==")
+    print("1. Il forge, SOLO dopo aver riletto l'albero: un comando per riga, nell'ordine, cosi'")
+    print("   i controlli del tuo canale `gh` li vedono (un ciclo `for` li salta).")
+    for nome, radice in repi:
+        print("   gh repo create %s/%s %s --source=%s --remote=origin --push"
+              % (gh, nome, vis, shlex.quote(radice)))
+    print("   Le quattro label di stato, su ogni repo (nascono senza, e non si propagano):")
+    label = (("needs-answer", "aspetta una risposta da chi è assegnato"),
+             ("needs-decision", "aspetta una decisione, e non è di chi l'ha aperta"),
+             ("blocked-upstream", "aspetta qualcosa che deve muoversi fuori da qui"),
+             ("blocking", "aspetta una risposta, e intanto un lavoro è fermo"))
+    for nome, _ in repi:
+        for l, d in label:
+            print("   gh label create %s -R %s/%s -f -d %s" % (l, gh, nome, shlex.quote(d)))
+    print("   La verifica, che la guida non aveva (filtrata sui quattro nomi, perche' il forge")
+    print("   ne crea altre di suo): deve stampare 4 per ogni repo.")
+    for nome, _ in repi:
+        print("   gh label list -R %s/%s --limit 100 --json name --jq '[.[].name | select(. == "
+              "\"needs-answer\" or . == \"needs-decision\" or . == \"blocked-upstream\" or . == "
+              "\"blocking\")] | length'" % (gh, nome))
+    print("2. La protezione di `main` sul forge, se il piano lo permette: su un'organizzazione")
+    print("   gratuita con repo privati risponde 403, e allora vale il solo guard per-clone che")
+    print("   questo strumento ha gia' installato (install-main-guard).")
+    print("3. `access-matrix.md`: le righe per PERSONA, a ogni onboarding; qui ci sono i ruoli.")
+    print("4. La cifratura: NON e' accesa, per decisione. Si accende repo per repo quando esiste")
+    print("   qualcosa da proteggere (passo 4 della guida, secondo stadio), e fino ad allora il")
+    print("   pre-commit rifiuta ogni file che un pattern prende.")
+    print("5. `triage.json`, se questa istanza fara' triage: non si crea alla nascita, perche'")
+    print("   dichiara lo strato curato e alla nascita non ce n'e'. E' il passo «Il materiale")
+    print("   in ingresso» di `onboarding.md`.")
+    print("6. La sessione cambia cartella: da qui in poi il lavoro su questi repo si fa da una")
+    print("   sessione aperta in %s, come le regole spedite prescrivono." % una_riga(dest))
+
+
+def main():
+    sys.stdout.reconfigure(errors="backslashreplace")
+    args = sys.argv[1:]
+    apply = "--apply" in args
+    if apply:
+        args.remove("--apply")
+    kit = None
+    if "--kit" in args:
+        i = args.index("--kit")
+        if len(args) <= i + 1:
+            esci_uso("--kit vuole un path")
+        kit = args[i + 1]
+        del args[i:i + 2]
+    if len(args) != 2:
+        esci_uso("uso: setup-instance <manifest.json> <destinazione> [--apply] [--kit <clone>]")
+    manifest, dest = args
+    cfg = leggi_manifest(manifest)
+    if os.path.exists(dest) and (not os.path.isdir(dest) or os.listdir(dest)):
+        esci_uso("la destinazione %s esiste e non e' vuota: questo strumento costruisce da "
+                 "zero e non aggiorna" % una_riga(dest))
+    kit = os.path.realpath(kit or os.path.dirname(QUI))
+    tc = modulo("template-check", kit)
+    tpl_umb = os.path.join(kit, "templates", "org-annex", "umbrella")
+    tpl_fun = os.path.join(kit, "templates", "org-annex", "function-repo")
+    files_umb = versionati(kit, "templates/org-annex/umbrella/")
+    files_fun = versionati(kit, "templates/org-annex/function-repo/")
+    hooks = versionati(kit, "hooks/")
+
+    # rendering in memoria: le prime due condizioni si incontrano prima di ogni scrittura
+    def originali(tpl, files):
+        o = {}
+        for rel in files:
+            p = os.path.join(tpl, rel)
+            if os.path.islink(p):
+                continue
+            with open(p, "rb") as fh:
+                raw = fh.read()
+            try:
+                o[rel] = raw.decode("utf-8")
+            except UnicodeDecodeError:
+                pass
+        return o
+    try:
+        resi = {}
+        orig_umb = originali(tpl_umb, files_umb)
+        reso = rendi_umbrella(cfg, tpl_umb, files_umb)
+        for rel, t in list(reso.items()):
+            src = rel
+            if rel == "community-profile.md":
+                src = "company-profile.md"
+            elif rel.startswith(".claude/skills/%s-block/" % cfg["org"]):
+                src = ".claude/skills/org-block/SKILL.md"
+            if isinstance(t, str) and rel.endswith(".md"):
+                reso[rel] = ricomponi(t, orig_umb[src], "umbrella/" + rel)
+        resi[dest] = (reso, orig_umb)
+        orig_fun = originali(tpl_fun, files_fun)
+        for f in cfg["functions"]:
+            reso = rendi_function_repo(cfg, f, tpl_fun, files_fun)
+            for rel, t in list(reso.items()):
+                src = rel
+                if rel.startswith(".claude/skills/%s-%s-ops/" % (cfg["org"], f["name"])):
+                    src = ".claude/skills/org-function-ops/SKILL.md"
+                if isinstance(t, str) and rel.endswith(".md"):
+                    reso[rel] = ricomponi(t, orig_fun[src], "%s/%s" % (f["name"], rel))
+            resi[os.path.join(dest, f["name"])] = (reso, orig_fun)
+        resid = []
+        for radice, (reso, orig) in resi.items():
+            resid += ["%s/%s" % (os.path.relpath(radice, dest) if radice != dest else "kb-meta", r)
+                      for r in residui(reso, orig, tc.FIRST_SPECIES)]
+        if resid:
+            raise Fermo("segnaposto di prima specie sopravvissuti alla sostituzione:\n"
+                        + "\n".join("  " + una_riga(r) for r in resid))
+    except Fermo as e:
+        print("setup-instance: FERMO, niente scritto. %s" % e)
+        sys.exit(1)
+
+    n_umb = len(resi[dest][0])
+    n_fun = len(resi[os.path.join(dest, cfg["functions"][0]["name"])][0])
+    stampa_piano(cfg, dest, kit, n_umb, n_fun, hooks)
+    if not apply:
+        stampa_coda(cfg, dest)
+        print("\n(piano: niente scritto. Con --apply costruisce.)")
+        return 0
+
+    # scrittura e commit, repo per repo, l'umbrella per prima (e' l'ordine della guida: il
+    # suo .gitignore esclude i cloni annidati gia' dal rendering, quindi l'ordine non e' una
+    # necessita' del codice)
+    print("\n== costruzione ==")
+    kit_ref = g(kit, "rev-parse", "--short", "HEAD").stdout.strip() or "?"
+    if g(kit, "status", "--porcelain", "--", "templates/", "hooks/").stdout.strip():
+        kit_ref += ", con modifiche locali non committate"   # il contenuto viene dal working tree
+    nome_lic = licenziante(tpl_umb)
+    try:
+        for radice, (reso, _o) in resi.items():
+            os.makedirs(radice, exist_ok=True)
+            scrivi(radice, reso)
+            prepara_repo(radice, kit, hooks, cfg["tier"])
+            committa(radice, "privacy: dichiara il tier del repo", nome_lic, ".kit-tier")
+            tpl = "umbrella" if radice == dest else "function-repo"
+            committa(radice, "Istanza dal template org-annex/%s del kit (%s)" % (tpl, kit_ref),
+                     nome_lic, ".")
+            r = subprocess.run(["bash", os.path.join(kit, "scripts", "install-main-guard"),
+                                radice], capture_output=True, text=True)
+            if r.returncode != 0:
+                raise Fermo("%s: install-main-guard: %s" % (radice, (r.stdout + r.stderr).strip()))
+            print("%s: 2 commit, hook attivi, guard su main installato"
+                  % una_riga(os.path.relpath(radice, os.path.dirname(dest))))
+    except Fermo as e:
+        print("setup-instance: FERMO. L'albero e' sul disco in %s, nei repo gia' committati "
+              "resta committato. %s" % (una_riga(dest), e))
+        sys.exit(1)
+
+    print("\n== i sei strumenti, contro lo stato atteso di un repo appena nato ==")
+    problemi = 0
+    for radice, _ in resi.items():
+        umbrella = radice == dest
+        inattese = verifica(kit, radice, umbrella)
+        nome = "kb-meta" if umbrella else "kb-" + os.path.basename(radice)
+        if inattese:
+            problemi += len(inattese)
+            print("%s: INATTESO" % nome)
+            for r in inattese:
+                print(textwrap.indent(r, "  "))
+        else:
+            print("%s: nello stato atteso (template-check 0, refs 0/0, frontmatter 0 su %d "
+                  "file, index %s, deixis %s, rules 0)"
+                  % (nome, 1 if umbrella else 2, "3: nessun overlay" if umbrella else "VUOTO",
+                     "0" if umbrella else "3: nessuna area curata ancora"))
+    if problemi:
+        print("\nsetup-instance: FERMO, %d esiti inattesi: l'albero e' costruito e committato, "
+              "lo stato e' sopra. I comandi per il forge non escono finche' non e' ripar"
+              "ato." % problemi)
+        sys.exit(1)
+    stampa_coda(cfg, dest)
+    print("\nsetup-instance: costruito in %s, nello stato atteso." % una_riga(dest))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

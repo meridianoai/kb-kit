@@ -13,9 +13,9 @@
 # parola alla volta e al prezzo di un giro.
 #
 # **SU UN REPO APPENA ISTANZIATO QUESTO FILE NON DICHIARA NIENTE, e lo strumento esce 3.** Non
-# è un difetto tuo e non c'è niente da correggere: un function repo appena nato uno strato
-# curato in chiaro non ce l'ha ancora — il dominio dati è git-crypt, e le cartelle di pagine
-# nascono col primo ingest. È lo stesso stato in cui `index-audit` esce 3 sull'umbrella, e si
+# è un difetto tuo e non c'è niente da correggere: un function repo appena nato una pagina
+# curata non ce l'ha ancora — le cartelle di pagine nascono col primo ingest, e le cartelle di
+# dominio col primo materiale. È lo stesso stato in cui `index-audit` esce 3 sull'umbrella, e si
 # legge allo stesso modo: NON HO GUARDATO, che non è un pass. Diventa 0 quando dichiari la
 # prima area.
 #

@@ -39,12 +39,13 @@ python3 <kit>/scripts/refs-audit .
 python3 <kit>/scripts/frontmatter-audit .
 python3 <kit>/scripts/index-audit .
 python3 <kit>/scripts/deixis-audit .
+python3 <kit>/scripts/rules-audit .
 ```
 
 `refs-audit` si legge in due colonne: zero avvisi non basta, una voce di `.refs-allow` o di
 `.refs-ignore` che non copre più niente esce `INUTILE` e va tolta.
 
-Gli ultimi tre leggono le regole che il repo dichiara di sé, non le portano dentro: le trovano
+I tre di mezzo leggono le regole che il repo dichiara di sé, non le portano dentro: le trovano
 in `.frontmatter-rules`, `.index-rules` e `.deixis-rules` nella radice, e il `CLAUDE.md` del
 function repo dice cosa ci va, nella sezione «Che cosa questo repo dichiara di sé». Come si
 leggono:
@@ -66,6 +67,10 @@ leggono:
   precede. Il suo riepilogo porta anche gli **esenti per data nel nome**: un audit datato non è
   un rilievo, e il conteggio sta lì perché «0 rilievi» accanto a sette esenti non è lo stesso
   verdetto di «0 rilievi» accanto a zero.
+- **`rules-audit` non legge il repo: legge i tre file di regole fra loro.** Ognuno dei tre
+  strumenti risponde bene sul proprio perimetro, e una pagina dichiarata su un asse solo esce
+  pulita da tutti e tre, perché due non la stanno guardando. Un rilievo lì nomina il file e
+  l'asse che gli manca; sul repo senza overlay dice quale asse non ha, ed esce 0.
 
 <!-- kit:normativo -->
 **Se riscrivi a macchina una sezione di testo, conta prima e dopo.** Un riflow automatico che
