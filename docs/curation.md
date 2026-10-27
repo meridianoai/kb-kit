@@ -112,6 +112,22 @@ versionato: una decisione presa in conversazione, il thread di una segnalazione,
 un certo commit. Se quel vincolo lo vuoi, prima separa la chiave che porta percorsi da quella che
 porta la provenienza in prosa: sono due chiavi, non due usi della stessa.
 
+**Il thread di una segnalazione continua a cambiare, e la decisione non sempre sta dentro di
+lui.** Il corpo si corregge anche dopo che la domanda è stata posta, e la risposta può arrivare
+per un altro canale, una conversazione con chi decide. Se il curato afferma una decisione presa
+così, nello strato 0 entrano due cose: la domanda com'era quando ha avuto risposta, e la
+risposta. Si congelano appena la risposta arriva, non quando si cura, perché più tardi la domanda
+può non essere più quella; e se è già cambiata, il deposito lo dice, invece di presentare la
+versione di dopo come quella a cui si è risposto. È la pratica di un'istanza, e applica al caso
+del thread una regola che il template porta già: la sezione «Ingresso di materiale» di
+`templates/org-annex/function-repo/CLAUDE.md` chiama questo materiale l'evidenza di una decisione
+che il repo tiene, e dice quali campi porta il verbale della lettura. Non è un gesto della cura,
+che lo strato 0 non lo tocca: entra dal triage, come ogni altro originale. Un thread su cui il
+curato non poggia si cita col suo numero.
+
+**Se due degli originali da cui il curato deriva si contraddicono**, la sezione «Quando due
+originali dicono cose diverse», più sotto, racconta come un'istanza ha risolto il caso.
+
 ## Passo 4 — la voce di indice
 
 Che cosa sia l'indice, e perché si legga per primo, sta in `docs/model.md`. Qui c'è la riga da
@@ -340,6 +356,51 @@ lavoro sporco; **3** NON HO GUARDATO, quando il repo non dichiara niente su cui 
 due che il passo 7 elenca (`index-audit` su un repo senza overlay, `deixis-audit` su un repo appena
 istanziato): l'anteprima è riuscita, il piano si legge, e ciò che manca sono le dichiarazioni che
 la voce di regole del piano propone.
+
+## Quando due originali dicono cose diverse: l'esperienza di un'istanza
+
+Un curato può derivare da più originali, ed è la ragione per cui `sources:` è una lista. Prima o
+poi due di quegli originali si contraddicono: arrivati con due depositi diversi, raccontano lo
+stesso oggetto in due modi. **Questa sezione non è una regola del kit**: nessuno degli otto passi
+la richiede, e la skill di cura non la esegue. È il modo in cui un'istanza ha conciliato più
+depositi discordi in un function repo, e sta qui come esperienza da cui partire. Se la tua
+istanza incontra il caso, com'è andata va segnalato al kit: è così che la pratica di un'istanza
+diventa regola, o cade.
+
+**Il primo gesto è decidere chi ha autorità, prima di leggere gli originali insieme, e
+registrarlo.** Senza quella decisione vince l'originale che dice di più: ha una risposta dove
+l'altro tace, quindi gli si dà ragione quasi sempre, e nessuno strumento lo segnala, perché i
+documenti restano coerenti fra loro e i riferimenti risolvono. Nel vocabolario del kit la
+decisione è una voce `decision` del journal (passo 5).
+
+**L'autorità si decide per tipo di affermazione, non per originale intero né per data.** Sullo
+stesso oggetto un originale può valere per ciò che si vuole ottenere e un altro per le decisioni
+di dettaglio già prese. La data non dice quale dei due venga dopo nel merito, perché un deposito
+può sovrapporsi a un altro nel tempo invece di seguirlo. E un originale che arriva dopo si pesa
+quando arriva: non eredita l'autorità di quelli che c'erano.
+
+**L'autorità decide che cosa è vero, e non decide il dettaglio.** Dove l'originale autorevole
+parla, vince. Dove tace, il dettaglio dell'altro entra se è compatibile con ciò che dice; non
+basta che non lo contraddica. Cade anche se nessuno lo smentisce, quando presuppone un modo di
+lavorare che l'originale autorevole ha cambiato. E dove l'autorevole aggiunge qualcosa con meno
+dettaglio dell'altro, il dettaglio che manca si chiede al manutentore della pagina, invece di
+tenere quello dell'originale che ha perso.
+
+**Quando il materiale nuovo è un atto e non un racconto**, cioè cambia l'oggetto invece di
+descriverlo, come una versione rilasciata: una riga del curato cade quando presuppone ciò che
+l'atto ha cambiato, anche se l'atto non la nomina. Quelle cadute le conosce chi ha compiuto
+l'atto, e nell'istanza le ha elencate lui, riga per riga, insieme all'atto, invece di lasciarle
+dedurre a chi cura.
+
+**Non è meccanico.** Nell'istanza l'originale autorevole ha perso una volta su cinque
+contraddizioni dirette: la contraddizione poggiava su una sola espressione di una trascrizione
+automatica, che nessuno aveva inteso dire, e su una questione che il repo aveva già deciso.
+Una trascrizione, nel kit, non è l'originale: l'originale è l'audio, e davanti a una discordanza
+la sezione «Ingresso di materiale» del template chiede di rifare l'estrazione invece di emendare
+il testo. Una contraddizione che poggia su una sola occorrenza si verifica quindi sull'originale
+vero, e si porta al manutentore della pagina, la persona nominata al passo 1, prima di
+applicarla. E dove l'autorità non basta a decidere, il curato non sceglie: elenca la divergenza
+con le due fonti, invece di risolverla in silenzio.
 
 ## Che cosa questa versione del kit non porta
 

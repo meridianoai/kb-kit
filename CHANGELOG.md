@@ -14,6 +14,26 @@ come si verifica di essere arrivati.
 **Questo file parte dal primo rilascio di questo repository**, e non è una perdita: quello che è
 successo prima è già dentro i file che hai in mano. Le versioni sono quelle di `.kb-kit-source`,
 non le date di lavorazione del kit.
+## 2026-10-27 (centoventiquattresimo giro: il triage del mestiere nato in un'istanza)
+### La guida della cura racconta come un'istanza ha conciliato originali discordi, e quando un thread si congela
+
+**ISTANZE (manuale)**, e non c'è nessun file da copiare: un `git pull` basta. Nessun template né
+strumento cambia, quindi `scripts/template-check` continua a rispondere come prima, e senza questa
+marcatura la voce non ti arriverebbe per nessuna strada.
+
+`docs/curation.md` acquista una sezione, «Quando due originali dicono cose diverse: l'esperienza
+di un'istanza». Racconta come un'istanza ha conciliato depositi dello strato 0 che si
+contraddicevano: l'autorità si decide prima di leggerli insieme e per tipo di affermazione, non
+per data; l'autorità decide che cosa è vero e non il dettaglio; una riga cade quando un atto
+successivo cambia ciò che presupponeva; e il caso in cui l'originale autorevole ha perso. **Non è
+una regola**: è esperienza di un'istanza sola, e se la tua incontra il caso, com'è andata è ciò
+che serve al kit per farne una regola o lasciarla cadere.
+
+Il passo 3 della stessa pagina acquista un capoverso: quando il curato afferma una decisione presa
+rispondendo a una segnalazione, la domanda e la risposta si congelano nello strato 0 appena la
+risposta arriva, passando dal triage, perché il thread continua a cambiare. Applica una regola che
+il `CLAUDE.md` del function repo porta già, nella sezione «Ingresso di materiale».
+
 ## 2026-10-18 (centoventitreesimo giro: una sessione non scrive in un repo di cui non ha caricato le regole)
 ### Il hook «leggi prima di scrivere» viaggia nei due template, e `template-check` lo confronta
 
