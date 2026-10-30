@@ -40,6 +40,10 @@ JSON, un oggetto. Chiavi sconosciute si rifiutano, cosi' un refuso non sparisce 
         excludes          il «Non copre» del perimetro, con il repo che tiene ciascuna cosa
         audience          chi clona il repo, in prosa
         team              (opzionale) il team sul forge; senza, l'accesso e' per persona
+        content_owner     chi decide che cosa e' vero in quel repo: un nome di persona. Non ha
+                          default: `owner` puo' essere un ruolo, e un default scriverebbe nel
+                          repo una dichiarazione che nessuno ha fatto e che non si distingue
+                          da una scelta
 
     mirror_nodes      (opzionale, default «nessuno ancora»)
     commit_signature  (opzionale, «richiesta» o «non richiesta», default la seconda)
@@ -230,7 +234,8 @@ def versionati(kit, prefisso):
 CHIAVI = {"org", "org_name", "github_org", "path_umbrella", "primary_node", "owner",
           "functions", "mirror_nodes", "commit_signature", "date", "clones_path", "tier",
           "visibility", "kind", "profile", "roles"}
-CHIAVI_FUNZIONE = {"name", "description", "covers", "excludes", "audience", "team"}
+CHIAVI_FUNZIONE = {"name", "description", "covers", "excludes", "audience", "team",
+                   "content_owner"}
 CHIAVI_PROFILO = {"legal_name", "legal_form", "vat", "registered_office", "pec",
                   "representative", "founded"}
 CHIAVI_RUOLO = {"role", "access", "services"}
@@ -363,6 +368,7 @@ def leggi_manifest(path):
             "covers": _stringa(f, "covers", dove), "excludes": _stringa(f, "excludes", dove),
             "audience": _stringa(f, "audience", dove),
             "team": _stringa(f, "team", dove) if "team" in f else None,
+            "content_owner": _stringa(f, "content_owner", dove),
         })
     noti = [f["name"] for f in cfg["functions"]]
     ruoli = m.get("roles", [])
@@ -559,6 +565,8 @@ def rendi_function_repo(cfg, f, tpl, files):
         elif rel == "CLAUDE.md":
             testo = replace_once(testo, "<descrizione dei domini dati>", f["description"],
                                  fn + "/CLAUDE.md descrizione")
+            testo = replace_once(testo, "<content-owner>", f["content_owner"],
+                                 fn + "/CLAUDE.md content owner")
             testo = replace_once(
                 testo, "- `<domain>/` — data lake di dominio (git-crypt): input del grafo.\n",
                 "- cartelle di dominio: nessuna ancora, nascono col primo materiale, ciascuna "
@@ -917,6 +925,7 @@ def stampa_piano(cfg, dest, kit, n_umb, n_fun, hooks):
           % (n_umb, len(cfg["functions"]), n_fun))
     for f in cfg["functions"]:
         print("  kb-%-14s %s" % (f["name"], f["description"]))
+        print("  %-17s content owner: %s" % ("", f["content_owner"]))
     print("access matrix: owner `%s`%s" % (cfg["owner"], ", %d ruoli" % len(cfg["roles"])
                                             if cfg["roles"] else ", nessun altro ruolo"))
     print("per ogni repo: git init -b main, core.hooksPath hooks, i %d hook del kit, un commit "

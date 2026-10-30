@@ -140,7 +140,10 @@ Tre domande **in quest'ordine**, e le prime due possono rifiutare.
    contratto firmato, un report consegnato non si aggiornano per definizione, e cercare loro un
    manutentore è la domanda sbagliata.
 2. **Chi lo aggiorna quando cambia?** La sola risposta ammessa è **un nome di persona**. Un
-   ruolo non è una risposta. Se quel nome non c'è, il documento non entra.
+   ruolo non è una risposta. Se quel nome non c'è, il documento non entra. Se chi lo aggiorna è
+   il content owner dichiarato nel `CLAUDE.md` del repo, il nome non va ripetuto nel documento;
+   se è un'altra persona, il frontmatter porta `owner:`. Proponi la risposta, e a confermarla è
+   chi decide, non chi propone. Se il repo non dichiara nessun content owner, il default non c'è.
 3. **Tre domande di giudizio, e vanno poste come tali**: serve all'audience **di questo repo** e
    non «a tutti»; servirà ancora fra qualche tempo; è in scope con ciò che questo repo ospita.
 
@@ -182,7 +185,9 @@ l'originale è entrato prima, con il `seed` del triage. Su questi commit quel cr
 **Mostra** il frontmatter intero: il `type` fra i sette dell'ontologia, `sources:` come
 **lista** — perché una pagina può derivare da più di un originale — e le chiavi che
 `.frontmatter-rules` pretende **per quel path**. Quest'ultima parte è deterministica e la
-calcola lo strumento: il glob ha la sintassi di `.gitignore` e a mano si sbaglia proprio lì.
+calcola lo strumento: il glob ha la sintassi di `.gitignore` e a mano si sbaglia proprio lì. Se
+il passo 1 ha nominato una persona diversa dal content owner del repo, il frontmatter porta
+`owner:` con quel nome: senza, la pagina risulta di chi non la aggiorna, e niente lo dice.
 
 **Di' la trappola** che il template dichiara e che non vale la pena far riscoprire: il vincolo
 `resolve` sulla chiave di provenienza non si dichiara senza aver prima guardato i valori. Una

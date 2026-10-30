@@ -112,6 +112,10 @@ comando. `rm-gpg-user` risponde "not yet implemented" e l'help elenca solo `add-
 quella chiave non cambia perché tu cancelli qualcosa. Quindi l'offboarding non è un
 comando, è una sequenza in cui ogni passo protegge una cosa diversa.
 
+Se la persona è il content owner di un function repo, nella sezione «Content ownership» di quel
+repo la riga si riscrive con il nome di chi subentra: cambia la risposta per ogni documento che non
+ne dichiara una propria.
+
 1. **Rimozione dai team del remote.** È l'unico passo che ferma davvero l'accesso ai
    commit **futuri**: senza permessi non fa più pull. Farlo per primo.
 2. **Rotazione dei segreti presso i servizi** (API key, token, password dei portali) di

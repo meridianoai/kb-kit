@@ -245,7 +245,7 @@ capo.
    - Sostituisci TUTTI i placeholder della prima specie: `<org>`, `<github-org>`, `<function>` (e
      `<function-1>`/`<function-2>` nell'access-matrix: una colonna per function repo),
      `<domain>` (un pattern per OGNI dominio dati), `<primary-node>`, `<nodi mirror>`,
-     `<path-umbrella>`, `<owner>`, `<ruolo>`, `<servizi>`, `<YYYY-MM-DD>`,
+     `<path-umbrella>`, `<owner>`, `<content-owner>`, `<ruolo>`, `<servizi>`, `<YYYY-MM-DD>`,
      `<descrizione ...>`.
    - Nel `.gitignore` dell'umbrella: una riga per ogni function repo.
    - Rinomina la cartella skill in `<org>-<function>-ops` e allinea `name:` nel

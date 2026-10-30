@@ -109,6 +109,11 @@ descrizione dei domini dati, il «Copre» e il «Non copre», con il repo che ti
 cosa esclusa: sono affermazioni per conto del repo, e il reviewer del gate le giudicherà.
 Proponile, e falle leggere prima di scriverle nel manifest.
 
+**Chiedi per ogni function repo chi ne possiede il contenuto**, cioè chi decide che cosa è vero
+lì, e scrivilo in `content_owner`: un nome di persona, non un ruolo. Può essere l'owner
+dell'istanza o un'altra persona, e lo dice chi risponde: la chiave è obbligatoria e non ha un
+default, perché un default scriverebbe nel repo una dichiarazione che nessuno ha fatto.
+
 ## Passo 2 — il manifest, letto e confermato
 
 Le risposte diventano un file JSON, e il file è l'unico modo in cui lo strumento riceve una
@@ -116,7 +121,7 @@ decisione: nessun argomento di riga di comando porta una scelta di merito. Lo sc
 per chiave, sta nell'intestazione di `scripts/setup-instance` e non si ricopia qui; le chiavi
 obbligatorie sono lo slug, il nome in prosa, il nome sul forge, il percorso dell'umbrella sul
 nodo primario, il nodo primario, chi possiede l'istanza, e una voce per funzione con nome,
-descrizione, Copre, Non copre e audience. **Una chiave sconosciuta viene rifiutata**, così un
+descrizione, Copre, Non copre, audience e content owner. **Una chiave sconosciuta viene rifiutata**, così un
 refuso non sparisce in silenzio.
 
 Due chiavi che sembrano una: `tier` è il regime del privacy guard al commit (`.kit-tier`,

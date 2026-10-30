@@ -161,7 +161,7 @@ NORM_CLOSE = re.compile(r"<!--\s*/kit:normativo\s*-->")
 # segnalarli produce rumore permanente. Quelli di seconda specie (<tuo-github-username>,
 # <id>, <FPR>, ...) sono del lettore e non sono qui per lo stesso motivo.
 FIRST_SPECIES = ("<org>", "<github-org>", "<primary-node>", "<path-umbrella>",
-                 "<owner>", "<ruolo>", "<servizi>", "<YYYY-MM-DD>")
+                 "<owner>", "<content-owner>", "<ruolo>", "<servizi>", "<YYYY-MM-DD>")
 
 # Tutto cio' su cui un consumatore puo' spezzare una riga, non i soli caratteri di controllo:
 # si escapa prima di stampare un path che viene dall'ISTANZA, o un nome che contiene un

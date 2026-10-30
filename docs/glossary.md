@@ -29,6 +29,12 @@ funzioni: il repo **meno privilegiato** fra quelli la cui audience la usa. *Dove
 per il resto è suo. Uno strumento del kit verifica che siano arrivate, marcatori compresi. *Dove
 vive nel kit*: `templates/org-annex/README.md`.
 
+**content owner** — chi decide che cosa è vero nel contenuto di un function repo: un nome di
+persona, dichiarato nella sezione «Content ownership». Non è il node ownership, che dice da quale
+macchina si scrive, e non è l'owner dell'istanza, che concede gli accessi: possono essere la
+stessa persona, e non devono. *Dove vive nel kit*: `templates/org-annex/function-repo/CLAUDE.md`,
+e `docs/curation.md`.
+
 **contratto di deposito** — l'insieme dei campi di frontmatter che un file portato da un sistema
 dichiara nel proprio corpo: `source_*`, che è macchinario condiviso e ha un elenco chiuso, e
 `retrieved_*`, che è il verbale di una lettura e ha un elenco aperto. *Dove vive nel kit*:

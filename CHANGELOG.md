@@ -14,6 +14,33 @@ come si verifica di essere arrivati.
 **Questo file parte dal primo rilascio di questo repository**, e non è una perdita: quello che è
 successo prima è già dentro i file che hai in mano. Le versioni sono quelle di `.kb-kit-source`,
 non le date di lavorazione del kit.
+## 2026-10-30 (centoventicinquesimo giro: chi possiede il contenuto di un function repo)
+### Un function repo dichiara chi decide che cosa è vero, e l'ammissione ha un default
+
+**ISTANZE.** Il `CLAUDE.md` del template del function repo acquista la sezione «Content ownership»,
+un blocco normativo nuovo, e il blocco «Cosa può stare nello strato curato» acquista un capoverso.
+Lanciato su un function repo già esistente, `scripts/template-check` esce `MANCA BLOCCO` per
+entrambi, finché non li copi: un blocco cambiato si segnala così.
+
+Che cosa rifare, per ogni function repo:
+
+1. copia il blocco «Content ownership» dopo `## Node ownership`. **Il rimedio stampato dallo
+   strumento non basta**: copia il blocco e non la riga del nome, che sta fuori. Scrivi tu, subito
+   sotto il blocco, `- **Content owner**: ` seguito da un nome di persona, non un ruolo: lo
+   strumento non vede quella riga, e il suo `0 divergenze` non dice che c'è. Se hai già una sezione con quel titolo, togli il tuo
+   titolo: il tuo testo resta dopo la riga;
+2. aggiorna il blocco «Cosa può stare nello strato curato», che adesso dice che cosa succede a un
+   documento senza la chiave `owner:`.
+
+Se il repo aveva già il nome in ogni curato, non devi toglierlo. **Il nome è la sola cosa che il
+kit chiede.** La seconda linea, il patto sulle domande e la delega vengono dall'esperienza di
+un'istanza sola: sono guida, in `docs/curation.md`, e non obbligo.
+
+`scripts/setup-instance` acquista la chiave **obbligatoria** `content_owner` per funzione, senza
+default: un manifest scritto prima esce 2 finché non la porta. Una riga rimasta col segnaposto
+`<content-owner>` su un repo istanziato a mano esce `PLACEHOLDER?` da `template-check`. La procedura
+di offboarding di `docs/onboarding-owner.md` dice di riscrivere la riga quando se ne va chi è nominato.
+
 ## 2026-10-27 (centoventiquattresimo giro: il triage del mestiere nato in un'istanza)
 ### La guida della cura racconta come un'istanza ha conciliato originali discordi, e quando un thread si congela
 

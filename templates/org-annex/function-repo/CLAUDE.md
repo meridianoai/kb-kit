@@ -9,6 +9,31 @@ eventuale `.mcp.json`).
 - Secondaries: <nodi mirror> — lettura (con chiave git-crypt esportata se serve);
   le scritture passano dal primary o da branch `u/*`/`agent/*` pushati al remote
 
+<!-- kit:normativo -->
+## Content ownership
+
+Il node ownership dice **da quale macchina si scrive**. Questa sezione dice **chi decide che cosa
+è vero** in questo repo: chi riconcilia le incoerenze e giudica se il contenuto è corretto. Sono
+due domande, e le risposte possono essere due persone diverse.
+
+La dichiarazione è la riga subito sotto questo blocco, **fuori dal blocco** perché è di questo
+repo, e porta **un nome di persona, non un ruolo**. Se la riga manca il repo non ha dichiarato
+nessuno, e va scritta: il blocco da solo non dichiara niente. Quando quella persona lascia il
+ruolo la riga si riscrive, e con lei cambia la risposta per ogni documento che non ne dichiara una
+propria. **Nessuno strumento verifica il nome**: uno giusto e uno sbagliato hanno la stessa forma.
+<!-- /kit:normativo -->
+
+- **Content owner**: <content-owner>
+
+<!-- Due righe facoltative, da aggiungere qui sopra solo se servono: vengono dall'esperienza di
+una sola istanza e non sono una regola.
+Seconda linea: quale parte del contenuto decide un'altra persona, e il suo nome. I curati di
+quella parte dichiarano quel nome in `owner:`.
+Delega: a chi è delegato l'esercizio del ruolo, da quando, e che si revoca con una riga scritta
+qui. Una decisione presa sotto delega porta una riga cercabile che lo dice; la riga del content
+owner e gli `owner:` non cambiano, perché nominano chi possiede il ruolo, non chi lo esercita.
+Il prezzo va nominato: chi propone e chi decide diventano la stessa persona. -->
+
 ## LLM-wiki overlay (strato 2)
 
 Questo repo porta un overlay LLM-wiki **per function repo**. Le regole operative
@@ -592,6 +617,12 @@ Una domanda decide, e può rifiutare:
 
 > **Chi lo aggiorna quando cambia?** La risposta è un nome, non un ruolo. Se non c'è, il
 > documento non entra nel curato.
+
+**Il nome non ha bisogno di stare in ogni documento.** Un documento aggiornato dal content owner
+dichiarato in questo file non deve ripeterne il nome. Un documento aggiornato da un'altra persona
+dichiara quel nome nella chiave `owner:` del frontmatter, e vale il suo. Se questo file non
+dichiara nessun content owner, il default non c'è e la domanda rifiuta. **La domanda resta da
+porre per ogni documento**: il default risponde solo se la risposta è davvero quella.
 
 Ne contiene una prima, e va posta per prima perché smista la classe più numerosa: **cambia?**
 Un documento che non cambia mai non è un curato senza manutentore, è una **fonte**, e le

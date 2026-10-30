@@ -42,6 +42,14 @@ ciascun criterio, e in che ordine si applica.
 nome di persona, non un ruolo. Se quel nome non c'è, il documento nello strato curato non entra: un
 curato senza manutentore invecchia senza che nessuno se ne accorga, e continua a sembrare vero.
 
+**Il nome non ha bisogno di stare in ogni documento.** Il `CLAUDE.md` del function repo porta la
+sezione «Content ownership», con il nome di chi decide che cosa è vero in quel repo. Un documento
+aggiornato da quella persona non deve ripeterlo; uno aggiornato da un'altra persona lo dichiara
+nella chiave `owner:` del frontmatter, e vale il suo. Se il repo non dichiara nessun content owner
+il default non c'è, e la domanda rifiuta. La domanda resta da porre per ogni documento: il default
+risponde solo se la risposta è davvero quella. Come un'istanza ha vissuto quel ruolo lo racconta
+la sezione «Quando il content owner non basta», più sotto.
+
 **Ne contiene una prima, e va posta per prima perché smista la classe più numerosa: cambia?** Un
 documento che non cambia mai non è un curato rimasto senza manutentore: è una **fonte**, e le fonti
 restano nello strato 0. Un verbale, una trascrizione, il recap di una riunione, un contratto
@@ -89,6 +97,9 @@ curato può derivare da più di un originale. Compare nell'esempio del tipo `sou
 `ontology/ontology.md`. Altrove — nella tabella delle fasi di `docs/flow.md`, e nel parlato — la
 stessa cosa si chiama «il `source:` del documento»: è lo stesso concetto, ma la chiave che si
 scrive nel file è al plurale.
+
+**La chiave `owner:` è facoltativa**, e serve al documento aggiornato da una persona diversa dal
+content owner del repo (passo 1).
 
 **Quali chiavi siano obbligatorie lo dichiara il repo, non lo strumento.** Stanno nel
 `.frontmatter-rules` alla radice del repo audito, e il template ne spedisce uno con le regole del
@@ -401,6 +412,55 @@ il testo. Una contraddizione che poggia su una sola occorrenza si verifica quind
 vero, e si porta al manutentore della pagina, la persona nominata al passo 1, prima di
 applicarla. E dove l'autorità non basta a decidere, il curato non sceglie: elenca la divergenza
 con le due fonti, invece di risolverla in silenzio.
+
+## Quando il content owner non basta: l'esperienza di un'istanza
+
+Il template chiede una cosa sola: una riga che dichiara chi possiede il contenuto di un function
+repo (passo 1). **Tutto il resto di questa sezione non è una regola del kit**: nessuno strumento
+lo guarda e la skill di cura non lo esegue. È come un'istanza ha vissuto quel ruolo per due mesi,
+e sta qui come esperienza da cui partire. Il template ne porta due righe facoltative, in un
+commento sotto la dichiarazione. Se la tua istanza le prova, com'è andata va segnalato al kit.
+
+**La seconda linea: «che cosa è vero» può non essere tutto suo.** Nella prima settimana una domanda
+su dove vivesse un pezzo del prodotto è stata assegnata al content owner ed è rimasta ferma quattro
+giorni, finché una misura le ha risposto: era una domanda di direzione tecnica, e il journal l'ha
+registrata come instradata male. Un'altra segnalazione, scritta per fargli confermare una scelta
+tecnica, è stata chiusa come posta male. La causa era la frase che definiva il ruolo: non
+distingueva il contenuto da come il prodotto si costruisce. L'istanza ha scritto il confine in
+quella sezione, e i curati dall'altra parte portano in `owner:` l'altro nome. Non cambia
+nient'altro: stessi branch, stessa review.
+
+**Il patto: le domande arrivano già misurate.** Il fatto, le letture possibili, il costo di
+ciascuna, una raccomandazione, così che rispondere costi una riga. Su più giri ha retto, e in uno
+le raccomandazioni sono state approvate in blocco con un messaggio solo. La segnalazione ferma
+quattro giorni si può leggere anche così: non portava né una misura né una raccomandazione.
+
+**La delega: il ruolo può essere esercitato da un altro.** Dopo tre settimane il content owner ha
+delegato le decisioni di contenuto a chi supporta tecnicamente, a voce e a tempo indeterminato.
+L'istanza non ha scritto perché. Registrandola ha contato venti segnalazioni assegnate a lui,
+quindici con la label d'attesa: diciassette sono passate a chi lavora il repo, tre sono tornate a
+lui. Tre regole:
+
+- si revoca con una riga scritta, nello stesso posto in cui è dichiarata: senza, una delega a
+  tempo indeterminato non si distingue da una dimenticata;
+- ogni decisione presa sotto delega porta una riga cercabile che lo dice;
+- `owner:` continua a nominare chi **possiede** il ruolo, non chi lo esercita, così dove il nome
+  è scritto su ogni file revocare non obbliga a ripassarli. Sotto delega quella chiave non risponde
+  più alla lettera a «chi lo aggiorna»: è il compromesso.
+
+La delega ha trasferito le decisioni e non la conoscenza: una domanda su ciò che una persona sa
+aspetta ancora quella persona. Il content owner ha continuato a decidere di persona in almeno
+cinque occasioni, quindi il ruolo non è sparito. **Il prezzo più alto è un altro**: chi propone e
+chi decide sono diventati la stessa persona, e il presidio che contava su quella distinzione è
+caduto, cosa che l'istanza ha registrato da sé. Un prezzo minore è stato nelle label: le
+segnalazioni riassegnate hanno continuato a dire che aspettavano qualcuno, e chi cercava da dove
+cominciare non le vedeva.
+
+**Una cosa che l'istanza non ha provato è proprio il default del passo 1**: la sua regola chiede
+`owner:` su ogni curato, quindi il nome non è mai stato ereditato. Il default del kit serve a non
+ripetere lo stesso nome su ogni documento, e il rischio è un documento che risulta di una persona
+che non l'ha mai guardato. Un repo che preferisce il nome su ogni curato lo chiede con `required`
+sulla chiave `owner`, nel proprio `.frontmatter-rules`.
 
 ## Che cosa questa versione del kit non porta
 
