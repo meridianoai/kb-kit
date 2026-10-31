@@ -107,7 +107,9 @@ dell'umbrella non serve, è già una sottocartella. La skill operativa di un fun
 a una sessione aperta nella radice non si carica nemmeno dopo una lettura là dentro, e invocarla
 risponde che non esiste: il suo file si può leggere come ogni altro, ma la skill arriva con
 `/cd`, o con `--add-dir` di quella cartella. Vale per un function repo, che è un clone annidato:
-la skill di una sottocartella dello stesso repo si carica dopo una lettura là dentro.
+la skill di una sottocartella dello stesso repo si carica dopo una lettura là dentro. Nell'altro
+verso è uguale: la skill di blocco di questo repo non arriva a una sessione in un function repo, e il
+`CLAUDE.md` di quel repo manda a leggerne il file.
 
 **Non si estende a quello che si incontra per strada**: se in un repo c'è dell'altro da fare,
 quello è lavoro suo e ricade nella regola. È qui che la proprietà porta il peso — un lavoro che

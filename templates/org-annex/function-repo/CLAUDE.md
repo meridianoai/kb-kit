@@ -44,6 +44,7 @@ arrivare **dopo**; una scrittura da Bash (`cp`, un heredoc) non le fa arrivare a
   legge prima di scrivere un documento curato.**
 - `repo-declarations.md`, i tre file di regole e i controlli `frontmatter-audit`, `index-audit`,
   `deixis-audit` e `rules-audit`, **da eseguire prima di committare**: su quei file e sulle pagine.
+- **Prima di committare e del gate si legge** `../.claude/skills/*-block/SKILL.md`: `Skill` qui non lo trova.
 <!-- /kit:normativo -->
 
 ## LLM-wiki overlay (strato 2)

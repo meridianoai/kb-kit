@@ -14,6 +14,30 @@ come si verifica di essere arrivati.
 **Questo file parte dal primo rilascio di questo repository**, e non è una perdita: quello che è
 successo prima è già dentro i file che hai in mano. Le versioni sono quelle di `.kb-kit-source`,
 non le date di lavorazione del kit.
+## 2026-10-31 (centoventinovesimo giro: la skill di blocco da un function repo)
+### Il `CLAUDE.md` del function repo manda a leggere il file della skill
+
+**ISTANZE.** In ogni function repo il blocco normativo «Le regole che si caricano su innesco» ha una
+voce in più, e nell'umbrella il blocco «Da dove si lavora» ha una frase in più.
+`scripts/template-check <function repo> --template org-annex/function-repo` e
+`scripts/template-check <umbrella> --template org-annex/umbrella` escono `MANCA BLOCCO` finché non li
+riporti: copiali dal template e togli i vecchi, che escono `RESIDUO`. La skill di blocco ha anche un
+paragrafo in più, per chi la legge da un function repo: sta fuori dai blocchi, quindi nessuno
+strumento te lo segnala, e si copia a mano.
+
+**Se il nome della tua skill di blocco non finisce in `-block`**, la voce nomina un file che da te non
+c'è, e una sessione lo dice invece di tacere. Il blocco si porta verbatim, quindi il rimedio non è
+riscriverlo: nell'umbrella, un symlink `<org>-block` accanto alla tua, che punta a lei e non la tocca.
+
+**Se nei tuoi function repo hai già un symlink verso la skill dell'umbrella**, può restare: da te
+`Skill` la trova, e la voce porta allo stesso file. Il kit non lo spedisce perché va rifatto per ogni skill e ogni repo, e in un
+clone fuori dall'umbrella la skill sparisce senza dire niente.
+
+**Che cosa non cambia.** La voce va letta, non scatta da sola: nelle sessioni di prova una su sei ha
+committato senza aprire il file, e nessuno strumento controlla che i comandi siano stati eseguiti. Il
+file sta fuori dalla cartella della sessione, quindi la lettura chiede conferma; una sessione non
+interattiva senza un permesso che la consenta se la vede negare.
+
 ## 2026-10-31 (centoventottesimo giro: `template-check` non dice più «tutto a posto» senza aver guardato)
 ### `template-check` può uscire 3, e vede un blocco vecchio dentro una skill
 

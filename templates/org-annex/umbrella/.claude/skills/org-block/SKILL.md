@@ -23,6 +23,10 @@ gate ha finito, in `.claude/rules/claims.md` come si afferma qualcosa in questi 
 non le ricopia: se leggendo qui sembra mancare una regola, sta in uno di quei file; se manca anche
 lì, si aggiunge lì e non qui.
 
+**Se stai leggendo questo file da una sessione aperta in un function repo**, ci sei arrivato dal suo
+`CLAUDE.md`: lì la skill non si invoca. `review-gate.md`, `claims.md` e `onboarding.md` stanno nella
+cartella sopra, e i comandi si eseguono comunque dalla radice del repo su cui stai lavorando.
+
 Le convenzioni proprie di quest'org — chi possiede il merge, come si citano le issue a monte —
 non sono qui: sono decisioni dell'org, non del kit, e vivono dove l'org le ha scritte. Le
 **label di stato** invece no: quelle le prescrive `onboarding.md`, che le raggruppa per assi e

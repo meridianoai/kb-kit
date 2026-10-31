@@ -203,7 +203,7 @@ watermark. Un triage che scrivesse `ingest` mentirebbe al conteggio di copertura
 | triage | `llm-wiki-triage` | skill engine, installata per-utente |
 | cura | `llm-wiki-curate` | skill engine, installata per-utente |
 | ingest | `llm-wiki-ingest` | skill engine, installata per-utente |
-| trasversale, sull'umbrella | `<org>-block`, la skill di blocco dell'org | dentro l'umbrella dell'istanza |
+| trasversale, sull'umbrella | `<org>-block`, la skill di blocco dell'org | dentro l'umbrella dell'istanza; da una sessione in un function repo non si invoca, se ne legge il file |
 | trasversale, su un function repo | `<org>-<function>-ops`, la skill di ops della funzione | dentro ogni function repo |
 | trasversale, su un tier personale | `<tier>-ops`, la skill di ops del tier | dentro il tier |
 
