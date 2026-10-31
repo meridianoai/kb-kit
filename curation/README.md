@@ -17,8 +17,8 @@ la sostituisce.
 
 **Gli ADR citati in questo componente sono quelli del kit**, e non viaggiano con la skill: se
 non hai il clone del kit, i rimandi dicono da dove viene una regola e non sono un file che puoi
-aprire. Quello che serve per eseguire il flusso è tutto qui e nel `CLAUDE.md` del repo in cui
-scrivi.
+aprire. Quello che serve per eseguire il flusso è tutto qui e nelle regole del repo in cui
+scrivi (`CLAUDE.md` e `.claude/rules/curated-layer.md`).
 
 ## Non è
 
@@ -32,8 +32,8 @@ scrivi.
   raggiungibile solo dal review gate, che continua a fare tutto quello che già fa. La skill non
   ne duplica nessun criterio, e non toglie nessun controllo a nessuno: chi vuole scrivere quei
   file a mano può, esattamente come prima.
-- **Non è obbligatorio per lavorare.** Le regole di merito viaggiano per esteso nel `CLAUDE.md`
-  di ogni function repo, che per la regola di audience è self-contained, e la procedura sta in
+- **Non è obbligatorio per lavorare.** Le regole di merito viaggiano per esteso in ogni function
+  repo (`CLAUDE.md` e `.claude/rules/`), che per la regola di audience è self-contained, e la procedura sta in
   `docs/curation.md`. Chi non ha installato la skill non è bloccato: la skill rende il gesto
   comodo e uniforme, non possibile.
 

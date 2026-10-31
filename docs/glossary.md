@@ -38,7 +38,7 @@ e `docs/curation.md`.
 **contratto di deposito** — l'insieme dei campi di frontmatter che un file portato da un sistema
 dichiara nel proprio corpo: `source_*`, che è macchinario condiviso e ha un elenco chiuso, e
 `retrieved_*`, che è il verbale di una lettura e ha un elenco aperto. *Dove vive nel kit*:
-`templates/org-annex/function-repo/CLAUDE.md`, e `docs/flow.md` per la fase in cui si usa.
+`templates/org-annex/function-repo/.claude/rules/intake.md`, e `docs/flow.md` per la fase in cui si usa.
 
 **coverage** (watermark) — la riga `coverage: <sha>` in coda a una voce `ingest` del journal: dice
 fin dove le fonti sono state esaminate. *Dove vive nel kit*:
@@ -152,7 +152,7 @@ nel kit*: `templates/org-annex/README.md`.
 
 **seed** (voce di journal) — la voce che chiude un giro di triage: una per sessione e per repo di
 destinazione, con i file entrati e quelli considerati e non entrati. *Dove vive nel kit*:
-`templates/org-annex/function-repo/CLAUDE.md`, e `docs/curation.md`.
+`templates/org-annex/function-repo/.claude/rules/intake.md`, e `docs/curation.md`.
 
 **skill di template** — una skill legata all'harness di un repo, che viaggia col clone e che
 quel repo possiede. È l'altra specie rispetto alla engine skill. *Dove vive nel kit*:
@@ -165,7 +165,7 @@ universale: dipende dall'audience di quel repo. *Dove vive nel kit*:
 
 **staging** (del triage) — la cartella unica nella radice dell'umbrella, ignorata da git, in cui il
 materiale si lascia cadere prima che sia decisa la sua destinazione. *Dove vive nel kit*:
-`templates/org-annex/function-repo/CLAUDE.md`, e `docs/flow.md`.
+`templates/org-annex/function-repo/.claude/rules/intake.md`, e `docs/flow.md`.
 
 **staging** (della pipeline) — tutt'altra cosa: l'area di scratch in cui il linker deposita gli
 archi che **propone**, e da cui il verifier li ripesca; il registry non la vede finché il verifier

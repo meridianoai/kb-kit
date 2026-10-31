@@ -185,7 +185,7 @@ postazione con Claude Code o Codex.
 ## Aggiornare la tua istanza quando kb-kit cambia
 
 Il giro completo, passo per passo, è in **docs/updating.md**. In breve: `CHANGELOG.md` dice cosa è
-cambiato, `scripts/template-check <istanza>` fino a `0 divergenze`, `scripts/refs-audit <istanza>`
+cambiato, `scripts/template-check` su ogni repo dell'istanza fino a `0 divergenze`, `scripts/refs-audit <istanza>`
 fino a `0 avvisi` e `0 voci inutili`.
 
 ## Segnalare un difetto

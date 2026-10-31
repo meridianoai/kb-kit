@@ -33,4 +33,4 @@ script viaggiano col repo perché servono a chi scrive il primo script, non dopo
 - Branch `u/<github-username>`, mai commit diretti su `main`; merge dopo review gate.
 - Gli agenti scrivono solo `_raw/` e l'overlay; lo strato curato lo scrive l'umano.
 - I valori rotanti (token OAuth, cookie) non vivono qui: stanno nello store di nodo.
-- Regole complete: `CLAUDE.md` di questo repo.
+- Regole complete: `CLAUDE.md` e `.claude/rules/` di questo repo.

@@ -11,10 +11,20 @@ Il kit cambia; le istanze non si aggiornano da sole. Il giro è sempre lo stesso
 
 1. `git pull` del kit, poi **`CHANGELOG.md`**: dice cosa è cambiato e quali voci
    richiedono un'azione (marcate ISTANZE).
-2. `scripts/template-check <istanza>`: file mancanti, righe normative dei dotfile assenti,
-   documento derivato da una versione precedente, copia di `hooks/` o di `.claude/hooks/`
-   indietro, voce di `.claude/settings.json` che registra un hook assente. Fino a
-   `0 divergenze`.
+2. `scripts/template-check`, **su ogni repo dell'istanza**: lanciato sulla radice guarda solo
+   l'umbrella e non dice di non aver guardato i function repo, che vivono sotto. Quindi:
+
+   ```sh
+   scripts/template-check <istanza> --template umbrella
+   for d in <istanza>/*/; do
+     [ -f "$d/index.md" ] && scripts/template-check "$d" --template function-repo
+   done
+   ```
+
+   File mancanti, righe normative dei dotfile assenti, documento derivato da una versione
+   precedente, copia di `hooks/` o di `.claude/hooks/` indietro, voce di `.claude/settings.json`
+   che registra un hook assente, `paths:` di una regola di `.claude/rules/` ristretto, blocco
+   normativo residuo in un file da cui il kit lo ha spostato. Fino a `0 divergenze`, su ciascuno.
 3. Rigenera i file derivati che il changelog indica e risostituisci i placeholder. Quali
    siano non è scritto qui: sono i markdown del template che portano un footer di versione,
    e si chiedono con `grep -rlE '[Vv]ersione[^*]*\*\*[0-9]{4}-[0-9]{2}-[0-9]{2}' templates/`.

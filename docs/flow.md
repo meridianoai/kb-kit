@@ -41,7 +41,7 @@ client di ciascuna sorgente, con la sua autenticazione, la sua paginazione e il 
 rendere il contenuto. I client sono molti e divergono, il contratto è uno.
 
 **Il contratto di deposito** sono i campi che un file portato da un sistema dichiara nel proprio
-frontmatter, e che il `CLAUDE.md` di ogni function repo elenca per esteso. Le due famiglie sono
+frontmatter, e che `.claude/rules/intake.md` di ogni function repo elenca per esteso. Le due famiglie sono
 due specie diverse, e la distinzione vale più dell'elenco.
 
 - **`source_*` è macchinario condiviso, e il set è chiuso**: otto nomi, e nessuno di loro può
@@ -73,8 +73,8 @@ prende da sola sono l'ingresso e l'audience — le propone e le fa confermare.
 **Il triage non è un permesso di scrittura**: produce commit su un branch di persona e una PR, e
 `main` resta raggiungibile solo dal gate, che continua a fare tutto quello che già fa.
 
-**Il triage non è obbligatorio per lavorare.** Le regole di merito viaggiano per esteso nel
-`CLAUDE.md` di ogni function repo, che per la regola di audience è autosufficiente: chi non ha
+**Il triage non è obbligatorio per lavorare.** Le regole di merito viaggiano per esteso in
+ogni function repo (`CLAUDE.md` e `.claude/rules/`), che per la regola di audience è autosufficiente: chi non ha
 installato la skill non è bloccato. La skill rende il lavoro comodo e uniforme, non possibile.
 
 **Un prerequisito che il kit non spedisce**: il manifest `triage.json`, che dice alla skill quali
@@ -105,7 +105,7 @@ history di quel repo, e toglierlo non è una cancellazione.
 ## Le tre decisioni, in ordine
 
 Le regole di merito stanno per esteso nella sezione «Ingresso di materiale» di
-`templates/org-annex/function-repo/CLAUDE.md`; nell'istanza lo stesso testo vive nel `CLAUDE.md` di
+`templates/org-annex/function-repo/.claude/rules/intake.md`; nell'istanza lo stesso testo vive nello stesso path di
 ciascun function repo, ed è quella la copia che comanda. Qui c'è a che cosa servono e in che ordine
 si pongono.
 

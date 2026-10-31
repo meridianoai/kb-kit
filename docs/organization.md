@@ -83,7 +83,7 @@ perimetro che mente.
 contare i file. Un materiale voluminoso può essere lo specchio di un sistema che ha già il proprio
 record altrove, e allora non giustifica niente, perché non deve nemmeno entrare: se qualcosa debba
 entrare affatto è una domanda che viene prima di questa, e la porta il blocco «Ingresso di
-materiale» del `CLAUDE.md` di function repo.
+materiale» di `.claude/rules/intake.md` del function repo.
 
 **Un framework di processo serve come vocabolario, non come unità di partizione.** Ancorare i nomi
 a uno standard ha due vantaggi reali — un confine contestato si discute contro un riferimento

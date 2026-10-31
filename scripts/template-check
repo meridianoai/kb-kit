@@ -33,6 +33,11 @@ Cosa verifica:
            sotto `.claude/skills/` non e' confrontabile per path - la cartella viene
            rinominata all'istanziazione - e li' lo strumento stampa una Nota che dice
            di non averlo guardato, invece di tacere
+  RESIDUO  un blocco `kit:normativo` nel `CLAUDE.md` dell'istanza che il `CLAUDE.md` del template
+           non porta: un blocco spostato altrove dal kit, o una sua versione vecchia. Si toglie:
+           resta caricato, e nessuno lo aggiorna
+  DIVERGE  (anche) una regola sotto `.claude/rules/` il cui `paths:` non copre piu' tutto
+           quello che copre nel template, o in una forma che questo controllo non sa leggere
 
 Cosa NON verifica: il contenuto sostituito. Un template e' fatto di placeholder, quindi
 un confronto byte a byte direbbe sempre "diverso". Questo controlla la presenza e le
@@ -74,8 +79,8 @@ DOTFILES = (".gitattributes", ".gitignore")
 # Ma fra i due estremi c'e' una terza specie, ed e' quella che nessuno confrontava (#505):
 # `.frontmatter-rules`, `.index-rules` e `.deixis-rules` esistono perche' ogni repo ci
 # dichiari le proprie regole, e ALCUNE righe le dichiara il kit - «ogni repo costruito su
-# questo template le porta uguali», dice il blocco normativo del `CLAUDE.md` del function
-# repo. Un'istanza che non le aggiungeva non aveva nessun segnale: `frontmatter-audit` esce 0
+# questo template le porta uguali», dice il blocco normativo di `.claude/rules/repo-declarations.md`
+# del function repo. Un'istanza che non le aggiungeva non aveva nessun segnale: `frontmatter-audit` esce 0
 # perche' la regola che avrebbe prodotto il rilievo non e' dichiarata, e `template-check`
 # usciva 0 perche' quel file non lo guardava. Due verdi accanto a un controllo che non c'e',
 # cioe' la direzione in cui l'errore non si fa notare.
@@ -119,7 +124,7 @@ CONSIGLIO_DOTFILE_DUE = (
     "  spezzarlo non vuol dire niente. Il vincolo esiste perche' qui il marcatore non si puo'\n"
     "  citare - non ci sono fence ne' backtick - quindi una coppia in piu' e' quasi sempre un\n"
     "  esempio scritto nell'intestazione, e le sue righe diventerebbero un obbligo per ogni\n"
-    "  istanza. La sintassi si mostra altrove: nel CLAUDE.md del template, nel changelog.\n")
+    "  istanza. La sintassi si mostra altrove: nelle regole del template, nel changelog.\n")
 
 # File che il template offre COME ALTERNATIVA a un altro (si usa l'uno o l'altro):
 # la loro assenza nell'istanza non e' una divergenza.
@@ -451,6 +456,121 @@ def blocchi_normativi(path, display):
         rifiuta_template(display, apert, "blocco kit:normativo aperto e mai chiuso",
                          CONSIGLIO_CHIUSURA)
     return blocchi
+
+
+def blocchi_istanza(path):
+    """I blocchi `kit:normativo` di un markdown dell'ISTANZA: (testo, prima riga, ultima riga).
+
+    Non `blocchi_normativi`, che su una forma malformata esce 2 incolpando il template: qui il
+    file e' dell'istanza. Torna None se non si legge o i marcatori non sono bilanciati, e chi
+    chiama dichiara di non aver guardato.
+    """
+    try:
+        with open(path, encoding="utf-8") as fh:
+            righe = fh.readlines()
+    except (OSError, UnicodeDecodeError):
+        return None
+    blocchi, apert, fence = [], None, False
+    citato = lambda r, m: m and (r[m.start() - 1:m.start()] == "`" or r[m.end():m.end() + 1] == "`")
+    for n, r in enumerate(righe, 1):
+        if r.lstrip().startswith("```"):
+            fence = not fence
+            continue
+        if fence:
+            continue    # qui il file e' dell'istanza: una citazione non e' un blocco
+        apre, chiude = NORM_OPEN.search(r), NORM_CLOSE.search(r)
+        apre = None if citato(r, apre) else apre
+        chiude = None if citato(r, chiude) else chiude
+        if apre and chiude:
+            if apert is not None or chiude.start() < apre.start():
+                return None
+            blocchi.append((r[apre.start():chiude.end()], n, n))
+        elif apre:
+            if apert is not None:
+                return None
+            apert, testa = n, apre.start()
+        elif chiude:
+            if apert is None:
+                return None
+            # dai marcatori e non dalle righe intere: la sezione 3 cerca per sottostringa, e un
+            # testo accanto a un marcatore farebbe uscire RESIDUO un blocco che ha appena trovato
+            blocchi.append((("".join(righe[apert - 1:n - 1]) + r[:chiude.end()])[testa:], apert, n))
+            apert = None
+    return None if apert is not None else blocchi
+
+
+# Il campo `paths` di una regola, in una forma STRETTA apposta. Il YAML vero non si importa (il kit
+# non ha dipendenze), e un parser largo sbaglia nella direzione peggiore: misurato sulla CLI 2.1.301,
+# `globs:` non si legge piu', di due `paths:` vince l'ultima, e `- **/x` senza virgolette e' un alias
+# YAML che fa saltare il frontmatter, quindi la regola si carica sempre. Tutte uscivano «copre».
+# Quindi si riconosce il frontmatter che il template spedisce e poco altro: `paths` come unica
+# chiave, una volta sola, a blocchi, in linea o a virgole. Il resto torna None, cioe' «non lo so
+# leggere», e il messaggio dice questo e non che cosa fara' Claude Code. Costa un rimedio di una riga
+# a chi ha riscritto un frontmatter valido in un'altra forma, e non lascia passare niente.
+def _un_pattern(s):
+    """Il pattern scritto in `s`, o None se letto da YAML non sarebbe una stringa."""
+    s = re.sub(r"\s+#.*$", "", s).strip()
+    if len(s) >= 2 and s[0] == s[-1] and s[0] in "\"'":
+        return s[1:-1].strip() or None
+    if not s or s[0] in "*&!|>%@`{[\"'":
+        return None
+    return s
+
+
+def _separa_virgole(v):
+    """Le virgole dentro le graffe sono del glob (`*.{md,txt}`), non della lista."""
+    parti, cur, graffe = [], "", 0
+    for c in v:
+        graffe += (c == "{") - (c == "}")
+        if c == "," and graffe == 0:
+            parti.append(cur)
+            cur = ""
+        else:
+            cur += c
+    return parti + [cur]
+
+
+def paths_di_regola(testo):
+    """I pattern del frontmatter di una regola, o None se non e' la forma che si riconosce."""
+    righe = testo.splitlines()
+    if not righe or righe[0] != "---":
+        return None
+    try:
+        fine = next(i for i, r in enumerate(righe[1:], 1) if r.rstrip() == "---")
+    except StopIteration:
+        return None
+    corpo = righe[1:fine]
+    m = re.match(r"^paths:[ \t]*(.*)$", corpo[0]) if corpo else None
+    if not m:
+        return None
+    valore = re.sub(r"\s+#.*$", "", m.group(1)).strip()
+    if valore:
+        if len(corpo) != 1:
+            return None
+        if valore.startswith("["):
+            if not valore.endswith("]"):
+                return None
+            valore = valore[1:-1]
+        trovati = [_un_pattern(x) for x in _separa_virgole(valore)]
+    else:
+        trovati = []
+        for s in corpo[1:]:
+            v = re.match(r"^\s*-\s+(.*)$", s)
+            if not v:
+                return None
+            trovati.append(_un_pattern(v.group(1)))
+    if not trovati or None in trovati:
+        return None
+    return trovati
+
+
+def copre_pattern(presente, atteso):
+    """`presente` prende sicuramente tutto cio' che prende `atteso`? Non e' una decisione generale
+    fra due glob, e non si tenta: `fnmatch` lascia passare `**/_raw/*` per `**/_raw/**`, perche' li'
+    `*` attraversa le barre e nel glob vero no. Si riconoscono solo le coperture certe: uguale, tutto
+    (`**`, `**/*`), o lo stesso pattern a qualunque profondita'. Il resto esce DIVERGE, e il rimedio
+    e' rimettere accanto il pattern del kit, che non costa niente."""
+    return presente in (atteso, "**", "**/*", "**/" + atteso)
 
 
 def kit_root():
@@ -848,8 +968,15 @@ def main():
             dst = os.path.join(repo, rel)
             if not os.path.exists(dst):
                 continue  # gia' segnalato come MANCA
-            with open(dst, encoding="utf-8") as fh:
-                have = norm_ws(fh.read())
+            if rel.startswith(".claude/rules/") and not os.path.isfile(dst):
+                continue  # non e' un file: lo dice la sezione 8, con la causa
+            try:
+                with open(dst, encoding="utf-8") as fh:
+                    have = norm_ws(fh.read())
+            except (OSError, UnicodeDecodeError):
+                if rel.startswith(".claude/rules/"):
+                    continue  # idem. Fuori da li' resta il difetto della #320
+                raise
             have_ap = norm_apostrofi(have)
         for b, prima, ultima in blocks:
             atteso = norm_ws(b)
@@ -903,6 +1030,39 @@ def main():
             # dichiarato ("Dalla root del kit"), non lo tocca la correzione qui sopra.
             print("                sed -n '%d,%dp' templates/%s/%s"
                   % (prima, ultima, tpl_name, rel))
+            problems += 1
+
+    # 3-bis. il verso opposto: un blocco che l'istanza porta e il template, a quel path, no. E'
+    #    cio' che resta quando il kit SPOSTA un blocco da un file a un altro: senza, la copia
+    #    nuova entra (MANCA) e la vecchia resta dov'era in silenzio, doppia, caricata a ogni
+    #    sessione e mai piu' aggiornata, e l'istanza legge `0 divergenze`. Vale anche per una
+    #    versione vecchia di un blocco riscritto, che accanto al MANCA BLOCCO dice che cosa
+    #    togliere. Solo sul `CLAUDE.md`, che e' il file da cui il kit sposta: altrove un blocco in
+    #    piu' non costa una riga di contesto, e un'org ne puo' portare di propri (e sotto
+    #    `.claude/skills/` i path si rinominano, e i blocchi possono stare in un altro file).
+    for rel in shipped(tpl):
+        if rel != "CLAUDE.md":
+            continue
+        dst = os.path.join(repo, rel)
+        if not os.path.isfile(dst):
+            continue
+        ist = blocchi_istanza(dst)
+        if ist is None:
+            print("Nota: %s dell'istanza non si legge o ha marcatori kit:normativo sbilanciati:"
+                  " i blocchi residui non sono stati cercati." % rel)
+            continue
+        if not ist:
+            continue
+        with open(os.path.join(tpl, rel), encoding="utf-8") as fh:
+            nel_tpl = norm_apostrofi(norm_ws(fh.read()))
+        for b, prima, ultima in ist:
+            if norm_apostrofi(norm_ws(b)) in nel_tpl:
+                continue
+            first = norm_ws(NORM_CLOSE.sub("", NORM_OPEN.sub("", b)))[:70]
+            print("RESIDUO  %s:%d-%d: %s... (il template in questo file non lo porta: se viene dal"
+                  " kit e' stato spostato o riscritto, e si toglie; se e' testo tuo, togli i"
+                  " marcatori, che dichiarano testo del kit)"
+                  % (rel, prima, ultima, first))
             problems += 1
 
     # 4. placeholder di prima specie sopravvissuti. NON contano come divergenza: alcuni
@@ -1243,6 +1403,51 @@ def main():
                                            " su %s" % matcher if matcher else "", comando,
                                            on_failure))
                     problems += 1
+
+    # 8. le regole con `paths:`. La sezione 3 ne confronta il blocco, ma il frontmatter deve
+    #    stare fuori dai marcatori (e' la prima cosa del file), quindi nessun blocco lo copre:
+    #    un `paths:` ristretto fa si' che la regola non si carichi piu' dove il kit la vuole,
+    #    e l'istanza uscirebbe `0 divergenze`. Un pattern IN PIU' e' una scelta dell'istanza e
+    #    non si segnala: si pretende che copra tutto cio' che il template copre, non che sia
+    #    uguale. Lo stesso per un `paths:` tolto: la regola si carica sempre, che non la perde
+    #    ma riporta nel contesto di ogni sessione proprio cio' che il kit ne ha tolto.
+    for rel in sorted(r for r in shipped(tpl) if r.startswith(".claude/rules/") and r.endswith(".md")
+                      and (versionati_tpl is None or r in versionati_tpl)):
+        with open(os.path.join(tpl, rel), encoding="utf-8") as fh:
+            attesi = paths_di_regola(fh.read())
+        if attesi is None:
+            rifiuta_template("templates/%s/%s" % (tpl_name, rel), 1,
+                             "regola senza `paths:` nel frontmatter",
+                             "  Una regola che il kit spedisce sotto `.claude/rules/` si carica su"
+                             " innesco:\n  senza `paths:` Claude Code la carica a ogni sessione,"
+                             " e il file non ha motivo di stare li'.\n")
+        dst = os.path.join(repo, rel)
+        if not os.path.exists(dst):
+            continue
+        trovato, perche = _leggi(dst)
+        if not perche:
+            try:
+                trovato = trovato.decode("utf-8")
+            except UnicodeDecodeError:
+                perche = "non decodifica come UTF-8"
+        if perche:
+            print("DIVERGE  %s: %s, e quindi non e' una regola che il kit puo' confrontare"
+                  " (ricopiala dal template)" % (rel, perche))
+            problems += 1
+            continue
+        presenti = paths_di_regola(trovato)
+        if presenti is None:
+            print("DIVERGE  %s: il frontmatter non dichiara `paths:` in una forma che questo"
+                  " controllo sa leggere: senza `paths:` la regola si carica a ogni sessione, e con"
+                  " un frontmatter riscritto puo' caricarsi altrove. Rimettilo come nel template,"
+                  " `paths` come unica chiave: %s" % (rel, ", ".join(attesi)))
+            problems += 1
+            continue
+        mancanti = [p for p in attesi if not any(copre_pattern(x, p) for x in presenti)]
+        if mancanti:
+            print("DIVERGE  %s: `paths:` non copre piu' %s, quindi la regola non si carica su quei"
+                  " file (rimettilo, puoi aggiungerne altri)" % (rel, ", ".join(mancanti)))
+            problems += 1
 
     print("-- template-check: %d divergenze, %d placeholder da verificare, %d note di forma --"
           % (problems, residui, forme))

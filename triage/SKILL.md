@@ -17,10 +17,11 @@ Il materiale entra da una porta sola e ne esce come PR. Sette passi, e le due de
 questa skill non prende da sola sono l'ingresso e l'audience: le propone e le fa confermare.
 
 Le regole di merito — cosa atterra dove, quale soglia di sensibilità vale, cosa dice la voce di
-journal — vivono nel `CLAUDE.md` del function repo di destinazione, che le porta per esteso
-perché è self-contained. **Quel file è la copia che comanda**: quello che segue le ripete perché
-un motore che rimandasse soltanto sarebbe inutile a chi lo esegue, ma dove le due divergono ha
-ragione il `CLAUDE.md` del repo in cui stai per scrivere. È il motivo per cui il passo «Leggi la
+journal — vivono nel `CLAUDE.md` del function repo di destinazione e nel suo
+`.claude/rules/intake.md`, che le portano per esteso perché il repo è self-contained (un repo che
+non ha assorbito quel giro del kit le tiene ancora tutte nel `CLAUDE.md`). **Quei file sono la copia
+che comanda**: quello che segue le ripete perché un motore che rimandasse soltanto sarebbe inutile a
+chi lo esegue, ma dove le due divergono hanno ragione quelli del repo in cui stai per scrivere. È il motivo per cui il passo «Leggi la
 destinazione» non è facoltativo, e la ragione per cui la **soglia** di sensibilità non è ripetuta
 qui: quella non ha una forma generica, e riscriverla significherebbe inventarla.
 
@@ -105,8 +106,8 @@ file audio puro, e un video muto no.
 **Cosa fare**: il file **resta nello staging**, non entra, e si produce una richiesta a chi
 possiede il repo candidato — stesso protocollo del passo «Propose», e stessa cautela, la
 richiesta nomina la destinazione e mai il contenuto. Trascrivere sta a monte e non è un mestiere
-di questa skill; cosa deve essere vero del derivato perché entri lo porta per esteso il
-`CLAUDE.md` del repo di destinazione, che è la copia che comanda.
+di questa skill; cosa deve essere vero del derivato perché entri lo portano per esteso le
+regole del repo di destinazione, che sono la copia che comanda.
 
 La richiesta è concreta perché il manifest porta tre decisioni che l'istanza ha già preso, in
 `repos[].audio` (il contratto sta in `references/manifest.md`): se l'audio di quel repo può
@@ -143,8 +144,9 @@ l'audience più larga.
 
 ## 5. Leggi la destinazione, e solo dopo scrivi
 
-Per **ciascun** repo in cui atterri, prima di scrivere: il suo `CLAUDE.md` e la sua skill
-operativa. Non è cerimonia — è la condizione a cui l'eccezione di «Prima di cominciare» esiste.
+Per **ciascun** repo in cui atterri, prima di scrivere: il suo `CLAUDE.md`, il suo
+`.claude/rules/intake.md` se c'è, e la sua skill operativa. La regola con `paths:` si carica da sola
+solo **dopo** la prima scrittura in `_raw/`, quindi qui si legge a mano. Non è cerimonia — è la condizione a cui l'eccezione di «Prima di cominciare» esiste.
 Una sessione
 che scrive in un repo senza averne caricato le direttive applica solo quelle che si ricorda di
 andare a cercare, e dall'interno non ha modo di accorgersi di quali le mancano.
@@ -174,8 +176,8 @@ se l'originale non entra non c'è contro cosa verificare.
 **Con una deroga, per il materiale che non è versionabile**, e per l'audio è il caso normale
 perché l'audio è grande: lì in `_raw/` entra il **manifest del lotto** — somma di controllo,
 casa canonica e quanto basta a riconoscere l'originale trovato là — e il derivato sta accanto a
-quello, che prende il posto dell'originale come oggetto della review. Il `CLAUDE.md` del repo di
-destinazione la porta per esteso, insieme al limite che ha: il manifest non è l'audio, quindi
+quello, che prende il posto dell'originale come oggetto della review. Le regole del repo di
+destinazione la portano per esteso, insieme al limite che ha: il manifest non è l'audio, quindi
 quella review verifica che l'originale sia ritrovabile, non il testo contro il parlato.
 
 Dopo aver depositato sotto un pattern cifrato, la verifica che conclude, sul blob nell'indice e
@@ -218,7 +220,7 @@ curato che la riassuma. Qui non c'è duplicazione da temere, è il caso opposto:
 che è entrato e non può registrare ciò che non è entrato, quindi senza questa riga il triage
 successivo ridecide da capo senza sapere che quel file era già stato valutato.
 
-La voce dice anche di aver letto il `CLAUDE.md` di quel repo (passo «Leggi la destinazione»). È
+La voce dice anche di aver letto le regole di quel repo (passo «Leggi la destinazione»). È
 una **dichiarazione, non una misura** — la scrive la stessa sessione che doveva leggere — e vale
 perché lascia una traccia dove non ce n'era nessuna.
 
@@ -229,9 +231,9 @@ Commit sul branch di persona (`branch` del manifest) e PR. `main` non si tocca.
 Due ce ne sono, e sono note: **rilanciare sullo stesso file** (su cosa si riconosce, e cosa
 farne) e **se a un binario d'ufficio che congela una decisione vada affiancata una trascrizione
 diffabile**, sempre in `_raw/`, e con quale fedeltà. Quel binario non diventa un curato: non
-cambia più, quindi è una fonte, e il `CLAUDE.md` del repo di destinazione lo dice. **Per l'audio
+cambia più, quindi è una fonte, e le regole del repo di destinazione lo dicono. **Per l'audio
 la seconda non è aperta**, ed è una classe diversa: lì il derivato è la condizione d'ingresso e
-non una scelta, e i suoi vincoli stanno nel `CLAUDE.md` del repo di destinazione. Non inventare
+non una scelta, e i suoi vincoli stanno nelle regole del repo di destinazione. Non inventare
 una regola sul momento: fai la cosa che ti sembra giusta, **scrivi nella voce di journal cosa hai fatto e
 perché**, e segnalalo a chi mantiene l'istanza. Una risposta improvvisata che resta nei file
 diventa una seconda casa della decisione, ed è peggio del buco.

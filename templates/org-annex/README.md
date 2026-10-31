@@ -43,8 +43,8 @@ che obbliga ad aprire un repo**; le altre due sono ragioni per valutarlo, non pe
 **Il volume non e' fra le tre**, ed e' la trappola in cui cade per prima l'analisi che si mette a
 contare i file. Un materiale voluminoso puo' essere lo specchio di un sistema che ha gia' il suo
 record altrove, e allora non giustifica niente perche' non deve nemmeno entrare: la domanda su
-cosa non entra affatto la porta il blocco «Ingresso di materiale» del `CLAUDE.md` di function
-repo.
+cosa non entra affatto la porta il blocco «Ingresso di materiale» di `.claude/rules/intake.md`
+del function repo.
 
 **Il framework serve come vocabolario, non come unita' di partizione.** Ancorare i nomi a uno
 standard ha due vantaggi reali: un confine contestato si discute contro un riferimento invece che
@@ -293,8 +293,8 @@ capo.
      correggere: diventa 0 quando dichiari la prima area, e un'area si dichiara **dopo** la
      passata sull'esistente. Sull'umbrella invece esce a zero, perché i due documenti che
      dichiara — `access-matrix.md` e `company-profile.md` — il template li spedisce.
-     Quello che aggiungi tu viene dopo, e il `CLAUDE.md` del function repo dice cosa e
-     quando, nella sezione «Che cosa questo repo dichiara di se'». Senza uno dei tre file lo
+     Quello che aggiungi tu viene dopo, e `.claude/rules/repo-declarations.md` del function repo
+     dice cosa e quando, nella sezione «Che cosa questo repo dichiara di se'». Senza uno dei tre file lo
      strumento corrispondente esce **3** stampando `NON HO GUARDATO`, che non e' un pass. E
      che i tre dichiarino la stessa pagina su tutti gli assi che la riguardano lo verifica
      `scripts/rules-audit`, il quarto controllo: una pagina dichiarata su un asse solo esce
@@ -565,10 +565,10 @@ adesso sarebbe l'unica parte del kit che nessuno può smentire.
 Criterio: chi consuma il repo? Umani più agenti CLI → vault. Un'istanza agente con
 retrieval per embedding → embedding. Non mescolare i due profili nello stesso repo.
 
-## Tre classi di file, e il contratto di ciascuna
+## Quattro classi di file, e il contratto di ciascuna
 
 Quello che il kit spedisce non si tratta tutto allo stesso modo, e la classe di un file
-decide **se lo si puo' correggere a mano**. E' la distinzione che sta dietro alle tre
+decide **se lo si puo' correggere a mano**. E' la distinzione che sta dietro alle quattro
 modalita' di confronto di `template-check`, ed e' meglio saperla prima di trovarsi a
 sceglierla sotto pressione.
 
@@ -576,6 +576,7 @@ sceglierla sotto pressione.
 |---|---|---|---|
 | **Verbatim** | si copia byte per byte, non si edita mai | `hooks/*.sh`, `.claude/hooks/*.py` | uguaglianza esatta |
 | **Render target** | si rigenera dal template, mai si corregge a mano; versionato nel footer | `onboarding.md`, `clone-update.md` | la versione del footer contro quella del template, **e i blocchi `kit:normativo`** |
+| **Regola su innesco** | si copia dal template sotto `.claude/rules/`, e l'istanza puo' aggiungere pattern al `paths:` senza toglierne | `.claude/rules/*.md` | presenza del file, presenza dei blocchi `kit:normativo`, e che `paths:` copra tutto cio' che copre nel template |
 | **Seed** | l'istanza lo possiede dopo l'istanziazione e lo fa suo | `CLAUDE.md`, `README.md`, `access-matrix.md`, il `settings.json` sotto `.claude/` | presenza del file, e presenza dei blocchi `kit:normativo`; nel `settings.json` la presenza di ogni voce che registra un hook del kit |
 
 La conseguenza che costa di piu' se la si ignora: **una riga scritta a mano dentro un render
@@ -662,8 +663,8 @@ sbagliato ve lo dice quella nota, non ve lo corregge nessuno.
 
 ## Audience dei riferimenti (regola dura per chi istanzia)
 
-Tutto cio' che **viaggia dentro l'istanza** (CLAUDE.md, README, access matrix, skill,
-seed di overlay) puo' citare solo documenti che l'audience di quel repo possiede. Gli ADR
+Tutto cio' che **viaggia dentro l'istanza** (CLAUDE.md, le regole di `.claude/rules/`, README,
+access matrix, skill, seed di overlay) puo' citare solo documenti che l'audience di quel repo possiede. Gli ADR
 di questo kit NON sono fra questi: chi riceve un function repo non ha il kit. Per questo i
 template spediscono le regole per esteso e non i puntatori.
 

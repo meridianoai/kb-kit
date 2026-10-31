@@ -75,8 +75,10 @@ vede:
   apre per path e non si cerca CONTENUTO dalla radice - elencare i path resta lecito - e cio'
   che ti finisce sotto gli occhi lo stesso non diventa un rilievo.
 
-Leggi PRIMA il CLAUDE.md del repo (regole locali), poi `index.md` **se il repo ne ha uno**
-(index-first). Un repo senza overlay non ce l'ha, e la sua assenza li' non e' un rilievo: e'
+Leggi PRIMA il CLAUDE.md del repo (regole locali), poi **tutti** i file di `.claude/rules/` del
+repo, se ce ne sono: sono regole locali come quelle, e il loro `paths:` serve a non caricarle in
+ogni sessione, non a sottrarle a te, quindi non filtrarle sui file del diff. Poi `index.md` **se il
+repo ne ha uno** (index-first). Un repo senza overlay non ce l'ha, e la sua assenza li' non e' un rilievo: e'
 il caso della regola di lettura «Il repo in review puo' non avere un overlay» qui sotto.
 
 ## Regole di lettura
@@ -119,8 +121,8 @@ I due numeri sono sbagliati allo stesso modo. A separarli non e' la loro grandez
 secondo il diff dice a che cosa serve.
 
 **Dove un criterio dice «FAIL», quel FAIL passa comunque di qui.** Un criterio nomina la CLASSE del
-difetto; questa regola dice quando quella classe costa un giro, e le due non si contraddicono. Tre
-eccezioni, e sono le sole:
+difetto; questa regola dice quando quella classe costa un giro, e le due non si contraddicono.
+Quattro eccezioni, e sono le sole:
 
 - il criterio 2 sulle credenziali e sul dato oltre la soglia dichiarata, e il criterio 4 sul file
   che sconfina in **tier auto**. Li' la conseguenza non si cerca nel diff perche' sta fuori: il
@@ -129,7 +131,9 @@ eccezioni, e sono le sole:
   senza passare da qui: e' un confronto contro regole che il repo si e' dato, non un giudizio, e
   non c'e' niente da soppesare. Quella classe e' fatta per morire **prima** del gate, nella lista
   di controlli che si eseguono al commit; se arriva fin qui, e' perche' quei controlli non sono
-  stati eseguiti.
+  stati eseguiti;
+- il criterio 10 quando la regola nomina la propria conseguenza: li' la conseguenza si cita dalla
+  regola, non dal diff, perche' l'ha gia' dichiarata il repo.
 
 **Quello che il repo non possiede si declassa**, e si declassa **dopo**. Per i file e per gli
 intervalli di righe che la sezione «Quello che il repo in review non possiede» elenca, un rilievo
@@ -231,7 +235,7 @@ una classe di rilievi, non la lettura.
 
    **L'elenco dei tipi non sta qui, e non è una dimenticanza.** Il vocabolario dei `type`
    leciti vive nel repo in review — dove il suo `.frontmatter-rules` porta un `enum type`, o
-   dove il suo `CLAUDE.md` dichiara la propria ontologia — e cresce con lui. Una lista chiusa
+   dove il suo `CLAUDE.md` o una sua regola dichiara la propria ontologia — e cresce con lui. Una lista chiusa
    ricopiata in questo prompt è sbagliata per ogni istanza che estenda la propria ontologia, e
    sbaglia **rifiutando contenuto conforme**, che è la direzione dell'errore che non si fa
    notare come errore. Quindi un valore di `type` non è mai «tipo non noto» per un elenco che
@@ -354,6 +358,14 @@ una classe di rilievi, non la lettura.
    Restano finding e non FAIL per una ragione dichiarata: uno standard non blocca su un corpus
    che lo precede, e finche' un'istanza non ha fatto la passata sull'esistente e' in violazione
    per costruzione.
+10. **Regole che il repo si e' dato**: un vincolo **verificabile sul diff** che il `CLAUDE.md` o un
+   file di `.claude/rules/` del repo dichiara, e che un file del diff viola, e' un rilievo, e cita
+   `<file>:<riga>` della regola e del file che la viola. Se la regola nomina la propria
+   conseguenza (quel documento non entra, quel deposito si ferma) e' `[FAIL]`; se non la nomina e'
+   `[WARN]`. Non lo e' una domanda che la regola stessa dichiara di giudizio, e dentro `_raw/**`
+   vale per il deposito e non per quello che il file dice. **Il perimetro e' il repo in review**:
+   le regole di un repo che lo contiene, come l'umbrella di un function repo, non le leggi e non
+   le applichi, e un `PASS` non dice niente su quelle.
 
 ## Quello che il repo in review non possiede
 

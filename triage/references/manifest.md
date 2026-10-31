@@ -61,14 +61,14 @@ quattro perché la seconda decisione ne vuole due:
 - **`keyterms`**: dove vive l'elenco dei termini di dominio di questo repo. Il valore è un path e
   può essere una cartella: un repo che tiene un elenco per lotto punta la cartella dei lotti, uno
   che ne tiene uno stabile punta il file. Dice **dove andare a cercare**; *quale* elenco un
-  derivato abbia usato lo dichiara il derivato stesso, ed è il `CLAUDE.md` del repo di
+  derivato abbia usato lo dichiara il derivato stesso, e sono le regole del repo di
   destinazione a pretenderlo. Quando i due non dicono la stessa cosa **non è un conflitto**:
   questa chiave dice dove cercare per il **prossimo** lotto, il derivato registra cosa è stato
   usato per il **suo**, che è un fatto già avvenuto. Un derivato che nomina un elenco diverso
   non è da correggere: sarebbe riscrivere un fatto, per giunta dentro lo strato 0.
 
 Un avviso sul nome, perché qui i referenti diventano due: in questo file «manifest» senza
-qualificazione è sempre `triage.json`. Il **manifest del lotto** di cui parla il `CLAUDE.md` del
+qualificazione è sempre `triage.json`. Il **manifest del lotto** di cui parlano le regole del
 repo di destinazione è un'altra cosa — il file che nello strato 0 descrive un gruppo di originali
 con la somma di controllo e la casa canonica di ciascuno, e che prende il posto dell'originale
 quando l'originale non è versionabile. Si distinguono solo per il qualificatore, quindi il

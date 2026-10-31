@@ -485,7 +485,7 @@ applicarli**: ogni giro rivede anche le correzioni del giro prima, quindi una co
 *aggiunge* prosa crea superficie nuova e produce il rilievo successivo.
 
 Lo stesso contratto lo stampa il gate, sotto ogni `PASS` che porta dei `[WARN]`, e lo porta
-il blocco `kit:normativo` del `CLAUDE.md` umbrella. Le tre case sono volute e vanno cambiate
+il blocco `kit:normativo` di `.claude/rules/review-gate.md` dell'umbrella. Le tre case sono volute e vanno cambiate
 insieme: questa pagina sta in `docs/`, che per la regola di audience non viaggia con
 un'istanza, quindi finché la regola stava solo qui era leggibile da chi il gate lo **scrive**
 e non da chi lo **esegue**. Misurato prima di replicarla: 53 esecuzioni in una sessione, 45
@@ -498,13 +498,16 @@ convenzione mai scritta (`#150`). Adesso la regola di lettura «I due gradi» la
 solo per un rilievo che cambia il comportamento di ciò che si spedisce, o per un'affermazione
 falsa in un modo che cambia una decisione. Il test è la **conseguenza**, e si cerca nel diff
 invece di giudicarla — è ciò che rende la soglia applicabile senza conoscere il dominio del repo
-in review. Tre classi restano `[FAIL]` a prescindere, e il prompt le nomina: credenziali e dato
-oltre soglia, file che sconfina in tier auto, e ogni riga `RILIEVO` che una misura riporta.
+in review. Quattro classi restano `[FAIL]` a prescindere, e il prompt le nomina: credenziali e dato
+oltre soglia, file che sconfina in tier auto, ogni riga `RILIEVO` che una misura riporta, e un
+vincolo del repo violato quando la regola nomina la propria conseguenza (criterio 10). Il reviewer
+legge il `CLAUDE.md` e tutti i file di `.claude/rules/` del repo in review, non quelli di un repo che
+lo contiene.
 
 Quel contratto dice cosa fare di un rilievo, non a che condizione si smette di rilanciare il
 gate. Quella è il **criterio d'uscita**, e non sta qui: per chi lavora da questo clone sta
 nella voce 3 della lista di chiusura della skill `dev-block`, per chi esegue il gate da
-un'istanza nel blocco `kit:normativo` «Quando il gate ha finito» del `CLAUDE.md` umbrella. È
+un'istanza nel blocco `kit:normativo` «Quando il gate ha finito» di `.claude/rules/review-gate.md` dell'umbrella. È
 lì che sono definiti il tetto e i giri che il messaggio di merge qui sotto chiede di riportare.
 
 ## `[UPSTREAM]`: i rilievi su ciò che il repo in review non possiede

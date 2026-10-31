@@ -122,7 +122,7 @@ if [ -f "$PRIMA" ] && [ -s "$PRIMA" ]; then
   while IFS="$(printf '\t')" read -r d sha; do
     printf '== %s (da %s)\n' "$d" "$sha"
     git -C "$d" diff --stat "$sha"..HEAD -- CLAUDE.md README.md onboarding.md clone-update.md \
-      .claude/settings.json .claude/hooks || ok=0
+      .claude/settings.json .claude/hooks .claude/rules || ok=0
   done < "$PRIMA"
   if [ "$ok" = 1 ]; then rm -f "$PRIMA"
   else echo "-- registro NON rimosso: un repo che elenca non ha risposto --"; fi
@@ -631,7 +631,8 @@ esito legittimo solo se la prima lista non ne dichiara nessuno come necessario.
 Se non ce l'hai, questo passo non è tuo: quello che serve arriva da chi ti ha onboardato, e non
 si aggira correggendo qui la copia di un documento che il kit rigenera.
 
-Se ce l'hai: pullalo, poi lancia lo strumento di confronto col template su ciascun repo dell'org
+Se ce l'hai: pullalo, poi lancia lo strumento di confronto col template su ciascun repo dell'org,
+perché sulla radice guarda solo l'umbrella e non dice di non aver guardato gli altri,
 e leggi le voci `ISTANZE` del suo changelog. Sono **due** cose, e la seconda si dimentica: il
 changelog **e il tracker del kit**. Il changelog dice cosa è cambiato e cosa rifare; il tracker
 dice cosa è **noto e non ancora corretto**, che è ciò che nessun file spedito può dirti. Se
@@ -652,7 +653,7 @@ la lascia ferma, quindi la data è un **pavimento** — sotto ci sono sicurament
 può essercene qualcuna lo stesso. Nel dubbio si legge una voce in più.
 
 **E «nessun file registra dove eri arrivato» è una scelta, non una cosa che manca.** La regola
-sta nel `CLAUDE.md` dell'umbrella, blocco «La deriva dal kit non si annota: si rimisura», insieme
+sta in `.claude/rules/kit-drift.md` dell'umbrella, blocco «La deriva dal kit non si annota: si rimisura», insieme
 alla misura che l'ha decisa e ai gradi contro cui vale. Qui basta la conseguenza per questo
 passo: **non cercare un foglio da aggiornare e non scriverne uno**, neanche come tabella dentro
 un altro documento o come voce di backlog. Rilancia lo strumento e leggi il suo output.
@@ -717,7 +718,7 @@ e **ogni** skill uscirebbe «tracciata». Un verde per tutte, che è la direzion
 ---
 Questo documento è la copia, dentro questo repo, del template
 `org-annex/umbrella/clone-update.md` del kit di architettura dell'org, che è documentazione
-interna e non viaggia con questi repo. Versione **2026-10-18**: la data è quella della revisione
+interna e non viaggia con questi repo. Versione **2026-10-31**: la data è quella della revisione
 del template, il suffisso distingue più revisioni nello stesso giorno.
 
 Serve a chi mantiene la copia per sapere da dove viene; a te che leggi non chiede niente.

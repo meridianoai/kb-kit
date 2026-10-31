@@ -14,6 +14,83 @@ come si verifica di essere arrivati.
 **Questo file parte dal primo rilascio di questo repository**, e non è una perdita: quello che è
 successo prima è già dentro i file che hai in mano. Le versioni sono quelle di `.kb-kit-source`,
 non le date di lavorazione del kit.
+## 2026-10-31 (centoventisettesimo giro: i due CLAUDE.md sotto le 200 righe)
+### Le regole del kit passano in `.claude/rules/`, e che cosa si rifà
+
+**ISTANZE.** Sette regole escono dai due `CLAUDE.md`, con lo stesso perimetro e la stessa soglia:
+
+- function repo: `intake.md` (Ingresso di materiale), `curated-layer.md` (Cosa può stare nello
+  strato curato), `repo-declarations.md` (Che cosa questo repo dichiara di sé);
+- umbrella: `review-gate.md` (Come si legge il verdetto, Quando il gate ha finito), `claims.md`
+  (Come si afferma qualcosa), `kit-drift.md` (La deriva dal kit), `nested-repo-writes.md` (il
+  controllo sulla lettura prima di scrivere).
+
+**È un declassamento, e va saputo.** Una regola che stava sempre in contesto adesso entra quando
+si legge o si modifica un file che matcha il suo `paths:`. Misurato sulla CLI 2.1.301: arriva anche
+da una sessione aperta nell'altro livello dell'istanza e dentro un subagente, ma **dopo** la prima
+scrittura e non prima, e una scrittura da Bash (`cp`, un heredoc) non la fa arrivare. Per questo i due `CLAUDE.md`
+tengono un indice e tre obblighi di lettura: `intake.md` prima di portare dentro materiale da fuori o
+di scrivere sotto un pattern cifrato, `curated-layer.md` prima di scrivere un documento curato,
+`review-gate.md` prima di lanciare il gate. Perimetro e soglia restano nel `CLAUDE.md`.
+
+**Il giro, su ogni repo dell'istanza.** Lanciato sulla sola radice, lo strumento non guarda i
+function repo e non lo dice, quindi quel verdetto non basta:
+
+```sh
+scripts/template-check <istanza> --template umbrella
+for d in <istanza>/*/; do
+  [ -f "$d/index.md" ] && scripts/template-check "$d" --template function-repo
+done
+```
+
+Dalla radice del kit, un repo alla volta e in un commit solo, perché a metà una sessione avrebbe
+la regola due volte o nessuna.
+
+1. **Copia le regole dal template.**
+
+   ```sh
+   mkdir -p <umbrella>/.claude/rules <function>/.claude/rules
+   cp templates/org-annex/umbrella/.claude/rules/*.md <umbrella>/.claude/rules/
+   cp templates/org-annex/function-repo/.claude/rules/*.md <function>/.claude/rules/
+   ```
+2. **Ogni blocco che esce `RESIDUO` nel `CLAUDE.md` si cancella**, marcatori compresi: lo strumento
+   stampa l'intervallo di righe. Se accanto esce un `MANCA BLOCCO` con lo stesso inizio di testo, è
+   lo stesso blocco riscritto, e quello nuovo va al suo posto; se non esce, il blocco si è spostato
+   e si cancella e basta.
+3. **Ogni `MANCA BLOCCO` si scrive dove il template lo tiene**: il `sed` che lo strumento stampa
+   parte dalla radice del kit e scrive a schermo. L'umbrella riceve anche il titolo dell'indice nuovo,
+   `## Le regole che si caricano su innesco`, che lì sta fuori dal blocco.
+4. **Togli il testo fuori dai blocchi rimasto falso**, che nessuno strumento vede. Nell'umbrella,
+   titolo e righe di «Come si legge il verdetto del review gate», «Quando il gate ha finito», «Come
+   si afferma qualcosa in questi repo» e «La deriva dal kit non si annota: si rimisura»: il kit le ha
+   spostate nei file di regola. Nel function repo, la frase in testa all'overlay che dice che le regole
+   sono tutte lì («sono QUI sotto»), da riscrivere come nel template. Nei due `README.md`, i rimandi al
+   `CLAUDE.md` per le regole spostate. Se ci hai scritto qualcosa di tuo, lo tieni e lo riscrivi
+   perché regga da solo.
+5. **Nella skill `<org>-block` sostituisci il blocco col `grep` del gate** con quello che il `sed`
+   stampa: lì lo strumento non segnala il vecchio, e aggiungere soltanto lascerebbe un doppione.
+6. **Rigenera i due documenti che escono `VECCHIO`**: `clone-update.md` non porta segnaposto e si
+   ricopia con `cp`, `onboarding.md` si ricopia e si risostituiscono i segnaposto.
+7. Rilancia i comandi qui sopra, fino a `0 divergenze` su ogni repo, e misura con `wc -l` i due
+   `CLAUDE.md`: se il testo tuo fuori dai blocchi li tiene sopra 200 righe, lo strumento non lo dice.
+
+Una riga di `paths:` puoi allargarla, non restringerla.
+
+**Quello che gli strumenti non vedono.** Se hai riscritto a mano un blocco, il suo `RESIDUO` e il suo
+`MANCA BLOCCO` escono uguali a quelli di una copia intatta: quel testo tuo va riportato fuori dal
+blocco prima di toglierlo.
+
+**`template-check` ha due uscite nuove, che anche un'istanza allineata incontra a ogni giro del kit**:
+`RESIDUO` (un blocco che il template, in quel file, non porta più, compresa la versione vecchia di un
+blocco riscritto, accanto al suo `MANCA BLOCCO`) e un `DIVERGE` sul `paths:` di una regola che non
+copre più quello che copre nel template. Entrambi contano fra le divergenze.
+
+**Il review gate adesso legge `.claude/rules/` del repo e applica le regole del repo.** Un vincolo
+verificabile che il `CLAUDE.md` o una regola dichiara, e che il diff viola, è un rilievo: `[FAIL]` se
+la regola nomina la propria conseguenza, `[WARN]` se no. Prima non lo era nemmeno per il `CLAUDE.md`,
+quindi **un verdetto può cambiare a parità di diff**. Il perimetro è il repo in review: le regole
+dell'umbrella, sul gate di un function repo, non si leggono, come prima.
+
 ## 2026-10-31 (centoventiseiesimo giro: la rilettura di chi possiede il contenuto)
 ### Senza content owner non si rifiuta ogni documento
 

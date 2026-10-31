@@ -25,7 +25,7 @@
 #
 # ISTANZIAZIONE: le due righe marcate qui sotto valgono per ogni repo costruito su questo
 # template e si copiano come sono. Il resto lo dichiara questo repo, e la sezione «Che cosa
-# questo repo dichiara di se'» del CLAUDE.md dice cosa e quando.
+# questo repo dichiara di se'» di .claude/rules/repo-declarations.md dice cosa e quando.
 #
 # I DUE MARCATORI SONO PER `template-check`, che confronta le righe fra loro e ignora il resto
 # del file: senza, un'istanza che non le aggiungeva non aveva nessun segnale da nessuno dei due

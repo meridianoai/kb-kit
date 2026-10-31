@@ -26,5 +26,6 @@
 # ortogonali. Questo repo `fresh` non lo dichiara, e non e' una dimenticanza: l'unico file
 # datato che spedisce e' l'`index.md` del template, dove `updated` e' un segnaposto.
 **/SKILL.md                                    required  name description
+templates/org-annex/**/.claude/rules/*.md      required  paths
 templates/org-annex/function-repo/index.md     required  type title updated
 **/defect.md                                   required  name about

@@ -489,7 +489,7 @@ is_harness_meta() { is_secret_by_convention "$1" && return 0
 # Il confronto per il cifrato VERO e' per PREFISSO (`git-crypt` o `git-crypt-*`), non
 # per uguaglianza: una chiave con nome (`filter=git-crypt-ops`, ADR 0002 D5.4) resta
 # cifrata. Copre gli stessi nomi di filtro del controllo d'ingresso che
-# templates/org-annex/function-repo/CLAUDE.md prescrive, che pero' li riconosce per
+# templates/org-annex/function-repo/.claude/rules/intake.md prescrive, che pero' li riconosce per
 # SOTTOSTRINGA (`grep -q 'filter: git-crypt'`): coincidono sui nomi reali, non come
 # relazione, e chiamarli lo stesso confronto sarebbe piu' largo della misura.
 #
@@ -524,7 +524,7 @@ load_encrypted_attrs() {
   # interrogato» su un path che ha interrogato eccome. Misurato con la controprova: con la
   # bandiera la chiave combacia, senza no, e un path ASCII combacia in entrambi i casi.
   # Il kit questa specie la documenta gia' nel dominio identico, un loop su `check-attr`:
-  # `templates/org-annex/function-repo/CLAUDE.md`, punto `-z`.
+  # `templates/org-annex/function-repo/.claude/rules/intake.md`, punto `-z`.
   out="$(git -c core.quotepath=false check-attr --stdin filter <<<"$(printf '%s\n' "$@")" 2>"$errfile")" || rc=$?
   if [[ $rc -ne 0 ]]; then
     echo "review-gate: git check-attr ha fallito, non riesco a riconoscere i file cifrati." >&2
@@ -2166,7 +2166,7 @@ fi
 # lettura naturale di un PASS e' l'opposto — il gate ha trovato cose, quindi si correggono.
 # Misurato in una sessione reale: 53 esecuzioni, 45 con verdetto PASS, e la prima su ciascun
 # repo era gia' PASS (#142). Le altre due case dello stesso contratto sono docs/gate.md e il
-# blocco kit:normativo di templates/org-annex/umbrella/CLAUDE.md: si cambiano insieme.
+# blocco kit:normativo di templates/org-annex/umbrella/.claude/rules/review-gate.md: si cambiano insieme.
 # Il match e' sulla sottostringa e non ancorato a inizio riga: il reviewer e' un modello e
 # puo' rientrare o numerare i finding, e una nota che non compare rimette il difetto intero,
 # mentre una nota di troppo costa quattro righe.

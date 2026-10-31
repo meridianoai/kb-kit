@@ -34,8 +34,8 @@ pendenze, perché quell'elenco non è una lista di compiti arretrati.
 ## Passo 1 — il criterio di ammissione
 
 Le regole di merito stanno per esteso nella sezione «Cosa può stare nello strato curato, e come si
-scrive» di `templates/org-annex/function-repo/CLAUDE.md`; nell'istanza lo stesso testo vive nel
-`CLAUDE.md` di ciascun function repo, ed è quella la copia che comanda. Qui c'è a che cosa serve
+scrive» di `templates/org-annex/function-repo/.claude/rules/curated-layer.md`; nell'istanza lo stesso testo vive nello
+stesso path di ciascun function repo, ed è quella la copia che comanda. Qui c'è a che cosa serve
 ciascun criterio, e in che ordine si applica.
 
 **Una domanda decide, e può rifiutare: chi lo aggiorna quando cambia?** La risposta ammessa è un
@@ -131,7 +131,7 @@ risposta. Si congelano appena la risposta arriva, non quando si cura, perché pi
 può non essere più quella; e se è già cambiata, il deposito lo dice, invece di presentare la
 versione di dopo come quella a cui si è risposto. È la pratica di un'istanza, e applica al caso
 del thread una regola che il template porta già: la sezione «Ingresso di materiale» di
-`templates/org-annex/function-repo/CLAUDE.md` chiama questo materiale l'evidenza di una decisione
+`templates/org-annex/function-repo/.claude/rules/intake.md` chiama questo materiale l'evidenza di una decisione
 che il repo tiene, e dice quali campi porta il verbale della lettura. Non è un gesto della cura,
 che lo strato 0 non lo tocca: entra dal triage, come ogni altro originale. Un thread su cui il
 curato non poggia si cita col suo numero.
@@ -290,8 +290,8 @@ controllo che si smette di eseguire. E il rovescio: un'area curata che nessuna v
 viene guardata, e nessuna cifra della riga di riepilogo lo dice.
 
 **Che cosa presidia `deixis-audit`**, ed è il vincolo di scrittura che riguarda ogni documento
-curato. La sezione «Registro» di `templates/org-annex/function-repo/CLAUDE.md` fissa il registro dello
-strato curato, e nell'istanza lo stesso testo vive nel `CLAUDE.md` di ciascun function repo. Il
+curato. La sezione «Registro» di `templates/org-annex/function-repo/.claude/rules/curated-layer.md` fissa il registro dello
+strato curato, e nell'istanza lo stesso testo vive nello stesso path di ciascun function repo. Il
 senso dei suoi vincoli è uno: una pagina curata va scritta come se nessuno la stesse leggendo in un
 momento preciso, perché la leggerà chi non era presente, e la leggeranno agenti che del contesto
 hanno solo il file. Quindi niente lettore sottinteso a cui rivolgersi, niente autore che dice «io»,

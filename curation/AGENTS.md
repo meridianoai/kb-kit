@@ -6,10 +6,11 @@ di no; questa skill li propone tutti e non ne esegue nessuno prima che un umano 
 piano intero.
 
 Le regole di merito — che cosa può entrare nel curato, con che nome, con quale registro — stanno
-per esteso nel `CLAUDE.md` del function repo in cui stai per scrivere, che le porta tutte perché
-è self-contained. **Quella è la copia che comanda.** Quello che segue le ripete perché un motore
-che si limitasse a rimandare sarebbe inutile a chi lo esegue, ma dove le due divergono ha
-ragione il `CLAUDE.md` del repo. È il motivo per cui il passo 0 non è facoltativo.
+per esteso nel function repo in cui stai per scrivere, nel suo `.claude/rules/curated-layer.md` e
+nel suo `CLAUDE.md`, perché il repo è self-contained (un repo che non ha assorbito quel giro del kit
+le tiene ancora tutte nel `CLAUDE.md`). **Quella è la copia che comanda.** Quello che segue le
+ripete perché un motore che si limitasse a rimandare sarebbe inutile a chi lo esegue, ma dove le due
+divergono hanno ragione quei file. È il motivo per cui il passo 0 non è facoltativo.
 
 ## Da dove gira
 
@@ -79,7 +80,9 @@ skill fa quando una di quelle sei manca.
 | `repos[].branch` | il prefisso del branch di persona | procedi fino al commit, poi chiedi il branch |
 | `repos[].journal` | il file append-only in cui va la voce | assumi `log.md`, che è il layout che il kit spedisce, **e dillo** |
 
-Dal repo, sei file. Il `CLAUDE.md` (senza, le regole di merito non ci sono: fermati); i tre
+Dal repo, sette file. Il `CLAUDE.md` e `.claude/rules/curated-layer.md`: senza il primo fermati,
+e fermati anche se il primo nomina il secondo e il secondo manca, perché lì stanno le regole di
+merito (un repo che non ha assorbito quel giro del kit il secondo non lo nomina, e le ha nel primo); i tre
 dotfile di regole `.frontmatter-rules`, `.index-rules`, `.deixis-rules`; `index.md` e `log.md`
 (se mancano, il repo non è onboardato all'overlay, `ingest-audit` esce 2, e la cura non ha dove
 atterrare).
@@ -123,12 +126,12 @@ e in particolare il codice 2 vuol dire «non c'è niente da misurare» mentre il
 
 ### 0. Prima di cominciare, leggi la destinazione
 
-Leggi il manifest, il `CLAUDE.md` del repo, i tre dotfile di regole, `index.md` e `log.md`. Una
+Leggi il manifest, il `CLAUDE.md` del repo, il suo `.claude/rules/curated-layer.md` se c'è, i tre dotfile di regole, `index.md` e `log.md`. Una
 sessione che scrive in un repo senza averne caricato le direttive applica solo quelle che si
 ricorda di andare a cercare, e dall'interno non ha modo di accorgersi di quali le mancano.
 
 **Mostra**: quale voce del manifest hai riconosciuto, dove hai trovato lo strumento, e quali dei
-tre dotfile dichiarano qualcosa e quali no. **Fermati** se manca il manifest, il `CLAUDE.md` o
+tre dotfile dichiarano qualcosa e quali no. **Fermati** se manca il manifest, una delle regole di merito o
 lo strumento.
 
 ### 1. Ammissione, il passo che può dire di no
@@ -324,7 +327,7 @@ un diff che contiene un file tier human è tier human.
   solo nella voce di journal che quella chiude con `seed` e questa non scrive mai.
 - **Non è la casa dello standard editoriale.** Una skill non è il posto, perché uno standard
   editoriale è ciò che si deve sapere **prima** di sapere che serve; il presidio resta il review
-  gate più il blocco normativo del `CLAUDE.md` di ogni repo, e questa skill non ne sposta niente.
+  gate più il blocco normativo di `.claude/rules/curated-layer.md` di ogni repo, e questa skill non ne sposta niente.
   **E la promessa vale per gradi**: sui commit che produce, il gate presidia il **registro** — il
   reviewer ha il testo della pagina, e il path gli dice da che lato del confine sta — e **non il
   nome**, il cui criterio è inerte senza l'originale nel diff.

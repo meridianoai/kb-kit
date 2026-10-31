@@ -63,8 +63,8 @@ in mano, che cosa ne faccio?», che qui dentro nessun file risponde per intero.
 Prima ancora della collocazione: "quel materiale deve entrare?". Un registro il cui valore è
 essere corrente — chi abbiamo contattato, a che stadio sta una trattativa — ha già il proprio
 proprietario nel sistema che lo tiene, e qui dentro entra al più uno snapshot datato o un
-derivato che lo cita. Il criterio per esteso sta nel `CLAUDE.md` di ogni function repo, sezione
-"Ingresso di materiale".
+derivato che lo cita. Il criterio per esteso sta sotto `.claude/rules/` di ogni function repo,
+nella regola `intake`, sezione "Ingresso di materiale".
 
 Poi: "chi può vederlo?". L'audience sceglie il repo; il tipo di contenuto sceglie la
 sottocartella. E che cosa un repo copra e che cosa no lo dichiara la sezione "Perimetro" del suo

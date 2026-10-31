@@ -17,8 +17,8 @@ estrae dal pilota, non si progetta a priori. Le decisioni stanno in quell'ADR, n
 
 **Gli ADR citati in questo componente sono quelli del kit**, e non viaggiano con la skill: se
 non hai il clone del kit, i rimandi dicono da dove viene una regola e non sono un file che puoi
-aprire. Quello che serve per eseguire il flusso è tutto qui e nel `CLAUDE.md` del repo in cui
-atterri.
+aprire. Quello che serve per eseguire il flusso è tutto qui e nelle regole del repo in cui
+atterri (`CLAUDE.md` e `.claude/rules/intake.md`).
 
 ## Non è
 
@@ -30,8 +30,8 @@ atterri.
   resta raggiungibile solo dal review gate, che continua a fare tutto quello che già fa
   (classificazione dei tier di rischio, riferimenti, fedeltà, ontologia, domini). Il triage non
   ne duplica nessuno.
-- **Non è obbligatorio per lavorare.** Le regole viaggiano per esteso nel `CLAUDE.md` di ogni
-  function repo, che per la regola di audience è self-contained. Chi non ha installato la skill
+- **Non è obbligatorio per lavorare.** Le regole viaggiano per esteso in ogni function repo
+  (`CLAUDE.md` e `.claude/rules/`), che per la regola di audience è self-contained. Chi non ha installato la skill
   non è bloccato: la skill rende il lavoro comodo e uniforme, non possibile.
 
 ## I file

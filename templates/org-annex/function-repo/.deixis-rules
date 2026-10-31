@@ -8,7 +8,7 @@
 #   <prefisso>/     i `.md` versionati sotto quel prefisso, a QUALUNQUE profondità
 #   <path>          quel file esatto, qualunque sia l'estensione
 #
-# Presidia il terzo vincolo del registro di `CLAUDE.md` («nessun deittico che abbia bisogno del
+# Presidia il terzo vincolo del registro di `.claude/rules/curated-layer.md` («nessun deittico che abbia bisogno del
 # momento in cui è stato scritto»), che prima lo applicava solo il reviewer del gate, una
 # parola alla volta e al prezzo di un giro.
 #

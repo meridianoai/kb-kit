@@ -1,6 +1,6 @@
 ---
 name: org-block
-description: Executable procedure for working a block in <org>'s repos - pre-commit checks, review-gate verdict triage, and the closing checklist. Rules live in the umbrella CLAUDE.md (what a block is, session scoping, how to read the gate's verdict, when the gate is done, how things get stated in these repos); this skill only has what gets executed. Use when starting, committing, or closing a block of work in an <org> repo, or running the review gate.
+description: Executable procedure for working a block in <org>'s repos - pre-commit checks, review-gate verdict triage, and the closing checklist. Rules live in the umbrella CLAUDE.md and its .claude/rules/ (what a block is, session scoping, how to read the gate's verdict, when the gate is done, how things get stated in these repos); this skill only has what gets executed. Use when starting, committing, or closing a block of work in an <org> repo, or running the review gate.
 ---
 
 # <org>-block
@@ -17,10 +17,11 @@ La parte del ciclo di lavorazione di un blocco che si **esegue**.
 
 ## Cosa non c'è qui
 
-Le regole stanno nel `CLAUDE.md` di questo repo, l'umbrella: cos'è un blocco e lo scoping delle
-sessioni, come si legge il verdetto del review gate, quando il gate ha finito, come si afferma
-qualcosa in questi repo. Questa skill non le ricopia: se leggendo qui sembra mancare una
-regola, sta nel `CLAUDE.md`; se manca anche lì, si aggiunge lì e non qui.
+Le regole stanno in questo repo, l'umbrella: nel `CLAUDE.md` cos'è un blocco e lo scoping delle
+sessioni, in `.claude/rules/review-gate.md` come si legge il verdetto del review gate e quando il
+gate ha finito, in `.claude/rules/claims.md` come si afferma qualcosa in questi repo. Questa skill
+non le ricopia: se leggendo qui sembra mancare una regola, sta in uno di quei file; se manca anche
+lì, si aggiunge lì e non qui.
 
 Le convenzioni proprie di quest'org — chi possiede il merge, come si citano le issue a monte —
 non sono qui: sono decisioni dell'org, non del kit, e vivono dove l'org le ha scritte. Le
@@ -46,8 +47,8 @@ python3 <kit>/scripts/rules-audit .
 `.refs-ignore` che non copre più niente esce `INUTILE` e va tolta.
 
 Il terzo, il quarto e il quinto leggono le regole che il repo dichiara di sé, non le portano dentro: le trovano
-in `.frontmatter-rules`, `.index-rules` e `.deixis-rules` nella radice, e il `CLAUDE.md` del
-function repo dice cosa ci va, nella sezione «Che cosa questo repo dichiara di sé». Come si
+in `.frontmatter-rules`, `.index-rules` e `.deixis-rules` nella radice, e la regola
+`repo-declarations` sotto `.claude/rules/` del function repo dice cosa ci va. Come si
 leggono:
 
 - **uscita 3 non è un pass**: vuol dire che il file di regole manca o non dichiara nessuna
@@ -105,8 +106,8 @@ e la maggior parte dello strato 0 sta legittimamente lì senza un curato che la 
 
 ## 2. Il gate, e il triage del verdetto
 
-Prima di lanciarlo dichiara criterio d'uscita e tetto ai giri: il `CLAUDE.md` dice come, nella
-sezione «Quando il gate ha finito».
+Prima di lanciarlo dichiara criterio d'uscita e tetto ai giri: `.claude/rules/review-gate.md`
+dice come, nella sezione «Quando il gate ha finito».
 
 ```sh
 <kit>/scripts/review-gate --branch u/<github-username> <repo>
@@ -122,12 +123,12 @@ grep -e '\[FAIL\]' -e '\[WARN\]' -e '\[UPSTREAM\]' -e 'VERDICT' -e 'COPERTURA' -
 - `VERDICT: FAIL` → correggi i `[FAIL]`, e solo quelli. Rilancia.
 - `VERDICT: PASS` (uscita 0, oppure 3 = mergia chi possiede il repo) → **questo giro** è
   passato; se è il primo, il blocco non è chiuso: ne resta uno con l'altro provider, e come si
-  lancia lo dice il `CLAUDE.md`, sezione «Quando il gate ha finito». I `[WARN]` si smistano
-  secondo il `CLAUDE.md`, sezione «Come si legge il verdetto del review gate».
+  lancia lo dice `.claude/rules/review-gate.md`, sezione «Quando il gate ha finito». I `[WARN]`
+  si smistano secondo lo stesso file, sezione «Come si legge il verdetto del review gate».
 - `[UPSTREAM]`, sotto qualunque verdetto → rilievi su ciò che il kit ti spedisce e tu non
   possiedi: i file copiati byte per byte, e le righe che stanno dentro un blocco normativo,
   che il gate dichiara come `<file>:<prima>-<ultima>`. Non si correggono qui, si aprono come
-  issue sul tracker del kit. Stessa sezione del `CLAUDE.md`. Il filtro qui sopra li cerca
+  issue sul tracker del kit. Stessa sezione dello stesso file. Il filtro qui sopra li cerca
   apposta: senza, spariscono. Le ultime due voci del filtro cercano la **copertura** e le
   righe che il gate stampa di suo, che marcatore non ne hanno: senza, sparirebbero uguale, ed
   è la stessa ragione. Quello che il filtro ti dà sono le righe col marcatore; i
@@ -162,8 +163,8 @@ git -C <ogni-repo-toccato> fetch origin main
 git -C <ogni-repo-toccato> rev-list --count main..origin/main   # 0 = main locale allineato
 ```
 
-Poi le domande che non hanno un comando. Cosa rispondere lo dice il `CLAUDE.md`, sezioni
-«Quando il gate ha finito» e «Come si afferma qualcosa in questi repo»; qui si controlla solo
+Poi le domande che non hanno un comando. Cosa rispondere lo dicono `.claude/rules/review-gate.md`,
+sezione «Quando il gate ha finito», e `.claude/rules/claims.md`; qui si controlla solo
 che siano state poste.
 
 1. Criterio, tetto e giri effettivi sono nel commento che chiude il blocco?

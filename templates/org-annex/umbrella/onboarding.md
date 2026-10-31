@@ -210,7 +210,8 @@ Il tooling assume un ambiente POSIX. Su Windows, prima di iniziare:
    chiave pubblica: se viaggiano insieme, la verifica non prova nulla. Vale solo se hai
    eseguito il passo 4.
 6. **Leggi**: handbook di questo repo (convenzioni, repo map, profilo org, access matrix) e
-   il `CLAUDE.md` dei function repo che ti competono. Poi la sezione «Il tracker delle issue
+   il `CLAUDE.md` dei function repo che ti competono, con le regole di `.claude/rules/` che
+   ciascuno indica. Poi la sezione «Il tracker delle issue
    è il canale fra sessioni», in fondo a questo documento: dice dove ci si coordina e che a
    inizio sessione il tracker si legge filtrato su di te. È un'azione **ricorrente** e non
    la deduci da nessun altro file, quindi saltarla ha un effetto preciso: la prima issue che
@@ -253,7 +254,7 @@ detiene le chiavi, e finché non è fatto quel materiale non entra in quel repo.
    registrato in `.claude/settings.json`: non ha un passo di attivazione, gira appena accetti
    la fiducia della cartella alla prima sessione che ci apri, e vuole `python3` (senza, Claude
    Code nega la scrittura che il hook doveva guardare). Che cosa fa, e che cosa non vede, lo
-   dice il `CLAUDE.md` dell'umbrella, sezione «Da dove si lavora».
+   dice `.claude/rules/nested-repo-writes.md` dell'umbrella.
 
    **Guarda prima cosa c'è**, perché la strada dipende da questo:
 
@@ -751,7 +752,7 @@ cloni.
 ---
 Questo documento è la copia, dentro questo repo, del template
 `org-annex/umbrella/onboarding.md` del kit di architettura dell'org, che è documentazione
-interna e non viaggia con questi repo. Versione **2026-10-18**: la data è quella della
+interna e non viaggia con questi repo. Versione **2026-10-31**: la data è quella della
 revisione del template, il suffisso distingue più revisioni nello stesso giorno.
 
 Serve a chi mantiene la copia per sapere da dove viene; a te che leggi non chiede niente.
