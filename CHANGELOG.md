@@ -14,6 +14,18 @@ come si verifica di essere arrivati.
 **Questo file parte dal primo rilascio di questo repository**, e non è una perdita: quello che è
 successo prima è già dentro i file che hai in mano. Le versioni sono quelle di `.kb-kit-source`,
 non le date di lavorazione del kit.
+## 2026-10-31 (centoventiseiesimo giro: la rilettura di chi possiede il contenuto)
+### Senza content owner non si rifiuta ogni documento
+
+**ISTANZE.** Il blocco «Cosa può stare nello strato curato» del function repo diceva che in un repo
+senza content owner la domanda rifiuta: letto alla lettera, rifiutava anche un documento che
+dichiara un nome suo. Adesso dice che quel documento dichiara un nome suo, o non entra. Se hai già
+copiato quel blocco, `scripts/template-check` lo segnala: ricopialo.
+
+Nella guida: chi lascia l'organizzazione e figura in `owner:` su qualche documento ha adesso una riga
+nell'offboarding, col comando che trova quei documenti. L'esempio del passo 5 porta `owner:`, perché
+chi lo mantiene non è il content owner del repo.
+
 ## 2026-10-30 (centoventicinquesimo giro: chi possiede il contenuto di un function repo)
 ### Un function repo dichiara chi decide che cosa è vero, e l'ammissione ha un default
 

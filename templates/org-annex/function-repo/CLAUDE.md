@@ -621,8 +621,9 @@ Una domanda decide, e può rifiutare:
 **Il nome non ha bisogno di stare in ogni documento.** Un documento aggiornato dal content owner
 dichiarato in questo file non deve ripeterne il nome. Un documento aggiornato da un'altra persona
 dichiara quel nome nella chiave `owner:` del frontmatter, e vale il suo. Se questo file non
-dichiara nessun content owner, il default non c'è e la domanda rifiuta. **La domanda resta da
-porre per ogni documento**: il default risponde solo se la risposta è davvero quella.
+dichiara nessun content owner, il default non c'è: il documento dichiara un nome suo, o non entra.
+**La domanda resta da porre per ogni documento**: il default risponde solo se la risposta è
+davvero quella.
 
 Ne contiene una prima, e va posta per prima perché smista la classe più numerosa: **cambia?**
 Un documento che non cambia mai non è un curato senza manutentore, è una **fonte**, e le

@@ -114,7 +114,13 @@ comando, è una sequenza in cui ogni passo protegge una cosa diversa.
 
 Se la persona è il content owner di un function repo, nella sezione «Content ownership» di quel
 repo la riga si riscrive con il nome di chi subentra: cambia la risposta per ogni documento che non
-ne dichiara una propria.
+ne dichiara una propria. Se la persona figura nella chiave `owner:` di qualche documento, quei
+documenti vanno a chi li aggiorna da adesso, altrimenti risultano di chi se n'è andato e nessuno
+strumento lo segnala. Li trova, in ogni function repo:
+
+```sh
+git grep -lE "^owner: *[\"']?<Nome Cognome>"
+```
 
 1. **Rimozione dai team del remote.** È l'unico passo che ferma davvero l'accesso ai
    commit **futuri**: senza permessi non fa più pull. Farlo per primo.

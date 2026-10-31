@@ -237,7 +237,8 @@ capo.
    `CLAUDE.md`. Poi:
    - **Due specie di placeholder, e vanno distinte prima di toccarli.** Quelli che
      sostituisci tu all'istanziazione (`<org>`, `<github-org>`, `<function>`, `<domain>`,
-     `<primary-node>`, `<path-umbrella>`, `<owner>`, `<ruolo>`, `<servizi>`, `<YYYY-MM-DD>`)
+     `<primary-node>`, `<path-umbrella>`, `<owner>`, `<content-owner>`, `<ruolo>`, `<servizi>`,
+     `<YYYY-MM-DD>`)
      e quelli che **devono restare**, perche' sono del lettore e li riempie lui quando
      esegue: `<tuo-github-username>`, `<id>` nei comandi gpg, `<Nome Cognome>`, `<la tua
      email dell'org>`, `<FPR>`, `<persona>`, `<repo>`. Sostituire i secondi produce un

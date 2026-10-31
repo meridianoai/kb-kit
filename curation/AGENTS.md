@@ -143,7 +143,8 @@ Tre domande **in quest'ordine**, e le prime due possono rifiutare.
    ruolo non è una risposta. Se quel nome non c'è, il documento non entra. Se chi lo aggiorna è
    il content owner dichiarato nel `CLAUDE.md` del repo, il nome non va ripetuto nel documento;
    se è un'altra persona, il frontmatter porta `owner:`. Proponi la risposta, e a confermarla è
-   chi decide, non chi propone. Se il repo non dichiara nessun content owner, il default non c'è.
+   chi decide, non chi propone. Se il repo non dichiara nessun content owner, il default non c'è:
+   il nome sta in `owner:`, o il documento non entra.
 3. **Tre domande di giudizio, e vanno poste come tali**: serve all'audience **di questo repo** e
    non «a tutti»; servirà ancora fra qualche tempo; è in scope con ciò che questo repo ospita.
 

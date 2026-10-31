@@ -46,9 +46,9 @@ curato senza manutentore invecchia senza che nessuno se ne accorga, e continua a
 sezione «Content ownership», con il nome di chi decide che cosa è vero in quel repo. Un documento
 aggiornato da quella persona non deve ripeterlo; uno aggiornato da un'altra persona lo dichiara
 nella chiave `owner:` del frontmatter, e vale il suo. Se il repo non dichiara nessun content owner
-il default non c'è, e la domanda rifiuta. La domanda resta da porre per ogni documento: il default
-risponde solo se la risposta è davvero quella. Come un'istanza ha vissuto quel ruolo lo racconta
-la sezione «Quando il content owner non basta», più sotto.
+il default non c'è: il documento dichiara un nome suo, o non entra. La domanda resta da porre per
+ogni documento: il default risponde solo se la risposta è davvero quella. Come un'istanza ha
+vissuto quel ruolo lo racconta la sezione «Quando il content owner non basta», più sotto.
 
 **Ne contiene una prima, e va posta per prima perché smista la classe più numerosa: cambia?** Un
 documento che non cambia mai non è un curato rimasto senza manutentore: è una **fonte**, e le fonti
@@ -204,6 +204,7 @@ mostrare la forma: nomi, percorsi e contenuti non vengono da nessuna istanza rea
    sources: ["_raw/2026-03-04-verbale-collaudo-pensiline.pdf"]
    summary: "Esito del collaudo: sei pensiline conformi, due da rifare per il drenaggio"
    updated: 2026-03-05
+   owner: Anna Ferri
    tags: [collaudo, pensiline]
    ---
    # Collaudo delle pensiline della linea nord
@@ -223,7 +224,7 @@ mostrare la forma: nomi, percorsi e contenuti non vengono da nessuna istanza rea
 Tre cose da notare, e sono quelle che l'esempio esiste per mostrare. Il nome del file curato parla
 delle **pensiline**, non del verbale. Il corpo **afferma** — dice che cosa è vero delle pensiline —
 invece di riprodurre il verbale. E la voce di journal nomina un **manutentore**, che è la risposta
-alla domanda del passo 1.
+alla domanda del passo 1: qui non è il content owner del repo, quindi la pagina porta anche `owner:`.
 
 ## Passo 6 — il watermark, e come si sa che cosa resta
 
@@ -446,7 +447,8 @@ lui. Tre regole:
 - ogni decisione presa sotto delega porta una riga cercabile che lo dice;
 - `owner:` continua a nominare chi **possiede** il ruolo, non chi lo esercita, così dove il nome
   è scritto su ogni file revocare non obbliga a ripassarli. Sotto delega quella chiave non risponde
-  più alla lettera a «chi lo aggiorna»: è il compromesso.
+  più alla lettera a «chi lo aggiorna»: è il compromesso. La skill di cura non lo sa, quindi può
+  proporre il nome del delegato: sotto delega quella proposta si corregge.
 
 La delega ha trasferito le decisioni e non la conoscenza: una domanda su ciò che una persona sa
 aspetta ancora quella persona. Il content owner ha continuato a decidere di persona in almeno
