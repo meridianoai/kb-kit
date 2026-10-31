@@ -41,6 +41,8 @@ niente, perché è così che ci si accorge di aver toccato qualcosa.
 aggiornato. Un foglio scritto a mano decadrebbe **anche su un repo fermo**, perché a muoversi è
 il lato kit: misurato su due repo con **zero commit** fra il 2026-09-03 e il 2026-09-08, il cui
 conteggio è cambiato lo stesso perché il 2026-09-05 il kit ha cominciato a spedire
-`.deixis-rules` nel template del function repo. Ciò che quel passo NON sa dire sono le voci
-`ISTANZE (manuale)` del changelog, che non ha modo di segnare come lette: è la `#244`, e non si
-chiude scrivendo il foglio.
+`.deixis-rules` nel template del function repo. Ciò che quel passo NON sa dire è se le voci
+`ISTANZE (manuale)` del changelog le hai lette: quello lo dichiari tu, in `.changelog-seen` nella
+radice del repo, col comando che lo strumento stampa sotto l'elenco. È una riga che lo strumento
+legge, non il foglio che qui si scarta. Dice «lette» e non «fatte», e una voce aggiunta dopo sotto
+quella riga non esce più.

@@ -642,18 +642,24 @@ un'aggiunta sua e sta dove l'ha messa: qui c'è cosa si guarda, non ogni quanto.
 **Verifica**: lo strumento risponde `0 divergenze` su ogni repo, e le voci `ISTANZE` più recenti
 della tua copia sono state lette.
 
-**Da dove partire nella lettura.** Lo strumento stampa **tutte** le voci ogni volta, e nessun
-file registra dove eri arrivato. Il solo appiglio che esiste è la **versione nel footer dei tuoi
-documenti derivati** — `onboarding.md` e questo: le voci datate dopo la più vecchia delle due
-sono quelle che non hai assorbito.
+**Da dove partire nella lettura.** Le voci che nessuno strumento può consegnarti, quelle marcate
+`ISTANZE (manuale)`, lo strumento le elenca in coda. Quando le hai lette, esegui dalla radice del
+repo il comando che stampa sotto l'elenco, e committa `.changelog-seen`: dalla volta dopo elenca
+solo quelle più recenti. Il file vale per il repo in cui sta, quindi si fa su ciascuno.
+
+Dice che hai letto, non che hai fatto, e la voce che nomina vale per la sua posizione: una voce
+aggiunta dopo sotto quella riga non esce più. Le altre voci `ISTANZE` non passano da lì: quelle hanno
+un file su cui lo strumento risponde, oppure stanno nel changelog. Per quelle il solo appiglio è la
+**versione nel footer dei tuoi documenti derivati** — `onboarding.md` e questo: le voci datate dopo
+la più vecchia delle due sono quelle che non hai assorbito.
 
 E va detto cosa quell'appiglio **non** garantisce, o si legge come un marcatore: la versione si
 muove quando cambia quel documento, non a ogni giro. Un giro che non ha toccato nessuno dei due
 la lascia ferma, quindi la data è un **pavimento** — sotto ci sono sicuramente voci nuove, sopra
 può essercene qualcuna lo stesso. Nel dubbio si legge una voce in più.
 
-**E «nessun file registra dove eri arrivato» è una scelta, non una cosa che manca.** La regola
-sta in `.claude/rules/kit-drift.md` dell'umbrella, blocco «La deriva dal kit non si annota: si rimisura», insieme
+**E `.changelog-seen` è l'unico stato che tieni, per scelta.** La regola sta in
+`.claude/rules/kit-drift.md` dell'umbrella, blocco «La deriva dal kit non si annota: si rimisura», insieme
 alla misura che l'ha decisa e ai gradi contro cui vale. Qui basta la conseguenza per questo
 passo: **non cercare un foglio da aggiornare e non scriverne uno**, neanche come tabella dentro
 un altro documento o come voce di backlog. Rilancia lo strumento e leggi il suo output.
@@ -718,7 +724,7 @@ e **ogni** skill uscirebbe «tracciata». Un verde per tutte, che è la direzion
 ---
 Questo documento è la copia, dentro questo repo, del template
 `org-annex/umbrella/clone-update.md` del kit di architettura dell'org, che è documentazione
-interna e non viaggia con questi repo. Versione **2026-10-31**: la data è quella della revisione
+interna e non viaggia con questi repo. Versione **2026-10-31.1**: la data è quella della revisione
 del template, il suffisso distingue più revisioni nello stesso giorno.
 
 Serve a chi mantiene la copia per sapere da dove viene; a te che leggi non chiede niente.

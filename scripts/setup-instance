@@ -766,7 +766,8 @@ PROPRI = ("<nodi mirror>", "<function-1>", "<function-2>", "<path-dei-cloni-org>
 def residui(reso, originali, prima_specie):
     """I segnaposto di prima specie sopravvissuti, per file e riga. Un file identico al
     template non e' stato istanziato ma copiato, e i suoi segnaposto sono contenuto del kit:
-    stessa regola della sezione 4 di `template-check`."""
+    stesso salto della sezione 4 di `template-check`. Qui si elenca sempre riga per riga: subito
+    dopo l'istanziazione ogni riga e' un campo da riempire."""
     trovati = []
     for rel, testo in reso.items():
         if not isinstance(testo, str) or testo == originali.get(rel):

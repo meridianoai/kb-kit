@@ -6,7 +6,7 @@ copia. Questo file dice **cosa è cambiato** e **cosa devi rifare**.
 Le voci marcate **ISTANZE** chiedono un'azione su un'istanza che esiste già; le altre riguardano
 solo chi istanzia da zero. Il sottoinsieme **ISTANZE (manuale)** è quello che nessuno strumento
 consegna, perché non tocca nessun file confrontabile: `scripts/template-check` lo elenca a parte,
-in coda, sempre, perché non può sapere se l'hai già letto.
+in coda, fino alla voce che dichiari di aver letto in `.changelog-seen`.
 
 **Il giro di aggiornamento sta in `docs/updating.md`**, che dice in che ordine si fanno i passi e
 come si verifica di essere arrivati.
@@ -14,6 +14,38 @@ come si verifica di essere arrivati.
 **Questo file parte dal primo rilascio di questo repository**, e non è una perdita: quello che è
 successo prima è già dentro i file che hai in mano. Le versioni sono quelle di `.kb-kit-source`,
 non le date di lavorazione del kit.
+## 2026-10-31 (centotrentesimo giro: `template-check` sa fin dove hai letto, e una copia del kit non fa più rumore)
+### Le voci da leggere a mano si possono segnare come lette
+
+**ISTANZE.** In `.claude/rules/kit-drift.md` dell'umbrella il blocco «La deriva dal kit non si
+annota: si rimisura» è cambiato, e `scripts/template-check <umbrella> --template umbrella` esce
+`MANCA BLOCCO` finché non lo riporti. `clone-update.md` esce `VECCHIO`: rigeneralo. Il suo passo 9
+dice come si usa il file nuovo. In un repo creato da `templates/personal-tier/`, il `.gitignore` esce
+`DIVERGE` finché non aggiungi `!.changelog-seen`: quel `.gitignore` versiona per eccezione, e senza
+la riga il file non si committa.
+
+### Che cosa risponde `template-check` da oggi
+
+**ISTANZE (manuale)**: da oggi lo strumento risponde diversamente sul tuo repo, in quattro punti,
+e non c'è niente da ricopiare.
+
+- **L'elenco delle voci da leggere a mano ha una fine.** Sotto l'elenco stampa un comando che
+  scrive `.changelog-seen` nella radice del repo: eseguilo quando hai letto, e committa il file.
+  Dalla volta dopo elenca solo le voci più recenti, oppure dice che non ce n'è. Vale per il repo in
+  cui sta, e dice che hai letto, non che hai fatto. Se la voce che nomina non c'è più, l'elenco
+  torna intero e lo dice. Una voce aggiunta dopo sotto quella riga non esce: nessuno strumento lo può
+  sapere.
+- **L'elenco può crescere di una voce.** Una voce marcata con il punto dentro il grassetto non vi
+  compariva, e il controllo adesso accetta le stesse forme con cui si scrive il changelog spedito: «Da oggi lo stesso repo può ricevere una risposta diversa da ieri» del
+  centoventottesimo giro. Se non l'avevi letta, leggila.
+- **I `PLACEHOLDER?` possono scendere senza che tu abbia cambiato niente, e nessuna riga si perde.**
+  Le righe uguali a quelle del template, se in quel file il segnaposto non si vede sostituito, escono
+  come **una** riga con tutti i numeri, invece che una per riga. Se il segnaposto è sostituito altrove
+  nel file, e sulle righe che hai scritto tu, escono ancora una per una: è lì il residuo vero. Le
+  skill rinominate adesso si confrontano con quella del template che più le somiglia.
+- **Il gate classifica `.changelog-seen` come configurazione**, non come documento dello strato
+  curato: la ragione stampata accanto al file cambia, il merge umano no.
+
 ## 2026-10-31 (centoventinovesimo giro: la skill di blocco da un function repo)
 ### Il `CLAUDE.md` del function repo manda a leggere il file della skill
 

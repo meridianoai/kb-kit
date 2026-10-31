@@ -56,10 +56,11 @@ casi che ha appena regalato:
   la versione dichiarata nel footer e non il testo, quindi un testo cambiato a mano con il footer
   lasciato al valore giusto **non risulta**. È noto a monte, ed è aperto;
 - **nulla** su due cose, e vanno sapute perché sono proprio quelle per cui verrebbe voglia di
-  scrivere il foglio. La prima: le voci del changelog del kit marcate come azioni manuali, che lo
-  strumento ristampa **tutte a ogni giro** perché non ha nessuno stato per-repo — l'unico
-  appiglio è la versione nel footer dei documenti derivati, ed è un **pavimento**, non un
-  marcatore. La seconda: tutto ciò che vive nel clone e non è versionato — la configurazione
+  scrivere il foglio. La prima: le voci del changelog del kit marcate come azioni manuali, di cui lo
+  strumento non può sapere se le hai fatte. Sa solo fin dove qualcuno dichiara di averle lette:
+  una riga in `.changelog-seen`, scritta col comando che lui stesso stampa, e senza quella riga le
+  ristampa **tutte a ogni giro**. È uno stato che lo strumento legge, non un foglio: non se ne
+  scrive un altro accanto. La seconda: tutto ciò che vive nel clone e non è versionato — la configurazione
   per-clone dei controlli, il guard sul ramo principale — dove lo strumento è verde qualunque
   cosa ci sia, perché non ha un secondo file con cui confrontare. Per quella seconda metà l'unica
   risposta è **rieseguire la procedura di aggiornamento del clone**, e nessuno strumento segnala

@@ -444,7 +444,7 @@ is_secret_by_convention() {
 # mano cio' che il repo gia' dichiara, ed e' la #198. Se quella si lavora, questi token
 # spariscono dentro di lei.
 is_harness_meta() { is_secret_by_convention "$1" && return 0
-  case "$1" in .gitattributes*|.gitignore|.frontmatter-rules|.index-rules|.deixis-rules|.kit-tier|.refs-allow|.refs-external|.refs-ignore|CLAUDE.md|README.md|onboarding.md|tools/*|credentials/*|.claude/*|.agents/*|harness.json) return 0;; *) return 1;; esac; }
+  case "$1" in .gitattributes*|.gitignore|.frontmatter-rules|.index-rules|.deixis-rules|.changelog-seen|.kit-tier|.refs-allow|.refs-external|.refs-ignore|CLAUDE.md|README.md|onboarding.md|tools/*|credentials/*|.claude/*|.agents/*|harness.json) return 0;; *) return 1;; esac; }
 
 # is_encrypted chiede a git invece di ricostruire i pattern del .gitattributes a mano
 # (#211, risposta consigliata della issue - gia' prescritta per lo stesso motivo da

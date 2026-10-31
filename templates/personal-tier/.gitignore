@@ -21,6 +21,10 @@
 # ogni commit dicendo che non e' tracciata.
 !.kit-tier
 
+# Fin dove sono state lette le voci manuali del changelog del kit: `template-check` chiede di
+# committarlo, e senza questa riga il `*` lo ingoia.
+!.changelog-seen
+
 # Per-nodo, mai committati. Vanno DOPO le eccezioni: l'ultima regola che matcha vince,
 # e `!*.md` da sola rimetterebbe dentro CLAUDE.local.md.
 CLAUDE.local.md

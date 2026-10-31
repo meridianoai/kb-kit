@@ -47,9 +47,11 @@ righe che non si toccano.
 Cosa NON verifica nemmeno con un confronto: le voci del CHANGELOG marcate
 `ISTANZE (manuale)` (#130) - azioni che nessuno strumento consegna perche' non toccano
 ne' `hooks/` ne' `templates/` (una modifica dell'output di uno script, o un difetto
-scoperto che chiede una verifica sul tuo clone). Questo strumento non puo' sapere se le
-hai lette: le elenca a parte, in coda, invece di lasciare che "0 divergenze" si legga
-come "niente da fare".
+scoperto che chiede una verifica sul tuo clone). Le elenca a parte, in coda, invece di
+lasciare che "0 divergenze" si legga come "niente da fare"; e da `.changelog-seen`, se il
+repo lo porta, sa fin dove sono state lette (#244): quella riga e' la voce piu' recente
+letta, e l'elenco si ferma li'. La scrive il comando che stampa sotto l'elenco, che esegui
+tu: lo strumento non scrive mai. Dichiara che qualcuno ha letto, non che abbia fatto.
 
 Eccezione: `hooks/`, che sta nella root del kit e non sotto `templates/`. I controlli sono
 la prima delle due classi che il kit spedisce **byte per byte** (nessun placeholder, nessuna
@@ -76,7 +78,7 @@ controllo non eseguito, che e' la quarta cifra del riepilogo e non e' un pass. Q
 confronto degli hook e la ricerca dei blocchi residui. Le altre `Nota` che dicono di non aver
 confrontato un file restano fuori (#605): su quelle l'uscita 0 non garantisce.
 """
-import os, re, subprocess, sys
+import os, re, shlex, subprocess, sys
 
 # I dotfile in cui OGNI riga e' del kit, quindi confrontati per intero. Le tre liste di
 # `refs-audit` (.refs-allow, .refs-external, .refs-ignore) sono per-repo per costruzione -
@@ -207,12 +209,47 @@ HOOK_ENTRY = "kit-precommit.sh"
 # dell'output di uno script, o un difetto scoperto che chiede una verifica per-clone) non
 # ha nessun file da confrontare, quindi le sezioni sopra non la vedono mai: un'istanza
 # allineata su tutto il resto e una senza nessuna voce del genere davano lo stesso "0
-# divergenze". Il marcatore la rende cercabile senza inventare un tracciamento per-istanza
-# (l'alternativa piu' cara, un file di versione indipendente, e' stata scartata nella issue
-# proprio perche' sposta il problema invece di chiuderlo). Il costo di questa forma e' che
-# non c'e' modo di sapere se un'istanza l'ha gia' letta: una voce marcata resta nell'elenco
-# per sempre, come resterebbe leggendo il CHANGELOG a mano.
-ISTANZE_MANUALE = re.compile(r"\*\*ISTANZE\s*\(manuale\)\*\*")
+# divergenze". Il marcatore la rende cercabile (l'alternativa piu' cara, un file di versione
+# del kit indipendente, e' stata scartata nella issue proprio perche' sposta il problema invece di
+# chiuderlo). Fin dove un repo l'ha letta lo dice il segno qui sotto.
+# Il marcatore accetta le stesse forme di `build-kb-kit` (punto o virgola dentro il grassetto):
+# altrimenti una voce arrivava nel changelog spedito e mancava da questo elenco (#402).
+ISTANZE_MANUALE = re.compile(r"\*\*ISTANZE\s*\(manuale\)(?:\*\*|[.,*])")
+
+# Fin dove le voci manuali sono state lette (#244): una riga, il nome di una voce come lo stampa
+# questo strumento. La voce vale per la sua POSIZIONE, perche' il changelog cresce dall'alto: quelle
+# sopra sono nuove, lei e quelle sotto sono lette. Un nome e non una data: una data non distingue due
+# giri dello stesso giorno, e il segno li perderebbe o li ristamperebbe per sempre. Il nome viene da
+# fuori: `changelog-seen` e' il campo con cui il bootstrap di Rust teneva la stessa cosa (poi
+# `change-id`), e «seen» e' il termine del database di apt-listchanges.
+#
+# Contro chi vale: una voce manuale aggiunta DOPO, sotto il segno, non esce, perche' la posizione
+# non lo puo' sapere. Un nome che non si trova piu' ristampa tutto e lo dice, e di due voci con lo
+# stesso nome vale la piu' vecchia: e' la direzione del rumore, non quella del silenzio.
+SEGNO_LETTE = ".changelog-seen"
+SEGNO_NON_REGOLARE = "non e' un file regolare"
+
+
+def segno_lette(repo):
+    """Il nome scritto in `.changelog-seen`, o None se il repo non ne porta uno.
+
+    Torna (nome, problema): un file che c'e' e non si legge come una riga sola non e' «nessun
+    segno», e chi chiama lo deve dire."""
+    path = os.path.join(repo, SEGNO_LETTE)
+    if not os.path.lexists(path):
+        return None, None
+    # Un symlink no: il comando stampato scriverebbe attraverso di lui, fuori dal repo. Una FIFO o
+    # `/dev/zero` bloccherebbero la lettura.
+    if os.path.islink(path) or not os.path.isfile(path):
+        return None, SEGNO_NON_REGOLARE
+    try:
+        with open(path, encoding="utf-8") as fh:
+            righe = [r.strip() for r in fh if r.strip()]
+    except (OSError, UnicodeDecodeError):
+        return None, "non si legge"
+    if len(righe) != 1:
+        return None, "non porta una riga sola"
+    return righe[0], None
 
 
 def norm_ws(s):
@@ -584,6 +621,59 @@ def copre_pattern(presente, atteso):
     (`**`, `**/*`), o lo stesso pattern a qualunque profondita'. Il resto esce DIVERGE, e il rimedio
     e' rimettere accanto il pattern del kit, che non costa niente."""
     return presente in (atteso, "**", "**/*", "**/" + atteso)
+
+
+def controparti(tpl, rel):
+    """I file del template di cui `rel` dell'istanza e' la copia. Una cartella sotto
+    `.claude/skills/` viene rinominata all'istanziazione, quindi li' si cerca per cio' che sta
+    sotto la cartella della skill, in tutte le skill del template."""
+    if os.path.isfile(os.path.join(tpl, rel)):
+        return [os.path.join(tpl, rel)]
+    parti = rel.split("/")
+    skills = os.path.join(tpl, ".claude", "skills")
+    if len(parti) < 4 or parti[:2] != [".claude", "skills"] or not os.path.isdir(skills):
+        return []
+    return [p for p in (os.path.join(skills, d, *parti[3:]) for d in sorted(os.listdir(skills)))
+            if os.path.isfile(p)]
+
+
+# Qualunque segnaposto, non i soli di prima specie: una riga del template puo' portare anche uno
+# schema di naming (`<function>`), che nell'istanza e' stato riempito lo stesso.
+SEGNAPOSTO = re.compile(r"<[^<>\n]+>")
+
+
+def _combacia(pezzi, riga):
+    """`riga` ha i pezzi di testo fissi di una riga del template, in ordine, ai due capi e in
+    mezzo. Con `find` e non con una regex: su una riga lunga `.+?` non finisce piu'."""
+    if not riga.startswith(pezzi[0]) or not riga.endswith(pezzi[-1]):
+        return False
+    pos, fine = len(pezzi[0]), len(riga) - len(pezzi[-1])
+    for p in pezzi[1:-1]:
+        pos = riga.find(p, pos, fine)
+        if pos < 0:
+            return False
+        pos += len(p)
+    return pos <= fine
+
+
+def sostituito_altrove(ph, righe_tpl, righe):
+    """In questo file si vede `ph` sostituito? Si', se una riga del template che lo porta combacia
+    con una riga dell'istanza che ne porta meno.
+
+    Separa un residuo da una copia (#408), e non si puo' decidere guardando le righe cambiate: un
+    segnaposto dimenticato sta proprio su una riga uguale a quella del template. Sbaglia dicendo no
+    su una riga riformulata: per questo decide solo COME si stampa, mai se si stampa, e il messaggio
+    dice che non l'ha trovato, non che non c'e'. Una riga fatta di soli segnaposto e punteggiatura
+    non prova niente, e si salta."""
+    for t in righe_tpl:
+        if ph not in t:
+            continue
+        pezzi = SEGNAPOSTO.split(t.strip())
+        if not any(c.isalnum() for c in "".join(pezzi)):
+            continue
+        if any(r.count(ph) < t.count(ph) and _combacia(pezzi, r.strip()) for r in righe):
+            return True
+    return False
 
 
 def kit_root():
@@ -1112,7 +1202,11 @@ def main():
     # 4. placeholder di prima specie sopravvissuti. NON contano come divergenza: alcuni
     #    restano legittimamente come pattern generico in prosa (`kb-<function>` e' una
     #    convenzione di naming, non un campo da riempire). Sono un elenco da guardare, ed
-    #    e' quello che serve subito dopo un'istanziazione.
+    #    e' quello che serve subito dopo un'istanziazione. Ma su una copia rimasta al testo del
+    #    kit le righe sono tutte uguali e l'azione e' una sola, e un giro del kit le faceva
+    #    comparire a decine accanto a un residuo vero (#408): le righe uguali a quelle del
+    #    template, se quel segnaposto non si vede sostituito nel file, escono come una riga sola
+    #    con tutti i numeri. Una riga scritta dall'istanza e un residuo vero restano da soli.
     residui = 0
     # `-z` e non a righe: senza, git CITA i path non-ASCII (e quelli con virgolette,
     # backslash, tab o newline), e una riga citata non apre. Qui il difetto non produceva
@@ -1138,15 +1232,44 @@ def main():
                 lines = fh.readlines()
         except (OSError, UnicodeDecodeError):
             continue
-        for n, line in enumerate(lines, 1):
-            for ph in FIRST_SPECIES:
-                if ph in line:
-                    # `rel` viene dall'istanza e puo' contenere un newline: stampato
-                    # grezzo fabbricherebbe una riga di sommario falsa, che e' la riga da
-                    # cui un'istanza legge «0 divergenze» (#153, rilievo della lente 4).
-                    print("PLACEHOLDER?  %s:%d  %s (se e' un pattern generico voluto, ignoralo)"
-                          % (una_riga(rel), n, ph))
+        trovati = [(n, ph) for n, line in enumerate(lines, 1) for ph in FIRST_SPECIES if ph in line]
+        if not trovati:
+            continue
+        # Di una skill rinominata non si sa quale fosse: e' quella con piu' righe in comune. Un'unione
+        # di tutte farebbe passare per copia una riga dell'istanza uguale a un'altra skill.
+        righe_tpl, in_comune = [], 0
+        proprie = {r.strip() for r in lines}
+        for c in controparti(tpl, rel):
+            try:
+                with open(c, encoding="utf-8") as fh:
+                    candidate = fh.read().splitlines()
+            except (OSError, UnicodeDecodeError):
+                continue
+            quante = len(proprie & {r.strip() for r in candidate})
+            if quante > in_comune:
+                righe_tpl, in_comune = candidate, quante
+        uguali = {r.strip() for r in righe_tpl}
+        gruppi = {}
+        for n, ph in trovati:
+            if lines[n - 1].strip() in uguali:
+                gruppi.setdefault(ph, []).append(n)
+        gruppi = {ph: ns for ph, ns in gruppi.items()
+                  if len(ns) > 1 and not sostituito_altrove(ph, righe_tpl, lines)}
+        for n, ph in trovati:
+            # `rel` viene dall'istanza e puo' contenere un newline: stampato
+            # grezzo fabbricherebbe una riga di sommario falsa, che e' la riga da
+            # cui un'istanza legge «0 divergenze» (#153, rilievo della lente 4).
+            if n in gruppi.get(ph, ()):
+                if n == gruppi[ph][0]:
+                    print("PLACEHOLDER?  %s:%d  %s, e alle righe %s: righe uguali a quelle del"
+                          " template, e in questo file non ne trovo una con il segnaposto"
+                          " sostituito (se e' un pattern generico voluto, ignoralo)"
+                          % (una_riga(rel), n, ph, ", ".join(str(x) for x in gruppi[ph][1:])))
                     residui += 1
+                continue
+            print("PLACEHOLDER?  %s:%d  %s (se e' un pattern generico voluto, ignoralo)"
+                  % (una_riga(rel), n, ph))
+            residui += 1
 
     # 5. versione dei documenti derivati. L'elenco NON si scrive qui: un documento derivato
     #    si riconosce dal footer di versione che porta nel TEMPLATE, e chiederlo al template
@@ -1521,14 +1644,39 @@ def main():
         print("Nota: CHANGELOG.md non trovato nel kit: il controllo delle voci ISTANZE"
               " (manuale) non e' stato eseguito.")
     elif manuali:
-        print("Nota: %d voce/i ISTANZE (manuale) nel CHANGELOG del kit (azioni che nessuno"
-              % len(manuali))
-        print("      strumento consegna: una modifica dell'output di uno script, o una")
-        print("      verifica da fare sul tuo clone). Non hanno nessun file dell'istanza da")
-        print("      confrontare, quindi qui non risultano ne' MANCA ne' DIVERGE: leggile a")
-        print("      mano nel CHANGELOG.")
-        for titolo in manuali:
-            print("        - %s" % titolo)
+        segno, guasto = segno_lette(repo)
+        if guasto:
+            print("Nota: %s %s, quindi non dice fin dove hai letto: l'elenco qui sotto e' intero."
+                  % (SEGNO_LETTE, guasto))
+        elif segno is not None and segno not in manuali:
+            print("Nota: %s nomina una voce che questo CHANGELOG non ha (per esempio rinominata, o"
+                  " di un'altra copia del kit): l'elenco qui sotto e' intero." % SEGNO_LETTE)
+        # dal fondo: di due voci con lo stesso nome vale la piu' vecchia, o quella nuova sparirebbe
+        fino = len(manuali) - 1 - manuali[::-1].index(segno) if segno in manuali else len(manuali)
+        nuove, lette = manuali[:fino], len(manuali) - fino
+        if nuove:
+            print("Nota: %d voce/i ISTANZE (manuale) nel CHANGELOG del kit (azioni che nessuno"
+                  % len(nuove))
+            print("      strumento consegna: una modifica dell'output di uno script, o una")
+            print("      verifica da fare sul tuo clone). Non hanno nessun file dell'istanza da")
+            print("      confrontare, quindi qui non risultano ne' MANCA ne' DIVERGE: leggile a")
+            print("      mano nel CHANGELOG.")
+            for titolo in nuove:
+                print("        - %s" % titolo)
+            if lette:
+                print("      Le %d piu' vecchie non sono elencate: %s dice che sono gia' state lette."
+                      % (lette, SEGNO_LETTE))
+            if guasto == SEGNO_NON_REGOLARE:
+                print("      Per segnarle come lette, prima togli %s: il comando scriverebbe"
+                      " attraverso di lui." % SEGNO_LETTE)
+            else:
+                print("      Quando le hai lette, dalla radice di questo repo, e committalo:")
+                # `rm` prima: un `>` da solo scriverebbe attraverso un hard link, fuori dal repo
+                print("        rm -f %s && printf '%%s\\n' %s > %s"
+                      % (SEGNO_LETTE, shlex.quote(nuove[0]), SEGNO_LETTE))
+        else:
+            print("Nota: nessuna voce ISTANZE (manuale) nuova: %s dice che le %d del CHANGELOG del"
+                  " kit sono gia' state lette." % (SEGNO_LETTE, lette))
     sys.exit(1 if problems else 3 if non_eseguiti else 0)
 
 
