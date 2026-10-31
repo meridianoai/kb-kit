@@ -424,7 +424,10 @@ def indici_dichiarati(repo):
     regole, diagnosi = parsa_testo(".index-rules", "".join(r + "\n" for r in righe))
     if diagnosi:
         return None, diagnosi
-    return sorted(set(os.path.normpath(i) for i, _pre, _n in regole)) or ["index.md"], None
+    # `leggi_regole` restituisce le sole righe `pages`: anche un `catalog` dichiara un indice
+    cataloghi = [r.split()[0] for r in righe if r.split()[1:2] == ["catalog"]]
+    return sorted(set(os.path.normpath(i) for i in [r[0] for r in regole] + cataloghi)) \
+        or ["index.md"], None
 
 
 def file_della_passata(versionati, pagina):
@@ -977,8 +980,9 @@ def applica(piano, args, repo):
         for quali, dove in (([], vigenti), (proposte, dopo)):
             regole, diagnosi = regole_del_file(nome, attuali[nome], quali)
             if diagnosi:
-                return rifiuta(["`%s` di questo repo non si legge, quindi il presidio di "
-                                "questa pagina non si puo' calcolare: %s"
+                return rifiuta(["`%s` di questo repo, da solo o con le righe che il piano propone, "
+                                "non si legge, quindi il presidio di questa pagina non si puo' "
+                                "calcolare: %s"
                                 % (nome, una_riga(diagnosi))])
             dove[nome] = presidia(fma, nome, regole, pagina)
 

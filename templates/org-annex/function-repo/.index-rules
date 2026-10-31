@@ -5,43 +5,51 @@
 # NON HO GUARDATO, non 0.
 #
 #   <path-dell-indice>  pages  <prefisso>/...
+#   <path-dell-indice>  catalog  <prefisso>/...      (overlay ritirato: vedi sotto)
 #
 # Segnala i due versi dello stesso arco: una pagina che l'indice non nomina, e una voce
 # dell'indice che nomina una pagina che non esiste.
 #
-# IL PREFISSO NON E' RICORSIVO: `concepts/` seleziona i `.md` versionati di `concepts/` e non
-# quelli di `concepts/sub/`. E' voluto, ed e' la stessa ragione per cui l'overlay LINKA e non
+# IL PREFISSO NON È RICORSIVO: `concepts/` seleziona i `.md` versionati di `concepts/` e non
+# quelli di `concepts/sub/`. È voluto, ed è la stessa ragione per cui l'overlay LINKA e non
 # duplica: gli originali dello strato 0 vivono in `_raw/`, fuori dal grafo, e con un prefisso
 # ricorsivo ognuno di loro diventerebbe una «pagina non in indice» a ogni giro. Per una
 # sottocartella che sia davvero fatta di pagine si dichiara il suo prefisso.
 #
 # SI ESEGUE DOPO IL PRIMO COMMIT, come `refs-audit`: lo strumento chiede a git quali file
 # esistono, quindi su un repo senza commit l'indice dichiarato qui sotto risulta «non un file
-# versionato del repo» e lo strumento esce 1. Non c'e' niente da correggere in quello stato.
+# versionato del repo» e lo strumento esce 1. Non c'è niente da correggere in quello stato.
 #
-# ISTANZIAZIONE: la riga marcata qui sotto si copia come e' - i marcatori sono per
+# ISTANZIAZIONE: la riga marcata qui sotto si copia come è - i marcatori sono per
 # `template-check`, che confronta la riga e ignora il resto del file. Arrivano nella tua copia
 # insieme al file e restano commenti; non sono pretesi, quindi toglierli non cambia niente.
 # All'istanziazione `concepts/` non esiste
 # ancora — le cartelle di pagine nascono col primo ingest — e in quello stato lo strumento
-# stampa `VUOTO` su questo indice e esce 0: un overlay senza pagine non e' un overlay pulito,
-# e' un overlay vuoto, e la riga lo dice invece di lasciar leggere «nessun rilievo» come «ho
+# stampa `VUOTO` su questo indice e esce 0: un overlay senza pagine non è un overlay pulito,
+# è un overlay vuoto, e la riga lo dice invece di lasciar leggere «nessun rilievo» come «ho
 # guardato e va bene».
 #
 # QUANDO NASCE UNA CARTELLA DI PAGINE, il suo prefisso si aggiunge qui. E quello di una
-# cartella che non ha piu' pagine si TOGLIE: finche' la regola non seleziona niente del tutto
-# l'esito e' `VUOTO`, ma appena una sola cartella ha pagine ogni altro prefisso vuoto esce
-# `INUTILE`, una riga per prefisso a ogni giro.
+# cartella che non ha più pagine si TOGLIE, se ne restano altre: appena una sola cartella ha
+# pagine ogni altro prefisso vuoto esce `INUTILE`, una riga per prefisso a ogni giro. Se era
+# l'ultima non è più «non ancora»: è il caso qui sotto.
+#
+# SE IL REPO RITIRA L'OVERLAY, e `index.md` resta il catalogo del curato senza più pagine, la
+# riga marcata qui sotto diventa `index.md  catalog  concepts/`: stesso prefisso, altra direttiva,
+# e un'altra riga `catalog` per ogni altra cartella ritirata. `template-check` la accetta al suo
+# posto e `index-audit` esce `CATALOGO`, oppure `RITIRATA` se una pagina rientra sotto quel
+# prefisso, e `VOCE MORTA` se l'indice ne nomina una che non c'è. Quando un overlay ripaga lo dice
+# la guida del kit.
 #
 # Qui `concepts/` arriva attivo mentre in `.frontmatter-rules` la riga gemella arriva
-# commentata, ed e' voluto: nei due strumenti lo stesso stato — la cartella non c'e' ancora —
-# produce esiti diversi, `VUOTO` qui e `INUTILE` la'. La spiegazione per esteso sta accanto a
+# commentata, ed è voluto: nei due strumenti lo stesso stato — la cartella non c'è ancora —
+# produce esiti diversi, `VUOTO` qui e `INUTILE` là. La spiegazione per esteso sta accanto a
 # quella riga, in `.frontmatter-rules`.
 # kit:normativo
 index.md  pages  concepts/
 # /kit:normativo
 
-# L'UMBRELLA NON HA QUESTO FILE, ed e' voluto: non ha overlay, quindi non ha indice ne' pagine,
-# e li' `index-audit` esce 3 a ragione. Ha invece il proprio `.frontmatter-rules`, perche' una
-# `SKILL.md` senza `name` ce l'ha anche lui. Se ti sembra un'asimmetria da correggere, e' la
+# L'UMBRELLA NON HA QUESTO FILE, ed è voluto: non ha overlay, quindi non ha indice né pagine,
+# e lì `index-audit` esce 3 a ragione. Ha invece il proprio `.frontmatter-rules`, perché una
+# `SKILL.md` senza `name` ce l'ha anche lui. Se ti sembra un'asimmetria da correggere, è la
 # differenza fra i due repo, non una svista.

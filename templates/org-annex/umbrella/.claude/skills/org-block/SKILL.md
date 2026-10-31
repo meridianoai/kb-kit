@@ -65,7 +65,9 @@ leggono:
   perimetro a zero — nessun file preso da nessuna regola — è un giro che non ha guardato niente
   e che l'exit code non distingue da un repo a posto.
 - **`VUOTO` su un indice** è un overlay inizializzato e mai popolato: uscita 0, stato legittimo,
-  e resta scritto perché «nessun rilievo» non si legga come «ho guardato e va bene».
+  e resta scritto perché «nessun rilievo» non si legga come «ho guardato e va bene». **`CATALOGO`**
+  è un overlay ritirato e dichiarato tale: uscita 0, e `RITIRATA` è il rilievo di una pagina
+  rientrata sotto un prefisso ritirato.
 - **`deixis-audit` su un function repo appena nato esce 3**, e non è un difetto: uno strato
   curato in chiaro non ce l'ha ancora. Diventa 0 quando dichiari la prima area, e un'area si
   dichiara **dopo** la passata sull'esistente — uno standard non blocca su un corpus che lo

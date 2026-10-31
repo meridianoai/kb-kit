@@ -108,8 +108,9 @@ unità di materiale con quella del giro precedente e passa al modello solo ciò 
 cambiato. *Dove vive nel kit*: `ingestion/references/pipeline-contract.md`.
 
 **overlay** — lo strato 2 di un repo: `index.md`, `log.md` e le pagine di entità e concetto. È
-l'unico strato in cui gli agenti scrivono da soli, e **linka invece di duplicare**. *Dove vive nel
-kit*: `templates/org-annex/umbrella/README.md`, e `docs/model.md`.
+l'unico strato in cui gli agenti scrivono da soli, e **linka invece di duplicare**. Un overlay si
+può **ritirare**: restano `index.md` come catalogo del curato e `log.md`, e le pagine no. *Dove vive
+nel kit*: `templates/org-annex/umbrella/README.md`, e `docs/model.md`.
 
 **profilo** (vault / embedding) — la convenzione con cui un repo tiene il proprio overlay. **Vault**
 è quello che i template di questo kit istanziano, per repo letti da persone e da agenti a riga di

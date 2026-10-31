@@ -256,6 +256,18 @@ def norm_ws(s):
     return " ".join(s.split())
 
 
+def forma_catalogo(riga):
+    """La riga `<indice> catalog <prefissi>` che in `.index-rules` prende il posto della riga
+    `<indice> pages <prefissi>` del kit, o None. E' lo stato «overlay ritirato», che
+    `index-audit` legge e controlla: l'istanza non deve scegliere fra dichiarare una cartella
+    che non esiste e un DIVERGE a ogni giro (#564). Vale per la stessa riga e gli stessi
+    prefissi, cosi' la divergenza resta visibile per tutto il resto."""
+    campi = riga.split()
+    if len(campi) < 3 or campi[1] != "pages":
+        return None
+    return " ".join([campi[0], "catalog"] + campi[2:])
+
+
 def _riga_regola(s):
     """Una riga di un file di regole ridotta a cio' che il suo parser ne legge: senza il
     commento in coda e con lo spazio interno normalizzato.
@@ -1052,6 +1064,8 @@ def main():
             else:
                 atteso = _riga_regola(riga)
                 manca = bool(atteso) and atteso not in righe_ist
+                if manca and base == ".index-rules":
+                    manca = forma_catalogo(atteso) not in righe_ist
             if manca:
                 print("DIVERGE  %s: manca la riga %r" % (rel, riga))
                 problems += 1

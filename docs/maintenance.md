@@ -123,9 +123,10 @@ elenco sembra lavoro arretrato anche quando non lo è.
 legittimamente dov'è senza che nessun documento curato la riassuma: depositare è una cosa,
 affermare è un'altra, e `docs/curation.md` apre proprio da lì.
 
-**Due stati che sembrano difetti e sono giusti**: `VUOTO` su un indice appena nato, e l'uscita 3
+**Tre stati che sembrano difetti e sono giusti**: `VUOTO` su un indice appena nato, `CATALOGO` su
+un overlay ritirato e dichiarato tale, e l'uscita 3
 di `deixis-audit` su un function repo appena istanziato, dove uno strato curato in chiaro quel
-repo non ce l'ha. `docs/curation.md`, passo 7, dice perché.
+repo non ce l'ha. `docs/curation.md`, passi 4 e 7, dice perché.
 
 **Un `3` altrove è invece un no**, e non un pass: dice che il file di regole manca, o che c'è e
 non dichiara nessuna regola, cioè che non è stato guardato niente.

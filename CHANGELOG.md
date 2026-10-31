@@ -14,6 +14,36 @@ come si verifica di essere arrivati.
 **Questo file parte dal primo rilascio di questo repository**, e non è una perdita: quello che è
 successo prima è già dentro i file che hai in mano. Le versioni sono quelle di `.kb-kit-source`,
 non le date di lavorazione del kit.
+## 2026-10-31 (centotrentunesimo giro: un function repo in più, e un overlay che si può ritirare)
+### Un overlay ritirato ha uno stato suo
+
+**ISTANZE.** In `.claude/rules/repo-declarations.md` del function repo il blocco normativo è
+cambiato, e `scripts/template-check <repo> --template function-repo` esce `MANCA BLOCCO` finché non
+lo riporti. Fuori dai blocchi sono cambiati il commento di `.index-rules` del function repo e la
+lista «Come si leggono» in `.claude/skills/org-block/SKILL.md` dell'umbrella: nessuno strumento lo
+segnala, e non sono da riportare per forza.
+
+Se un repo ha tolto le pagine e tiene `index.md` come catalogo del curato, in `.index-rules` la
+riga `index.md  pages  concepts/` può diventare `index.md  catalog  concepts/`. `index-audit` esce
+`CATALOGO` con codice 0 invece di `VUOTO`, `RITIRATA` con codice 1 se una pagina rientra sotto
+quel prefisso, e `VOCE MORTA` se l'indice ne nomina una che non c'è; `template-check` accetta quella
+riga al posto dell'altra. Chi non la usa non vede nessuna differenza. Quando un overlay ripaga, e i
+gesti del ritiro, li dice `docs/model.md`.
+
+### Passare materiale fra due funzioni
+
+**ISTANZE (manuale)**: non c'è niente da rifare. `docs/organization.md` ha una sezione nuova,
+«Passare materiale da una funzione all'altra: l'esperienza di un'istanza»: è una guida, con le sue
+misure e ciò che non ha retto, e nessuno strumento la verifica.
+
+### Un function repo in più, su un'istanza che esiste
+
+**ISTANZE (manuale)**: non c'è niente da rifare. Da oggi `scripts/setup-instance` con
+`--add-function` costruisce un function repo dentro un umbrella esistente, con lo stesso stato
+atteso della nascita, senza toccare l'umbrella e senza toccare il forge. La procedura sta in
+`templates/org-annex/README.md`, sezione «Un function repo in più, su un'istanza che esiste», e
+nella skill `llm-wiki-setup`.
+
 ## 2026-10-31 (centotrentesimo giro: `template-check` sa fin dove hai letto, e una copia del kit non fa più rumore)
 ### Le voci da leggere a mano si possono segnare come lette
 

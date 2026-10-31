@@ -3,6 +3,7 @@
 persona ha letto, e che si ferma invece di decidere.
 
   setup-instance <manifest.json> <destinazione> [--apply] [--kit <clone del kit>]
+  setup-instance <manifest.json> <umbrella esistente> --add-function [--apply] [--kit <clone>]
 
 Senza `--apply` stampa il piano - quali repo, con quali valori, e cosa resta a una persona -
 e non scrive niente. Con `--apply` costruisce l'albero: l'umbrella nella destinazione e un
@@ -79,6 +80,23 @@ come residuo del template o verrebbe espanso in silenzio. I nomi di funzione `me
 sono riservati: il primo e' l'umbrella, il secondo e' la cartella degli hook, e un function
 repo con quel nome finirebbe dentro di lei (misurato: l'umbrella usciva senza `hooks/`).
 `key_holder` non esiste: al primo stadio nessuna chiave e' concessa, e il README lo dice.
+
+## Un function repo in piu' su un'istanza che esiste (`--add-function`, #603)
+
+La destinazione e' l'umbrella e il manifest ha la stessa forma, con UNA voce in `functions`: il
+repo nasce in `<umbrella>/<name>` con gli stessi commit, gli stessi hook e lo stesso stato atteso.
+`roles`, `profile` e `kind` si rifiutano, perche' descrivono l'umbrella e qui non avrebbero nessun
+effetto. `github_org` si confronta con `origin` dell'umbrella, e non combaciare esce 2: finirebbe
+nei file del repo nuovo senza che niente lo dica. Il piano dice quando quel confronto non si e'
+potuto fare (nessun `origin`), e quando slug o path non trovano riscontro nell'umbrella: li' un
+umbrella scritto a mano puo' divergere a ragione, quindi e' una nota da leggere e non un rifiuto.
+
+**L'umbrella non si tocca.** E' un repo in esercizio, con il suo branch, il suo gate e magari una
+sessione aperta dentro: la coda stampa le righe da aggiungere, misurando che cosa manca (la riga
+del `.gitignore`, la voce di `triage.json`, gli altri file che nominano i function repo). Finche'
+la riga del `.gitignore` non e' committata l'umbrella resta sporco, e il suo gate non parte. Le
+label si stampano senza `-f`: sovrascriverebbe le glosse di quelle che esistono gia'. La skill di
+blocco non si collega al repo nuovo: ci arriva dalla voce che il suo `CLAUDE.md` gia' porta.
 
 ## Le quattro condizioni in cui si ferma e stampa, invece di decidere
 
@@ -182,6 +200,12 @@ class Fermo(Exception):
 def una_riga(testo):
     return CTRL.sub(lambda m: ("\\x%02x" % ord(m.group())) if ord(m.group()) <= 0xFF
                     else ("\\u%04x" % ord(m.group())), testo.replace("\\", "\\\\"))
+
+
+LABEL = (("needs-answer", "aspetta una risposta da chi è assegnato"),
+         ("needs-decision", "aspetta una decisione, e non è di chi l'ha aperta"),
+         ("blocked-upstream", "aspetta qualcosa che deve muoversi fuori da qui"),
+         ("blocking", "aspetta una risposta, e intanto un lavoro è fermo"))
 
 
 def esci_uso(messaggio):
@@ -305,6 +329,7 @@ def leggi_manifest(path):
         "tier": _stringa(m, "tier") if "tier" in m else "private",
         "visibility": _stringa(m, "visibility") if "visibility" in m else "private",
         "kind": _stringa(m, "kind") if "kind" in m else "company",
+        "dichiarate": set(m),
     }
     if cfg["commit_signature"] not in ("richiesta", "non richiesta"):
         esci_uso("`commit_signature` vale «richiesta» o «non richiesta», non %r"
@@ -934,6 +959,18 @@ def stampa_piano(cfg, dest, kit, n_umb, n_fun, hooks):
     print("Il forge non si tocca: i comandi escono in coda, uno per riga.")
 
 
+def stampa_label(gh, nome, forza):
+    for l, d in LABEL:
+        print("   gh label create %s -R %s/%s%s -d %s"
+              % (l, gh, nome, " -f" if forza else "", shlex.quote(d)))
+
+
+def stampa_verifica_label(gh, nome):
+    print("   gh label list -R %s/%s --limit 100 --json name --jq '[.[].name | select(. == "
+          "\"needs-answer\" or . == \"needs-decision\" or . == \"blocked-upstream\" or . == "
+          "\"blocking\")] | length'" % (gh, nome))
+
+
 def stampa_coda(cfg, dest):
     gh = cfg["github_org"]
     vis = "--private" if cfg["visibility"] == "private" else "--public"
@@ -946,19 +983,12 @@ def stampa_coda(cfg, dest):
         print("   gh repo create %s/%s %s --source=%s --remote=origin --push"
               % (gh, nome, vis, shlex.quote(radice)))
     print("   Le quattro label di stato, su ogni repo (nascono senza, e non si propagano):")
-    label = (("needs-answer", "aspetta una risposta da chi è assegnato"),
-             ("needs-decision", "aspetta una decisione, e non è di chi l'ha aperta"),
-             ("blocked-upstream", "aspetta qualcosa che deve muoversi fuori da qui"),
-             ("blocking", "aspetta una risposta, e intanto un lavoro è fermo"))
     for nome, _ in repi:
-        for l, d in label:
-            print("   gh label create %s -R %s/%s -f -d %s" % (l, gh, nome, shlex.quote(d)))
+        stampa_label(gh, nome, True)
     print("   La verifica, filtrata sui quattro nomi (perche' il forge")
     print("   ne crea altre di suo): deve stampare 4 per ogni repo.")
     for nome, _ in repi:
-        print("   gh label list -R %s/%s --limit 100 --json name --jq '[.[].name | select(. == "
-              "\"needs-answer\" or . == \"needs-decision\" or . == \"blocked-upstream\" or . == "
-              "\"blocking\")] | length'" % (gh, nome))
+        stampa_verifica_label(gh, nome)
     print("2. La protezione di `main` sul forge, se il piano lo permette: su un'organizzazione")
     print("   gratuita con repo privati risponde 403, e allora vale il solo guard per-clone che")
     print("   questo strumento ha gia' installato (install-main-guard).")
@@ -976,12 +1006,163 @@ def stampa_coda(cfg, dest):
     print("   sessione aperta in %s, come le regole spedite prescrivono." % una_riga(dest))
 
 
+# --- un function repo in piu' su un'istanza che esiste ---------------------------------------
+
+def controlla_umbrella(cfg, dest):
+    """Si ferma, senza scrivere, se la destinazione non e' l'umbrella che il manifest descrive."""
+    if len(cfg["functions"]) != 1:
+        esci_uso("--add-function vuole UNA voce in `functions`, non %d" % len(cfg["functions"]))
+    inutili = sorted(cfg["dichiarate"] & {"roles", "profile", "kind"})
+    if inutili:
+        esci_uso("--add-function: %s descrive l'umbrella, che qui non si tocca: togli la chiave"
+                 % ", ".join("`%s`" % k for k in inutili))
+    r = g(dest, "rev-parse", "--show-toplevel") if os.path.isdir(dest) else None
+    if r is None or r.returncode != 0 \
+            or os.path.realpath(r.stdout.strip()) != os.path.realpath(dest):
+        esci_uso("--add-function vuole la radice dell'umbrella esistente: %s non e' la radice di "
+                 "un repo git" % una_riga(dest))
+    if not g(dest, "ls-files", "--", "access-matrix.md").stdout.strip():
+        esci_uso("%s non versiona `access-matrix.md`: non e' un umbrella" % una_riga(dest))
+    r = g(dest, "remote", "get-url", "origin")
+    if r.returncode == 0 and not re.search(r"[:/]%s/" % re.escape(cfg["github_org"]),
+                                           r.stdout.strip(), re.I):
+        esci_uso("`github_org` vale %s, e `origin` dell'umbrella non e' sotto quel nome: %s"
+                 % (cfg["github_org"], una_riga(r.stdout.strip())))
+    radice = os.path.join(dest, cfg["functions"][0]["name"])
+    if os.path.islink(radice):
+        esci_uso("%s e' un link: il repo nascerebbe fuori dall'umbrella" % una_riga(radice))
+    if os.path.lexists(radice) and (not os.path.isdir(radice) or os.listdir(radice)):
+        esci_uso("%s esiste e non e' vuota: questo modo costruisce un repo nuovo, non ne "
+                 "aggiorna uno" % una_riga(radice))
+    if g(dest, "ls-files", "--", cfg["functions"][0]["name"]).stdout.strip():
+        esci_uso("l'umbrella versiona gia' dei file sotto %s: un clone annidato li coprirebbe"
+                 % una_riga(cfg["functions"][0]["name"]))
+    return radice
+
+
+def note_sull_umbrella(cfg, dest):
+    """I confronti che il piano deve dire: quello che non si e' fatto, e quello che non torna."""
+    if g(dest, "remote", "get-url", "origin").returncode != 0:
+        print("Nota: l'umbrella non ha `origin`, quindi `github_org` non si e' potuto confrontare: "
+              "rileggilo.")
+    if not os.path.isdir(os.path.join(dest, ".claude", "skills", "%s-block" % cfg["org"])):
+        print("Nota: l'umbrella non ha la skill `%s-block`: controlla che `org` sia lo slug di "
+              "questa istanza." % cfg["org"])
+    if os.path.realpath(os.path.expanduser(cfg["path_umbrella"])) != os.path.realpath(dest):
+        print("Nota: `path_umbrella` vale %s e la destinazione e' un'altra: su un nodo diverso dal "
+              "primario e' normale, altrimenti finisce sbagliato nei file."
+              % una_riga(cfg["path_umbrella"]))
+
+
+def voce_di_triage(dest, nome):
+    """(riga JSON da aggiungere a `repos`, nota), con le convenzioni della prima voce che c'e'.
+    Riga None se il manifest non c'e' o non si legge: la nota dice quale dei due."""
+    path = os.path.join(dest, "triage.json")
+    if not os.path.lexists(path):
+        return None, "`triage.json` non c'e' nell'umbrella: se l'istanza lo tiene altrove, va " \
+                     "aggiunta li' una voce, o il triage non vede il repo nuovo."
+    try:
+        with io.open(path, encoding="utf-8") as fh:
+            voci = json.load(fh)["repos"]
+        primo = voci[0] if voci else {}
+    except (OSError, ValueError, KeyError, IndexError, TypeError) as e:
+        return None, "`triage.json` non si legge (%s): la voce del repo nuovo va scritta a " \
+                     "mano, o il triage non lo vede." % e.__class__.__name__
+    voce = {"name": nome, "path": nome, "curated": []}
+    prese = [k for k in ("agent_writable", "branch", "journal")
+             if isinstance(primo, dict) and k in primo]
+    for k in prese:
+        voce[k] = primo[k]
+    return json.dumps(voce, ensure_ascii=False), "`curated` resta vuota finche' non nasce il " \
+        "curato; %s." % ("%s vengono dalla prima voce del file, e si rileggono" % ", ".join(prese)
+                         if prese else "il file non ha una voce da cui prendere le altre chiavi")
+
+
+def direttivi_sopra(dest):
+    """I file direttivi fra il genitore dell'umbrella e la radice: non sono dell'org."""
+    trovati = []
+    d = os.path.dirname(os.path.realpath(dest))
+    while True:
+        for f in ("CLAUDE.md", "CLAUDE.local.md"):
+            if os.path.isfile(os.path.join(d, f)):
+                trovati.append(os.path.join(d, f))
+        if d == os.path.dirname(d):
+            return trovati
+        d = os.path.dirname(d)
+
+
+def stampa_coda_aggiunta(cfg, dest, radice):
+    gh, f = cfg["github_org"], cfg["functions"][0]
+    nome = f["name"]
+    print("\n== cosa resta, e tocca a una persona ==")
+    print("1. L'umbrella, sul suo branch e con il suo gate: qui non e' stato toccato.")
+    regola = g(dest, "check-ignore", "-v", nome + "/")
+    if regola.returncode == 0 and regola.stdout.startswith(".gitignore:") \
+            and g(dest, "diff", "--quiet", "HEAD", "--", ".gitignore").returncode == 0:
+        print("   `.gitignore`: `%s/` e' gia' ignorata da una riga committata, niente da "
+              "aggiungere." % nome)
+    else:
+        print("   `.gitignore`: aggiungi `%s/`. Finche' non e' committata l'umbrella resta sporco "
+              "e il suo gate non parte." % nome)
+    print("   `README.md`, tabella dei repo:")
+    print("     | `kb-%s` | `%s/%s/` | %s | %s | git-crypt dichiarato (domini + segreti), non "
+          "acceso |" % (nome, cfg["path_umbrella"], nome, f["audience"], f["description"]))
+    print("   `access-matrix.md`: la colonna `kb-%s`, con un valore per ogni ruolo." % nome)
+    voce, nota = voce_di_triage(dest, nome)
+    if voce:
+        print("   `triage.json`, in `repos`, o il triage non vede il repo: %s" % voce)
+    print("   %s" % nota)
+    fratelli = sorted(d for d in os.listdir(dest) if d != nome
+                      and os.path.exists(os.path.join(dest, d, ".git")))
+    if fratelli:
+        termini = []
+        for d in fratelli:
+            termini += ["-e", "kb-" + d]
+        file_ = g(dest, "grep", "-l", "-F", *termini).stdout.splitlines()
+        print("   Gli altri file che nominano i function repo, da rileggere: %s."
+              % (", ".join("`%s`" % x for x in file_) or "nessuno"))
+        print("   Nei repo accanto (%s) rileggi il «Non copre» del `CLAUDE.md`: se una cosa adesso "
+              "sta qui, va detto." % ", ".join(fratelli))
+    else:
+        print("   Nessun function repo accanto a questo sul disco, quindi nessuna ricerca dei "
+              "file che li nominano: falla a mano.")
+    print("2. Il forge, SOLO dopo aver riletto il repo: un comando per riga.")
+    print("   gh repo create %s/kb-%s %s --source=%s --remote=origin --push"
+          % (gh, nome, "--private" if cfg["visibility"] == "private" else "--public",
+             shlex.quote(radice)))
+    print("   Le quattro label di stato, senza `-f`: se l'istanza si e' scritta glosse sue, usa "
+          "quelle (`gh label list -R %s/kb-meta`)." % gh)
+    stampa_label(gh, "kb-" + nome, False)
+    print("   La verifica, che deve stampare 4:")
+    stampa_verifica_label(gh, "kb-" + nome)
+    print("   Il resto che l'istanza fa per ogni repo (la protezione di `main` sul forge, il "
+          "Project dell'org) lo sa lei: qui non e' scritto.")
+    sopra = direttivi_sopra(dest)
+    if sopra:
+        print("3. Su questo nodo, una sessione aperta nel repo carica anche file direttivi che "
+              "non sono dell'org. Per escluderli, in `.claude/settings.local.json` del clone:")
+        print("     %s" % json.dumps({"claudeMdExcludes": sopra}, ensure_ascii=False))
+        print("   e il file resta fuori da git solo su questo clone:")
+        print("     echo .claude/settings.local.json >> %s"
+              % shlex.quote(os.path.join(radice, ".git", "info", "exclude")))
+    else:
+        print("3. Nessun file direttivo sopra l'umbrella su questo nodo: niente da escludere.")
+    print("4. La cifratura non e' accesa. Se questo repo deve tenere qualcosa da proteggere, "
+          "secondo stadio: `git-crypt init` e un `add-gpg-user` per ogni key holder che "
+          "`access-matrix.md` gli assegna, nello stesso passaggio e prima del primo segreto.")
+    print("5. La sessione cambia cartella: il lavoro su questo repo si fa da una sessione aperta "
+          "in %s." % una_riga(radice))
+
+
 def main():
     sys.stdout.reconfigure(errors="backslashreplace")
     args = sys.argv[1:]
     apply = "--apply" in args
     if apply:
         args.remove("--apply")
+    aggiunta = "--add-function" in args
+    if aggiunta:
+        args.remove("--add-function")
     kit = None
     if "--kit" in args:
         i = args.index("--kit")
@@ -990,12 +1171,16 @@ def main():
         kit = args[i + 1]
         del args[i:i + 2]
     if len(args) != 2:
-        esci_uso("uso: setup-instance <manifest.json> <destinazione> [--apply] [--kit <clone>]")
+        esci_uso("uso: setup-instance <manifest.json> <destinazione> [--add-function] [--apply] "
+                 "[--kit <clone>]")
     manifest, dest = args
     cfg = leggi_manifest(manifest)
-    if os.path.exists(dest) and (not os.path.isdir(dest) or os.listdir(dest)):
+    if aggiunta:
+        radice_nuova = controlla_umbrella(cfg, dest)
+    elif os.path.exists(dest) and (not os.path.isdir(dest) or os.listdir(dest)):
         esci_uso("la destinazione %s esiste e non e' vuota: questo strumento costruisce da "
-                 "zero e non aggiorna" % una_riga(dest))
+                 "zero e non aggiorna (per un function repo in piu' su un umbrella che esiste: "
+                 "--add-function)" % una_riga(dest))
     kit = os.path.realpath(kit or os.path.dirname(QUI))
     tc = modulo("template-check", kit)
     tpl_umb = os.path.join(kit, "templates", "org-annex", "umbrella")
@@ -1020,17 +1205,18 @@ def main():
         return o
     try:
         resi = {}
-        orig_umb = originali(tpl_umb, files_umb)
-        reso = rendi_umbrella(cfg, tpl_umb, files_umb)
-        for rel, t in list(reso.items()):
-            src = rel
-            if rel == "community-profile.md":
-                src = "company-profile.md"
-            elif rel.startswith(".claude/skills/%s-block/" % cfg["org"]):
-                src = ".claude/skills/org-block/SKILL.md"
-            if isinstance(t, str) and rel.endswith(".md"):
-                reso[rel] = ricomponi(t, orig_umb[src], "umbrella/" + rel)
-        resi[dest] = (reso, orig_umb)
+        if not aggiunta:
+            orig_umb = originali(tpl_umb, files_umb)
+            reso = rendi_umbrella(cfg, tpl_umb, files_umb)
+            for rel, t in list(reso.items()):
+                src = rel
+                if rel == "community-profile.md":
+                    src = "company-profile.md"
+                elif rel.startswith(".claude/skills/%s-block/" % cfg["org"]):
+                    src = ".claude/skills/org-block/SKILL.md"
+                if isinstance(t, str) and rel.endswith(".md"):
+                    reso[rel] = ricomponi(t, orig_umb[src], "umbrella/" + rel)
+            resi[dest] = (reso, orig_umb)
         orig_fun = originali(tpl_fun, files_fun)
         for f in cfg["functions"]:
             reso = rendi_function_repo(cfg, f, tpl_fun, files_fun)
@@ -1052,11 +1238,22 @@ def main():
         print("setup-instance: FERMO, niente scritto. %s" % e)
         sys.exit(1)
 
-    n_umb = len(resi[dest][0])
+    coda = (lambda: stampa_coda_aggiunta(cfg, dest, radice_nuova)) if aggiunta \
+        else (lambda: stampa_coda(cfg, dest))
     n_fun = len(resi[os.path.join(dest, cfg["functions"][0]["name"])][0])
-    stampa_piano(cfg, dest, kit, n_umb, n_fun, hooks)
+    if aggiunta:
+        f = cfg["functions"][0]
+        print("== setup-instance: un function repo in piu' in %s ==" % una_riga(dest))
+        print("kb-%s: %s; content owner: %s; %d file; tier: %s; repo sul forge: %s; data: %s"
+              % (f["name"], f["description"], f["content_owner"], n_fun, cfg["tier"],
+                 cfg["visibility"], cfg["date"]))
+        print("org: %s (slug `%s`, sul forge `%s`); nodo primario %s; l'umbrella non si tocca."
+              % (cfg["org_name"], cfg["org"], cfg["github_org"], cfg["primary_node"]))
+        note_sull_umbrella(cfg, dest)
+    else:
+        stampa_piano(cfg, dest, kit, len(resi[dest][0]), n_fun, hooks)
     if not apply:
-        stampa_coda(cfg, dest)
+        coda()
         print("\n(piano: niente scritto. Con --apply costruisce.)")
         return 0
 
@@ -1109,8 +1306,9 @@ def main():
               "lo stato e' sopra. I comandi per il forge non escono finche' non e' ripar"
               "ato." % problemi)
         sys.exit(1)
-    stampa_coda(cfg, dest)
-    print("\nsetup-instance: costruito in %s, nello stato atteso." % una_riga(dest))
+    coda()
+    print("\nsetup-instance: costruito in %s, nello stato atteso."
+          % una_riga(radice_nuova if aggiunta else dest))
     return 0
 
 

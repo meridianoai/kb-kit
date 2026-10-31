@@ -139,6 +139,36 @@ l'overlay attende il primo ingest, e i domini che nessuno ha indicizzato ci comp
 marcatore letterale `(non ancora indicizzato)`. Diventa un problema quando lo strato 0 si riempie
 e l'indice resta fermo, ed è la domanda a cui risponde `docs/curation.md`.
 
+## Quando un overlay ripaga, e quando si ritira
+
+Il criterio è l'esperienza di un'istanza sola, e va letto così: non è una regola.
+
+**Un overlay ripaga quando le fonti da attraversare sono tante e il curato è distribuito su molti
+documenti**: lì la sintesi per concetto delle prove sparse fra lotti diversi non la fa nessun altro.
+**Non ripaga quando il curato è un nucleo unico**, con identificativi stabili e la fonte dichiarata
+per riga: una pagina per concetto, il legame fra affermazione e fonte e un catalogo da cui partire
+ci sono già. Con un prodotto che cambia ogni settimana un overlay accanto a quel nucleo ne duplica
+la funzione e invecchia allo stesso ritmo.
+
+**Un overlay non mantenuto è peggio di nessun overlay.** Chi parte dall'indice legge al presente
+uno stato superato: nell'istanza misurata, sospeso l'ingest per costo, le pagine sono diventate la
+fonte di ambiguità più grossa del repo. Ciò che si perde togliendole è la sintesi per concetto, che
+serve soprattutto sulle entità, clienti e persone: lì una pagina per entità nel curato fa lo stesso
+lavoro.
+
+**Ritirarlo è uno stato dichiarato, e i gesti sono quattro.** Si tolgono le pagine. In `.index-rules`
+la riga `index.md  pages  concepts/` diventa `index.md  catalog  concepts/`, con una riga `catalog`
+per ogni altra cartella ritirata. In `.frontmatter-rules` si tolgono le righe di quelle cartelle, che
+altrimenti escono `INUTILE`. Nel `CLAUDE.md` del repo, e nella testa di `index.md`, si dice che
+l'indice è un catalogo e che lì non si scrivono più pagine: quel testo manda ancora gli agenti a
+crearle, e ogni pagina nuova sarebbe un rilievo.
+
+`index-audit` esce `CATALOGO` con codice 0; `RITIRATA` con codice 1 se una pagina rientra direttamente
+sotto un prefisso ritirato; `VOCE MORTA` se l'indice ne nomina una che non c'è. Legge una
+dichiarazione, e non può sapere se il ritiro sia stato fatto davvero. `template-check` accetta quelle
+righe al posto della riga del kit. `ingest-audit` del ritiro non sa niente: le pendenze che elenca lì
+non sono lavoro da fare.
+
 ## L'interrogazione con provenienza non è costruita
 
 Questo kit **non porta** un motore che risponda a una domanda citando le note da cui la risposta

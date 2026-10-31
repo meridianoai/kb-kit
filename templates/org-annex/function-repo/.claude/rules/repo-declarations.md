@@ -95,13 +95,17 @@ appena istanziato uscirebbe 1. Toglilo dopo aver messo in `index.md` una data ve
 del commit con cui lo togli. Sui tuoi documenti curati la riga la scrivi tu, ed è la stessa
 forma.
 
-**Le tre condizioni dell'overlay danno tre esiti diversi, e vanno riconosciuti prima di leggere
-un verdetto.** Un overlay **popolato** produce il controllo vero, cioè zero o le pagine orfane e
+**Le quattro condizioni dell'overlay danno quattro esiti diversi, e vanno riconosciuti prima di
+leggere un verdetto.** Un overlay **popolato** produce il controllo vero, cioè zero o le pagine orfane e
 le voci morte che ci sono. Un overlay **inizializzato e vuoto** — `index.md` e `log.md` ci sono,
 nessuna pagina è ancora nata — produce `VUOTO` e uscita 0: è uno stato legittimo, e la riga
 esiste perché «nessun rilievo» non si legga come «ho guardato e va bene». Un repo **senza
 overlay** non ha `.index-rules` affatto, e l'uscita 3 lì è la risposta giusta, non un guasto da
-sistemare.
+sistemare. Un overlay **ritirato** — le pagine sono state tolte, `index.md` resta il catalogo del
+curato — dichiara `index.md  catalog  concepts/` al posto della riga del kit: esce `CATALOGO` e
+uscita 0, `RITIRATA` con uscita 1 se una pagina rientra sotto quel prefisso e `VOCE MORTA` se
+l'indice ne nomina una che non c'è. `template-check` la accetta al posto della riga `pages`, con
+una riga `catalog` per prefisso.
 
 **Una cartella di pagine si dichiara quando nasce, non prima.** `concepts/`, `people/` e
 `orgs/` si creano col primo ingest, e dichiararle prima costa una riga di rumore a ogni giro:
@@ -109,7 +113,8 @@ in `.frontmatter-rules` un glob che non combacia con nessun file versionato esce
 `.index-rules` esce `INUTILE` un prefisso vuoto **accanto a uno che pagine ne ha**, mentre se a
 non selezionare niente è la regola intera l'esito è `VUOTO`, che è lo stato e non un rilievo. Un
 controllo appena prescritto che comincia stampando rumore è un controllo che qualcuno spegnerà.
-Vale nei due versi: il prefisso di una cartella che si è svuotata si toglie.
+Vale nei due versi: il prefisso di una cartella che si è svuotata si toglie, e se era l'ultima
+l'overlay è ritirato, e il prefisso passa alla riga `catalog`.
 
 **Nel `.frontmatter-rules` la barra iniziale non è un vezzo.** Il glob ha la sintassi di
 `.gitignore`, dove un pattern senza barra combacia col **nome** del file a qualunque

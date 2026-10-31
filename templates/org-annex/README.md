@@ -543,6 +543,28 @@ capo.
    versione da cui deriva, e il `CHANGELOG.md` del kit dice cosa e' cambiato in mezzo. Audit periodico dell'overlay: `scripts/ingest-audit`;
    riferimenti non risolvibili: `scripts/refs-audit`.
 
+## Un function repo in più, su un'istanza che esiste
+
+Le condizioni per aprirlo sono quelle di «Quante case servono». Il gesto non è copiare il template:
+ciò che si dimentica non dà nessun segnale. Dalla skill `llm-wiki-setup`, o a mano con un manifest
+della stessa forma e **una** voce in `functions`:
+
+```sh
+python3 <kit>/scripts/setup-instance manifest.json <umbrella> --add-function           # il piano
+python3 <kit>/scripts/setup-instance manifest.json <umbrella> --add-function --apply
+```
+
+Il repo nasce in `<umbrella>/<funzione>` con gli stessi due commit, gli stessi hook e i sei strumenti
+nello stato atteso della nascita. **L'umbrella e i repo accanto non si toccano**: la coda stampa le
+righe da aggiungere nell'umbrella, misurando che cosa manca (`.gitignore`, tabella del `README.md`,
+colonna di `access-matrix.md`, voce di `triage.json`, altri file che nominano i function repo), poi
+i comandi per il forge. Le label si creano **senza `-f`**, che sovrascriverebbe le glosse di quelle
+che esistono già. Restano dell'istanza, e qui non sono scritti: il Project dell'org, il testo delle
+glosse, il ruleset di partenza.
+
+**Finché la riga del `.gitignore` non è committata l'umbrella resta sporco, e il suo gate non
+parte.**
+
 ## Quale profilo per il function repo: vault o embedding
 
 Questo template istanzia il profilo **vault** (ADR 0003, Decisione 2): overlay a tier-root

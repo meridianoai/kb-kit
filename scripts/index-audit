@@ -36,6 +36,41 @@ Una riga per regola, `#` commento (a inizio riga o preceduto da spazio):
 
     index.md  pages  concepts/ people/ orgs/
 
+o, su un overlay ritirato:
+
+    index.md  catalog  concepts/
+
+## `catalog`: l'overlay ritirato, che non e' un overlay vuoto (#564)
+
+Un repo puo' togliere le pagine e tenere `index.md` come catalogo del proprio curato. La riga
+`pages` su una cartella sparita dice il falso (`VUOTO` e' «non ancora», qui e' «non piu'»), e
+togliere l'unica riga lascia il file senza regole, cioe' un 3. `<indice>  catalog  <prefisso>/...`
+dichiara quello stato con i prefissi che ha ritirato, e porta i controlli che gli restano:
+
+  - l'indice deve essere leggibile, con le stesse quattro ragioni di una riga `pages`;
+  - direttamente sotto un prefisso ritirato non deve esserci nessuna pagina: la selezione e' la
+    stessa di `pages`, non ricorsiva. `RITIRATA` e' un rilievo: una pagina rientrata li' viene
+    letta come vera da chi parte dall'indice, e nessuna voce la controlla;
+  - l'indice non deve nominare una pagina che non c'e': `VOCE MORTA`, nelle stesse forme di una
+    riga `pages`, compresi i wikilink, che `refs-audit` non guarda. E' il quadro falso che il
+    ritiro doveva togliere;
+  - il prefisso e' obbligatorio e canonico (`./concepts/` esce 2), perche' selezioni qualcosa: un
+    catalogo senza niente da poter smentire sarebbe una riga che zittisce lo strumento.
+
+Quello che lo strumento NON sa e' se l'overlay sia stato ritirato davvero: legge una dichiarazione,
+e `CATALOGO` dice che il repo la fa. Una pagina sotto un prefisso che nessuna riga nomina resta
+fuori perimetro, come con `pages`.
+
+Il termine viene dal testo da cui nasce questo modello, dove l'indice e' «a catalog of everything
+in the wiki» (<https://gist.github.com/karpathy/442a6bf555914893e9891c11519de94f>, consultato il
+2026-10-31), e dal vocabolario del kit, che chiama cosi' `index.md` da sempre: qui nomina l'unica
+funzione che resta. Una riga `pages` sullo stesso indice convive, se i prefissi sono altri: il
+catalogo dichiara che cosa e' stato ritirato, non che il repo non possa presidiare altro. Lo
+stesso prefisso in tutte e due, su qualunque indice, e' una dichiarazione contraddittoria, ed esce 2.
+
+`leggi_regole` restituisce le sole righe `pages`, perche' a `rules-audit` e `curate-page` serve
+sapere quali file sono pagine, e sotto un prefisso ritirato non ce n'e' nessuna.
+
 ## Il prefisso NON e' ricorsivo, e la divergenza da `.frontmatter-rules` e' voluta
 
 `concepts/` seleziona i `.md` versionati di `concepts/`, e NON quelli di `concepts/sub/`.
@@ -216,16 +251,19 @@ ragioni per cui un indice non si legge - dichiarato e non versionato, uscito dal
 link, puntato da un link interno verso un file che versionato non e', o illeggibile su questo
 nodo - e non le mette fra le voci morte, che sono un'altra cosa:
 una voce morta e' un path che l'indice NOMINA, e da un indice non letto non si e' letta nessuna
-voce. **Una deve NON esserlo**: le pagine in perimetro. **Due dicono che una dichiarazione non presidia niente** - i prefissi inutili e
+voce. **Una deve NON esserlo**: le pagine in perimetro, salvo che il file dichiari solo righe `catalog`, dove zero e' lo stato. **Due dicono che una dichiarazione non presidia niente** - i prefissi inutili e
 gli indici vuoti - e non sono rilievi. **La settima e' il numero di indici dichiarati**, che
-non e' un giudizio ma il denominatore: dice su quante regole le altre sei sono calcolate.
+non e' un giudizio ma il denominatore: dice su quante regole le altre sei sono calcolate. Solo se
+il file dichiara un `catalog` la riga porta due cifre in piu': quanti cataloghi, e quante pagine
+ritirate, che devono essere zero. Altrove resta com'e', e chi la legge non deve cambiare niente.
 
 **L'exit code ne conosce meno della riga.** Un prefisso inutile e un overlay vuoto escono `0`
 insieme a un repo pulito, ed e' la specie della #266: chi legge solo l'exit code - cioe' chi usa
 questo comando come guardia in una catena - non ha modo di accorgersene. La riga di riepilogo e'
 la fonte; l'exit code e' un riassunto piu' povero, e lo dichiara qui invece di lasciarlo scoprire.
 
-Exit: 0 pulito, 1 almeno un rilievo, 2 uso, 3 il repo non dichiara niente (NON HO GUARDATO).
+Exit: 0 pulito, 1 almeno un rilievo (`RITIRATA` compresa), 2 uso, 3 il repo non dichiara niente
+(NON HO GUARDATO).
 """
 import os, re, subprocess, sys
 
@@ -490,7 +528,13 @@ def citazioni(testo):
 # ---------------------------------------------------------------- le regole
 
 def leggi_regole(path):
-    """`.index-rules`, una riga per regola: `<indice>  pages  <prefisso>/...`.
+    """Le sole righe `pages` di `.index-rules`: vedi la docstring, sezione `catalog`."""
+    return leggi_righe(path)[0]
+
+
+def leggi_righe(path):
+    """`.index-rules`, una riga per regola: `<indice>  pages|catalog  <prefisso>/...`. Torna
+    (righe `pages`, righe `catalog`).
 
     Un file di regole che non si legge - permessi, byte non UTF-8, un link che non punta a
     niente - e' un errore di CHI CHIAMA e esce 2, non 1: l'uno il contratto lo riserva ai
@@ -506,7 +550,7 @@ def leggi_regole(path):
     except (OSError, UnicodeDecodeError) as e:
         esci_uso("index-audit: `.index-rules` non si legge: %s: %s"
                  % (e.__class__.__name__, una_riga(str(e))))
-    regole = []
+    regole, cataloghi = [], []
     for n, riga in enumerate(righe, 1):
         # Il commento si taglia a inizio riga o dopo uno spazio, come in `.frontmatter-rules`:
         # un `#` attaccato a un token ne fa parte.
@@ -515,12 +559,12 @@ def leggi_regole(path):
         if not campi:
             continue
         if len(campi) < 3:
-            esci_uso("index-audit: .index-rules:%d: servono almeno <indice> pages "
+            esci_uso("index-audit: .index-rules:%d: servono almeno <indice> pages|catalog "
                      "<prefisso>/: %s" % (n, una_riga(riga.strip())))
         indice, direttiva, prefissi = campi[0], campi[1], campi[2:]
-        if direttiva != "pages":
+        if direttiva not in ("pages", "catalog"):
             esci_uso("index-audit: .index-rules:%d: direttiva sconosciuta '%s' "
-                     "(la sola e': pages)" % (n, una_riga(direttiva)))
+                     "(le sole sono: pages, catalog)" % (n, una_riga(direttiva)))
         for pre in prefissi:
             if not pre.endswith("/"):
                 esci_uso("index-audit: .index-rules:%d: un prefisso finisce per `/` e "
@@ -528,8 +572,127 @@ def leggi_regole(path):
             if pre.startswith("/") or ".." in pre.split("/"):
                 esci_uso("index-audit: .index-rules:%d: un prefisso e' relativo alla "
                          "radice del repo e non risale: %s" % (n, una_riga(pre)))
-        regole.append((indice, prefissi, n))
-    return regole
+        (regole if direttiva == "pages" else cataloghi).append((indice, prefissi, n))
+    for indice, prefissi, n in cataloghi:
+        for pre in prefissi:
+            if os.path.normpath(pre) + "/" != pre:
+                esci_uso("index-audit: .index-rules:%d: un prefisso ritirato si scrive in forma "
+                         "canonica, o non seleziona niente: %s" % (n, una_riga(pre)))
+        for _ind_p, pref_p, n_p in regole:
+            comuni = set(prefissi) & {os.path.normpath(x) + "/" for x in pref_p}
+            if comuni:
+                esci_uso("index-audit: .index-rules:%d: `%s` e' ritirato qui e dichiarato di "
+                         "pagine alla riga %d: una delle due e' falsa"
+                         % (n, una_riga(sorted(comuni)[0]), n_p))
+    return regole, cataloghi
+
+
+def leggi_indice(repo, indice, n, versionati_set):
+    """Il testo di un indice dichiarato, o None dopo aver stampato perche' non si e' letto."""
+    indice_norm = os.path.normpath(indice)
+    if indice_norm not in versionati_set:
+        print("RILIEVO .index-rules:%d  l'indice dichiarato non e' un file versionato "
+              "del repo: %s" % (n, una_riga(indice)))
+        return None
+    risolto = risolve_nel_repo(repo, indice_norm)
+    if risolto is None:
+        print("RILIEVO %s  l'indice e' versionato ma esce dal repo attraverso un link: "
+              "quello che si leggerebbe non e' contenuto di questo repo"
+              % una_riga(indice_norm))
+        return None
+    if risolto not in versionati_set:
+        print("RILIEVO %s  l'indice e' versionato ma risolve a un file che versionato non "
+              "e' (%s): quello che si leggerebbe non sta nel branch, e un clone nuovo non "
+              "lo riprodurrebbe" % (una_riga(indice_norm), una_riga(risolto)))
+        return None
+    try:
+        with open(os.path.join(repo, indice_norm), encoding="utf-8") as fh:
+            return fh.read()
+    except (OSError, UnicodeDecodeError) as e:
+        # La causa NON si nomina - "cifrato", "binario" - si nomina l'errore che il
+        # sistema ha dato: un avviso che attribuisce il problema a una condizione che
+        # nessuno ha controllato e' un difetto, non un dettaglio di forma.
+        print("RILIEVO %s  indice non letto su questo nodo: %s: %s"
+              % (una_riga(indice_norm), e.__class__.__name__, una_riga(str(e))))
+        return None
+
+
+def confronta_voci(testo, indice_norm, prefissi, pagine, versionati, versionati_set, pagine_md):
+    """(pagine che l'indice copre, voci morte stampate). Su una riga `catalog` `pagine` e' vuoto:
+    resta la domanda sulle voci che nominano una pagina che non c'e'."""
+    morte = 0
+    cit_path, cit_wiki = citazioni(testo)
+    # Le citazioni si DEDUPLICANO, mantenendo l'ordine. Una riga come
+    # `[`concepts/x.md`](concepts/x.md)` - il testo visibile e' il path stesso, formattato a
+    # codice, che in un indice tecnico e' naturale - consegna lo stesso bersaglio due volte:
+    # una dal `code span` e una dal link. Se quel path non risolve, la VOCE MORTA usciva
+    # DUE volte per un riferimento solo, e la riga di riepilogo che questa docstring
+    # dichiara fonte del verdetto ne portava il conteggio gonfiato (rilievo del rigiro col
+    # secondo provider, riprodotto). La domanda e' «l'indice nomina una pagina che non
+    # esiste», non «quante volte la nomina».
+    cit_path = list(dict.fromkeys(cit_path))
+    cit_wiki = list(dict.fromkeys(cit_wiki))
+    base_indice = os.path.dirname(indice_norm)
+    coperte = set()
+
+    # I path: si leggono dalla radice del repo E dalla directory dell'indice, che e' la
+    # stessa doppia risoluzione di `refs-audit` e `frontmatter-audit`.
+    for c in cit_path:
+        candidati = [c] + ([os.path.join(base_indice, c)] if base_indice else [])
+        for cand in candidati:
+            p = os.path.normpath(cand)
+            if p in pagine:
+                coperte.add(p)
+                break
+        else:
+            # Una citazione e' una VOCE solo se punta dentro un prefisso dichiarato:
+            # tutto il resto che un indice nomina non e' affare di questo strumento.
+            for cand in candidati:
+                p = os.path.normpath(cand)
+                # `p not in versionati_set` e non solo «sta in un prefisso»: sotto un
+                # prefisso c'e' un file versionato che pagina non e', ed e' l'INDICE
+                # stesso quando vive li' dentro. Senza questa condizione un indice che
+                # nomina se' stesso - un «questo file e' <path>», un rimando interno -
+                # produceva una VOCE MORTA il cui messaggio dice «non e' un file
+                # versionato» di un file versionato. Stessa specie del rilievo del gate
+                # al giro 3, trovata cercandola nel resto del diff.
+                if p.endswith(".md") and p not in versionati_set and any(
+                        p.startswith(pre) and "/" not in p[len(pre):]
+                        for pre in prefissi):
+                    print("VOCE MORTA %s  l'indice nomina una pagina che non e' un file "
+                          "versionato: %s" % (una_riga(indice_norm), una_riga(p)))
+                    morte += 1
+                    break
+
+    # I wikilink: per path o per nome di file, e l'ambiguita' e' un rilievo.
+    for nome in cit_wiki:
+        cand = {os.path.normpath(nome), os.path.normpath(nome + ".md")}
+        per_path = {p for p in versionati if p in cand}
+        # La risoluzione per NOME cerca ovunque per rispondere «risolve o no», e cerca
+        # DENTRO IL PERIMETRO per rispondere «quale pagina copre» e «e' ambiguo». Le due
+        # domande non hanno lo stesso insieme, e confonderle rimetteva dalla porta del
+        # wikilink il difetto che il prefisso non ricorsivo esiste per togliere: un
+        # originale di strato 0 omonimo di una pagina - `<area>/_raw/uno.md` accanto a
+        # `<area>/uno.md` - rendeva ambiguo un wikilink valido E faceva uscire orfana la
+        # pagina che nominava. Due rilievi falsi da un file che l'ontologia tiene fuori
+        # dal grafo (rilievo del gate, giro 3, riprodotto: il rilievo ne nominava uno).
+        per_nome_ovunque = {p for p in pagine_md
+                            if os.path.basename(p) in (nome, nome + ".md")}
+        trovati = per_path | per_nome_ovunque
+        pagine_trovate = (per_path | (per_nome_ovunque & pagine)) & pagine
+        if not trovati:
+            print("VOCE MORTA %s  wikilink che non risolve a nessun file versionato: "
+                  "[[%s]]" % (una_riga(indice_norm), una_riga(nome)))
+            morte += 1
+        elif len(pagine_trovate) > 1:
+            print("VOCE MORTA %s  wikilink ambiguo, combacia con %d pagine del "
+                  "perimetro: [[%s]] -> %s"
+                  % (una_riga(indice_norm), len(pagine_trovate), una_riga(nome),
+                     ", ".join(una_riga(x) for x in sorted(pagine_trovate))))
+            morte += 1
+        else:
+            coperte |= pagine_trovate
+    return coperte, morte
 
 
 def main():
@@ -564,8 +727,8 @@ def main():
         print("  repo, non questo strumento. Senza quel file non c'e' niente da controllare,")
         print("  e questo NON e' un verdetto pulito.")
         sys.exit(3)
-    regole = leggi_regole(rules_path)
-    if not regole:
+    regole, cataloghi = leggi_righe(rules_path)
+    if not regole and not cataloghi:
         print("NON HO GUARDATO: `.index-rules` non dichiara nessuna regola.")
         print("  Il file c'e' ma e' vuoto (o tutto commenti): non e' un verdetto pulito.")
         sys.exit(3)
@@ -601,108 +764,15 @@ def main():
         # (rilievo del gate, giro 4). Il numero e' scritto anche nella docstring, e a tenerli
         # insieme non e' la buona volonta': lo confronta
         # `test_il_numero_di_cause_dichiarato_e_quello_implementato_avevano_smesso_di_combaciare`.
-        if indice_norm not in versionati_set:
-            print("RILIEVO .index-rules:%d  l'indice dichiarato non e' un file versionato "
-                  "del repo: %s" % (n, una_riga(indice)))
-            non_letti += 1
-            continue
-        risolto = risolve_nel_repo(repo, indice_norm)
-        if risolto is None:
-            print("RILIEVO %s  l'indice e' versionato ma esce dal repo attraverso un link: "
-                  "quello che si leggerebbe non e' contenuto di questo repo"
-                  % una_riga(indice_norm))
-            non_letti += 1
-            continue
-        if risolto not in versionati_set:
-            print("RILIEVO %s  l'indice e' versionato ma risolve a un file che versionato non "
-                  "e' (%s): quello che si leggerebbe non sta nel branch, e un clone nuovo non "
-                  "lo riprodurrebbe" % (una_riga(indice_norm), una_riga(risolto)))
-            non_letti += 1
-            continue
-        try:
-            with open(os.path.join(repo, indice_norm), encoding="utf-8") as fh:
-                testo = fh.read()
-        except (OSError, UnicodeDecodeError) as e:
-            # La causa NON si nomina - "cifrato", "binario" - si nomina l'errore che il
-            # sistema ha dato: un avviso che attribuisce il problema a una condizione che
-            # nessuno ha controllato e' un difetto, non un dettaglio di forma.
-            print("RILIEVO %s  indice non letto su questo nodo: %s: %s"
-                  % (una_riga(indice_norm), e.__class__.__name__, una_riga(str(e))))
+        testo = leggi_indice(repo, indice, n, versionati_set)
+        if testo is None:
             non_letti += 1
             continue
 
         perimetro |= pagine
-        cit_path, cit_wiki = citazioni(testo)
-        # Le citazioni si DEDUPLICANO, mantenendo l'ordine. Una riga come
-        # `[`concepts/x.md`](concepts/x.md)` - il testo visibile e' il path stesso, formattato a
-        # codice, che in un indice tecnico e' naturale - consegna lo stesso bersaglio due volte:
-        # una dal `code span` e una dal link. Se quel path non risolve, la VOCE MORTA usciva
-        # DUE volte per un riferimento solo, e la riga di riepilogo che questa docstring
-        # dichiara fonte del verdetto ne portava il conteggio gonfiato (rilievo del rigiro col
-        # secondo provider, riprodotto). La domanda e' «l'indice nomina una pagina che non
-        # esiste», non «quante volte la nomina».
-        cit_path = list(dict.fromkeys(cit_path))
-        cit_wiki = list(dict.fromkeys(cit_wiki))
-        base_indice = os.path.dirname(indice_norm)
-        coperte = set()
-
-        # I path: si leggono dalla radice del repo E dalla directory dell'indice, che e' la
-        # stessa doppia risoluzione di `refs-audit` e `frontmatter-audit`.
-        for c in cit_path:
-            candidati = [c] + ([os.path.join(base_indice, c)] if base_indice else [])
-            for cand in candidati:
-                p = os.path.normpath(cand)
-                if p in pagine:
-                    coperte.add(p)
-                    break
-            else:
-                # Una citazione e' una VOCE solo se punta dentro un prefisso dichiarato:
-                # tutto il resto che un indice nomina non e' affare di questo strumento.
-                for cand in candidati:
-                    p = os.path.normpath(cand)
-                    # `p not in versionati_set` e non solo «sta in un prefisso»: sotto un
-                    # prefisso c'e' un file versionato che pagina non e', ed e' l'INDICE
-                    # stesso quando vive li' dentro. Senza questa condizione un indice che
-                    # nomina se' stesso - un «questo file e' <path>», un rimando interno -
-                    # produceva una VOCE MORTA il cui messaggio dice «non e' un file
-                    # versionato» di un file versionato. Stessa specie del rilievo del gate
-                    # al giro 3, trovata cercandola nel resto del diff.
-                    if p.endswith(".md") and p not in versionati_set and any(
-                            p.startswith(pre) and "/" not in p[len(pre):]
-                            for pre in prefissi):
-                        print("VOCE MORTA %s  l'indice nomina una pagina che non e' un file "
-                              "versionato: %s" % (una_riga(indice_norm), una_riga(p)))
-                        morte += 1
-                        break
-
-        # I wikilink: per path o per nome di file, e l'ambiguita' e' un rilievo.
-        for nome in cit_wiki:
-            cand = {os.path.normpath(nome), os.path.normpath(nome + ".md")}
-            per_path = {p for p in versionati if p in cand}
-            # La risoluzione per NOME cerca ovunque per rispondere «risolve o no», e cerca
-            # DENTRO IL PERIMETRO per rispondere «quale pagina copre» e «e' ambiguo». Le due
-            # domande non hanno lo stesso insieme, e confonderle rimetteva dalla porta del
-            # wikilink il difetto che il prefisso non ricorsivo esiste per togliere: un
-            # originale di strato 0 omonimo di una pagina - `<area>/_raw/uno.md` accanto a
-            # `<area>/uno.md` - rendeva ambiguo un wikilink valido E faceva uscire orfana la
-            # pagina che nominava. Due rilievi falsi da un file che l'ontologia tiene fuori
-            # dal grafo (rilievo del gate, giro 3, riprodotto: il rilievo ne nominava uno).
-            per_nome_ovunque = {p for p in pagine_md
-                                if os.path.basename(p) in (nome, nome + ".md")}
-            trovati = per_path | per_nome_ovunque
-            pagine_trovate = (per_path | (per_nome_ovunque & pagine)) & pagine
-            if not trovati:
-                print("VOCE MORTA %s  wikilink che non risolve a nessun file versionato: "
-                      "[[%s]]" % (una_riga(indice_norm), una_riga(nome)))
-                morte += 1
-            elif len(pagine_trovate) > 1:
-                print("VOCE MORTA %s  wikilink ambiguo, combacia con %d pagine del "
-                      "perimetro: [[%s]] -> %s"
-                      % (una_riga(indice_norm), len(pagine_trovate), una_riga(nome),
-                         ", ".join(una_riga(x) for x in sorted(pagine_trovate))))
-                morte += 1
-            else:
-                coperte |= pagine_trovate
+        coperte, m = confronta_voci(testo, indice_norm, prefissi, pagine, versionati,
+                                    versionati_set, pagine_md)
+        morte += m
 
         for p in sorted(pagine - coperte):
             print("NON IN INDICE %s  pagina dell'overlay che l'indice non nomina: %s"
@@ -724,10 +794,34 @@ def main():
                           "questo prefisso, quindi non presidia niente" % (n, una_riga(pre)))
                     inutili += 1
 
+    ritirate = set()
+    indici = {os.path.normpath(r[0]) for r in regole + cataloghi}
+    for indice, prefissi, n in cataloghi:
+        indice_norm = os.path.normpath(indice)
+        testo = leggi_indice(repo, indice, n, versionati_set)
+        if testo is None:
+            non_letti += 1
+            continue
+        morte += confronta_voci(testo, indice_norm, prefissi, set(), versionati, versionati_set,
+                                pagine_md)[1]
+        rientrate = [p for p in sorted(pagine_md) if p not in indici and any(
+            p.startswith(pre) and "/" not in p[len(pre):] for pre in prefissi)]
+        for p in rientrate:
+            print("RITIRATA %s  pagina sotto un prefisso che .index-rules:%d dichiara ritirato: "
+                  "chi parte dall'indice la legge come vera, e nessuna voce la controlla: %s"
+                  % (una_riga(indice_norm), n, una_riga(p)))
+        ritirate.update(rientrate)
+        if not rientrate:
+            print("CATALOGO %s  il repo dichiara l'overlay ritirato (prefissi: %s): l'indice resta "
+                  "il catalogo del curato" % (una_riga(indice_norm),
+                                              ", ".join(una_riga(x) for x in prefissi)))
+
     print("-- index-audit: %d pagine non in indice, %d voci morte, %d prefissi inutili "
-          "(%d pagine in perimetro, %d indici dichiarati, %d vuoti, %d non letti) --"
-          % (orfane, morte, inutili, len(perimetro), len(regole), vuoti, non_letti))
-    sys.exit(1 if (orfane or morte or non_letti) else 0)
+          "(%d pagine in perimetro, %d indici dichiarati, %d vuoti, %d non letti%s) --"
+          % (orfane, morte, inutili, len(perimetro), len(regole), vuoti, non_letti,
+             ("; %d cataloghi, %d pagine ritirate" % (len(cataloghi), len(ritirate)))
+             if cataloghi else ""))
+    sys.exit(1 if (orfane or morte or non_letti or ritirate) else 0)
 
 
 if __name__ == "__main__":

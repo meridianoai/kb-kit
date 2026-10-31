@@ -8,7 +8,7 @@ description: >-
   ordine d'uso: le altre tre presuppongono un'istanza che esiste già, e nel momento in cui si
   istanzia l'unica cosa installata è questa. Non decide la partizione (la chiede), non accende
   la cifratura (è il secondo stadio), non invoca mai il forge da dentro uno script.
-when_to_use: Quando un'organizzazione nuova deve avere i suoi repo costruiti su questo kit; quando qualcuno dice «crea i repo per questa azienda» o «per questa community»; quando si vuole una prova a secco dell'istanziazione prima di farla sul serio. NON per aggiornare un'istanza che esiste già (quella è la procedura di aggiornamento, con template-check e il changelog), NON per accendere la cifratura su un repo (secondo stadio), NON per far entrare materiale (quella è la skill di triage).
+when_to_use: Quando un'organizzazione nuova deve avere i suoi repo costruiti su questo kit; quando qualcuno dice «crea i repo per questa azienda» o «per questa community»; quando si vuole una prova a secco dell'istanziazione prima di farla sul serio. Anche quando un'istanza che esiste apre un function repo in più. NON per aggiornare un'istanza che esiste già (quella è la procedura di aggiornamento, con template-check e il changelog), NON per accendere la cifratura su un repo (secondo stadio), NON per far entrare materiale (quella è la skill di triage).
 ---
 
 # llm-wiki-setup
@@ -234,6 +234,24 @@ Da qui in poi il lavoro su questi repo si fa da una sessione aperta nell'umbrell
 costruito, come le regole spedite prescrivono. Dillo, e chiudi: il prossimo gesto (il primo
 materiale, con la skill di triage; o l'onboarding) parte da là, non da qui.
 
+## Un function repo in più, su un'istanza che esiste
+
+Il passo 0 non serve, e il passo 1 si riduce alle domande su quella funzione: prima di tutto se
+serve un repo, con il criterio della guida, e solo l'audience obbliga. Il manifest ha la forma di
+sempre, con **una** voce in `functions` e i valori dell'istanza; `roles`, `profile` e `kind` si
+rifiutano, perché descrivono l'umbrella. La sessione gira dall'umbrella.
+
+```sh
+python3 <kit>/scripts/setup-instance manifest.json <umbrella> --add-function
+python3 <kit>/scripts/setup-instance manifest.json <umbrella> --add-function --apply
+```
+
+Lo stato atteso è quello della colonna «function repo» della tabella al passo 3. **Lo strumento
+non tocca l'umbrella né i repo accanto**: la coda dice che cosa manca lì, e quelle righe vanno su un
+branch dell'umbrella, con il suo gate. Finché la riga del `.gitignore` non è committata l'umbrella
+resta sporco, e il suo gate non parte. Poi il forge, un comando alla volta, come al passo 4: le label
+escono senza `-f`, che sovrascriverebbe le glosse di quelle che esistono già.
+
 ## Che cosa questa skill non fa
 
 - **Non decide la partizione**: la propone, e la persona la corregge. Il numero di repo che
@@ -242,7 +260,8 @@ materiale, con la skill di triage; o l'onboarding) parte da là, non da qui.
 - **non adotta la variante a overlay cifrato**: stessa ragione, stesso stadio;
 - **non invoca il forge da dentro uno strumento**, e non crea niente di irreversibile prima
   di una conferma esplicita sull'albero già costruito;
-- **non aggiorna un'istanza che esiste**: costruisce da zero in una cartella vuota, e per il
-  resto c'è `template-check` con il changelog del kit;
+- **non aggiorna un'istanza che esiste**: costruisce da zero, un'istanza in una cartella vuota
+  o un function repo in più dentro un umbrella, e per il resto c'è `template-check` con il
+  changelog del kit;
 - **non riscrive il testo del template**: ricompone solo i paragrafi in cui una sostituzione
   è atterrata, e le righe oltre misura che il template già porta restano sue.

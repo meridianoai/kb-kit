@@ -46,7 +46,8 @@ viaggiano fin qui, e da questo repository non c'è modo di dedurne l'esistenza.
   partizione, un manifest che una persona legge e conferma, poi `scripts/setup-instance`
   costruisce umbrella e function repo in locale, committa nell'ordine giusto, esegue i sei
   strumenti e si ferma prima del forge, che si tocca un comando alla volta. È la prima delle
-  quattro in ordine d'uso: le altre tre presuppongono un'istanza che esiste.
+  quattro in ordine d'uso: le altre tre presuppongono un'istanza che esiste. Con `--add-function`
+  lo stesso strumento aggiunge un function repo a un'istanza che esiste.
 - `.kb-kit-source` — da quale commit del kit di sviluppo e con quale versione questo repository è
   stato generato, e quali file spedisce in `hooks/`.
 

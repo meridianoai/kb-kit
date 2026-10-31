@@ -94,6 +94,7 @@ e il file che cita dicono cose diverse ha ragione il file.
 | Chiederti se l'indice di un overlay è indietro rispetto alle sue pagine | `scripts/index-audit` | l'intestazione dello script, e il `.index-rules` del repo audito |
 | Chiederti se un documento curato porta un deittico che ha bisogno del momento in cui è stato scritto | `scripts/deixis-audit` | l'intestazione dello script, e il `.deixis-rules` del repo audito |
 | Chiederti se i tre file di regole di un repo dichiarano la stessa pagina su tutti gli assi che la riguardano | `scripts/rules-audit` | l'intestazione dello script |
+| Dover aprire un function repo in più su un'istanza che esiste | la skill `llm-wiki-setup`, e `scripts/setup-instance --add-function` | `templates/org-annex/README.md`, sezione «Un function repo in più, su un'istanza che esiste» |
 | Dover costruire da zero i repo di un'organizzazione | la skill di istanziazione `llm-wiki-setup`, e `scripts/setup-instance` | `templates/org-annex/README.md` per la specifica, `setup/README.md` per partire |
 | Onboardare una persona, o farti onboardare | niente da eseguire | `docs/onboarding-owner.md` per chi detiene le chiavi, `templates/org-annex/umbrella/onboarding.md` per chi arriva |
 | Dover concedere o togliere a qualcuno l'accesso ai file cifrati | `git-crypt`, `gpg` | `docs/encryption.md` |

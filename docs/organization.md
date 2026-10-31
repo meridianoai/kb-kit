@@ -138,6 +138,14 @@ strategia non ha oggetto. **Con due oggetti da far crescere quella conclusione c
 che prima non aveva oggetto ce l'ha. È la condizione da rileggere quando l'org cambia stadio:
 senza, la domanda torna ogni sei mesi e ogni volta si risponde da capo.
 
+**Se la risposta è sì, il repo non si copia a mano**: quello che si dimentica non dà nessun segnale.
+Un repo senza label non regge la convenzione delle issue, uno che manca da `triage.json` il triage
+non lo vede, e un clone che l'umbrella non ignora gli sporca l'albero e il suo gate non parte.
+`scripts/setup-instance` con `--add-function` costruisce quel solo repo dentro l'umbrella esistente
+con le stesse garanzie della nascita, si ferma prima del forge e stampa ciò che resta, misurando che
+cosa manca nell'umbrella, che non tocca. La procedura sta in `templates/org-annex/README.md`,
+sezione «Un function repo in più, su un'istanza che esiste».
+
 ## Il perimetro si dichiara nel repo, non solo nell'handbook
 
 Ogni function repo dichiara il proprio perimetro nel proprio `CLAUDE.md`, e la dichiarazione porta
@@ -155,6 +163,59 @@ un verdetto.
 Il testo che comanda sta in `templates/org-annex/function-repo/CLAUDE.md`, sezione «Perimetro»;
 nell'istanza lo stesso testo vive nel `CLAUDE.md` di ciascun function repo, e i due elenchi si
 riscrivono lì.
+
+## Passare materiale da una funzione all'altra: l'esperienza di un'istanza
+
+Questa sezione è l'esperienza di un'istanza sola, non una regola: nessuno strumento del kit la
+verifica e nessun template la prescrive. Il perimetro dice dove una cosa vive, e un seam
+`repo + percorso` dice come la si cita. Nessuno dei due dice come la si **consegna**, cioè come chi
+riceve sappia che è stata emessa, a quale stato si riferisce e se la prossima mossa è sua.
+
+**Ciò che ha retto è l'unità: un pacchetto datato con il suo manifest del lotto**, emesso quando si
+vuole che l'altra funzione faccia qualcosa. Nell'istanza si chiama *transmittal*, il termine del
+document control dell'ingegneria e delle costruzioni per l'invio formale di un insieme di documenti.
+È una cartella che chi manda tiene da sé, con un `index.md` che dice da quale funzione a quale, dove
+atterra, perché è stato emesso (per un'azione, per informazione, in risposta a una domanda) e quale
+pacchetto sostituisce. Poi le sezioni: che cosa ha fatto scattare l'emissione, che cosa contiene con
+la somma di ogni file, che cosa non contiene apposta, **che cosa il destinatario deve farne**, a chi
+si manda una domanda. Chi riceve non ne riscrive il corpo. Dove riceve lo dichiara lui: in un function
+repo passa dallo staging come ogni altro materiale, e il manifest può pre-rispondere all'audience,
+mai alla sensibilità, che resta da decidere guardando il contenuto.
+
+**Com'è andata, misurato il 2026-10-31 su una sessantina di pacchetti in meno di due mesi.** Le somme
+hanno combaciato sempre, e il corpo è rimasto intatto in tutti i depositi confrontati salvo uno, con un
+a capo dichiarato. Il deposito ha una mediana di poche ore e una coda: 8 su 40 oltre quattro giorni.
+Delle 31 azioni chieste nei 32 pacchetti classificati, 22 risultano fatte con una traccia, 3 in corso e
+6 no.
+
+**Il limite da leggere prima di adottarla:** mittente e depositante sono stati persone diverse in 3
+depositi su 40. Il resto è la stessa persona, su due sessioni di agenti, con tutti i cloni in mano. La
+forma è provata come disciplina fra sessioni, molto più che come canale fra persone.
+
+**Che cosa non ha retto**, ed è la parte da non copiare.
+
+- **Un pacchetto emesso può non arrivare, e nessuno lo vede.** 13 su 54 non sono mai stati depositati:
+  4 sostituiti prima, gli altri fermi o lasciati cadere, 2 ancora recenti. Tre sono rimasti quattro o
+  cinque giorni fermi mentre il curato di chi li aveva emessi andava avanti, e lo ha scoperto solo una
+  misura fatta apposta. Fra quelli mai depositati c'è il pacchetto che doveva portare il contratto
+  stesso.
+- **Consegnare non vuol dire leggere.** Una specifica ha citato come vive righe già ritirate, con la
+  consegna che lo diceva già depositata, e una consegna depositata non è stata presa in carico.
+- **L'immutabilità vale per le somme, non per tutto.** Prima del deposito un pacchetto è arrivato a
+  dodici commit nella cartella di chi l'ha emesso, e dopo il deposito due manifest su diciassette sono
+  stati ritoccati e ricopiati.
+- **Una data scritta per convenzione rischia di leggersi come una scadenza.** L'istanza ha dovuto
+  stabilire che la finestra che i manifest riportavano non lo era.
+
+**Che cosa non è stato provato, e quindi non sale.** La regola dell'istanza è in una riga: *si legge un
+fatto, si chiede una scelta, si consegna un'azione*. Regge il terzo gesto. Il secondo è stato aggirato:
+una sola richiesta formale, ritirata in meno di un'ora e mezza, e sei pacchetti presi da chi riceveva
+senza un'emissione dell'altra parte, sotto un permesso dato caso per caso da chi possiede l'istanza. Il
+primo è rimasto scritto da una parte sola: il repo che doveva adottarlo tiene ancora il divieto. E
+leggere nell'altra funzione presuppone un clone: con un `-` nell'access matrix non si può, e la regola
+lì non ha ancora niente da dire. Lo aprirebbe una richiesta vera fra due persone diverse. Quanto al tenere
+un contratto in due copie identiche, ha funzionato una volta e fallito una volta, ed è un'altra copia da
+presidiare.
 
 ## L'access matrix: che cos'è, e che cosa decide
 

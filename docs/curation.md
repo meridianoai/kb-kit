@@ -167,7 +167,9 @@ prefisso **non è ricorsivo**: una pagina dentro una sottocartella resta fuori d
 
 C'è un terzo esito che **non** è un difetto: **`VUOTO`** su un indice è un overlay inizializzato e
 mai popolato, esce con codice 0, ed è uno stato legittimo. Resta scritto perché «nessun rilievo»
-non si legga come «ho guardato e va bene».
+non si legga come «ho guardato e va bene». **`CATALOGO`** è un overlay ritirato e dichiarato tale
+(`docs/model.md`, «Quando un overlay ripaga, e quando si ritira»), e **`RITIRATA`** è il suo
+rilievo: una pagina rientrata sotto un prefisso ritirato.
 
 ## Passo 5 — la voce di journal
 
