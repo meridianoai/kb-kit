@@ -216,7 +216,7 @@ dell'istanza:
 python3 <kit>/scripts/template-check .
 ```
 
-Fino a `0 divergenze`. La riga di riepilogo porta anche quanti **placeholder** restano da
+Fino a `0 divergenze` e `0 controlli non eseguiti`. La riga di riepilogo porta anche quanti **placeholder** restano da
 verificare: su un'istanza fatta a mano possono non essere zero, e sono i segnaposto che il
 template lascia apposta a chi legge. Un'istanza costruita dalla skill esce a zero da `template-check`,
 `refs-audit` e `frontmatter-audit` su ogni repo al primo giro, e lo strumento lo misura da sé

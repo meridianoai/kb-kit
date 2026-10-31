@@ -34,7 +34,8 @@ Cosa verifica:
            rinominata all'istanziazione - e li' lo strumento stampa una Nota che dice
            di non averlo guardato, invece di tacere
   RESIDUO  un blocco `kit:normativo` nel `CLAUDE.md` dell'istanza che il `CLAUDE.md` del template
-           non porta: un blocco spostato altrove dal kit, o una sua versione vecchia. Si toglie:
+           non porta, o in un markdown sotto `.claude/skills/` che nessuna skill del template
+           porta: un blocco spostato altrove dal kit, o una sua versione vecchia. Si toglie:
            resta caricato, e nessuno lo aggiorna
   DIVERGE  (anche) una regola sotto `.claude/rules/` il cui `paths:` non copre piu' tutto
            quello che copre nel template, o in una forma che questo controllo non sa leggere
@@ -66,7 +67,14 @@ si verifica che ogni voce di hook del template - evento, matcher, comando - sia 
 nell'istanza, e un `settings.json` che non si legge come JSON e' una divergenza, perche' Claude
 Code lo ignora intero e con lui ogni hook che registra.
 
-Exit: 0 allineato, 1 divergenze, 2 uso o template malformato.
+Da dove sa che cosa il kit spedisce in `hooks/`: da git su un clone, dalle righe `shipped-hook:`
+di `.kb-kit-source` su una copia installata, che git non ce l'ha. Se nessuno dei due risponde,
+quel controllo non e' stato eseguito, e `0 divergenze` da solo non vorrebbe dire niente.
+
+Exit: 0 allineato, 1 divergenze, 2 uso o template malformato, 3 nessuna divergenza trovata ma un
+controllo non eseguito, che e' la quarta cifra del riepilogo e non e' un pass. Quella cifra conta il
+confronto degli hook e la ricerca dei blocchi residui. Le altre `Nota` che dicono di non aver
+confrontato un file restano fuori (#605): su quelle l'uscita 0 non garantisce.
 """
 import os, re, subprocess, sys
 
@@ -470,14 +478,19 @@ def blocchi_istanza(path):
             righe = fh.readlines()
     except (OSError, UnicodeDecodeError):
         return None
-    blocchi, apert, fence = [], None, False
+    blocchi, apert, fence = [], None, None
     citato = lambda r, m: m and (r[m.start() - 1:m.start()] == "`" or r[m.end():m.end() + 1] == "`")
     for n, r in enumerate(righe, 1):
-        if r.lstrip().startswith("```"):
-            fence = not fence
-            continue
+        # un fence si chiude solo con lo stesso carattere, lungo almeno uguale, e senza testo in
+        # coda: un fence di quattro backtick puo' citare uno di tre, e `~~~` e' un fence uguale
+        m = re.match(r"\s*(`{3,}|~{3,})(.*)$", r)
         if fence:
+            if m and m.group(1)[0] == fence[0] and len(m.group(1)) >= len(fence) and not m.group(2).strip():
+                fence = None
             continue    # qui il file e' dell'istanza: una citazione non e' un blocco
+        if m:
+            fence = m.group(1)
+            continue
         apre, chiude = NORM_OPEN.search(r), NORM_CLOSE.search(r)
         apre = None if citato(r, apre) else apre
         chiude = None if citato(r, chiude) else chiude
@@ -591,6 +604,14 @@ def guess(repo):
     sys.exit("template-check: template non deducibile, usa --template")
 
 
+def kit_e_un_clone():
+    """Il kit e' la RADICE di un clone. `--show-toplevel` perche' un kit annidato dentro un altro
+    repo riceverebbe da git l'elenco del contenitore, che di quei file puo' tracciarne una parte."""
+    top = subprocess.run(["git", "-C", kit_root(), "rev-parse", "--show-toplevel"],
+                         capture_output=True, text=True)
+    return top.returncode == 0 and os.path.realpath(top.stdout.strip()) == os.path.realpath(kit_root())
+
+
 def shipped_hooks():
     """I file che il kit spedisce in `hooks/`, chiesti a git e non alla directory.
 
@@ -601,6 +622,11 @@ def shipped_hooks():
     scrive install-main-guard) e junk che il sistema operativo lascia in giro (`.DS_Store`
     su macOS, osservato). Chiedere a git significa dire "quello che il kit versiona" una
     volta sola, nel posto dove e' gia' scritto.
+
+    La copia installata di un plugin git non ce l'ha (#523), e li' l'elenco e' quello che il
+    generatore ha chiesto a git al momento di generarla e ha scritto in `.kb-kit-source`. Non e'
+    una copia a mano: la scrive `packaging/build-kb-kit`. Torna [] se nessuno dei due risponde, e
+    chi chiama dichiara di non aver guardato.
     """
     # `-z` c'era gia'; a mancare era l'altra meta' della stessa correzione (#153), cioe'
     # BYTE piu' `os.fsdecode` invece di `text=True`. Con `-z` il nome arriva grezzo e un
@@ -608,10 +634,17 @@ def shipped_hooks():
     # avere la lista, cioe' prima della lista su cui si decide ogni MANCA di `hooks/`. E'
     # il caso identico rimasto NELLO STESSO file della sezione 4, che sembrava gia' coperto
     # dalla correzione appena fatta.
-    out = subprocess.run(["git", "-C", kit_root(), "ls-files", "-z", "hooks/"],
-                         capture_output=True)
-    return sorted(os.fsdecode(p)[len("hooks/"):] for p in out.stdout.split(b"\0")
-                  if p.startswith(b"hooks/"))
+    if kit_e_un_clone():
+        out = subprocess.run(["git", "-C", kit_root(), "ls-files", "-z", "hooks/"],
+                             capture_output=True)
+        return sorted(os.fsdecode(p)[len("hooks/"):] for p in out.stdout.split(b"\0")
+                      if p.startswith(b"hooks/"))
+    try:
+        with open(os.path.join(kit_root(), ".kb-kit-source"), encoding="utf-8") as fh:
+            # la forma esatta che scrive il generatore: togliere gli spazi cambierebbe il nome
+            return sorted(re.findall(r"(?m)^shipped-hook: (.+)$", fh.read()))
+    except (OSError, UnicodeDecodeError):
+        return []
 
 
 def hook_dir_effettiva(repo):
@@ -831,13 +864,10 @@ def main():
     # Quali file il kit VERSIONA sotto questo template, o None se git non puo' rispondere
     # (un kit copiato senza `.git`, che e' uno stato reale: la suite ne costruisce uno). La
     # domanda si fa una volta sola, e serve alla sezione 2, che e' l'unica che apre file
-    # scoperti per basename invece che per nome. `--show-toplevel` prima: senza, un kit finto
-    # dentro un clone vero riceverebbe l'elenco del clone che lo contiene.
+    # scoperti per basename invece che per nome.
     versionati_tpl = None
     _root = kit_root()
-    _top = subprocess.run(["git", "-C", _root, "rev-parse", "--show-toplevel"],
-                          capture_output=True, text=True)
-    if _top.returncode == 0 and os.path.realpath(_top.stdout.strip()) == os.path.realpath(_root):
+    if kit_e_un_clone():
         _pref = "templates/%s/" % tpl_name
         _ls = subprocess.run(["git", "-C", _root, "ls-files", "-z", _pref],
                              capture_output=True)
@@ -846,6 +876,7 @@ def main():
                               if x.startswith(_pref.encode())}
 
     problems = 0
+    non_eseguiti = 0   # controlli che non hanno guardato: la quarta cifra e l'uscita 3 (#523)
     # 1. file spediti dal template
     for rel in shipped(tpl):
         # i profili hanno nomi alternativi legittimi (company/community), la skill
@@ -1032,37 +1063,50 @@ def main():
                   % (prima, ultima, tpl_name, rel))
             problems += 1
 
-    # 3-bis. il verso opposto: un blocco che l'istanza porta e il template, a quel path, no. E'
-    #    cio' che resta quando il kit SPOSTA un blocco da un file a un altro: senza, la copia
-    #    nuova entra (MANCA) e la vecchia resta dov'era in silenzio, doppia, caricata a ogni
-    #    sessione e mai piu' aggiornata, e l'istanza legge `0 divergenze`. Vale anche per una
-    #    versione vecchia di un blocco riscritto, che accanto al MANCA BLOCCO dice che cosa
-    #    togliere. Solo sul `CLAUDE.md`, che e' il file da cui il kit sposta: altrove un blocco in
-    #    piu' non costa una riga di contesto, e un'org ne puo' portare di propri (e sotto
-    #    `.claude/skills/` i path si rinominano, e i blocchi possono stare in un altro file).
-    for rel in shipped(tpl):
-        if rel != "CLAUDE.md":
-            continue
-        dst = os.path.join(repo, rel)
-        if not os.path.isfile(dst):
-            continue
+    # 3-bis. il verso opposto: un blocco che l'istanza porta e il template no. E' cio' che resta
+    #    quando il kit SPOSTA un blocco da un file a un altro: senza, la copia nuova entra (MANCA)
+    #    e la vecchia resta dov'era in silenzio, doppia, caricata a ogni sessione e mai piu'
+    #    aggiornata, e l'istanza legge `0 divergenze`. Vale anche per una versione vecchia di un
+    #    blocco riscritto, che accanto al MANCA BLOCCO dice che cosa togliere.
+    #    Due perimetri. Il `CLAUDE.md`, contro il proprio file. E `.claude/skills/` (#602), dove un
+    #    blocco vecchio resta in contesto e rimanda a sezioni che non stanno piu' li': lo si
+    #    confronta con TUTTE le skill del template, perche' li' i path si rinominano e un'org puo'
+    #    portare un blocco in un altro file, che e' la stessa ragione per cui la sezione 3 cerca
+    #    per contenuto. Altrove un blocco in piu' non costa una riga di contesto, e un'org ne puo'
+    #    portare di propri.
+    residui_da_cercare = []
+    if "CLAUDE.md" in shipped(tpl) and os.path.isfile(os.path.join(repo, "CLAUDE.md")):
+        with open(os.path.join(tpl, "CLAUDE.md"), encoding="utf-8") as fh:
+            residui_da_cercare.append(("CLAUDE.md", os.path.join(repo, "CLAUDE.md"), fh.read(),
+                                       "il template in questo file non lo porta"))
+    if skills_presenti(repo):
+        testi = []
+        for rel in shipped(tpl):
+            if rel.startswith(".claude/skills/") and rel.endswith(".md"):
+                with open(os.path.join(tpl, rel), encoding="utf-8") as fh:
+                    testi.append(fh.read())
+        for base, dirs, files in os.walk(os.path.join(repo, ".claude", "skills")):
+            dirs.sort()
+            for f in sorted(files):
+                if f.endswith(".md"):
+                    path = os.path.join(base, f)
+                    residui_da_cercare.append((os.path.relpath(path, repo), path, "\n".join(testi),
+                                               "nessuna skill del template lo porta"))
+    for rel, dst, testo_tpl, perche in residui_da_cercare:
         ist = blocchi_istanza(dst)
         if ist is None:
             print("Nota: %s dell'istanza non si legge o ha marcatori kit:normativo sbilanciati:"
-                  " i blocchi residui non sono stati cercati." % rel)
+                  " i blocchi residui non sono stati cercati." % una_riga(rel))
+            non_eseguiti += 1
             continue
-        if not ist:
-            continue
-        with open(os.path.join(tpl, rel), encoding="utf-8") as fh:
-            nel_tpl = norm_apostrofi(norm_ws(fh.read()))
+        nel_tpl = norm_apostrofi(norm_ws(testo_tpl))
         for b, prima, ultima in ist:
             if norm_apostrofi(norm_ws(b)) in nel_tpl:
                 continue
             first = norm_ws(NORM_CLOSE.sub("", NORM_OPEN.sub("", b)))[:70]
-            print("RESIDUO  %s:%d-%d: %s... (il template in questo file non lo porta: se viene dal"
-                  " kit e' stato spostato o riscritto, e si toglie; se e' testo tuo, togli i"
-                  " marcatori, che dichiarano testo del kit)"
-                  % (rel, prima, ultima, first))
+            print("RESIDUO  %s:%d-%d: %s... (%s: se viene dal kit e' stato spostato o riscritto, e"
+                  " si toglie; se e' testo tuo, togli i marcatori, che dichiarano testo del kit)"
+                  % (una_riga(rel), prima, ultima, una_riga(first), perche))
             problems += 1
 
     # 4. placeholder di prima specie sopravvissuti. NON contano come divergenza: alcuni
@@ -1193,24 +1237,33 @@ def main():
     #    placeholder, si copiano identici, quindi qui l'uguaglianza esatta e' verificabile.
     kit_hooks = os.path.join(kit_root(), "hooks")
     inst_hooks = os.path.join(repo, "hooks")
-    if os.path.isdir(kit_hooks):
+    if not os.path.isdir(inst_hooks):
+        # una riga, non un elenco di MANCA: il passo 5 e' raccomandato, non obbligatorio,
+        # e un elenco su ogni esecuzione sarebbe rumore permanente per chi ha scelto di
+        # non attivarli. Per personal-tier nemmeno la riga: quel README non ha il passo.
+        if tpl_name.startswith("org-annex/"):
+            print("Nota: nessuna cartella hooks/: passo 5 del README non eseguito, gli hook"
+                  " del kit non sono attivi su questo clone (raccomandato, non obbligatorio).")
+    else:
         hook_files = shipped_hooks()
         if not hook_files:
             # il controllo non e' stato eseguito, e lo dice: un controllo che evapora in
-            # silenzio e' peggio di uno assente, perche' il riepilogo a zero sembra un verde
-            print("Nota: il kit non e' un clone git, quindi non si sa quali file spedisce in"
-                  " hooks/: il controllo degli hook non e' stato eseguito.")
-        elif not os.path.isdir(inst_hooks):
-            # una riga, non un elenco di MANCA: il passo 5 e' raccomandato, non obbligatorio,
-            # e un elenco su ogni esecuzione sarebbe rumore permanente per chi ha scelto di
-            # non attivarli. Per personal-tier nemmeno la riga: quel README non ha il passo.
-            if tpl_name.startswith("org-annex/"):
-                print("Nota: nessuna cartella hooks/: passo 5 del README non eseguito, gli hook"
-                      " del kit non sono attivi su questo clone (raccomandato, non obbligatorio).")
+            # silenzio e' peggio di uno assente, perche' il riepilogo a zero sembra un verde.
+            # E conta (#523): una Nota sola stava accanto a `0 divergenze`, uscita 0, anche con un
+            # hook mancante davvero, e chi legge l'exit code la Nota non la vede.
+            print("Nota: non si sa quali file il kit spedisce in hooks/ (non hanno risposto ne' git"
+                  " su un clone ne' le righe shipped-hook: di .kb-kit-source su una copia): il"
+                  " controllo degli hook non e' stato eseguito.")
+            non_eseguiti += 1
         else:
             for rel in hook_files:
                 src = os.path.join(kit_hooks, rel)
                 if not os.path.isfile(src):
+                    # l'elenco lo nomina e la copia del kit non ce l'ha: non e' un difetto
+                    # dell'istanza, ma quel confronto non c'e' stato (#523)
+                    print("Nota: hooks/%s non c'e' nella copia del kit che sta girando: quel file"
+                          " non e' stato confrontato." % una_riga(rel))
+                    non_eseguiti += 1
                     continue
                 if rel == HOOK_SLOT:
                     # Lo slot si cerca in DUE posti, perche' le due strade di attivazione lo
@@ -1449,8 +1502,8 @@ def main():
                   " file (rimettilo, puoi aggiungerne altri)" % (rel, ", ".join(mancanti)))
             problems += 1
 
-    print("-- template-check: %d divergenze, %d placeholder da verificare, %d note di forma --"
-          % (problems, residui, forme))
+    print("-- template-check: %d divergenze, %d placeholder da verificare, %d note di forma,"
+          " %d controlli non eseguiti --" % (problems, residui, forme, non_eseguiti))
     if not problems:
         print("Nota: il contenuto sostituito non e' verificabile qui, solo presenza e righe fisse.")
     # #130: queste voci non hanno nessun file dell'istanza da confrontare, quindi nessuna
@@ -1476,7 +1529,7 @@ def main():
         print("      mano nel CHANGELOG.")
         for titolo in manuali:
             print("        - %s" % titolo)
-    sys.exit(1 if problems else 0)
+    sys.exit(1 if problems else 3 if non_eseguiti else 0)
 
 
 if __name__ == "__main__":

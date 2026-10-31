@@ -48,7 +48,7 @@ viaggiano fin qui, e da questo repository non c'è modo di dedurne l'esistenza.
   strumenti e si ferma prima del forge, che si tocca un comando alla volta. È la prima delle
   quattro in ordine d'uso: le altre tre presuppongono un'istanza che esiste.
 - `.kb-kit-source` — da quale commit del kit di sviluppo e con quale versione questo repository è
-  stato generato.
+  stato generato, e quali file spedisce in `hooks/`.
 
 ## Che cosa questo repository non porta
 
@@ -123,19 +123,18 @@ Non c'è un terzo rimedio scritto qui: incorporare un token in una regola `inste
 configurazione globale di git lo lascerebbe in chiaro sul disco, e non è un comando che questo
 repository abbia eseguito.
 
-**Cosa non funziona dalla copia installata da questo canale**, e non è un difetto degli strumenti:
-è che la copia non è un clone git.
+**Che cosa cambia dalla copia installata da questo canale**, e non è un difetto degli strumenti: è
+che la copia non è un clone git.
 
 - `git pull` non è il gesto di aggiornamento: usa `claude plugin update kb@kb-kit`.
 - I sei strumenti di audit (`refs-audit`, `frontmatter-audit`, `deixis-audit`, `index-audit`,
   `rules-audit`, `ingest-audit`) rifiutano di partire se il **bersaglio** è la copia installata. Funzionano
   normalmente lanciati **contro un tuo repository** (la loro destinazione d'uso vera), anche
   eseguiti dalla copia installata.
-- `scripts/template-check` invece **parte**, e può dare un verdetto pulito su un'istanza a cui
-  manca un file che il kit spedisce in `hooks/`: dalla copia installata non sa quali file spedisce
-  in `hooks/`, perché non è un clone git. È un difetto noto, tracciato su questo registro: finché
-  resta aperto, lancia `template-check` da un clone git di kb-kit (canale 2), non dalla copia
-  installata.
+- `scripts/template-check` invece **funziona anche da qui**: quali file il kit spedisce in `hooks/`
+  lo legge da `.kb-kit-source`. Su un'istanza con la cartella `hooks/`, se quell'elenco manca o la
+  copia ha perso un hook, non dà un verdetto pulito: esce **3**, e la riga di riepilogo porta quanti
+  controlli non sono stati eseguiti.
 - `scripts/setup-instance` vuole un **clone git** del kit: chiede a git quali file il template
   spedisce, e se la copia che il plugin carica non è un clone esce 3 dicendo `NON HO GUARDATO`
   (il clone di un marketplace lo è, una cache estratta no). La skill `llm-wiki-setup` si attiva
@@ -185,7 +184,7 @@ postazione con Claude Code o Codex.
 ## Aggiornare la tua istanza quando kb-kit cambia
 
 Il giro completo, passo per passo, è in **docs/updating.md**. In breve: `CHANGELOG.md` dice cosa è
-cambiato, `scripts/template-check` su ogni repo dell'istanza fino a `0 divergenze`, `scripts/refs-audit <istanza>`
+cambiato, `scripts/template-check` su ogni repo dell'istanza fino a `0 divergenze` e `0 controlli non eseguiti`, `scripts/refs-audit <istanza>`
 fino a `0 avvisi` e `0 voci inutili`.
 
 ## Segnalare un difetto

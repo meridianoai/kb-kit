@@ -14,6 +14,35 @@ come si verifica di essere arrivati.
 **Questo file parte dal primo rilascio di questo repository**, e non è una perdita: quello che è
 successo prima è già dentro i file che hai in mano. Le versioni sono quelle di `.kb-kit-source`,
 non le date di lavorazione del kit.
+## 2026-10-31 (centoventottesimo giro: `template-check` non dice più «tutto a posto» senza aver guardato)
+### `template-check` può uscire 3, e vede un blocco vecchio dentro una skill
+
+**ISTANZE (manuale).** Da oggi lo stesso repo può ricevere una risposta diversa da ieri, in due modi.
+
+**Il confronto degli hook e la ricerca dei blocchi residui non passano più per un verde se non hanno
+guardato.** La riga di riepilogo ha una quarta cifra, `N controlli non eseguiti`, e con zero
+divergenze e quella cifra sopra zero lo strumento esce **3** invece di 0. Una divergenza trovata
+resta uscita 1. Succede, su un'istanza con la cartella `hooks/`, se lo strumento non sa quali file il
+kit spedisce lì o se la copia del kit che sta girando ha perso uno di quei file; e su qualunque
+istanza se il `CLAUDE.md` ha i marcatori `kit:normativo` sbilanciati, o se un markdown sotto
+`.claude/skills/` non si legge o li ha sbilanciati. Le altre `Nota` che dicono di non aver confrontato
+un file restano a uscita 0: leggile.
+
+Se uno script tuo tratta come errore tutto ciò che non è 0, quei casi prima passavano e adesso si
+fermano, che è il punto. Se confronta l'uscita con 1, un 3 gli passerà per buono: aggiungilo.
+
+**Dalla copia installata il controllo degli hook adesso gira.** Prima stampava una `Nota` e usciva
+`0 divergenze` anche se all'istanza mancava davvero un hook del kit: chi ha lanciato lo strumento
+dalla copia installata e ha letto un verde sugli hook non aveva un verde. Con la prossima versione
+di kb-kit rilancialo. L'elenco sta nelle righe `shipped-hook:` di `.kb-kit-source`.
+
+**Un blocco `kit:normativo` vecchio sotto `.claude/skills/` esce `RESIDUO`.** Prima chi aggiungeva
+il blocco cambiato senza togliere il vecchio leggeva `0 divergenze` con due copie, e quella falsa
+restava in contesto a rimandare a sezioni che non stanno più lì. Il confronto è con tutte le skill
+del template, quindi un blocco che hai portato in un altro file della tua skill non è un residuo.
+Il rimedio è quello che lo strumento stampa: se viene dal kit si toglie; se è testo tuo, togli i
+marcatori, che dichiarano testo del kit.
+
 ## 2026-10-31 (centoventisettesimo giro: i due CLAUDE.md sotto le 200 righe)
 ### Le regole del kit passano in `.claude/rules/`, e che cosa si rifà
 

@@ -160,7 +160,7 @@ confronta con lo stato che un repo appena nato **deve** avere:
 
 | strumento | umbrella | function repo |
 |---|---|---|
-| `template-check` | 0 divergenze | 0 divergenze |
+| `template-check` | 0 divergenze, 0 controlli non eseguiti | idem |
 | `refs-audit` | 0 errori, 0 avvisi, 0 voci inutili | idem |
 | `frontmatter-audit` | 0 rilievi, 1 file in perimetro (la `SKILL.md`) | 0 rilievi, 2 file (`index.md` e la `SKILL.md`) |
 | `index-audit` | 3: non ha overlay, quindi non ha `.index-rules` | `VUOTO`, uscita 0 |

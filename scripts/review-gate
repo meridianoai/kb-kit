@@ -774,9 +774,8 @@ if [[ $kit_hooks_nel_diff -gt 0 ]]; then
     # `TOOL_FILES`: un branch del kit che tocca soltanto `hooks/` non lo fa scattare.)
     kit_verbatim_stato="il repo in review è il kit stesso, e lì hooks/ è l'originale"
   elif ! git -C "$KIT_DIR" rev-parse --git-dir >/dev/null 2>&1; then
-    # Distinto dal ramo dopo, come fa `template-check` sullo stesso elenco: «non e' un clone
-    # git» e «e' un clone che non porta hooks/» sono due stati diversi, e collassarli in un
-    # messaggio solo manda a cercare la causa sbagliata.
+    # Distinto dal ramo dopo: «non e' un clone git» e «e' un clone che non porta hooks/» sono
+    # due stati diversi, e collassarli in un messaggio solo manda a cercare la causa sbagliata.
     kit_verbatim_stato="il clone del kit non è un repo git"
   elif [[ -z "$(git -C "$KIT_DIR" ls-tree -r --name-only HEAD -- hooks/ 2>/dev/null || true)" ]]; then
     # Un confronto che non si puo' fare non risponde «nessuna copia»: lo dichiara. E' la

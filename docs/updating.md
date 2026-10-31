@@ -24,7 +24,9 @@ Il kit cambia; le istanze non si aggiornano da sole. Il giro è sempre lo stesso
    File mancanti, righe normative dei dotfile assenti, documento derivato da una versione
    precedente, copia di `hooks/` o di `.claude/hooks/` indietro, voce di `.claude/settings.json`
    che registra un hook assente, `paths:` di una regola di `.claude/rules/` ristretto, blocco
-   normativo residuo in un file da cui il kit lo ha spostato. Fino a `0 divergenze`, su ciascuno.
+   normativo residuo in un file da cui il kit lo ha spostato o in una skill. Fino a `0 divergenze`
+   e `0 controlli non eseguiti`, su ciascuno: un'uscita **3** vuol dire che non ha trovato
+   divergenze ma non ha guardato tutto, e la `Nota` sopra il riepilogo dice che cosa.
 3. Rigenera i file derivati che il changelog indica e risostituisci i placeholder. Quali
    siano non è scritto qui: sono i markdown del template che portano un footer di versione,
    e si chiedono con `grep -rlE '[Vv]ersione[^*]*\*\*[0-9]{4}-[0-9]{2}-[0-9]{2}' templates/`.

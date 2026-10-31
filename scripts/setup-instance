@@ -110,7 +110,7 @@ e' cambiato sotto di lui: `replace_once`), la nota di istanziazione sparita, `gi
 
 Lo stato atteso, che e' quello che la guida dichiara e questo strumento misura:
 
-    template-check      0 divergenze
+    template-check      0 divergenze, 0 controlli non eseguiti
     refs-audit          0 errori, 0 avvisi, 0 voci inutili
     frontmatter-audit   0 rilievi, 0 regole inutili, perimetro ESATTO: 1 file sull'umbrella
                         (la SKILL.md), 2 sul function repo (index.md e la SKILL.md)
@@ -854,7 +854,7 @@ def verifica(kit, radice, umbrella):
     rc, out = strumento(kit, "template-check", radice,
                         "--template", "umbrella" if umbrella else "function-repo")
     if rc != 0 or [r for r in out.split("\n") if r.startswith(("MANCA", "DIVERGE", "VECCHIO"))]:
-        inattese.append("template-check: uscita %d, atteso 0 divergenze\n%s"
+        inattese.append("template-check: uscita %d, atteso 0 con 0 divergenze\n%s"
                         % (rc, textwrap.indent(out.strip(), "    ")))
     rc, out = strumento(kit, "refs-audit", radice)
     r = riepilogo(out, "refs-audit")

@@ -14,9 +14,9 @@ regola la tiene.
 percorso di un **clone git di kb-kit**, il repository di distribuzione (la sezione «Canale 2 —
 clone diretto» del suo README). Chi lo ha installato come plugin non ha un clone, e due cose
 cambiano: gli strumenti di audit rifiutano di partire se il bersaglio è la copia installata, e
-funzionano lo stesso **lanciati contro un proprio repository**; `template-check` invece parte anche
-dalla copia installata e può dare un verdetto pulito a un'istanza a cui manca un file, quindi si
-lancia da un clone. La sezione «Installazione» di quel README porta il dettaglio.
+funzionano lo stesso **lanciati contro un proprio repository**; `template-check` funziona anche
+dalla copia installata, e se non sa che cosa il kit spedisce in `hooks/` esce 3 invece di dare un
+verdetto pulito. La sezione «Installazione» di quel README porta il dettaglio.
 
 ## Che cosa costruisce questo kit
 
@@ -38,7 +38,7 @@ chiuderlo, e si prosegue lasciandoselo dietro mezzo fatto.
 | tappa | cosa si fa | dove sta scritto | come sai che è finita |
 |---|---|---|---|
 | 1 | capire il modello prima di istanziare | `docs/model.md` | sai dire, di un file qualsiasi, in quale dei tre strati va e chi ci scrive |
-| 2 | decidere quanti repo aprire, e istanziarli | `docs/organization.md` per il criterio, poi la skill `llm-wiki-setup`, che chiede e costruisce; `templates/org-annex/README.md`, sezioni «Quante case servono, e come si decide» e «Passi di istanziazione», resta la specifica | `python3 <kit>/scripts/template-check .` dalla radice di ogni repo, fino a `0 divergenze` |
+| 2 | decidere quanti repo aprire, e istanziarli | `docs/organization.md` per il criterio, poi la skill `llm-wiki-setup`, che chiede e costruisce; `templates/org-annex/README.md`, sezioni «Quante case servono, e come si decide» e «Passi di istanziazione», resta la specifica | `python3 <kit>/scripts/template-check .` dalla radice di ogni repo, fino a `0 divergenze` e `0 controlli non eseguiti` |
 | 3 | onboardare le persone: due documenti, perché sono due audience | `docs/onboarding-owner.md` per chi detiene le chiavi, l'`onboarding.md` che l'istanza materializza per chi arriva, e `docs/encryption.md` per il meccanismo che i due eseguono | l'access matrix dell'umbrella compilata, con la tabella dei key holder che porta un fingerprint per ogni chiave concessa |
 | 4 | capire come entra il materiale, e con quale strumento per ogni fase | `docs/flow.md` | sai dire quale delle quattro fasi stai eseguendo e quale gate la chiude |
 | 5 | far entrare il primo materiale | `triage/README.md`, poi la skill di triage | dalla radice dell'umbrella, `git check-ignore -q _triage/prova.md` esce 0 (la forma con il messaggio a schermo sta nel passo 12 dell'`onboarding.md` che l'istanza materializza), e il primo giro chiude con una voce `seed` nel journal del repo di destinazione |
