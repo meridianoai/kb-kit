@@ -184,8 +184,14 @@ confini di tier non si attraversano mai con un grafo. *Dove vive nel kit*:
 `templates/personal-tier/README.md`.
 
 **tier** (del review gate) — tutt'altra cosa: la classe di rischio di un file toccato da un diff,
-**auto** o **human**, che decide se il merge può essere automatico. *Dove vive nel kit*:
-`docs/gate.md`.
+**auto** o **human**, che decide se il merge può essere automatico, insieme al **livello**.
+*Dove vive nel kit*: `docs/gate.md`.
+
+**livello** (del review gate) — quanto costa a un diff arrivare al merge: 1, un revisore e merge
+del gate; 2, un revisore e merge di una persona; 3, due revisori dentro il tetto e merge di una
+persona. Lo decide la politica che l'istanza dichiara nella chiave `gate` di `triage.json`, una
+mappa da quattro **classi** di file (`dominio`, `curato`, `harness`, `cancellazione`, che
+raffinano i due tier) a un livello. *Dove vive nel kit*: `docs/gate.md`, «Quanto costa un diff».
 
 **triage** — la porta d'ingresso **umana** del materiale: tre decisioni in ordine, deposito nello
 strato 0, voce di journal, PR. È propose-first. *Dove vive nel kit*: `triage/README.md`, e

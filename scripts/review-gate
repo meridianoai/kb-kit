@@ -1,19 +1,21 @@
 #!/usr/bin/env bash
 # review-gate — gate di review per branch u/** e agent/** su un repo overlay LLM-wiki
 # (ADR 0002 D4). Stadio A deterministico: classifica i file del diff in tier
-# auto/human. Stadio B: review LLM sul worktree del branch, con provider, modello ed effort
+# auto/human, e assegna al diff un livello da 1 a 3 secondo la politica che l'istanza dichiara in
+# triage.json (#571; vedi docs/gate.md, «Quanto costa un diff»). Stadio B: review LLM sul worktree del branch, con provider, modello ed effort
 # dichiarati (REVIEW_GATE_PROVIDER/MODEL/EFFORT, default `claude`; vedi docs/gate.md, «Chi
 # produce il verdetto»). I due provider misurati non impongono la stessa cosa sull'esecuzione
 # di comandi: uno la nega, l'altro la permette e le CHIEDE di confinarla in sola lettura senza
 # rete - chiesta, non accertata: il confinamento dipende da un prerequisito dell'host che questo
 # script non verifica (vedi il ramo `codex` piu' sotto). E copre i COMANDI: gli strumenti nativi
 # della CLI, ricerca web compresa, restano fuori (#358).
-# Stadio C (--merge): se tutto tier-auto e VERDICT PASS, merge --no-ff in main + push
+# Stadio C (--merge): se tutto tier-auto, livello 1 e VERDICT PASS, merge --no-ff in main + push
 # (con REVIEW_GATE_OK=1 per superare il guard pre-push di main).
 #
 # Uso: review-gate [--merge] [--branch <nome>] [<repo-path>]
 # Exit: 0 PASS (mergiato se --merge), 1 FAIL review, 2 uso/ambiente,
-#       3 richiede merge umano (file tier-human nel diff), 4 niente da riesaminare.
+#       3 richiede merge umano (file tier-human nel diff, o livello 2-3 dalla politica del
+#       gate letta da triage.json, #571), 4 niente da riesaminare.
 set -euo pipefail
 
 # `CDPATH` neutralizzato UNA volta per tutto lo script, e non davanti a una `cd` sola: con
@@ -108,6 +110,9 @@ esac; done
 REPO="${REPO:-.}"
 # branch principale del repo (override: MAIN_BRANCH=master review-gate ...)
 MAIN="${MAIN_BRANCH:-main}"
+# La cartella da cui il gate e' stato lanciato, presa PRIMA del `cd`: un `REVIEW_GATE_MANIFEST`
+# relativo si legge da qui, come ogni path che una persona scrive su una riga di comando (#571).
+CWD_LANCIO="$PWD"
 cd "$REPO" 2>/dev/null || { echo "review-gate: path non valido: $REPO" >&2; exit 2; }
 top=$(git rev-parse --show-toplevel 2>/dev/null) || { echo "review-gate: non è un repo git" >&2; exit 2; }
 cd "$top"
@@ -384,7 +389,140 @@ if [[ -e "$LOCK" ]]; then
   echo "    $rimedio" >&2
   exit 2
 fi
+
+# --- la politica: tre livelli per classe di file, letta da triage.json (#571) ---
+# Il tier dice CHI mergia; il livello dice QUANTO costa arrivarci, ed e' l'unica cosa del gate
+# che e' davvero per istanza: tarato su un'istanza grande e applicato a una piccola fa pagare
+# due revisori a un diff di due righe di prosa. Tre livelli:
+#   1 = un revisore, e con --merge il gate mergia da se';
+#   2 = un revisore, poi il merge di una persona;
+#   3 = due revisori (il rigiro con l'altro provider sullo stesso commit), il tetto, e il
+#       merge di una persona.
+# Le classi sono le ragioni che la classificazione qui sotto gia' stampa: dominio (domini di
+# scrittura degli agenti), curato (fuori dai domini), harness (harness/meta/cifrato),
+# cancellazione. Un file curato o cancellato che porta marcatori kit:normativo costa in piu' il
+# livello dell'harness: la regola sta accanto al calcolo del livello, piu' sotto.
+# Il default - dominio 1, tutto il resto 3 - fa uscire il gate come prima di questo blocco. La politica si legge da `triage.json`, che
+# l'istanza scrive gia' e che il kit non spedisce, nella voce `repos[]` il cui `path` e' il
+# nome di questo repo: e' lo stesso posto e la stessa regola di ricerca di `curate-page`
+# (`../triage.json` rispetto alla radice del repo), con `REVIEW_GATE_MANIFEST` per un path
+# diverso. Il manifest sta FUORI dal repo in review, quindi un branch non puo' abbassare il
+# livello a cui viene rivisto.
+# Il livello 1 e' ammesso solo per `dominio`: e' l'unica classe che ADR 0002 D4 lascia
+# mergiare senza una persona, e un manifest che lo chiedesse per lo strato curato o per
+# l'harness toglierebbe la persona proprio dove il gate esiste. Non e' una preferenza del
+# gate su come tarare l'istanza: e' il pavimento sotto cui la taratura smette di essere una.
+# Una politica malformata esce 2 col motivo, PRIMA di spendere una review: ricadere sul
+# default la farebbe sembrare applicata.
+POLITICA_PY='
+import json, os, sys
+CLASSI = ("dominio", "curato", "harness", "cancellazione")
+DEFAULT = {"dominio": 1, "curato": 3, "harness": 3, "cancellazione": 3}
+top, path, mostra, dichiarato = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4] == "1"
+def no(msg):
+    sys.stderr.write("review-gate: politica del gate non valida: %s\n" % msg); sys.exit(3)
+def stampa(fonte, dich):
+    print(fonte)
+    print(" ".join("%s=%d=%s" % (c, dich.get(c, DEFAULT[c]),
+                                 "manifest" if c in dich else "default") for c in CLASSI))
+    sys.exit(0)
+# Un manifest DENTRO il repo in review lo scrive il branch che si sta rivedendo: leggerlo
+# lascerebbe al branch la scelta del proprio livello. Vale per la variabile come per il default.
+reale, radice = os.path.realpath(path), os.path.realpath(top)
+if reale == radice or reale.startswith(radice + os.sep):
+    no("%s sta dentro il repo in review: la politica la sceglierebbe il branch che si sta rivedendo" % mostra)
+if not os.path.isfile(path):
+    no("%s %s" % (mostra, "c\u0027\u00e8 ma non \u00e8 un file leggibile (un link rotto, una cartella)"
+                  if os.path.lexists(path) else "punta a un file che non esiste"))
+try:
+    with open(path, encoding="utf-8") as fh:
+        dati = json.load(fh)
+except OSError as e:
+    # «strerror» e non «str(e)»: il secondo porta il path assoluto, cioe la home di chi lancia.
+    no("%s non si legge (%s: %s)" % (mostra, e.__class__.__name__, e.strerror))
+except (UnicodeDecodeError, ValueError) as e:
+    no("%s non si legge (%s: %s)" % (mostra, e.__class__.__name__, e))
+repos = dati.get("repos") if isinstance(dati, dict) else None
+if not isinstance(repos, list):
+    no("%s non ha un elenco «repos»" % mostra)
+nome = os.path.basename(top)
+voci = [v for v in repos if isinstance(v, dict) and v.get("path") == nome]
+if len(voci) > 1:
+    no("%s ha %d voci con «path» «%s»: quale politica valga non si decide" % (mostra, len(voci), nome))
+if not voci:
+    stampa("default del kit: %s non conosce un repo con «path» «%s»" % (mostra, nome), {})
+if "gate" not in voci[0]:
+    stampa("default del kit: la voce «%s» di %s non dichiara «gate»" % (nome, mostra), {})
+gate = voci[0]["gate"]
+if not isinstance(gate, dict):
+    no("«gate» della voce «%s» in %s deve essere un oggetto, non %s" % (nome, mostra, type(gate).__name__))
+for c, v in gate.items():
+    if c not in CLASSI:
+        no("«gate» della voce «%s» in %s dichiara la classe «%s», che il gate non conosce (conosce: %s)"
+           % (nome, mostra, c, ", ".join(CLASSI)))
+    # «bool» è un sottotipo di «int» in Python: senza questa esclusione «true» varrebbe 1.
+    if isinstance(v, bool) or not isinstance(v, int) or v not in (1, 2, 3):
+        no("«gate.%s» della voce «%s» in %s vale %s: i livelli sono 1, 2 o 3" % (c, nome, mostra, json.dumps(v)))
+    if v == 1 and c != "dominio":
+        no("«gate.%s» della voce «%s» in %s vale 1, cioè merge senza una persona: si ammette solo per «dominio»"
+           % (c, nome, mostra))
+stampa("manifest: %s, voce «%s»" % (mostra, nome), gate)
+'
+# Dove cercare. Il path si STAMPA senza la parte che porta la home di chi lancia: l'output del
+# gate finisce nei commenti delle issue. La variabile si mostra col suo nome e il nome del file.
+if [[ -n "${REVIEW_GATE_MANIFEST:-}" ]]; then
+  case "$REVIEW_GATE_MANIFEST" in
+    /*) POL_PATH="$REVIEW_GATE_MANIFEST";;
+    *)  POL_PATH="$CWD_LANCIO/$REVIEW_GATE_MANIFEST";;
+  esac
+  POL_MOSTRA="REVIEW_GATE_MANIFEST (${REVIEW_GATE_MANIFEST##*/})"; POL_DICH=1
+else
+  POL_PATH="$(dirname "$top")/triage.json"; POL_MOSTRA="../triage.json"; POL_DICH=0
+fi
+_pol_out=""; _pol_rc=0
+if [[ $POL_DICH -eq 0 && ! -e "$POL_PATH" && ! -L "$POL_PATH" ]]; then
+  # Nessun manifest: il default si dichiara qui, senza python3. Il gate non lo richiedeva su
+  # ogni provider prima di questa lettura, e un manifest assente non e' una ragione per farlo.
+  _pol_out="default del kit: nessun triage.json accanto al repo ($POL_MOSTRA)
+dominio=1=default curato=3=default harness=3=default cancellazione=3=default"
+elif ! command -v python3 >/dev/null; then
+  # Senza python3 i controlli del lettore non girano: qui si distingue almeno il file che non
+  # c'e' da quello che c'e' e non si puo' leggere, o il messaggio dichiarerebbe una causa falsa.
+  if [[ ! -e "$POL_PATH" && ! -L "$POL_PATH" ]]; then
+    echo "review-gate: politica del gate non valida: $POL_MOSTRA punta a un file che non esiste" >&2
+  else
+    echo "review-gate: $POL_MOSTRA c'e', e leggerlo richiede python3, assente su questo host." >&2
+  fi
+  echo "review-gate: mi fermo prima della review: con una politica che non si legge, il livello del diff non e' deciso." >&2
+  exit 2
+else
+  # `PYTHONIOENCODING`: i messaggi portano caratteri non ASCII, e con un locale ASCII python
+  # morirebbe stampando il rifiuto invece di stamparlo.
+  _pol_out="$(PYTHONIOENCODING=utf-8 python3 -c "$POLITICA_PY" "$top" "$POL_PATH" "$POL_MOSTRA" "$POL_DICH")" || _pol_rc=$?
+fi
+if [[ $_pol_rc -ne 0 ]]; then
+  # Il motivo l'ha gia' scritto python su stderr. Un rc diverso da 3 e' python che non e'
+  # arrivato a decidere, e non va scambiato per un rifiuto motivato: lo si dice per quello che e'.
+  if [[ $_pol_rc -eq 3 ]]; then
+    echo "review-gate: mi fermo prima della review: con una politica che non si legge, il livello del diff non e' deciso." >&2
+  else
+    echo "review-gate: python3 e' uscito $_pol_rc leggendo $POL_MOSTRA, senza un rifiuto motivato: il livello del diff non e' deciso, mi fermo prima della review." >&2
+  fi
+  exit 2
+fi
+POLITICA_FONTE="${_pol_out%%$'\n'*}"
+POLITICA_RIGA="${_pol_out#*$'\n'}"
+# Si annuncia DOPO la lettura della politica, che puo' uscire 2: prima, un rifiuto stampava
+# questa riga su un repo che non e' mai stato staccato.
 echo "   Il repo resta su HEAD staccato fino a fine review: NON committare qui in questa finestra."
+livello_di() {  # livello_di <classe> -> la cifra che la politica le assegna
+  local _c _resto _v
+  for _c in $POLITICA_RIGA; do
+    _resto="${_c#"$1"=}"
+    [[ "$_resto" != "$_c" ]] && { _v="${_resto%%=*}"; printf '%s' "$_v"; return 0; }
+  done
+  echo "review-gate: classe '$1' assente dalla politica letta, mi fermo." >&2; exit 2
+}
 
 # --- stadio A: classificazione deterministica ---
 # `_raw/` si riconosce come SEGMENTO di path e non solo alla radice: ADR 0001 D3 colloca gli
@@ -606,6 +744,10 @@ is_encrypted() {
 # e per il posto in cui il file arriva e' indistinguibile da una scrittura nuova la' dentro.
 # Uno spostamento INTERNO ai domini resta auto, ed e' la riorganizzazione che un agente fa di
 # mestiere: la regola non e' «ogni rename e' human».
+
+# La classe di ogni file del diff, in due array paralleli e non in un associativo: lo script
+# gira anche su bash 3.2 (macOS di serie), che gli associativi non li ha.
+cls_path=(); cls_nome=(); cls_src=()
 human=(); auto=()
 # Il diff --name-status si calcola una volta sola e si riusa per due passate: la prima
 # censisce i path (sorgente e destinazione dei rename incluse) per interrogare
@@ -655,13 +797,16 @@ while IFS=$'\t' read -r st f f2; do
   # la riga stampata porta i due estremi: senza, chi legge il tier vede un path che nel
   # branch non esiste piu' e non sa dove sia finito il file.
   ff="${f}${f2:+ -> $f2}"
-  if [[ "$st" == D* ]]; then human+=("D  $f (cancellazione)")
+  # la classe si registra sul path che il branch PORTA (la destinazione di un rename), che e'
+  # quello su cui piu' sotto si cercano i blocchi normativi.
+  cls_path+=("${f2:-$f}"); cls_src+=("$f")
+  if [[ "$st" == D* ]]; then human+=("D  $f (cancellazione)"); cls_nome+=(cancellazione)
   elif is_harness_meta "$f" || is_encrypted "$f" \
        || { [[ -n "${f2:-}" ]] && { is_harness_meta "$f2" || is_encrypted "$f2"; }; }; then
-    human+=("$st  $ff (harness/meta/cifrato)")
+    human+=("$st  $ff (harness/meta/cifrato)"); cls_nome+=(harness)
   elif is_overlay "$f" && { [[ -z "${f2:-}" ]] || is_overlay "$f2"; }; then
-    auto+=("$st  $ff (dominio di scrittura degli agenti)")
-  else human+=("$st  $ff (fuori dai domini di scrittura)"); fi
+    auto+=("$st  $ff (dominio di scrittura degli agenti)"); cls_nome+=(dominio)
+  else human+=("$st  $ff (fuori dai domini di scrittura)"); cls_nome+=(curato); fi
 done <<<"$diff_name_status"
 
 echo "-- tier AUTO (${#auto[@]}) --"; printf '   %s\n' "${auto[@]:-"(nessuno)"}"
@@ -921,6 +1066,18 @@ if true; then
   done
 fi
 norm_visti=${#norm_blocchi[@]}
+# I file che portano un blocco, presi PRIMA della carve-out sul kit qui sotto: la carve-out
+# riguarda come si leggono i rilievi, non quanto costa il diff, e per il livello conta solo
+# che il file porti testo normativo (#571).
+# Appartenenza ESATTA a un elenco, e non per sottostringa su una stringa unita da spazi: con
+# un path che contiene uno spazio, `a b.md` faceva risultare presente anche `b.md` (#571, lenti).
+in_elenco() { local _x="$1" _y; shift; for _y in "$@"; do [[ "$_y" == "$_x" ]] && return 0; done; return 1; }
+norm_file=()
+for _b in "${norm_blocchi[@]:-}"; do
+  [[ -z "$_b" ]] && continue
+  _p="${_b%:*}"
+  in_elenco "$_p" "${norm_file[@]:-}" || norm_file+=("$_p")
+done
 if [[ $_in_review_e_il_kit -eq 1 ]]; then
   # La carve-out, stessa di `hooks/` e per la stessa ragione: sul kit i blocchi di `templates/`
   # sono l'ORIGINALE, e sono proprio il testo che un blocco del kit sta cambiando. Senza,
@@ -949,6 +1106,73 @@ if [[ ${#norm_malformati[@]} -gt 0 ]]; then
 fi
 if [[ ${#norm_non_letti[@]} -gt 0 ]]; then
   echo "   NON letti dall'albero del branch (${#norm_non_letti[@]}), quindi non si sa se portino blocchi: ${norm_non_letti[*]}. Restano [FAIL]."
+fi
+
+# --- il livello del diff (#571) ---
+# Un file dello strato CURATO, o CANCELLATO, che porta un blocco kit:normativo costa quanto
+# l'harness: cancellare un blocco non deve costare meno che modificarlo. E' testo
+# che il kit impone a ogni istanza, e la #565 mette i blocchi normativi accanto all'harness. Il
+# suo livello e' il MASSIMO fra quello di `curato` e quello di `harness`: sostituire la classe
+# lo farebbe scendere con una politica che tiene l'harness sotto il curato.
+# Le altre classi non salgono, e non e' una dimenticanza: l'harness e' gia' harness, e un file
+# dei domini di scrittura degli agenti che cita i
+# marcatori - una riga di `log.md` che dice da dove viene un testo - senza politica dichiarata
+# deve restare mergiabile dal gate come prima di questo blocco.
+# Il blocco si cerca sui DUE lati: sul branch, dove la ricerca dei blocchi qui sopra l'ha gia'
+# fatta, e sulla base del diff, perche' togliere o rompere un blocco non deve costare meno review
+# che modificarlo. Un file di cui non si sa se porti blocchi vale come se li portasse: quello che
+# il branch non ha reso (NON letti), e quello con marcatori sbilanciati o solo nominati, su
+# ciascuno dei due lati - un blocco intero accanto a un marcatore spaiato rende il file
+# MALFORMATO, e senza questa regola scendeva al livello di `curato` (gate, giro 1 sulla #571).
+# Il parser e' quello dei blocchi, quindi due marcatori citati sulla
+# stessa riga contano come un blocco: lo scarto e' verso la severita', e un marcatore citato e'
+# indistinguibile da uno vero per la stessa ragione dichiarata nella nota dei blocchi.
+# Il livello del diff e' il massimo dei livelli dei suoi file, e si stampano i file che lo
+# decidono: un livello senza la sua ragione si legge come un'opinione del gate.
+_base_diff="$(git merge-base "$MAIN" "$REF" 2>/dev/null || true)"
+porta_blocco_alla_base() {  # porta_blocco_alla_base <path>: il file aveva marcatori, validi o no?
+  local _o
+  [[ -n "$_base_diff" ]] || return 1
+  _o="$(git show "$_base_diff:$1" 2>/dev/null | awk "$NORM_AWK" 2>/dev/null || true)"
+  [[ -n "$_o" ]]
+}
+livello_diff=0; livello_perche=()
+# la guardia sul conteggio e non l'espansione nuda: su bash 3.2 un array vuoto sotto `set -u`
+# muore con «unbound variable», ed e' il diff vuoto che piu' sotto esce 4.
+[[ ${#cls_path[@]} -gt 0 ]] && for _i in "${!cls_path[@]}"; do
+  _c="${cls_nome[$_i]}"; _etichetta="$_c"
+  _l="$(livello_di "$_c")"
+  if [[ "$_c" == cancellazione ]] && porta_blocco_alla_base "${cls_src[$_i]}"; then
+    _lh="$(livello_di harness)"
+    [[ $_lh -gt $_l ]] && _l=$_lh
+    _etichetta="cancellazione, blocco normativo"
+  elif [[ "$_c" == curato ]] && { in_elenco "${cls_path[$_i]}" "${norm_file[@]:-}" \
+       || in_elenco "${cls_path[$_i]}" "${norm_non_letti[@]:-}" \
+       || in_elenco "${cls_path[$_i]}" "${norm_malformati[@]:-}" \
+       || porta_blocco_alla_base "${cls_src[$_i]}"; }; then
+    _lh="$(livello_di harness)"
+    [[ $_lh -gt $_l ]] && _l=$_lh
+    _etichetta="curato, blocco normativo"
+  fi
+  if [[ $_l -gt $livello_diff ]]; then livello_diff=$_l; livello_perche=(); fi
+  [[ $_l -eq $livello_diff ]] && livello_perche+=("${cls_path[$_i]} ($_etichetta)")
+done
+case "$livello_diff" in
+  1) LIVELLO_DICE="un revisore; con --merge il gate mergia da sé";;
+  2) LIVELLO_DICE="un revisore, poi il merge di una persona";;
+  3) LIVELLO_DICE="due revisori (rigiro con l'altro provider sullo stesso commit, dentro il tetto), poi il merge di una persona";;
+  *) LIVELLO_DICE="";;
+esac
+echo "-- politica del gate: $POLITICA_FONTE --"
+_righe_pol=""
+for _c in $POLITICA_RIGA; do
+  _n="${_c%%=*}"; _r="${_c#*=}"
+  _righe_pol+="${_righe_pol:+ · }$_n ${_r%%=*} (${_r#*=})"
+done
+echo "   $_righe_pol"
+if [[ $livello_diff -gt 0 ]]; then
+  echo "-- livello del diff: $livello_diff, $LIVELLO_DICE --"
+  printf '   deciso da: %s\n' "${livello_perche[@]}"
 fi
 
 # provenance trailer sui commit del branch
@@ -1843,7 +2067,7 @@ PF=$(mktemp "${TMPDIR:-/tmp}/review-gate-prompt-XXXXXX")
 # Perche' esiste (#387): `REVIEW_GATE_PROVIDER` e `REVIEW_GATE_MODEL` sono due variabili
 # indipendenti, e la seconda si passa alla CLI della prima chiunque l'abbia scelta. Se
 # l'ambiente le esporta entrambe per un provider e se ne cambia UNA sola - il gesto prescritto
-# dal rigiro con l'altro provider, dovuto alla chiusura di ogni blocco - il modello dell'uno arriva
+# dal rigiro con l'altro provider, dovuto alla chiusura di ogni blocco di livello 3 - il modello dell'uno arriva
 # alla CLI dell'altro e il giro muore senza verdetto. Misurato nei due versi il 2026-08-20 con
 # le CLI vere: uscita 1 e `api_error_status: 404` da una parte, uscita 1 e un
 # `invalid_request_error` dall'altra. L'informazione era gia' a schermo nella riga `reviewer:`,
@@ -2248,7 +2472,7 @@ fi
 # quando la loro popolazione non e' vuota, e sono DUE perche' le popolazioni sono disgiunte -
 # file interi di `hooks/` l'una, intervalli di righe l'altra - e una c'e' senza l'altra.
 # Passano tutte da qui invece che da un `echo` per ogni uscita perche' l'uscita che conta di
-# piu' e' la 3 (tier human), cioe' l'unica in cui i rilievi li smista una persona:
+# piu' e' la 3 (tier human o livello 2-3), cioe' l'unica in cui i rilievi li smista una persona:
 # dimenticarla la' sarebbe dimenticarla dove serve.
 esito() { echo "== ESITO: $1 =="; [[ -n "$KIT_NOTA" ]] && echo "$KIT_NOTA"
           [[ -n "$NORM_NOTA" ]] && echo "$NORM_NOTA"
@@ -2257,7 +2481,12 @@ esito() { echo "== ESITO: $1 =="; [[ -n "$KIT_NOTA" ]] && echo "$KIT_NOTA"
 
 # --- stadio C ---
 if [[ "$verdict" == "FAIL" ]]; then esito "FAIL (branch lasciato in review)"; exit 1; fi
-if [[ ${#human[@]} -gt 0 ]]; then esito "PASS ma richiede MERGE UMANO (file tier-human)"; exit 3; fi
+if [[ ${#human[@]} -gt 0 ]]; then esito "PASS ma richiede MERGE UMANO (file tier-human)"
+  echo "   livello $livello_diff: $LIVELLO_DICE."; exit 3; fi
+# Un diff tutto nei domini di scrittura a cui la politica assegna 2 o 3: il tier direbbe
+# «auto», il livello no, e decide il livello (#571). Senza politica dichiarata non succede.
+if [[ $livello_diff -ge 2 ]]; then esito "PASS ma richiede MERGE UMANO (livello $livello_diff dalla politica del gate)"
+  echo "   livello $livello_diff: $LIVELLO_DICE."; exit 3; fi
 if [[ "$MERGE" -eq 1 ]]; then
   trap - EXIT
   # Il lock si rilascia PRIMA del merge, non dopo: e' anche il segnale su cui il

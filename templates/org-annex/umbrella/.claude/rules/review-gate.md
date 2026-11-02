@@ -102,7 +102,12 @@ primo era passato, e dopo l'ultima correzione ne servono **due pulite**, una per
 tetto onesto è quindi `2n + 2` nel ramo peggiore e `n + 2` in quello in cui i rilievi escono
 tutti al primo provider. **Si dichiara il primo**, non il secondo: un tetto stimato sul ramo
 fortunato lo sfora il ramo sfortunato, che quello stesso paragrafo descrive, e allora smette di
-misurare proprio quando servirebbe. Con `n = 2` si dichiara **sei**. E se invece a essere
+misurare proprio quando servirebbe. Con `n = 2` si dichiara **sei**. Se il gate stampa **livello
+1 o 2**, quel paragrafo non rende dovuto nessun giro, e il tetto onesto è `n + 1`: i giri di
+merito più quello pulito. Il livello si sa prima del primo giro, perché dipende dalle classi dei
+file toccati, dai blocchi normativi che portano e dalla politica in `triage.json`; nel dubbio, o
+se una correzione può toccare un blocco, si dichiara il tetto del livello 3.
+E se invece a essere
 sbagliata è la stima di `n`, lo sforamento è un multiplo del tetto e dice quello che deve dire:
 il blocco era troppo grande.
 
@@ -121,15 +126,20 @@ dichiarano con `REVIEW_GATE_PROVIDER`, `REVIEW_GATE_MODEL` e `REVIEW_GATE_EFFORT
 per cui il kit ha misurato sono due: quali siano lo dice il gate stesso, che rifiuta un terzo
 valore nominando quelle che conosce.
 
+**Vale per i diff di livello 3.** Il livello lo stampa il gate, dalla politica che questa istanza
+dichiara nella chiave `gate` di `triage.json`: a livello 1 e 2 l'istanza ha deciso che quella
+classe di file vale un revisore solo, e un `PASS` chiude. Senza politica dichiarata ogni diff che
+esce dai domini di scrittura degli agenti è di livello 3.
+
 **Quanto la regola ti obbliga dipende da quante di quelle CLI hai sul nodo**, e le due frasi
 non sono la stessa:
 
-- **con tutte e due installate, un giro solo non chiude il blocco.** Si rilancia sullo
+- **con tutte e due installate, un giro solo non chiude un blocco di livello 3.** Si rilancia sullo
   **stesso commit** con l'altra, e quel giro sta **dentro** il tetto e non accanto; se il
   rigiro esce `FAIL`, dopo la correzione ne servono **due**, uno per provider, perché il
   `PASS` di prima è stato dato su un commit che non esiste più. Le due variabili si cambiano
   **insieme**, perché cambiare il solo provider lascia in ambiente il modello dell'altro e il
-  giro muore senza verdetto. È un secondo giro a pagamento per ogni blocco, ed è il prezzo
+  giro muore senza verdetto. È un secondo giro a pagamento per ogni blocco di livello 3, ed è il prezzo
   dichiarato di quella distinzione;
 - **con una sola, il rigiro non si può fare, e allora la distinzione si dichiara invece di
   comprarla**: il commento di chiusura dice che quel `PASS` non è confermato. Un `PASS`

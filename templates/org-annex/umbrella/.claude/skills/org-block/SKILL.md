@@ -123,13 +123,14 @@ Impiega qualche minuto: lancialo in background. Poi:
 
 <!-- kit:normativo -->
 ```sh
-grep -e '\[FAIL\]' -e '\[WARN\]' -e '\[UPSTREAM\]' -e 'VERDICT' -e 'COPERTURA' -e '^review-gate: ' <output>
+grep -e '\[FAIL\]' -e '\[WARN\]' -e '\[UPSTREAM\]' -e 'VERDICT' -e 'COPERTURA' -e '^review-gate: ' -e '^-- politica del gate' -e '^-- livello del diff' <output>
 ```
 
 - `VERDICT: FAIL` → correggi i `[FAIL]`, e solo quelli. Rilancia.
 - `VERDICT: PASS` (uscita 0, oppure 3 = mergia chi possiede il repo) → **questo giro** è
-  passato; se è il primo, il blocco non è chiuso: ne resta uno con l'altro provider, e come si
-  lancia lo dice `.claude/rules/review-gate.md`, sezione «Quando il gate ha finito». I `[WARN]`
+  passato; se il gate ha stampato **livello 3** ed è il primo, il blocco non è chiuso: ne resta
+  uno con l'altro provider, e come si lancia lo dice `.claude/rules/review-gate.md`, sezione
+  «Quando il gate ha finito». A livello 1 e 2 un `PASS` chiude. I `[WARN]`
   si smistano secondo lo stesso file, sezione «Come si legge il verdetto del review gate».
 - `[UPSTREAM]`, sotto qualunque verdetto → rilievi su ciò che il kit ti spedisce e tu non
   possiedi: i file copiati byte per byte, e le righe che stanno dentro un blocco normativo,

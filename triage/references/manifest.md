@@ -27,7 +27,8 @@ Dove sta lo decide l'istanza. La convenzione è la root dell'umbrella, accanto a
         "keyterms": "_raw/"
       },
       "branch": "u/",
-      "journal": "log.md"
+      "journal": "log.md",
+      "gate": { "curato": 2 }
     }
   ]
 }
@@ -43,6 +44,7 @@ Dove sta lo decide l'istanza. La convenzione è la root dell'umbrella, accanto a
 | `repos[].audio` | cosa serve sapere quando il triage si ferma davanti a un audio non trascritto | nessuna delle quattro chiavi è derivabile: la prima è una decisione di audience, le altre tre sono fatti dell'harness dell'istanza |
 | `repos[].branch` | il prefisso del branch di persona | convenzione dell'org |
 | `repos[].journal` | il file append-only in cui va la voce `seed` | convenzione dell'istanza |
+| `repos[].gate` | quanto costa al review gate un diff di questo repo, per classe di file: facoltativa, e senza vale il default del kit | è una taratura dell'istanza, non un fatto del repo |
 
 **Le quattro chiavi di `repos[].audio`.** La soglia di sensibilità si decide contro il contenuto,
 e il contenuto di un audio non si legge: la trascrizione sta a monte, e il flusso davanti a un
@@ -73,6 +75,54 @@ repo di destinazione è un'altra cosa — il file che nello strato 0 descrive un
 con la somma di controllo e la casa canonica di ciascuno, e che prende il posto dell'originale
 quando l'originale non è versionabile. Si distinguono solo per il qualificatore, quindi il
 qualificatore non si omette.
+
+## La chiave `repos[].gate`: tre livelli per classe di file
+
+Il triage non la legge: la legge il review gate, che il manifest lo cerca nello stesso posto in cui
+lo cerca lo strumento di cura, cioè `triage.json` nella cartella sopra la radice del repo in
+review, o il path in `REVIEW_GATE_MANIFEST`. Sta qui perché è l'unica parte del gate che cambia da
+un'istanza all'altra: su un'istanza piccola un diff di due righe di prosa curata non deve costare
+quanto un cambio alle regole.
+
+Il gate mette ogni file del diff in una di quattro **classi**, che sono le ragioni che stampa già:
+`dominio` (i domini di scrittura degli agenti: `_raw/` e l'overlay), `curato` (lo strato curato),
+`harness` (harness, configurazione, file cifrati) e `cancellazione`. `dominio` il gate lo
+riconosce dal path, non da `repos[].agent_writable`: cambiare quella chiave non cambia la classe.
+A ogni classe la chiave assegna un **livello**:
+
+| livello | che cosa costa |
+|---|---|
+| `1` | un revisore, e il gate può mergiare da sé |
+| `2` | un revisore, poi il merge di una persona |
+| `3` | due revisori, cioè un secondo giro con l'altro provider sullo stesso commit, dentro il tetto, poi il merge di una persona |
+
+Il diff prende il livello più alto fra i suoi file, e il gate stampa quali file lo decidono. Un
+file dello strato curato che porta un blocco normativo del kit, o lo portava prima del diff, o ha
+marcatori che il gate non sa appaiare, costa quanto `harness` se `harness` costa di più; e lo
+stesso un file cancellato che li portava.
+
+- **Senza la chiave vale il default**: `dominio` 1, tutto il resto 3, con cui il gate esce come
+  prima che la chiave esistesse. Una classe che la chiave non nomina resta al default. Il gate
+  dice sempre da dove viene la politica che sta usando, e per ogni classe se il livello è
+  dichiarato o di default.
+- **Il livello 1 si ammette solo per `dominio`**: è l'unica classe che si mergia senza una persona,
+  e un manifest che lo chiedesse per lo strato curato o per le regole toglierebbe la persona
+  proprio dove il gate esiste.
+- **Una chiave malformata non ricade sul default**: un livello fuori da 1, 2 e 3, una classe che il
+  gate non conosce, `gate` che non è un oggetto, due voci con lo stesso `path`, o un manifest che
+  non si legge fanno uscire il gate con `2` e il motivo, prima della review.
+- **Un manifest dentro il repo in review si rifiuta**: lo scriverebbe il branch che si sta
+  rivedendo. Per lo stesso motivo il `triage.json` dell'umbrella non vale per l'umbrella stesso,
+  che lo tiene dentro di sé, né quello di una kb personale per il tier nella cui radice sta: lì il
+  gate usa il default, a meno che `REVIEW_GATE_MANIFEST` non indichi un manifest esterno con una
+  voce per quel repo.
+- **Senza `REVIEW_GATE_MANIFEST` la politica si trova solo dal clone giusto**: quello che sta
+  nell'umbrella, col nome che la voce dichiara in `path`. Da un clone altrove o da un worktree il
+  gate usa il default, a meno che la variabile non indichi il manifest, e lo dice nella riga della
+  politica, che è il solo segnale.
+- **Un'istanza che non fa triage resta al default**: non ha `triage.json`, e crearlo solo per il
+  gate renderebbe falsa la lettura che il passo «Il materiale in ingresso» di `onboarding.md` fa
+  della sua presenza, cioè che il triage c'è. È un limite dichiarato, non una scelta.
 
 ## Cinque cose che il manifest NON porta, e non è una dimenticanza
 
@@ -112,7 +162,8 @@ e stanno nella sua voce.
   questa — la chiave è per **pattern**, non per repo, quindi un elenco per repo darebbe la
   risposta sbagliata anche se fosse aggiornato.
 - **Se il repo passa dal gate.** Lo dice la configurazione degli hook di quel clone, e un
-  manifest che dicesse di sì su un clone che non li ha registrati mentirebbe.
+  manifest che dicesse di sì su un clone che non li ha registrati mentirebbe. `repos[].gate` non è
+  questa chiave: non dice **se** il gate gira, dice **quanto** costa quando gira.
 - **Il vocabolario degli `op` del journal.** Il triage ne scrive **uno solo**, `seed`, e quella
   è una decisione dell'ADR, non un parametro. Ricopiare l'intera tabella per usarne una riga
   invita a usarne altre.

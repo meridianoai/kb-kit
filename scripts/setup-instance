@@ -1069,7 +1069,10 @@ def voce_di_triage(dest, nome):
         return None, "`triage.json` non si legge (%s): la voce del repo nuovo va scritta a " \
                      "mano, o il triage non lo vede." % e.__class__.__name__
     voce = {"name": nome, "path": nome, "curated": []}
-    prese = [k for k in ("agent_writable", "branch", "journal")
+    # `gate` e' la politica del review gate (#571): e' una taratura dell'istanza scritta per
+    # repo, quindi un repo nuovo senza di lei tornerebbe al default del kit senza che nessuno
+    # l'abbia deciso.
+    prese = [k for k in ("agent_writable", "branch", "journal", "gate")
              if isinstance(primo, dict) and k in primo]
     for k in prese:
         voce[k] = primo[k]

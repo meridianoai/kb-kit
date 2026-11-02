@@ -114,7 +114,9 @@ human anche dentro i domini, quindi una rotazione del file del registry lo è co
 
 **Il bypass resta come alternativa condizionata**, e la condizione si scrive per esteso: vale
 **solo se** il tuo `store` sta dentro uno dei domini di scrittura degli agenti, cioè `index.md`,
-`log.md`, `people/`, `orgs/`, `concepts/` o `_raw/`. In quel caso la forma è
+`log.md`, `people/`, `orgs/`, `concepts/` o `_raw/`, **e** la politica del gate tiene `dominio` a
+1, che è il default: un'istanza che l'ha alzata ha chiesto una persona anche lì, e il bypass la
+salterebbe. In quel caso la forma è
 `REVIEW_GATE_OK=1 git push`, ed è misurata: passa. Il precedente che la rende coerente è
 `git-crypt add-gpg-user`, che crea da solo un commit su `main` e per cui il kit prescrive già lo
 stesso bypass.

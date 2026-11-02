@@ -14,6 +14,37 @@ come si verifica di essere arrivati.
 **Questo file parte dal primo rilascio di questo repository**, e non è una perdita: quello che è
 successo prima è già dentro i file che hai in mano. Le versioni sono quelle di `.kb-kit-source`,
 non le date di lavorazione del kit.
+## 2026-11-02 (centotrentaduesimo giro: il gate costa quanto il diff, per istanza)
+### Il gate ha tre livelli, e la politica la dichiara l'istanza
+
+**ISTANZE.** Nell'umbrella sono cambiati due blocchi normativi, e `scripts/template-check
+<umbrella>` esce `MANCA BLOCCO` finché non li riporti: «Quando il gate ha finito» in
+`.claude/rules/review-gate.md`, e il passo che legge il verdetto in
+`.claude/skills/org-block/SKILL.md`. Dicono la stessa cosa: il rigiro con l'altro provider è
+dovuto per i diff di **livello 3**, a livello 1 e 2 un `PASS` chiude, e il tetto onesto lì è
+`n + 1`. Il livello si ricava prima del primo giro dalle classi dei file e dalla politica.
+
+Da oggi `scripts/review-gate` stampa, prima della review, la **politica** che sta usando e il **livello**
+del diff, con i file che lo decidono. I livelli sono tre: 1, un revisore e il gate può mergiare da
+sé; 2, un revisore e poi il merge di una persona; 3, due revisori dentro il tetto e poi il merge di
+una persona. Ogni file sta in una classe — `dominio`, `curato`, `harness`, `cancellazione`, e un
+file curato che porta un blocco normativo del kit costa almeno quanto `harness` — e il diff prende il
+livello più alto.
+
+**Senza politica dichiarata il gate esce come prima**: vale il default, `dominio` 1 e tutto il
+resto 3, e il gate lo dice. Quello che cambia è la regola sul rigiro, che adesso si lega al
+livello: un diff tutto nei domini di scrittura degli agenti, senza cancellazioni, è di livello 1
+e non lo chiede. Per tararlo, in `triage.json`
+dell'umbrella si aggiunge alla voce di un repo la chiave `gate`, per esempio `"gate": {"curato": 2}`
+perché la prosa curata costi un revisore solo. Il livello 1 si ammette solo per `dominio`, e una
+chiave scritta male fa uscire il gate con `2` prima della review, col motivo. Senza
+`REVIEW_GATE_MANIFEST` la politica vale solo quando il gate gira dal clone che sta nell'umbrella:
+da un clone altrove vale il default, dall'umbrella stesso sempre, e la riga della politica lo dice. Forma, rifiuti e limiti stanno in
+`triage/references/manifest.md`; il gate in `docs/gate.md`, «Quanto costa un diff».
+
+`scripts/setup-instance --add-function` copia la chiave `gate` dalla prima voce di `triage.json`,
+come già faceva con `branch` e `journal`.
+
 ## 2026-10-31 (centotrentunesimo giro: un function repo in più, e un overlay che si può ritirare)
 ### Un overlay ritirato ha uno stato suo
 

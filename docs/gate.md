@@ -28,7 +28,8 @@ chiamata al modello per giro, quindi si lancia a mano e non sta nella suite; il 
 Due stadi. Il primo è **deterministico**: legge il diff fra `main` e il branch, classifica
 ogni file toccato in tier **auto** (i domini di scrittura degli agenti: `_raw/` e l'overlay) o
 tier **human** (tutto il resto — harness, meta, credenziali, file cifrati, strato curato — più
-le cancellazioni, che sono human anche dentro i domini), esegue
+le cancellazioni, che sono human anche dentro i domini), assegna al diff un **livello** secondo
+la politica che l'istanza dichiara in `triage.json` (vedi «Quanto costa un diff»), esegue
 `scripts/refs-audit` sul branch, estrae dalle righe aggiunte quelle in cui compare uno dei
 numerali di una lista chiusa, confronta le cifre che citano uno dei quattro termini della riga
 di riepilogo di refs-audit col valore appena misurato, esegue `scripts/frontmatter-audit`
@@ -238,7 +239,7 @@ da questa riga non si ricava.
 **Le due variabili sono indipendenti, e si cambiano insieme.** Il modello si passa alla CLI del
 provider dichiarato, chiunque l'abbia scelto: se l'ambiente le esporta entrambe per un provider e
 se ne cambia **una sola** — il gesto del rigiro con l'altro provider, dovuto alla chiusura di
-ogni blocco — il modello dell'uno arriva alla CLI dell'altro e il giro muore
+ogni blocco di livello 3 — il modello dell'uno arriva alla CLI dell'altro e il giro muore
 con uscita 2, senza verdetto. I due gesti sono speculari: si cambia il provider e resta il
 modello dell'altro, oppure si pinna il modello e resta il provider dell'altro.
 
@@ -474,8 +475,8 @@ provenienza).
 |---|---|---|
 | 0 | PASS, e con `--merge` il branch è stato mergiato | niente, salvo gli eventuali `[UPSTREAM]` |
 | 1 | FAIL: la review ha trovato qualcosa di sostanziale | leggi i `[FAIL]`, **cerca la classe di ciascuno su tutto il diff**, correggi sul branch, rilancia. Gli `[UPSTREAM]` non sono fra quelli |
-| 2 | Problema d'uso o d'ambiente (branch assente, working tree sporco, CLI non trovata, lock presente, clone del kit non allineato, file dello strumento diversi fra `HEAD` e il branch in review, provider non fra i due misurati, python3 assente sul ramo `claude`, reviewer che esce con codice diverso da zero, output del reviewer non interpretabile o che dichiara un errore, reviewer che non emette la riga di verdetto) | il messaggio dice quale |
-| 3 | PASS, ma il diff tocca file **tier human**: il merge è dell'owner | rivedi tu e mergia a mano, e smista gli eventuali `[UPSTREAM]` |
+| 2 | Problema d'uso o d'ambiente (politica del gate malformata in `triage.json`, branch assente, working tree sporco, CLI non trovata, lock presente, clone del kit non allineato, file dello strumento diversi fra `HEAD` e il branch in review, provider non fra i due misurati, python3 assente sul ramo `claude` o davanti a un `triage.json` da leggere, reviewer che esce con codice diverso da zero, output del reviewer non interpretabile o che dichiara un errore, reviewer che non emette la riga di verdetto) | il messaggio dice quale |
+| 3 | PASS, ma il diff tocca file **tier human**, o la politica del gate gli assegna livello 2 o 3: il merge è dell'owner | rivedi tu e mergia a mano, e smista gli eventuali `[UPSTREAM]`; a livello 3 prima il rigiro con l'altro provider |
 | 4 | Niente da riesaminare (nessun branch avanti, o diff vuoto) | niente |
 
 Il verdetto `PASS` con dei `[WARN]` è normale: i warning sono osservazioni, non blocchi.
@@ -647,6 +648,58 @@ non le segnalerebbe nessuno. Il declassamento resta una regola del prompt.
 Il razionale sta in ADR 0002, addendum «Il testo dentro un blocco `kit:normativo` è a monte» del
 2026-08-25 — quella data ne porta due, e il nome è ciò che li distingue.
 
+## Quanto costa un diff: la politica a tre livelli
+
+Il tier dice **chi** mergia; il **livello** dice quanto costa arrivarci, ed è l'unica parte del
+gate che cambia da un'istanza all'altra. Lo stadio A mette ogni file in una classe — `dominio`,
+`curato`, `harness`, `cancellazione`, che sono le ragioni stampate accanto al tier — e la politica
+assegna un livello a ogni classe:
+
+- **1**: un revisore, e con `--merge` il gate mergia da sé;
+- **2**: un revisore, poi il merge di una persona;
+- **3**: due revisori — il rigiro con l'altro provider sullo stesso commit, che sta dentro il
+  tetto — poi il merge di una persona.
+
+Un file dello strato curato che porta un blocco `kit:normativo` costa quanto l'harness, se
+l'harness costa di più, e lo stesso vale per un file cancellato che lo portava: il blocco si cerca
+sul branch e sulla base del diff, quindi toglierlo, romperlo o cancellare il file non costa meno
+che modificarlo. Due marcatori citati sulla stessa riga contano come un
+blocco, e un file con marcatori sbilanciati o solo nominati vale come se ne portasse uno: lo
+scarto va verso la severità. Le altre classi non salgono: un file dei domini di
+scrittura che cita i marcatori resta mergiabile dal gate.
+
+Il diff prende il livello più alto fra i suoi file. Il gate stampa la politica che sta usando,
+con la fonte e, per ogni classe, se il livello è dichiarato o di default; poi il livello del diff
+e i file che lo decidono; e sotto l'esito di un `PASS` che chiede una persona, che cosa resta da
+fare a quel livello. Il livello si sa **prima** del primo giro: dipende dalle classi dei file
+toccati, dai blocchi normativi che portano e dalla politica, quindi chi dichiara il tetto lo
+ricava da lì, e nel dubbio, o se una correzione può toccare un blocco, dichiara quello del
+livello 3.
+
+**La politica si legge da `triage.json`**, la chiave `gate` della voce `repos[]` il cui `path` è il
+nome del repo in review; il file si cerca nella cartella sopra la radice del repo, o al path in
+`REVIEW_GATE_MANIFEST`, che se è relativo si legge dalla cartella da cui lanci il gate. La forma e
+i rifiuti stanno in `triage/references/manifest.md`, che è il documento da cui un'istanza impara
+le chiavi del manifest. Senza manifest vale il **default del kit**: `dominio` 1, tutto il resto
+3, con cui il gate esce come prima che la politica esistesse. Senza manifest il gate non chiede
+nemmeno `python3`; con un manifest da leggere sì, e se manca lo dice ed esce `2`.
+
+Due cose che la politica non può fare: assegnare il livello 1 a una classe diversa da `dominio`,
+perché il livello 1 vuol dire nessuna persona; e ricadere sul default quando è scritta male: un
+livello fuori da 1-3, una classe sconosciuta, un manifest che non si legge o che è un link rotto
+fanno uscire `2` prima della review.
+
+**Contro chi vale.** Un manifest **dentro** il repo in review si rifiuta, anche passato con la
+variabile, perché lo scriverebbe il branch che si sta rivedendo: contro un branch, la politica è
+piena. Non lo è contro **chi lancia il gate**: senza la variabile, la politica si trova solo dal
+clone che sta nell'umbrella col nome che la voce dichiara. Da un clone altrove o da un worktree il
+gate usa il default, a meno che `REVIEW_GATE_MANIFEST` non indichi il manifest. Lo stesso
+dall'umbrella stesso, con un limite in più: il gate cerca nella cartella sopra di lui, dove il suo
+`triage.json` non sta, e passato con la variabile lo rifiuterebbe perché sta dentro il repo in
+review, quindi la sua politica può venire solo da un manifest esterno. In ogni caso il gate lo stampa
+nella riga della politica. Quella riga è il solo segnale, e va letta. Sul clone del kit, che di
+`triage.json` non ne ha, il livello è il default finché non ce n'è uno nella cartella sopra.
+
 ## Merge quando il tier è human
 
 ```sh
@@ -655,7 +708,8 @@ git merge --no-ff <branch> -m "merge <branch>: <cosa> (gate PASS, <n> giri su te
 REVIEW_GATE_OK=1 git push
 ```
 
-`--merge` mergia da solo **solo** se tutto il diff è tier auto e il verdetto è PASS. Ogni diff
+`--merge` mergia da solo **solo** se tutto il diff è tier auto, il verdetto è PASS e il livello
+del diff è 1. Ogni diff
 che esce dai domini di scrittura degli agenti resta all'owner — harness, credenziali, file
 cifrati e lo **strato curato**: è la regola, non una limitazione dello script. E resta
 all'owner anche una **cancellazione dentro** i domini, che non ne esce ma è tier human lo

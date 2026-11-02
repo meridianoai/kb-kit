@@ -135,7 +135,8 @@ non dichiara nessuna regola, cioè che non è stato guardato niente.
 
 Gli audit sono candidati a girare da soli, perché stampano e basta: producono un elenco che una
 persona legge dopo. Il triage no, perché prende decisioni che non sono sue. Il gate a richiesta,
-perché il merge di un file tier human resta di una persona. Come si impianta tutto questo su un
+perché il merge di un file tier human, o di un diff a cui la politica del gate assegna livello 2
+o 3, resta di una persona. Come si impianta tutto questo su un
 server sta in `docs/hosting.md`, insieme alla riga settimanale della tabella qui sopra, che è il
 legame fra i due documenti.
 
