@@ -74,15 +74,16 @@ Da dove sa che cosa il kit spedisce in `hooks/`: da git su un clone, dalle righe
 di `.kb-kit-source` su una copia installata, che git non ce l'ha. Se nessuno dei due risponde,
 quel controllo non e' stato eseguito, e `0 divergenze` da solo non vorrebbe dire niente.
 
-Exit: 0 allineato, 1 divergenze, 2 uso o template malformato, 3 nessuna divergenza trovata ma un
+Exit: 0 allineato, 1 divergenze, 2 uso o template malformato (anche un suo markdown che non si
+legge), 3 nessuna divergenza trovata ma un
 controllo non eseguito, che e' la quarta cifra del riepilogo e non e' un pass. Quella cifra conta
 ogni `Nota` che dice di non aver confrontato o cercato qualcosa (#605). Restano fuori, e lo dicono,
 tre cose che si controllano altrove: un'istanza senza `hooks/`, dove il passo 5 e' raccomandato; una
 skill che e' un link a una cartella fuori dal repo, che si controlla sul repo in cui vive; un markdown
 cifrato con git-crypt su un clone senza la chiave, che si controlla da un clone che ce l'ha. Vale per
-quelli sotto `.claude/skills/` e per quelli a path fisso in cui il template non porta blocchi (`index.md`
-e `log.md` dell'overlay cifrato): uno che li porta muore ancora nella sezione 3, e una regola cifrata
-esce DIVERGE dalla sezione 8.
+quelli sotto `.claude/skills/` e per ogni markdown a path fisso, che porti blocchi del kit o no
+(`index.md` e `log.md` dell'overlay cifrato non ne portano); una regola cifrata esce invece DIVERGE
+dalla sezione 8.
 """
 import codecs, os, re, shlex, subprocess, sys
 
@@ -437,6 +438,19 @@ CONSIGLIO_DUE_SULLA_RIGA = (
     "  blocchi sono intervalli di righe: questa riga apparterrebbe a tutti e due, e il\n"
     "  comando che il rimedio stampa per il primo si porterebbe dietro l'apertura del\n"
     "  secondo. Manda a capo l'apertura del blocco seguente.\n")
+CONSIGLIO_ILLEGGIBILE = (
+    "  Il file sta nella copia del kit che sta girando, non nella tua istanza. Se e' un file\n"
+    "  del kit, quella copia e' rotta: rifalla (un clone nuovo, o il plugin reinstallato).\n"
+    "  Se e' un file estraneo lasciato nella cartella del template (un appunto, un file del\n"
+    "  sistema operativo con l'estensione .md), toglilo.\n")
+
+
+def perche_non_si_legge(e):
+    """La causa di una lettura fallita, SENZA il path: lo `str()` di un OSError lo porta, ed e'
+    il path assoluto del clone di chi esegue, in un'uscita che si incolla in una issue (#320)."""
+    if isinstance(e, OSError):
+        return "%s: %s" % (e.__class__.__name__, e.strerror or "errore del sistema operativo")
+    return "%s: %s" % (e.__class__.__name__, una_riga(str(e)))
 
 
 def consiglio_orfana(prec):
@@ -491,8 +505,16 @@ def blocchi_normativi(path, display):
     sia sottostringa della chiusura, che e' un guaio diverso e morde sui chiusori spaiati.
     (#91, e l'argomento sbagliato e' durato piu' della diagnosi.)
     """
-    with open(path, encoding="utf-8") as fh:
-        righe = fh.readlines()
+    try:
+        with open(path, encoding="utf-8") as fh:
+            righe = fh.readlines()
+    except (OSError, UnicodeDecodeError) as e:
+        # #634: un markdown del TEMPLATE che non si legge e' una copia del kit rotta, non una
+        # divergenza dell'istanza, e l'uscita per un template rotto e' 2. Prima usciva una
+        # traceback, con codice 1 e il path assoluto del kit di chi esegue. E' la prima lettura di
+        # ogni markdown del template: le altre sezioni che li riaprono vengono dopo.
+        rifiuta_template(display, 0, "il markdown del template non si legge (%s)"
+                         % perche_non_si_legge(e), CONSIGLIO_ILLEGGIBILE)
     blocchi, apert = [], None
     for n, r in enumerate(righe, 1):
         apre, chiude = NORM_OPEN.search(r), NORM_CLOSE.search(r)
@@ -893,8 +915,8 @@ def righe_normative(src, display, tutto):
         # fatale. Si dichiara e si salta (rilievo del gate, giro 1).
         if not tutto:
             return None
-        rifiuta_template(display, 0, "il dotfile del template non si legge (%s: %s)"
-                         % (e.__class__.__name__, e), CONSIGLIO_DOTFILE)
+        rifiuta_template(display, 0, "il dotfile del template non si legge (%s)"
+                         % perche_non_si_legge(e), CONSIGLIO_DOTFILE)
     dentro, marcate, tutte, blocchi = None, [], [], 0
     for n, r in enumerate(righe, 1):
         if DOT_OPEN.match(r):
@@ -953,12 +975,19 @@ def skills_presenti(repo):
     produrrebbe un secondo avviso sullo stesso vuoto (#236: prima la condizione era "la
     cartella non e' vuota", e un file estraneo qualunque - un `.gitkeep` - bastava a farla
     passare senza che ci fosse nessuna skill).
+
+    Torna None se la cartella c'e' e non si apre (#636): li' non si sa, e chi chiama non deve
+    leggerlo come «nessuna skill», che darebbe un MANCA a ogni file delle skill del template.
     """
     skills = os.path.join(repo, ".claude", "skills")
     if not os.path.isdir(skills):
         return False
+    try:
+        nomi = os.listdir(skills)
+    except OSError:
+        return None
     return any(os.path.isfile(os.path.join(skills, d, "SKILL.md"))
-              for d in os.listdir(skills)
+              for d in nomi
               if os.path.isdir(os.path.join(skills, d)))
 
 
@@ -1071,8 +1100,8 @@ def main():
         if os.path.basename(rel).startswith(".refs-"):
             continue  # per-repo: la sua assenza non e' una divergenza dal template
         if rel.startswith(".claude/skills/"):
-            if skills_presenti(repo):
-                continue
+            if skills_presenti(repo) is not False:
+                continue   # None: la cartella non si apre, e lo dice la sezione 3-bis (#636)
         print("MANCA    %s" % rel)
         problems += 1
 
@@ -1153,6 +1182,7 @@ def main():
     # 3. blocchi normativi dei markdown (il confronto riga-per-riga non serve: quei file
     #    sono misti per costruzione, normativo piu' specifico dell'istanza)
     forme = 0
+    gia_dichiarati = set()  # file che la sezione 3 non ha letto e ha gia' nominato (#320)
     skill_haystack = None  # lazy, e condiviso: ogni skill del template cerca nello stesso
                            # albero, e leggerlo una volta sola evita un walk per skill
     for rel in shipped(tpl):
@@ -1170,7 +1200,7 @@ def main():
             # sezione 1: sotto quella soglia il file e' gia' MANCA, e cercare qui
             # raddoppierebbe l'avviso sullo stesso vuoto.
             if not skills_presenti(repo):
-                continue  # gia' segnalato come MANCA
+                continue  # gia' segnalato come MANCA, o la cartella non si apre (#636, 3-bis)
             if skill_haystack is None:
                 skill_haystack = leggi_skills(repo)
                 for saltato in map(una_riga, skill_haystack[2]):
@@ -1188,13 +1218,31 @@ def main():
                 continue  # gia' segnalato come MANCA
             if rel.startswith(".claude/rules/") and not os.path.isfile(dst):
                 continue  # non e' un file: lo dice la sezione 8, con la causa
+            # #320: un file che non si legge si dichiara, come in `leggi_skills` e nella sezione 6,
+            # invece di uscire con una traceback e codice 1, che qui vuol dire «una divergenza». La
+            # Nota dice anche dei blocchi residui, perche' la ricerca qui sotto lo stesso file non
+            # lo legge per lo stesso motivo: lo salta, cosi' quella ricerca non ne aggiunge una
+            # seconda. Un documento derivato ne ha comunque un'altra, della sezione 5, che e' un
+            # altro controllo e conta per conto suo (la regola della #605).
+            # Un file cifrato senza chiave si dice e non conta, per la ragione scritta li'.
+            if not rel.startswith(".claude/rules/") and e_cifrato(repo, dst):
+                print("Nota: %s e' cifrato con git-crypt e su questo clone la chiave non c'e': ne' i"
+                      " suoi blocchi del kit ne' quelli residui sono stati confrontati; li confronta"
+                      " lo strumento lanciato su un clone che ha la chiave." % una_riga(rel))
+                gia_dichiarati.add(rel)
+                continue
             try:
                 with open(dst, encoding="utf-8") as fh:
                     have = norm_ws(fh.read())
-            except (OSError, UnicodeDecodeError):
+            except (OSError, UnicodeDecodeError) as e:
                 if rel.startswith(".claude/rules/"):
-                    continue  # idem. Fuori da li' resta il difetto della #320
-                raise
+                    continue  # idem
+                print("Nota: %s dell'istanza non si legge (%s): ne' i suoi blocchi del kit ne'"
+                      " quelli residui sono stati confrontati." % (una_riga(rel),
+                                                                   e.__class__.__name__))
+                non_eseguiti += 1
+                gia_dichiarati.add(rel)
+                continue
             have_ap = norm_apostrofi(have)
         for b, prima, ultima in blocks:
             atteso = norm_ws(b)
@@ -1281,7 +1329,15 @@ def main():
             with open(os.path.join(tpl, rel), encoding="utf-8") as fh:
                 residui_da_cercare.append((rel, os.path.join(repo, rel), fh.read(),
                                            "il template in questo file non lo porta"))
-    if skills_presenti(repo):
+    presenza_skills = skills_presenti(repo)
+    if presenza_skills is None:
+        # #636: e' la cartella stessa a non aprirsi, e prima usciva una traceback con codice 1. La
+        # Nota e' quella di una sottocartella che non si apre, qui sotto, e conta come quella: la
+        # sezione 1 non ha detto MANCA e la 3 non ha cercato, quindi qui non ha guardato nessuno
+        print("Nota: .claude/skills non si apre: ne' i blocchi del kit ne' quelli residui vi sono"
+              " stati cercati, e non si sa se l'istanza porti le skill del template.")
+        non_eseguiti += 1
+    elif presenza_skills:
         testi = []
         for rel in spediti:
             if rel.startswith(".claude/skills/") and rel.endswith(".md"):
@@ -1339,6 +1395,8 @@ def main():
     # `.claude/skills/`, dove la sezione 3 lo salta senza nominarlo per non dargli una causa falsa.
     cifrati = []
     for rel, dst, testo_tpl, perche in residui_da_cercare:
+        if rel in gia_dichiarati:
+            continue   # la sezione 3 l'ha gia' nominato, e ha detto anche di questa ricerca (#320)
         if e_cifrato(repo, dst):
             cifrati.append(rel)
             continue
@@ -1362,7 +1420,9 @@ def main():
         # «ne' i blocchi del kit»: sotto le skill la sezione 3 li salta, quindi un MANCA BLOCCO puo'
         # essere un blocco che sta li' dentro, e la Nota lo deve dire (rilievo del gate)
         # La frase sul MANCA BLOCCO vale solo sotto le skill, dove la sezione 3 salta il file: a un
-        # path fisso il template, in quel file, blocchi non ne ha (rilievo dello sweep)
+        # path fisso il template, in quel file, blocchi non ne ha (rilievo dello sweep): quelli che ne
+        # hanno li nomina la sezione 3, e qui non arrivano (#320), salvo le regole sotto
+        # `.claude/rules/`, che la sezione 3 lascia alla 8 e qui arrivano
         nelle_skill = any(c.startswith(".claude/skills/") for c in cifrati)
         print("Nota: cifrati con git-crypt e senza chiave su questo clone: %s. Li' i blocchi residui"
               " non sono stati cercati%s; li cerca lo strumento lanciato su un clone che ha la chiave."
@@ -1507,6 +1567,13 @@ def main():
                       " stata confrontata." % (tpl_name, rel))
                 non_eseguiti += 1
             continue
+        if e_cifrato(repo, dst):
+            # si dice e non conta, come nelle sezioni 3 e 3-bis: contarlo farebbe uscire 3 per
+            # sempre chi la chiave non ce l'ha (rilievo del gate, giro 1 del blocco #320)
+            print("Nota: %s e' cifrato con git-crypt e su questo clone la chiave non c'e': la sua"
+                  " versione non e' stata confrontata; la confronta lo strumento lanciato su un"
+                  " clone che ha la chiave." % una_riga(rel))
+            continue
         try:
             with open(dst, encoding="utf-8") as fh:
                 b = VERSION.search(fh.read())
@@ -1533,6 +1600,21 @@ def main():
     #    finche' non era qui l'unico canale verso un'istanza indietro di un hook era una voce
     #    di changelog letta da una persona. Confronto byte per byte: gli hook non contengono
     #    placeholder, si copiano identici, quindi qui l'uguaglianza esatta e' verificabile.
+    # Un file da confrontare byte per byte come copia del kit, per le sezioni 6, 7 e 8: (byte,
+    # None), o (None, perche' non e' una copia). Nato nella 7 (blocco #568), usato nella 6 dalla
+    # #589, dove un hook che era una cartella o un file senza permessi usciva con una traceback.
+    def _leggi(path):
+        try:
+            if os.path.islink(path):
+                # un link con i byte giusti non e' una copia: su un altro clone risolve altrove,
+                # e git lo tiene come un oggetto diverso (rilievo del gate, giro 4 del blocco #568)
+                return None, "e' un symlink, non una copia"
+            if not os.path.isfile(path):
+                return None, "non e' un file regolare"
+            with open(path, "rb") as fh:
+                return fh.read(), None
+        except OSError as e:
+            return None, "non si legge (%s)" % perche_non_si_legge(e)
     kit_hooks = os.path.join(kit_root(), "hooks")
     inst_hooks = os.path.join(repo, "hooks")
     if not os.path.isdir(inst_hooks):
@@ -1630,11 +1712,28 @@ def main():
                     print("MANCA    hooks/%s" % rel)
                     problems += 1
                     continue
-                with open(src, "rb") as a, open(dst, "rb") as b:
-                    if a.read() != b.read():
-                        print("DIVERGE  hooks/%s: contenuto diverso dal kit (i controlli si"
-                              " copiano identici, ricopialo)" % rel)
-                        problems += 1
+                try:
+                    with open(src, "rb") as fh:
+                        atteso = fh.read()
+                except OSError as e:
+                    # lato kit: come un file elencato e sparito dalla copia, qui sopra
+                    print("Nota: hooks/%s non si legge nella copia del kit che sta girando (%s):"
+                          " quel file non e' stato confrontato."
+                          % (una_riga(rel), perche_non_si_legge(e)))
+                    non_eseguiti += 1
+                    continue
+                # #589: lato istanza, una cartella o un file senza permessi usciva con una
+                # traceback e codice 1, e un link con i byte del kit usciva allineato. La forma e'
+                # quella della sezione 7: non e' una copia, quindi e' una divergenza.
+                trovato, perche = _leggi(dst)
+                if perche:
+                    print("DIVERGE  hooks/%s: %s (i controlli si copiano identici, ricopialo)"
+                          % (rel, perche))
+                    problems += 1
+                elif atteso != trovato:
+                    print("DIVERGE  hooks/%s: contenuto diverso dal kit (i controlli si"
+                          " copiano identici, ricopialo)" % rel)
+                    problems += 1
 
     # 7. gli hook di Claude Code del template: `.claude/hooks/*` byte per byte, come la
     #    sezione 6, e in `.claude/settings.json` la PRESENZA di ogni voce che li registra.
@@ -1646,18 +1745,6 @@ def main():
     #    Un path presente ma che non e' un file regolare leggibile (una directory, un file
     #    senza permessi) non e' una copia: Claude Code non lo eseguirebbe, quindi e' un
     #    DIVERGE e non un salto silenzioso.
-    def _leggi(path):
-        try:
-            if os.path.islink(path):
-                # un link con i byte giusti non e' una copia: su un altro clone risolve altrove,
-                # e git lo tiene come un oggetto diverso (rilievo del gate, giro 4 del blocco #568)
-                return None, "e' un symlink, non una copia"
-            if not os.path.isfile(path):
-                return None, "non e' un file regolare"
-            with open(path, "rb") as fh:
-                return fh.read(), None
-        except OSError as e:
-            return None, "non si legge (%s)" % una_riga(str(e))
     for rel in sorted(r for r in shipped(tpl) if r.startswith(".claude/hooks/")
                       and (versionati_tpl is None or r in versionati_tpl)):
         src, dst = os.path.join(tpl, rel), os.path.join(repo, rel)

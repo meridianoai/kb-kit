@@ -14,6 +14,42 @@ come si verifica di essere arrivati.
 **Questo file parte dal primo rilascio di questo repository**, e non è una perdita: quello che è
 successo prima è già dentro i file che hai in mano. Le versioni sono quelle di `.kb-kit-source`,
 non le date di lavorazione del kit.
+## 2026-11-03 (centotrentasettesimo giro: `template-check` non si ferma più su un file che non si legge)
+### Che cosa risponde `template-check` su un file che non si legge
+
+**ISTANZE (manuale)**: dove prima lo strumento si fermava con una traceback e uscita 1, che è il
+codice delle divergenze, adesso risponde con la riga di riepilogo e un'uscita che dice che cosa è
+successo. La traceback stampava anche il path assoluto del tuo clone, che è l'output che si
+incolla in una segnalazione. Non c'è niente da ricopiare; un caso cambia l'esito su un repo che
+prima usciva 0, ed è il terzo.
+
+- **Un markdown spedito a un path fisso che porta blocchi del kit e non si legge**, per esempio una
+  copia di `onboarding.md` o di `access-matrix.md` con un byte non UTF-8, o una cartella al suo
+  posto, esce 3 con una `Nota` che conta: lì non sono stati confrontati né i blocchi del kit né
+  cercati quelli residui. Un documento che porta anche un footer di versione, come `onboarding.md`,
+  ne ha una seconda, anch'essa contata: la sua versione non è stata confrontata. Rendi leggibile il
+  file. Se il file è cifrato con git-crypt e su quel clone la chiave non c'è, la `Nota` lo dice e
+  non conta, come per gli altri file cifrati: quel file lo controlla lo strumento lanciato da un
+  clone che ha la chiave. Vale anche per il confronto della versione di un documento che porta un
+  footer, come `onboarding.md`. Fuori da tutto questo restano le regole sotto `.claude/rules/`: una
+  regola che non si legge, anche perché cifrata, esce `DIVERGE`, come prima.
+- **Una cartella `.claude/skills` che non si apre** esce 3 con una `Nota`, come una sua
+  sottocartella: lì non sono stati cercati i blocchi, e non si sa se il repo porti le skill del
+  template. Rendila leggibile.
+- **Un file di `hooks/` che è una cartella, un file che non si legge o un link simbolico a un file
+  esce `DIVERGE`**, col rimedio di ricopiarlo dal kit; un link che non punta a niente esce `MANCA`,
+  come prima. Il link prima usciva allineato quando puntava a una copia identica, ed è il caso che
+  può far uscire 1 un repo che ieri usciva 0: su un altro clone il link risolve altrove, e per git è
+  un oggetto diverso dal file del kit. Sostituiscilo con una copia del file. Non vale per lo slot
+  `pre-commit`, che non si confronta come una copia: lì si verifica, come prima, che invochi i
+  controlli del kit.
+- **Un file di `hooks/` che non si legge nella copia del kit che hai lanciato** esce 3 con una
+  `Nota`: quel file non è stato confrontato. Non si corregge nel tuo repo né nella copia: come ogni
+  `Nota` che nomina la copia del kit, si segnala al kit.
+- **Un markdown del template che non si legge, nella copia del kit che hai lanciato,** esce 2 col
+  nome del file, come ogni altro template rotto. È la copia del kit a essere rotta: si rifà quella,
+  oppure, se il file è estraneo al kit e sta solo nella cartella del template, si toglie.
+
 ## 2026-11-03 (centotrentaseiesimo giro: due testi dell'umbrella dicono che l'uscita 3 di `template-check` non è un pass)
 ### Che cosa vuol dire un'uscita 3 con `0 divergenze`
 
