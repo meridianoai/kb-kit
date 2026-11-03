@@ -639,8 +639,13 @@ dice cosa è **noto e non ancora corretto**, che è ciò che nessun file spedito
 questa org ha scritto da qualche parte con che cadenza si assorbe un giro del kit, quella è
 un'aggiunta sua e sta dove l'ha messa: qui c'è cosa si guarda, non ogni quanto.
 
-**Verifica**: lo strumento risponde `0 divergenze` su ogni repo, e le voci `ISTANZE` più recenti
-della tua copia sono state lette.
+**Verifica**: lo strumento esce 0 su ogni repo, cioè risponde `0 divergenze` **e** `0 controlli
+non eseguiti`, e le voci `ISTANZE` più recenti della tua copia sono state lette. `0 divergenze` da
+solo non basta: con uscita 3 lo strumento non ha trovato divergenze ma non ha guardato tutto, e che
+cosa lo dicono le `Nota` sopra il riepilogo che dicono di non aver confrontato o cercato qualcosa.
+Non tutte le `Nota` contano: quella su una cartella `hooks/` assente, per esempio, esce anche con
+uscita 0, quindi non è lei la causa di un 3. Se una `Nota` che conta nomina un file di quel repo, si
+sistema lì; se nomina la copia del kit, non si corregge nella copia e si segnala al kit.
 
 **Da dove partire nella lettura.** Le voci che nessuno strumento può consegnarti, quelle marcate
 `ISTANZE (manuale)`, lo strumento le elenca in coda. Quando le hai lette, esegui dalla radice del
@@ -724,7 +729,7 @@ e **ogni** skill uscirebbe «tracciata». Un verde per tutte, che è la direzion
 ---
 Questo documento è la copia, dentro questo repo, del template
 `org-annex/umbrella/clone-update.md` del kit di architettura dell'org, che è documentazione
-interna e non viaggia con questi repo. Versione **2026-10-31.1**: la data è quella della revisione
+interna e non viaggia con questi repo. Versione **2026-11-03**: la data è quella della revisione
 del template, il suffisso distingue più revisioni nello stesso giorno.
 
 Serve a chi mantiene la copia per sapere da dove viene; a te che leggi non chiede niente.

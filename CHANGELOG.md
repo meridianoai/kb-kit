@@ -14,6 +14,32 @@ come si verifica di essere arrivati.
 **Questo file parte dal primo rilascio di questo repository**, e non è una perdita: quello che è
 successo prima è già dentro i file che hai in mano. Le versioni sono quelle di `.kb-kit-source`,
 non le date di lavorazione del kit.
+## 2026-11-03 (centotrentaseiesimo giro: due testi dell'umbrella dicono che l'uscita 3 di `template-check` non è un pass)
+### Che cosa vuol dire un'uscita 3 con `0 divergenze`
+
+**ISTANZE.** Rigenera `clone-update.md` (versione **2026-11-03**), e riporta a mano nella skill di
+blocco dell'umbrella il paragrafo nuovo del passo 1 «Prima di committare» di
+`.claude/skills/org-block/SKILL.md`, quello che comincia con «`template-check` si legge sull'exit
+code». La skill è la copia di quel file che hai rinominato in `<org>-block`, subito dopo il
+paragrafo su `refs-audit`; oppure, se all'istanziazione hai tenuto una skill tua per lo stesso
+scopo e vi hai aggiunto solo i blocchi del kit, è quella, nel punto in cui elenca i controlli da
+lanciare prima di committare. Il paragrafo sta fuori dai blocchi del kit e la skill non porta un
+footer di versione, quindi `template-check` non te lo segnala.
+
+Prima i due testi non lo dicevano. La verifica del passo 9 di `clone-update.md` era «lo strumento
+risponde `0 divergenze`», che è vero anche quando lo strumento esce 3, cioè quando non ha trovato
+divergenze ma non ha guardato tutto; e la skill di blocco spiegava che «uscita 3 non è un pass»
+solo per il terzo, il quarto e il quinto strumento che fa lanciare, non per il primo, che è
+`template-check`. Chi seguiva la procedura poteva leggere un riepilogo a zero divergenze e chiudere
+senza aver guardato tutto.
+
+Adesso la verifica del passo 9 chiede uscita 0, cioè `0 divergenze` **e** `0 controlli non
+eseguiti`, e la skill spiega l'uscita 3 di `template-check` con le parole dello strumento: la
+quarta cifra del riepilogo conta le `Nota` che dicono di non aver confrontato o cercato qualcosa,
+ognuna dice che cosa, e si rimedia nel repo se nomina un file del repo, al kit se nomina la sua
+copia. Tre `Nota` restano fuori dal conto ed escono anche con uscita 0: nessuna cartella `hooks/`,
+una skill che è un link a una cartella fuori dal repo, un file cifrato su un clone senza la chiave.
+
 ## 2026-11-03 (centotrentacinquesimo giro: `template-check` dice quando non ha guardato, e guarda dove taceva)
 ### Che cosa risponde `template-check` da oggi
 
