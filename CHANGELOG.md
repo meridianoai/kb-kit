@@ -14,6 +14,29 @@ come si verifica di essere arrivati.
 **Questo file parte dal primo rilascio di questo repository**, e non è una perdita: quello che è
 successo prima è già dentro i file che hai in mano. Le versioni sono quelle di `.kb-kit-source`,
 non le date di lavorazione del kit.
+## 2026-11-03 (centotrentottesimo giro: due guide dicono che cosa fa `template-check` dopo gli ultimi tre giri)
+### Che cosa dicono le guide sui blocchi residui e sull'uscita 3
+
+**ISTANZE (manuale)**: non c'è niente da rifare, e lo strumento risponde come ieri. Cambiano due
+guide, perché dicevano meno di quello che lo strumento fa.
+
+- **La guida di istanziazione del template dell'org** (`templates/org-annex/README.md`, sezione
+  «Quattro classi di file»): la tabella dice che sui render target, sulle regole e sui seed lo
+  strumento cerca anche i blocchi `kit:normativo` che il template in quel file non porta, e un
+  paragrafo nuovo dice che cosa succede quando l'org scrive un blocco suo fra quei marcatori in un
+  file che considera suo, per esempio nel `README.md` dell'umbrella: esce `RESIDUO`, con uscita 1.
+  Non è un falso allarme, perché i marcatori dichiarano testo del kit e lo strumento non distingue
+  un blocco dell'org da uno che il kit ha spostato o riscritto. Se il testo è tuo, togli i
+  marcatori e il testo resta; è il rimedio che lo strumento stampa accanto al blocco.
+- **La guida di aggiornamento** (`docs/updating.md`, passo 2) mandava a «la `Nota` sopra il
+  riepilogo» per sapere perché lo strumento era uscito 3. Le `Nota` possono essere più d'una, e
+  quella su una cartella `hooks/` assente non conta ed esce anche con uscita 0, pur potendo essere
+  la più vicina al riepilogo: chi la prendeva attribuiva il 3 a una condizione facoltativa invece
+  che al file non letto. Ora la guida manda alle `Nota` che dicono di non aver confrontato,
+  cercato o eseguito qualcosa, nomina le tre che non contano (nessuna cartella `hooks/`, una
+  skill che è un link a una cartella fuori dal repo, un markdown cifrato su un clone senza la
+  chiave), e dice che il blocco scritto da te fra i marcatori del kit esce `RESIDUO`.
+
 ## 2026-11-03 (centotrentasettesimo giro: `template-check` non si ferma più su un file che non si legge)
 ### Che cosa risponde `template-check` su un file che non si legge
 

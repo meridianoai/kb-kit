@@ -24,9 +24,15 @@ Il kit cambia; le istanze non si aggiornano da sole. Il giro è sempre lo stesso
    File mancanti, righe normative dei dotfile assenti, documento derivato da una versione
    precedente, copia di `hooks/` o di `.claude/hooks/` indietro, voce di `.claude/settings.json`
    che registra un hook assente, `paths:` di una regola di `.claude/rules/` ristretto, blocco
-   normativo residuo in un file da cui il kit lo ha spostato o in una skill. Fino a `0 divergenze`
-   e `0 controlli non eseguiti`, su ciascuno: un'uscita **3** vuol dire che non ha trovato
-   divergenze ma non ha guardato tutto, e la `Nota` sopra il riepilogo dice che cosa.
+   normativo residuo in un file da cui il kit lo ha spostato o riscritto, o in una skill.
+   Residuo è anche un blocco scritto da te fra i marcatori del kit: lì si tolgono i marcatori e
+   il testo resta. Fino a `0 divergenze` e `0 controlli non eseguiti`, su ciascuno: un'uscita
+   **3** vuol dire che non ha trovato divergenze ma non ha guardato tutto, e che cosa lo dicono
+   le `Nota` sopra il riepilogo che dicono di non aver confrontato, cercato o eseguito qualcosa.
+   Non tutte le `Nota` contano: tre restano fuori ed escono anche con uscita 0, cioè una cartella
+   `hooks/` assente, una skill che è un link a una cartella fuori dal repo e un markdown cifrato
+   su un clone senza la chiave, e nessuna di loro è la causa di un 3, anche quando è la più
+   vicina al riepilogo.
 3. Rigenera i file derivati che il changelog indica e risostituisci i placeholder. Quali
    siano non è scritto qui: sono i markdown del template che portano un footer di versione,
    e si chiedono con `grep -rlE '[Vv]ersione[^*]*\*\*[0-9]{4}-[0-9]{2}-[0-9]{2}' templates/`.
