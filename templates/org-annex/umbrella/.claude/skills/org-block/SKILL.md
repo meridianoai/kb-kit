@@ -53,12 +53,12 @@ python3 <kit>/scripts/rules-audit .
 `template-check` si legge sull'exit code, o sulle due cifre del riepilogo che lo decidono insieme,
 `N divergenze` e `N controlli non eseguiti`: **uscita 3 vuol dire che non ha trovato divergenze ma
 non ha guardato tutto**, e non è un pass anche se accanto c'è `0 divergenze`. `N controlli non
-eseguiti` conta le `Nota` sopra il riepilogo che dicono di non aver confrontato o cercato
-qualcosa, e ciascuna dice che cosa: se nomina un file del repo su cui l'hai lanciato, si sistema
-lì; se nomina la copia del kit che hai lanciato, non si corregge nella copia e si segnala al kit.
-Tre `Nota` restano fuori dal conto ed escono anche con uscita 0, e il loro testo dice perché:
-nessuna cartella `hooks/`, una skill che è un link a una cartella fuori dal repo su cui l'hai
-lanciato, un file cifrato su un clone senza la chiave.
+eseguiti` conta le `Nota` sopra il riepilogo che dicono di non aver confrontato, cercato o
+eseguito qualcosa, e ciascuna dice che cosa: se nomina un file del repo su cui l'hai lanciato, si
+sistema lì; se nomina la copia del kit che hai lanciato, non si corregge nella copia e si segnala
+al kit. Tre `Nota` restano fuori dal conto ed escono anche con uscita 0, e il loro testo dice
+perché: una cartella `hooks/` assente, una skill che è un link a una cartella fuori dal repo e un
+markdown cifrato su un clone senza la chiave.
 
 Il terzo, il quarto e il quinto leggono le regole che il repo dichiara di sé, non le portano dentro: le trovano
 in `.frontmatter-rules`, `.index-rules` e `.deixis-rules` nella radice, e la regola

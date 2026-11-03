@@ -14,6 +14,32 @@ come si verifica di essere arrivati.
 **Questo file parte dal primo rilascio di questo repository**, e non è una perdita: quello che è
 successo prima è già dentro i file che hai in mano. Le versioni sono quelle di `.kb-kit-source`,
 non le date di lavorazione del kit.
+## 2026-11-03 (centoquarantesimo giro: due testi dell'umbrella dicono quali `Nota` di `template-check` contano)
+### Quali `Nota` spiegano un'uscita 3
+
+**ISTANZE.** Rigenera `clone-update.md` (versione **2026-11-03.1**), e riporta a mano nella skill di
+blocco dell'umbrella le due frasi nuove del passo 1 «Prima di committare» di
+`.claude/skills/org-block/SKILL.md`, nel paragrafo che comincia con «`template-check` si legge
+sull'exit code»: quella che dice che cosa conta `N controlli non eseguiti` e quella che nomina le
+tre `Nota` che restano fuori, dove «un file cifrato» diventa «un markdown cifrato». La skill è la
+copia di quel file che hai rinominato in `<org>-block`, oppure, se all'istanziazione hai tenuto una
+skill tua per lo stesso scopo, quella. Il paragrafo sta fuori dai blocchi del kit e la skill non
+porta un footer di versione, quindi `template-check` non te lo segnala. Lo strumento risponde come
+prima.
+
+Il passo 9 di `clone-update.md` e la skill mandavano, per capire un'uscita 3, alle `Nota` che dicono
+di non aver confrontato o cercato qualcosa. Due `Nota` che contano non lo dicono: quella sugli hook
+del kit di cui lo strumento non sa l'elenco e quella sul `CHANGELOG.md` del kit che manca o non si
+legge dicono che il controllo non è stato eseguito. Chi cercava la causa con quel criterio saltava
+proprio quelle. Adesso i due testi mandano alle `Nota` sopra il riepilogo che dicono di non aver
+confrontato, cercato o eseguito qualcosa, e nominano le tre che restano fuori: una cartella `hooks/`
+assente, una skill che è un link a una cartella fuori dal repo e un markdown cifrato su un clone
+senza la chiave.
+
+La skill, e la voce del centotrentaseiesimo giro qui sotto, dicevano «un file cifrato». Lo
+strumento esenta solo i markdown: un dotfile cifrato, per esempio un `.gitignore`, non si legge, e
+la sua `Nota` conta.
+
 ## 2026-11-03 (centotrentanovesimo giro: `template-check` distingue un file che manca da uno che non vede)
 ### Che cosa risponde `template-check` su una regola cifrata, una cartella chiusa e un hook del kit che non si legge
 

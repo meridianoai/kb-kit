@@ -77,7 +77,9 @@ quel controllo non e' stato eseguito, e `0 divergenze` da solo non vorrebbe dire
 Exit: 0 allineato, 1 divergenze, 2 uso o template malformato (anche un suo markdown che non si
 legge, o una sua cartella che non si elenca), 3 nessuna divergenza trovata ma un
 controllo non eseguito, che e' la quarta cifra del riepilogo e non e' un pass. Quella cifra conta
-ogni `Nota` che dice di non aver confrontato o cercato qualcosa (#605). Restano fuori, e lo dicono,
+le `Nota` sopra il riepilogo che dicono di non aver confrontato, cercato o eseguito qualcosa (#605,
+#643: «eseguito» c'e' per le due sugli hook di cui non si sa l'elenco e sul `CHANGELOG.md` del kit
+che manca o non si legge, che contano e non dicono le altre due parole). Restano fuori, e lo dicono,
 tre cose che si controllano altrove: un'istanza senza `hooks/`, dove il passo 5 e' raccomandato; una
 skill che e' un link a una cartella fuori dal repo, che si controlla sul repo in cui vive; un markdown
 cifrato con git-crypt su un clone senza la chiave, che si controlla da un clone che ce l'ha. Vale per

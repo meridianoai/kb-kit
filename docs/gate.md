@@ -618,9 +618,13 @@ la scelta di disegno che la `#445` lasciava aperta. Tre ragioni, in ordine di pe
 esiste: l'istanza porta il testo del kit e non può correggerlo. Solo **rilevabile** contro
 un'istanza che abbia editato *dentro* i marcatori: lì il difetto è suo, e questa
 classificazione lo declasserebbe. Non è un buco scoperto, è un buco presidiato altrove —
-un testo editato dentro i marcatori è ciò che `template-check` segnala come divergenza, con il
-rimedio giusto («rimetti il testo del kit»), che è il rimedio che un `[UPSTREAM]` non avrebbe
-dato. Spostare qui quel controllo lo duplicherebbe nel posto sbagliato.
+un testo editato dentro i marcatori è ciò che `template-check` segnala come divergenza, salvo
+una modifica dei soli spazi, che non confronta, o della sola grafia di accenti e apostrofi, che
+esce `FORMA?` e non conta. La divergenza è uscita 1 e due righe: `MANCA BLOCCO`, il blocco del
+template che non si ritrova più, e `RESIDUO`, il blocco editato nel file dell'istanza, accanto al
+quale lo strumento stampa il rimedio (toglierlo se viene dal kit, togliere i marcatori se il
+testo è dell'istanza). Lette insieme dicono di rimettere il blocco del kit, che è il rimedio che
+un `[UPSTREAM]` non avrebbe dato. Spostare qui quel controllo lo duplicherebbe nel posto sbagliato.
 
 **Quando il gate non può ricavare gli intervalli lo dichiara**, invece di rispondere «nessuno»,
 e i casi sono tre: il repo in review **è il kit stesso**, dove i blocchi di `templates/` sono

@@ -1002,8 +1002,11 @@ fi
 # un'istanza che abbia editato DENTRO i marcatori: li' il difetto e' suo, e questa
 # classificazione lo declasserebbe. Non e' un buco scoperto, e' un buco presidiato ALTROVE:
 # un testo editato dentro i marcatori e' esattamente cio' che `template-check` segnala come
-# divergenza, con il rimedio giusto («rimetti il testo del kit»), che e' il rimedio che un
-# `[UPSTREAM]` NON avrebbe detto. Spostare qui quel controllo lo duplicherebbe nel posto
+# divergenza (salvo una modifica dei soli spazi, che non confronta, o della sola grafia di accenti e
+# apostrofi, che esce `FORMA?` e non conta), uscita 1, con `MANCA BLOCCO` (il blocco del template
+# che non si ritrova) e `RESIDUO` (il blocco editato nel file dell'istanza, col rimedio stampato
+# accanto): lette insieme dicono di rimettere il blocco del kit, che e' il rimedio che un
+# `[UPSTREAM]` NON avrebbe detto (#644). Spostare qui quel controllo lo duplicherebbe nel posto
 # sbagliato.
 #
 # Il parser deve dire le stesse cose di quello di `template-check`, o le due meta' del kit
