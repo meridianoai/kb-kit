@@ -33,10 +33,11 @@ Cosa verifica:
            sotto `.claude/skills/` non e' confrontabile per path - la cartella viene
            rinominata all'istanziazione - e li' lo strumento stampa una Nota che dice
            di non averlo guardato, invece di tacere
-  RESIDUO  un blocco `kit:normativo` nel `CLAUDE.md` dell'istanza che il `CLAUDE.md` del template
-           non porta, o in un markdown sotto `.claude/skills/` che nessuna skill del template
-           porta: un blocco spostato altrove dal kit, o una sua versione vecchia. Si toglie:
-           resta caricato, e nessuno lo aggiorna
+  RESIDUO  un blocco `kit:normativo` in un markdown che il template spedisce a un path fisso
+           (il `CLAUDE.md`, le regole sotto `.claude/rules/`, `access-matrix.md`, ...) che il
+           file omonimo del template non porta, o in un markdown sotto `.claude/skills/` che
+           nessuna skill del template porta: un blocco spostato altrove dal kit, o una sua
+           versione vecchia. Si toglie: resta caricato, e nessuno lo aggiorna
   DIVERGE  (anche) una regola sotto `.claude/rules/` il cui `paths:` non copre piu' tutto
            quello che copre nel template, o in una forma che questo controllo non sa leggere
 
@@ -74,11 +75,16 @@ di `.kb-kit-source` su una copia installata, che git non ce l'ha. Se nessuno dei
 quel controllo non e' stato eseguito, e `0 divergenze` da solo non vorrebbe dire niente.
 
 Exit: 0 allineato, 1 divergenze, 2 uso o template malformato, 3 nessuna divergenza trovata ma un
-controllo non eseguito, che e' la quarta cifra del riepilogo e non e' un pass. Quella cifra conta il
-confronto degli hook e la ricerca dei blocchi residui. Le altre `Nota` che dicono di non aver
-confrontato un file restano fuori (#605): su quelle l'uscita 0 non garantisce.
+controllo non eseguito, che e' la quarta cifra del riepilogo e non e' un pass. Quella cifra conta
+ogni `Nota` che dice di non aver confrontato o cercato qualcosa (#605). Restano fuori, e lo dicono,
+tre cose che si controllano altrove: un'istanza senza `hooks/`, dove il passo 5 e' raccomandato; una
+skill che e' un link a una cartella fuori dal repo, che si controlla sul repo in cui vive; un markdown
+cifrato con git-crypt su un clone senza la chiave, che si controlla da un clone che ce l'ha. Vale per
+quelli sotto `.claude/skills/` e per quelli a path fisso in cui il template non porta blocchi (`index.md`
+e `log.md` dell'overlay cifrato): uno che li porta muore ancora nella sezione 3, e una regola cifrata
+esce DIVERGE dalla sezione 8.
 """
-import os, re, shlex, subprocess, sys
+import codecs, os, re, shlex, subprocess, sys
 
 # I dotfile in cui OGNI riga e' del kit, quindi confrontati per intero. Le tre liste di
 # `refs-audit` (.refs-allow, .refs-external, .refs-ignore) sono per-repo per costruzione -
@@ -268,16 +274,22 @@ def forma_catalogo(riga):
     return " ".join([campi[0], "catalog"] + campi[2:])
 
 
-def _riga_regola(s):
+def _riga_regola(s, indice=False):
     """Una riga di un file di regole ridotta a cio' che il suo parser ne legge: senza il
-    commento in coda e con lo spazio interno normalizzato.
+    commento in coda e con lo spazio interno normalizzato. Con `indice`, cioe' per
+    `.index-rules`, anche il primo campo come lo legge `index-audit`, che cerca l'indice con
+    `os.path.normpath`: `./index.md` e' `index.md`, e un DIVERGE su quella riga mandava a
+    riscrivere una riga giusta (#615). I prefissi no: quelli `index-audit` non li normalizza.
 
     Si applica ai DUE lati del confronto, o la riduzione diventa un modo di far combaciare
     una riga con un'altra invece che con se stessa."""
     m = DOT_COMMENTO.search(s)
     if m:
         s = s[:m.start()]
-    return norm_ws(s)
+    campi = s.split()
+    if indice and campi:
+        campi[0] = os.path.normpath(campi[0])
+    return " ".join(campi)
 
 
 # Le due forme dell'italiano ridotte a una sola: `perché` e `perche'` sono lo stesso testo,
@@ -350,7 +362,7 @@ def istanze_manuali(kit):
     di lasciarlo intendere dall'esempio sbagliato che c'era prima. Oggi non morde perche'
     nessuna voce del CHANGELOG usa quella forma (misurato). Una voce con SOLO citazioni fra
     backtick del marcatore nel corpo (nessun uso vero) non conta: vedi `_marcatore_citato`.
-    `CHANGELOG.md` assente torna `None`, non `[]`: sono due cose diverse ("il controllo
+    `CHANGELOG.md` assente, o presente e illeggibile, torna `None`, non `[]`: sono due cose diverse ("il controllo
     non ha guardato" contro "ha guardato e non ha trovato niente"), e confonderle e' la
     stessa "silent zero" che questa funzione esiste per togliere - qui il precedente
     forte del file e' la sezione hook ("il controllo degli hook non e' stato eseguito"),
@@ -359,8 +371,13 @@ def istanze_manuali(kit):
     path = os.path.join(kit, "CHANGELOG.md")
     if not os.path.isfile(path):
         return None
-    with open(path, encoding="utf-8") as fh:
-        testo = fh.read()
+    try:
+        with open(path, encoding="utf-8") as fh:
+            testo = fh.read()
+    except (OSError, UnicodeDecodeError):
+        # lo stesso «non ha guardato»: da quando gira prima del riepilogo, una traceback qui
+        # toglieva anche la riga da cui si legge il verdetto (rilievo di una lente, #605)
+        return None
     trovate = []
     for sezione in re.split(r"(?m)^## ", testo)[1:]:
         titolo_giro, _, corpo = sezione.partition("\n")
@@ -519,26 +536,41 @@ def blocchi_istanza(path):
     """I blocchi `kit:normativo` di un markdown dell'ISTANZA: (testo, prima riga, ultima riga).
 
     Non `blocchi_normativi`, che su una forma malformata esce 2 incolpando il template: qui il
-    file e' dell'istanza. Torna None se non si legge o i marcatori non sono bilanciati, e chi
-    chiama dichiara di non aver guardato.
+    file e' dell'istanza. Torna None se non si legge, se i marcatori non sono bilanciati, o se un
+    fence mai chiuso ne contiene uno (#609), e chi chiama dichiara di non aver guardato.
     """
     try:
         with open(path, encoding="utf-8") as fh:
             righe = fh.readlines()
     except (OSError, UnicodeDecodeError):
         return None
-    blocchi, apert, fence = [], None, None
+    blocchi, apert, fence, marcatore_nel_fence = [], None, None, False
     citato = lambda r, m: m and (r[m.start() - 1:m.start()] == "`" or r[m.end():m.end() + 1] == "`")
     for n, r in enumerate(righe, 1):
         # un fence si chiude solo con lo stesso carattere, lungo almeno uguale, e senza testo in
-        # coda: un fence di quattro backtick puo' citare uno di tre, e `~~~` e' un fence uguale
+        # coda: un fence di quattro backtick puo' citare uno di tre, e `~~~` e' un fence uguale.
+        # Dopo un'apertura di backtick nessun altro backtick, come nel markdown: la forma larga
+        # prendeva per fence una riga di prosa come «```sh``` e' il fence», e da quando un fence mai
+        # chiuso conta (#609) quella riga faceva uscire 3 dichiarando una causa falsa.
+        # Il rientro invece non si guarda, ed e' una scelta fra due errori. Il markdown non apre un
+        # fence con quattro spazi davanti, perche' li' e' codice indentato; ma un esempio in codice
+        # indentato che contiene un fence e' una citazione, e leggerlo come il markdown faceva
+        # uscire RESIDUO, col rimedio di togliere i marcatori dall'esempio (rilievo del gate). Il
+        # prezzo e' l'altro verso: una riga isolata di backtick rientrata apre un fence che non si
+        # chiude, e se dopo c'e' un marcatore l'uscita e' 3, che e' un allarme e non una modifica.
         m = re.match(r"\s*(`{3,}|~{3,})(.*)$", r)
+        if m and m.group(1)[0] == "`" and "`" in m.group(2):
+            m = None
         if fence:
             if m and m.group(1)[0] == fence[0] and len(m.group(1)) >= len(fence) and not m.group(2).strip():
                 fence = None
+            elif NORM_OPEN.search(r) or NORM_CLOSE.search(r):
+                marcatore_nel_fence = True
             continue    # qui il file e' dell'istanza: una citazione non e' un blocco
         if m:
+            # anche la riga che lo apre: «``` <!-- kit:normativo -->» e' gia' dentro il fence
             fence = m.group(1)
+            marcatore_nel_fence = bool(NORM_OPEN.search(r) or NORM_CLOSE.search(r))
             continue
         apre, chiude = NORM_OPEN.search(r), NORM_CLOSE.search(r)
         apre = None if citato(r, apre) else apre
@@ -558,7 +590,32 @@ def blocchi_istanza(path):
             # testo accanto a un marcatore farebbe uscire RESIDUO un blocco che ha appena trovato
             blocchi.append((("".join(righe[apert - 1:n - 1]) + r[:chiude.end()])[testa:], apert, n))
             apert = None
-    return None if apert is not None else blocchi
+    # Un fence mai chiuso arriva in fondo al file, e per il markdown tutto cio' che segue e'
+    # codice: un marcatore li' dentro e' una citazione o un blocco a cui manca la chiusura del
+    # fence sopra, e da qui non si distinguono. Si dichiara di non aver guardato (#609).
+    return None if apert is not None or (fence and marcatore_nel_fence) else blocchi
+
+
+def e_cifrato(repo, path):
+    """Il file e' cifrato da git-crypt e su questo clone la chiave non c'e': porta l'intestazione che
+    git-crypt scrive in testa al blob, E il repo lo dichiara cifrato (`filter=git-crypt`). Le stesse
+    due domande che fa `hooks/kit-precommit.sh`. L'intestazione da sola non basta: un file che la
+    porta senza che nessuna regola lo dichiari non lo decifrera' mai nessuno, e dire «lo controlla un
+    clone con la chiave» mandava a un controllo che non esiste (rilievo dello sweep)."""
+    try:
+        with open(path, "rb") as fh:
+            if fh.read(10) != b"\x00GITCRYPT\x00":
+                return False
+    except OSError:
+        return False
+    out = git("-C", repo, "check-attr", "-z", "filter", "--", os.path.relpath(path, repo))
+    return out.returncode == 0 and out.stdout.split(b"\0")[2:3] == [b"git-crypt"]
+
+
+def e_markdown(nome):
+    """Un file che la ricerca dei blocchi delle skill legge: `.md` in qualunque maiuscola, e
+    `.markdown`. Fuori restavano `.MD` e `.markdown`, e una copia vecchia li' usciva 0 (#609)."""
+    return nome.lower().endswith((".md", ".markdown"))
 
 
 # Il campo `paths` di una regola, in una forma STRETTA apposta. Il YAML vero non si importa (il kit
@@ -688,6 +745,30 @@ def sostituito_altrove(ph, righe_tpl, righe):
     return False
 
 
+_AMBIENTE_GIT = None
+
+
+def git(*args):
+    """`git` su un repo nominato per PATH, con `-C`, senza le variabili che lo sostituiscono.
+
+    `git -C <dir>` rispetta `GIT_DIR` e le sue sorelle, quindi sotto un hook di git - in un
+    worktree collegato `GIT_DIR` e' impostato - ogni domanda rivolta al kit o all'istanza
+    rispondeva per il repo di quella variabile: l'elenco dei file del template veniva da un altro
+    indice, e l'istanza usciva `0 divergenze` con un hook mancante e una riga tolta (#608). Quali
+    variabili togliere non si scrive qui: lo dice `git rev-parse --local-env-vars`, che e' la
+    domanda che fa `git submodule` prima di entrare in un altro repo.
+
+    Contro chi vale: lo strumento prende un repo per PATH. Un'istanza con la git dir separata e
+    senza `.git` nella cartella, raggiungibile solo da quelle variabili, da qui non si vede: git
+    risponde per il repo che la contiene, o per nessuno. Nessuna istanza usa quella disposizione."""
+    global _AMBIENTE_GIT
+    if _AMBIENTE_GIT is None:
+        locali = set(subprocess.run(["git", "rev-parse", "--local-env-vars"],
+                                    capture_output=True, text=True).stdout.split())
+        _AMBIENTE_GIT = {k: v for k, v in os.environ.items() if k not in locali}
+    return subprocess.run(["git"] + list(args), capture_output=True, env=_AMBIENTE_GIT)
+
+
 def kit_root():
     return os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -709,9 +790,8 @@ def guess(repo):
 def kit_e_un_clone():
     """Il kit e' la RADICE di un clone. `--show-toplevel` perche' un kit annidato dentro un altro
     repo riceverebbe da git l'elenco del contenitore, che di quei file puo' tracciarne una parte."""
-    top = subprocess.run(["git", "-C", kit_root(), "rev-parse", "--show-toplevel"],
-                         capture_output=True, text=True)
-    return top.returncode == 0 and os.path.realpath(top.stdout.strip()) == os.path.realpath(kit_root())
+    top = git("-C", kit_root(), "rev-parse", "--show-toplevel")
+    return top.returncode == 0 and os.path.realpath(os.fsdecode(top.stdout.strip())) == os.path.realpath(kit_root())
 
 
 def shipped_hooks():
@@ -737,8 +817,7 @@ def shipped_hooks():
     # il caso identico rimasto NELLO STESSO file della sezione 4, che sembrava gia' coperto
     # dalla correzione appena fatta.
     if kit_e_un_clone():
-        out = subprocess.run(["git", "-C", kit_root(), "ls-files", "-z", "hooks/"],
-                             capture_output=True)
+        out = git("-C", kit_root(), "ls-files", "-z", "hooks/")
         return sorted(os.fsdecode(p)[len("hooks/"):] for p in out.stdout.split(b"\0")
                       if p.startswith(b"hooks/"))
     try:
@@ -758,11 +837,10 @@ def hook_dir_effettiva(repo):
     collegato. Se git non risponde (non e' un clone) si ripiega su `hooks/`, che e' dove
     il passo 5 mette lo slot nella strada con `hooksPath`.
     """
-    out = subprocess.run(["git", "-C", repo, "rev-parse", "--git-path", "hooks"],
-                         capture_output=True, text=True)
+    out = git("-C", repo, "rev-parse", "--git-path", "hooks")
     if out.returncode != 0:
         return os.path.join(repo, "hooks")
-    rel = out.stdout.strip()
+    rel = os.fsdecode(out.stdout.strip())
     return rel if os.path.isabs(rel) else os.path.join(repo, rel)
 
 
@@ -902,9 +980,11 @@ def leggi_skills(repo):
     parti, saltati = [], []
     for base, dirs, files in os.walk(skills):
         for f in sorted(files):
-            if not f.endswith(".md"):
+            if not e_markdown(f):
                 continue
             path = os.path.join(base, f)
+            if e_cifrato(repo, path):
+                continue   # lo nomina la ricerca dei residui, che lo dichiara cifrato e non lo conta
             try:
                 with open(path, encoding="utf-8") as fh:
                     parti.append(fh.read())
@@ -951,10 +1031,8 @@ def main():
         # relativo per la stessa ragione del suggerimento sed: `tpl` e' assoluto e
         # porterebbe a schermo il path del clone di chi esegue
         sys.exit("template-check: template inesistente: templates/%s" % tpl_name)
-    br = subprocess.run(["git", "-C", repo, "rev-parse", "--abbrev-ref", "HEAD"],
-                        capture_output=True, text=True).stdout.strip() or "?"
-    sha = subprocess.run(["git", "-C", repo, "rev-parse", "--short", "HEAD"],
-                         capture_output=True, text=True).stdout.strip() or "?"
+    br = os.fsdecode(git("-C", repo, "rev-parse", "--abbrev-ref", "HEAD").stdout.strip()) or "?"
+    sha = os.fsdecode(git("-C", repo, "rev-parse", "--short", "HEAD").stdout.strip()) or "?"
     # il ref conta: su un branch indietro rispetto a main lo stesso repo ha dato 8
     # divergenze invece di 1, e sette erano del ref, non del contenuto
     if guessed:
@@ -971,8 +1049,7 @@ def main():
     _root = kit_root()
     if kit_e_un_clone():
         _pref = "templates/%s/" % tpl_name
-        _ls = subprocess.run(["git", "-C", _root, "ls-files", "-z", _pref],
-                             capture_output=True)
+        _ls = git("-C", _root, "ls-files", "-z", _pref)
         if _ls.returncode == 0:
             versionati_tpl = {os.fsdecode(x)[len(_pref):] for x in _ls.stdout.split(b"\0")
                               if x.startswith(_pref.encode())}
@@ -1022,6 +1099,7 @@ def main():
             print("Nota: %s del template non si legge: non e' stato confrontato. Se e' un file"
                   " del kit, e' il kit a essere rotto; se e' junk dell'albero, toglilo."
                   % una_riga(rel))
+            non_eseguiti += 1   # quali righe del kit porti, qui non si sa (#605)
             continue
         if not attese:
             continue
@@ -1042,6 +1120,7 @@ def main():
             # muto che la sezione 3 rifiuta.
             print("Nota: %s dell'istanza non si legge (%s), quindi le sue righe normative non"
                   " sono state confrontate." % (una_riga(rel), e.__class__.__name__))
+            non_eseguiti += 1   # e conta (#605): accanto a `0 controlli non eseguiti` era un verde
             continue
         # Due predicati, e la differenza e' del file non dello strumento. In `.gitattributes`
         # e `.gitignore` una riga e' un pattern, e il confronto resta quello di sempre:
@@ -1057,12 +1136,13 @@ def main():
         # LARGA (`enum type note` dentro `enum type note draft`): come rilevatore di drift la
         # differenza va segnalata in tutti e due i casi, ed e' il secondo a mostrare che non e'
         # pedanteria - li' il vincolo del kit smette di valere.
-        righe_ist = {_riga_regola(x) for x in have.splitlines()}
+        indice = base == ".index-rules"
+        righe_ist = {_riga_regola(x, indice) for x in have.splitlines()}
         for riga in attese:
             if tutto:
                 manca = riga not in have
             else:
-                atteso = _riga_regola(riga)
+                atteso = _riga_regola(riga, indice)
                 manca = bool(atteso) and atteso not in righe_ist
                 if manca and base == ".index-rules":
                     manca = forma_catalogo(atteso) not in righe_ist
@@ -1098,6 +1178,9 @@ def main():
                           " controllo dei blocchi normativi delle skill non l'ha"
                           " esaminato, e un blocco che vivesse li' non sarebbe"
                           " verificato." % saltato)
+                    # non conta qui: lo stesso file lo conta gia' la ricerca dei residui qui
+                    # sotto, che lo apre con lo stesso criterio e la stessa soglia, e due cifre
+                    # per un file solo gonfierebbero il conteggio (rilievo di una lente, #605)
             have, have_ap, _ = skill_haystack
         else:
             dst = os.path.join(repo, rel)
@@ -1172,35 +1255,98 @@ def main():
     #    e la vecchia resta dov'era in silenzio, doppia, caricata a ogni sessione e mai piu'
     #    aggiornata, e l'istanza legge `0 divergenze`. Vale anche per una versione vecchia di un
     #    blocco riscritto, che accanto al MANCA BLOCCO dice che cosa togliere.
-    #    Due perimetri. Il `CLAUDE.md`, contro il proprio file. E `.claude/skills/` (#602), dove un
-    #    blocco vecchio resta in contesto e rimanda a sezioni che non stanno piu' li': lo si
-    #    confronta con TUTTE le skill del template, perche' li' i path si rinominano e un'org puo'
-    #    portare un blocco in un altro file, che e' la stessa ragione per cui la sezione 3 cerca
-    #    per contenuto. Altrove un blocco in piu' non costa una riga di contesto, e un'org ne puo'
-    #    portare di propri.
+    #    Due perimetri. Ogni markdown che il template spedisce a un PATH FISSO, contro il file
+    #    omonimo del template: il `CLAUDE.md` da sempre, e dalla #606 anche le regole sotto
+    #    `.claude/rules/`, che restano caricate sui file del loro `paths:`, e gli altri documenti
+    #    (`access-matrix.md`, `onboarding.md`). Un'org puo' portare blocchi propri, ma i marcatori
+    #    dichiarano testo del kit, ed e' la risposta che `RESIDUO` gia' da' sul `CLAUDE.md`. E
+    #    `.claude/skills/` (#602), dove un blocco vecchio resta in contesto e rimanda a sezioni che
+    #    non stanno piu' li': lo si confronta con TUTTE le skill del template, perche' li' i path si
+    #    rinominano e un'org puo' portare un blocco in un altro file, che e' la stessa ragione per
+    #    cui la sezione 3 cerca per contenuto. Un markdown dell'istanza che il template non spedisce
+    #    resta fuori: non c'e' un file con cui confrontarlo.
+    # Il perimetro e' cio' che il template SPEDISCE, chiesto a git quando risponde come nelle
+    # sezioni 7 e 8: un markdown non tracciato nella cartella del template, gli appunti di chi
+    # mantiene il kit, non e' un file del template, e trattarlo come tale faceva uscire RESIDUO
+    # un blocco dell'istanza nel file omonimo (rilievo del gate).
+    spediti = [r for r in shipped(tpl) if versionati_tpl is None or r in versionati_tpl]
     residui_da_cercare = []
-    if "CLAUDE.md" in shipped(tpl) and os.path.isfile(os.path.join(repo, "CLAUDE.md")):
-        with open(os.path.join(tpl, "CLAUDE.md"), encoding="utf-8") as fh:
-            residui_da_cercare.append(("CLAUDE.md", os.path.join(repo, "CLAUDE.md"), fh.read(),
-                                       "il template in questo file non lo porta"))
+    for rel in spediti:
+        dst = os.path.join(repo, rel)
+        # ogni path che c'e', non solo un file: una cartella al posto di `index.md` passa la sezione
+        # 1, e saltarla qui era un «non ho guardato» muto (rilievo del gate). Non le regole che non
+        # sono un file: quelle le dice la sezione 8, con la causa, come fa la sezione 3
+        if (rel.endswith(".md") and not rel.startswith(".claude/skills/") and os.path.lexists(dst)
+                and not (rel.startswith(".claude/rules/") and not os.path.isfile(dst))):
+            with open(os.path.join(tpl, rel), encoding="utf-8") as fh:
+                residui_da_cercare.append((rel, os.path.join(repo, rel), fh.read(),
+                                           "il template in questo file non lo porta"))
     if skills_presenti(repo):
         testi = []
-        for rel in shipped(tpl):
+        for rel in spediti:
             if rel.startswith(".claude/skills/") and rel.endswith(".md"):
                 with open(os.path.join(tpl, rel), encoding="utf-8") as fh:
                     testi.append(fh.read())
-        for base, dirs, files in os.walk(os.path.join(repo, ".claude", "skills")):
+        # Due cose che `os.walk` salta in silenzio (#609). Una cartella che non si apre: lo si
+        # dice e conta, perche' li' non hanno guardato ne' questa ricerca ne' la sezione 3. Una
+        # cartella che e' un link: non si attraversa, ed e' giusto per il caso reale, la skill
+        # dell'umbrella collegata da una function repo, che si controlla lanciando lo strumento
+        # sull'umbrella. Si dice, e NON conta: contarla farebbe uscire 3 per sempre ogni function
+        # repo costruita cosi'. Un link che punta dentro questo stesso albero no: il suo bersaglio
+        # la ricerca lo visita comunque, ed e' la forma che il kit suggerisce per una skill di
+        # blocco con un altro nome.
+        # Un link che punta dentro il repo ma fuori da `.claude/skills/` invece conta: li' non lo
+        # cerca nessuno, nemmeno lanciando lo strumento altrove.
+        illeggibili, link, link_nel_repo = [], [], []
+        skills_dir = os.path.join(repo, ".claude", "skills")
+        dentro = os.path.realpath(skills_dir) + os.sep
+        nel_repo = os.path.realpath(repo) + os.sep
+        for base, dirs, files in os.walk(skills_dir, onerror=illeggibili.append):
             dirs.sort()
+            for d in dirs:
+                # col separatore anche qui: un link alla radice stessa delle skill, o del repo,
+                # risolve proprio in `dentro` o `nel_repo` senza la barra finale (rilievo del gate)
+                bersaglio = os.path.realpath(os.path.join(base, d)) + os.sep
+                if not os.path.islink(os.path.join(base, d)) or bersaglio.startswith(dentro):
+                    continue
+                (link_nel_repo if bersaglio.startswith(nel_repo) else link).append(
+                    os.path.join(base, d))
             for f in sorted(files):
-                if f.endswith(".md"):
+                if e_markdown(f):
                     path = os.path.join(base, f)
                     residui_da_cercare.append((os.path.relpath(path, repo), path, "\n".join(testi),
                                                "nessuna skill del template lo porta"))
+        for err in illeggibili:
+            print("Nota: %s non si apre (%s): ne' i blocchi del kit ne' quelli residui vi sono"
+                  " stati cercati." % (una_riga(os.path.relpath(err.filename, repo)),
+                                       err.__class__.__name__))
+            non_eseguiti += 1
+        if link:
+            print("Nota: link a una cartella fuori da questo repo sotto .claude/skills/, non"
+                  " attraversati: %s. I blocchi che vi stanno si controllano lanciando questo"
+                  " strumento sul repo in cui la cartella vive davvero."
+                  % ", ".join(una_riga(os.path.relpath(p, repo)) for p in link))
+        for p in link_nel_repo:
+            print("Nota: %s e' un link a una cartella di questo repo fuori da .claude/skills/: non"
+                  " si attraversa, quindi li' non sono stati cercati ne' i blocchi del kit ne' quelli"
+                  " residui, e un MANCA BLOCCO puo' venire da un blocco che sta li'."
+                  % una_riga(os.path.relpath(p, repo)))
+            non_eseguiti += 1
+    # Un file cifrato da git-crypt su un clone senza la chiave non si legge, e non per un guasto: il
+    # perimetro a path fisso comprende `index.md` e `log.md`, che la variante a overlay cifrato del
+    # function repo cifra. Contarlo farebbe uscire 3 per sempre chi la chiave non ce l'ha, come una
+    # skill-link; lo controlla chi ce l'ha. Si dice, e non conta. Vale anche sotto
+    # `.claude/skills/`, dove la sezione 3 lo salta senza nominarlo per non dargli una causa falsa.
+    cifrati = []
     for rel, dst, testo_tpl, perche in residui_da_cercare:
+        if e_cifrato(repo, dst):
+            cifrati.append(rel)
+            continue
         ist = blocchi_istanza(dst)
         if ist is None:
-            print("Nota: %s dell'istanza non si legge o ha marcatori kit:normativo sbilanciati:"
-                  " i blocchi residui non sono stati cercati." % una_riga(rel))
+            print("Nota: %s dell'istanza non si legge, ha marcatori kit:normativo sbilanciati, o un"
+                  " fence mai chiuso che ne contiene: i blocchi residui non sono stati cercati."
+                  % una_riga(rel))
             non_eseguiti += 1
             continue
         nel_tpl = norm_apostrofi(norm_ws(testo_tpl))
@@ -1212,6 +1358,17 @@ def main():
                   " si toglie; se e' testo tuo, togli i marcatori, che dichiarano testo del kit)"
                   % (una_riga(rel), prima, ultima, una_riga(first), perche))
             problems += 1
+    if cifrati:
+        # «ne' i blocchi del kit»: sotto le skill la sezione 3 li salta, quindi un MANCA BLOCCO puo'
+        # essere un blocco che sta li' dentro, e la Nota lo deve dire (rilievo del gate)
+        # La frase sul MANCA BLOCCO vale solo sotto le skill, dove la sezione 3 salta il file: a un
+        # path fisso il template, in quel file, blocchi non ne ha (rilievo dello sweep)
+        nelle_skill = any(c.startswith(".claude/skills/") for c in cifrati)
+        print("Nota: cifrati con git-crypt e senza chiave su questo clone: %s. Li' i blocchi residui"
+              " non sono stati cercati%s; li cerca lo strumento lanciato su un clone che ha la chiave."
+              % (", ".join(map(una_riga, cifrati)),
+                 ", e sotto .claude/skills/ nemmeno quelli del kit, quindi un MANCA BLOCCO puo'"
+                 " venire da un blocco che sta in uno di quei file" if nelle_skill else ""))
 
     # 4. placeholder di prima specie sopravvissuti. NON contano come divergenza: alcuni
     #    restano legittimamente come pattern generico in prosa (`kb-<function>` e' una
@@ -1229,7 +1386,7 @@ def main():
     # ogni file da path citato usciva dalla scansione senza comparire da nessuna parte. Un
     # segnaposto rimasto li' non e' mai stato segnalato. Stessa specie di refs-audit e della
     # nota in `review-gate` (`load_encrypted_attrs`): l'appartenenza si chiede PER PATH.
-    out = subprocess.run(["git", "-C", repo, "ls-files", "-z"], capture_output=True)
+    out = git("-C", repo, "ls-files", "-z")
     for rel in (os.fsdecode(p) for p in out.stdout.split(b"\0") if p):
         # un file identico al template non e' stato istanziato, e' stato copiato: segnalarne
         # i placeholder significa segnalare il contenuto del kit (caso reale: tools/README.md)
@@ -1306,6 +1463,7 @@ def main():
             print("Nota: templates/%s/%s non si apre o non decodifica come UTF-8: non si sa se"
                   " sia un documento derivato, quindi la sua versione NON e' stata"
                   " confrontata." % (tpl_name, rel))
+            non_eseguiti += 1   # #605, come le altre tre di questa sezione
             continue
         if not a:
             continue  # non e' un documento derivato: nessun footer nel template
@@ -1324,6 +1482,7 @@ def main():
                   " .claude/skills/, la cui cartella viene rinominata all'istanziazione: questo"
                   " controllo cerca per path e non puo' trovarlo. La sua versione NON e' stata"
                   " confrontata." % (tpl_name, rel))
+            non_eseguiti += 1
             continue
         dst = os.path.join(repo, rel)
         if not os.path.exists(dst):
@@ -1346,6 +1505,7 @@ def main():
                       " c'e', ma la sezione 1 non lo segnala MANCA (e' un file che l'istanza"
                       " puo' legittimamente rinominare o non avere): la sua versione NON e'"
                       " stata confrontata." % (tpl_name, rel))
+                non_eseguiti += 1
             continue
         try:
             with open(dst, encoding="utf-8") as fh:
@@ -1356,6 +1516,7 @@ def main():
             # decodificare. Il verdetto peggiorava e l'output migliorava (#317, lenti 1 e 4)
             print("Nota: %s non si apre o non decodifica come UTF-8: la sua versione NON e'"
                   " stata confrontata con quella del template (%s)." % (rel, a.group(1)))
+            non_eseguiti += 1
             continue
         if b is None:
             # una copia senza footer non puo' risultare indietro MAI, e da fuori si legge
@@ -1639,6 +1800,16 @@ def main():
                   " file (rimettilo, puoi aggiungerne altri)" % (rel, ", ".join(mancanti)))
             problems += 1
 
+    # Prima del riepilogo, perche' conti (#605): il kit che sta girando non porta il proprio
+    # registro, e kb-kit lo spedisce, quindi e' una copia rotta - non un difetto dell'istanza, ma un
+    # canale verso di lei che non ha guardato, come un hook elencato e sparito dalla copia.
+    manuali = istanze_manuali(kit_root())
+    if manuali is None:
+        # stesso trattamento della sezione hook: il controllo non e' stato eseguito, e lo
+        # dice, invece di tacere come farebbe un "0 voci" che non ha guardato niente
+        print("Nota: CHANGELOG.md non trovato nel kit, o non si legge: il controllo delle voci"
+              " ISTANZE (manuale) non e' stato eseguito.")
+        non_eseguiti += 1
     print("-- template-check: %d divergenze, %d placeholder da verificare, %d note di forma,"
           " %d controlli non eseguiti --" % (problems, residui, forme, non_eseguiti))
     if not problems:
@@ -1651,13 +1822,7 @@ def main():
     # e ne trovava una in piu' quando la nota nominava la parola, piu' un secondo test che
     # ne asserisce l'assenza sull'intero output - "templates" non e' filtrato da nessuno,
     # evitato qui solo per prudenza verso lo stesso rischio in futuro).
-    manuali = istanze_manuali(kit_root())
-    if manuali is None:
-        # stesso trattamento della sezione hook: il controllo non e' stato eseguito, e lo
-        # dice, invece di tacere come farebbe un "0 voci" che non ha guardato niente
-        print("Nota: CHANGELOG.md non trovato nel kit: il controllo delle voci ISTANZE"
-              " (manuale) non e' stato eseguito.")
-    elif manuali:
+    if manuali:
         segno, guasto = segno_lette(repo)
         if guasto:
             print("Nota: %s %s, quindi non dice fin dove hai letto: l'elenco qui sotto e' intero."
@@ -1680,9 +1845,21 @@ def main():
             if lette:
                 print("      Le %d piu' vecchie non sono elencate: %s dice che sono gia' state lette."
                       % (lette, SEGNO_LETTE))
+            # Il comando si esegue alla lettera solo se esce in UTF-8: lo stdout e' configurato a
+            # `backslashreplace`, quindi su uno stdout ascii un titolo accentato esce `\xe8` e il
+            # segno ne porterebbe il testo letterale, e su latin-1 si scriverebbe in un'altra
+            # codifica. Il giro dopo direbbe che il segno nomina una voce che non c'e' (#613).
+            # Si nomina la codifica e non la causa: quale variabile l'abbia scelta non si sa.
+            # Un titolo tutto ASCII esce identico in qualunque codifica, e li' il comando regge.
+            codifica = codecs.lookup(sys.stdout.encoding or "ascii").name
             if guasto == SEGNO_NON_REGOLARE:
                 print("      Per segnarle come lette, prima togli %s: il comando scriverebbe"
                       " attraverso di lui." % SEGNO_LETTE)
+            elif codifica != "utf-8" and not nuove[0].isascii():
+                print("      Il comando per segnarle come lette non si stampa: l'uscita di questo"
+                      " strumento e' in %s e non in UTF-8, e copiato da qui scriverebbe in %s un"
+                      " nome diverso. Rilancialo con l'uscita in UTF-8 (per esempio"
+                      " PYTHONIOENCODING=utf-8)." % (codifica, SEGNO_LETTE))
             else:
                 print("      Quando le hai lette, dalla radice di questo repo, e committalo:")
                 # `rm` prima: un `>` da solo scriverebbe attraverso un hard link, fuori dal repo

@@ -14,6 +14,61 @@ come si verifica di essere arrivati.
 **Questo file parte dal primo rilascio di questo repository**, e non è una perdita: quello che è
 successo prima è già dentro i file che hai in mano. Le versioni sono quelle di `.kb-kit-source`,
 non le date di lavorazione del kit.
+## 2026-11-03 (centotrentacinquesimo giro: `template-check` dice quando non ha guardato, e guarda dove taceva)
+### Che cosa risponde `template-check` da oggi
+
+**ISTANZE (manuale)**: da oggi lo strumento può rispondere diversamente sul tuo repo, in otto punti.
+Non c'è niente da ricopiare; se uno dei casi qui sotto ti riguarda, il rimedio è nella riga.
+
+- **Può uscire 3 dove prima usciva 0.** Ogni `Nota` che dice di non aver confrontato qualcosa
+  adesso conta fra i «controlli non eseguiti»: un `.frontmatter-rules`, `.index-rules`,
+  `.deixis-rules`, `.gitattributes` o `.gitignore` dell'istanza che non si legge, uno dei primi tre
+  che non si legge nella copia del kit, e una copia del kit senza `CHANGELOG.md` o con uno che non
+  si legge. Prima stavano accanto a
+  `0 controlli non eseguiti`, e chi legge solo l'uscita vedeva un verde su righe che nessuno aveva
+  guardato. Rendi leggibile il file che la `Nota` nomina. Un markdown spedito a un path fisso che
+  porta blocchi del kit e non si legge, come una copia rotta di `onboarding.md`, fa invece ancora
+  morire lo strumento con una traceback: è un difetto noto, non ancora corretto. Una regola sotto
+  `.claude/rules/` che non si legge esce `DIVERGE`, come prima.
+- **Può uscire `RESIDUO` in un file dove prima non guardava.** La ricerca dei blocchi `kit:normativo`
+  che il template non porta copre adesso ogni markdown che il template spedisce a un path fisso, non
+  solo il `CLAUDE.md`: per esempio le regole sotto `.claude/rules/`, `access-matrix.md`, `README.md`,
+  `onboarding.md`. Ciascuno si confronta con il file omonimo del template. Se il blocco viene dal kit
+  è una copia vecchia, e si toglie; se è testo tuo, togli i marcatori, che dichiarano testo del kit.
+  Un markdown tuo che il template non spedisce resta fuori.
+- **In quegli stessi file, e sotto `.claude/skills/`, un fence mai chiuso che contiene un marcatore
+  esce 3.** Per il markdown tutto ciò che lo segue è codice, quindi da lì non si distingue un
+  esempio da un blocco: chiudi il fence. Una riga con un altro backtick dopo i tre di apertura, come
+  in una frase che nomina un comando fra tre backtick, non ne apre uno. Il rientro invece non conta:
+  una riga di soli backtick rientrata di quattro spazi apre un fence anche dove il markdown non lo
+  apre, ed è così che un esempio in codice indentato che contiene un fence resta una citazione.
+- **Un markdown cifrato con git-crypt, su un clone senza la chiave, si nomina e non conta**, sotto
+  `.claude/skills/` e nei file a path fisso in cui il template non porta blocchi. Cifrato vuol dire
+  che porta l'intestazione di git-crypt **e** che il tuo `.gitattributes` lo dichiara cifrato; con
+  la sola intestazione conta come un file che non si legge. Con l'overlay cifrato del function repo
+  succede a `index.md` e `log.md`: la ricerca dei blocchi lì la fa lo strumento lanciato da un clone
+  che ha la chiave. Per il resto un file cifrato si comporta come uno che non si legge: se porta
+  blocchi del kit fa morire lo strumento, se è una regola esce `DIVERGE`.
+- **Lanciato da un hook di git dà la stessa risposta che da fuori.** Con `GIT_DIR` impostato, come
+  in un hook che gira in un worktree collegato, chiedeva a git l'elenco dei file del repo sbagliato
+  e poteva uscire `0 divergenze` con un hook mancante e una riga tolta. Lo strumento prende il repo
+  per path: un repo senza `.git` nella cartella, raggiungibile solo da quella variabile, da lì non
+  si vede.
+- **Sotto `.claude/skills/` guarda tre posti che saltava.** Una sottocartella che non si apre esce
+  3 con una `Nota`. Un file `.MD` o `.markdown` si legge come un `.md`. Una skill che è un link a una
+  cartella di questo stesso repo fuori da `.claude/skills/` esce 3: lì non la controlla nessuno.
+  Una che è un link a una cartella fuori dal repo non si attraversa, come prima, ma lo dice in una
+  `Nota` e non conta: i suoi blocchi si controllano lanciando lo strumento sul repo in cui la
+  cartella vive, tipicamente l'umbrella.
+- **Il comando per segnare le voci come lette non si stampa se l'uscita non è UTF-8 e il nome della
+  voce ha caratteri fuori dall'ASCII**, come un accento, le virgolette basse o il trattino lungo.
+  Copiato da un'uscita ascii o latin-1, avrebbe scritto in `.changelog-seen` un nome diverso da
+  quello della voce, e il giro dopo l'elenco tornava intero. Rilancia con l'uscita in UTF-8, per
+  esempio `PYTHONIOENCODING=utf-8`.
+- **In `.index-rules`, il path dell'indice scritto con `./` davanti vale lo stesso path senza.** È
+  come lo legge `index-audit`; prima usciva `DIVERGE` e il rimedio mandava a riscrivere una riga
+  giusta.
+
 ## 2026-11-02 (centotrentaduesimo giro: il gate costa quanto il diff, per istanza)
 ### Il gate ha tre livelli, e la politica la dichiara l'istanza
 
