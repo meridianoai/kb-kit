@@ -31,12 +31,15 @@ una persona. Ogni file sta in una classe — `dominio`, `curato`, `harness`, `ca
 file curato che porta un blocco normativo del kit costa almeno quanto `harness` — e il diff prende il
 livello più alto.
 
-**Senza politica dichiarata il gate esce come prima**: vale il default, `dominio` 1 e tutto il
-resto 3, e il gate lo dice. Quello che cambia è la regola sul rigiro, che adesso si lega al
+**Senza politica dichiarata il gate decide il merge come prima**: vale il default, `dominio` 1 e
+tutto il resto 3, e il gate lo dice. Una cosa cambia anche così: se accanto al repo c'è un
+`triage.json`, il gate lo legge, quindi chiede `python3` su qualunque provider ed esce `2` se
+rifiuta quel file. L'altra cosa che cambia è la regola sul rigiro, che adesso si lega al
 livello: un diff tutto nei domini di scrittura degli agenti, senza cancellazioni, è di livello 1
 e non lo chiede. Per tararlo, in `triage.json`
 dell'umbrella si aggiunge alla voce di un repo la chiave `gate`, per esempio `"gate": {"curato": 2}`
-perché la prosa curata costi un revisore solo. Il livello 1 si ammette solo per `dominio`, e una
+perché la prosa curata costi un revisore solo; `curato` prende ogni file fuori dai domini che non
+sia harness, quindi anche una pipeline di CI o uno script fuori da `tools/`. Il livello 1 si ammette solo per `dominio`, e una
 chiave scritta male fa uscire il gate con `2` prima della review, col motivo. Senza
 `REVIEW_GATE_MANIFEST` la politica vale solo quando il gate gira dal clone che sta nell'umbrella:
 da un clone altrove vale il default, dall'umbrella stesso sempre, e la riga della politica lo dice. Forma, rifiuti e limiti stanno in
@@ -44,6 +47,11 @@ da un clone altrove vale il default, dall'umbrella stesso sempre, e la riga dell
 
 `scripts/setup-instance --add-function` copia la chiave `gate` dalla prima voce di `triage.json`,
 come già faceva con `branch` e `journal`.
+
+Nella guida sono cambiati anche `docs/hosting.md`, dove il bypass del pre-push vale solo per un diff
+che il gate mergerebbe da sé, cioè tutto nei domini e di livello 1; `docs/adoption.md`, che dice
+per quale tier di una kb personale vale la chiave `gate`; `docs/glossary.md`, con la voce
+«livello»; `docs/maintenance.md`, dove una persona mergia anche i diff di livello 2 e 3.
 
 ## 2026-10-31 (centotrentunesimo giro: un function repo in più, e un overlay che si può ritirare)
 ### Un overlay ritirato ha uno stato suo

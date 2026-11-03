@@ -129,7 +129,7 @@ valore nominando quelle che conosce.
 **Vale per i diff di livello 3.** Il livello lo stampa il gate, dalla politica che questa istanza
 dichiara nella chiave `gate` di `triage.json`: a livello 1 e 2 l'istanza ha deciso che quella
 classe di file vale un revisore solo, e un `PASS` chiude. Senza politica dichiarata ogni diff che
-esce dai domini di scrittura degli agenti è di livello 3.
+esce dai domini di scrittura degli agenti, o che dentro i domini cancella un file, è di livello 3.
 
 **Quanto la regola ti obbliga dipende da quante di quelle CLI hai sul nodo**, e le due frasi
 non sono la stessa:

@@ -85,9 +85,12 @@ un'istanza all'altra: su un'istanza piccola un diff di due righe di prosa curata
 quanto un cambio alle regole.
 
 Il gate mette ogni file del diff in una di quattro **classi**, che sono le ragioni che stampa già:
-`dominio` (i domini di scrittura degli agenti: `_raw/` e l'overlay), `curato` (lo strato curato),
-`harness` (harness, configurazione, file cifrati) e `cancellazione`. `dominio` il gate lo
-riconosce dal path, non da `repos[].agent_writable`: cambiare quella chiave non cambia la classe.
+`dominio` (i domini di scrittura degli agenti: `_raw/` e l'overlay), `curato` (tutto il resto
+fuori dai domini), `harness` (harness, configurazione, file cifrati) e `cancellazione`. `dominio` il
+gate lo riconosce dal path, non da `repos[].agent_writable`, e `curato` non segue
+`repos[].curated`: oltre allo strato curato prende ogni file fuori dai domini che non sia harness,
+quindi anche una pipeline di CI o uno script fuori da `tools/`, e un livello abbassato per la
+prosa curata vale anche per loro.
 A ogni classe la chiave assegna un **livello**:
 
 | livello | che cosa costa |
@@ -101,16 +104,20 @@ file dello strato curato che porta un blocco normativo del kit, o lo portava pri
 marcatori che il gate non sa appaiare, costa quanto `harness` se `harness` costa di più; e lo
 stesso un file cancellato che li portava.
 
-- **Senza la chiave vale il default**: `dominio` 1, tutto il resto 3, con cui il gate esce come
-  prima che la chiave esistesse. Una classe che la chiave non nomina resta al default. Il gate
+- **Senza la chiave vale il default**: `dominio` 1, tutto il resto 3, con cui il gate decide il
+  merge come prima che la chiave esistesse. Ma se un manifest c'è, il gate lo legge anche quando la
+  voce non dichiara `gate`: gli serve `python3`, su qualunque provider, e un manifest che il gate
+  rifiuta lo fa uscire con `2`. Una classe che la chiave non nomina resta al default. Il gate
   dice sempre da dove viene la politica che sta usando, e per ogni classe se il livello è
   dichiarato o di default.
-- **Il livello 1 si ammette solo per `dominio`**: è l'unica classe che si mergia senza una persona,
-  e un manifest che lo chiedesse per lo strato curato o per le regole toglierebbe la persona
-  proprio dove il gate esiste.
-- **Una chiave malformata non ricade sul default**: un livello fuori da 1, 2 e 3, una classe che il
-  gate non conosce, `gate` che non è un oggetto, due voci con lo stesso `path`, o un manifest che
-  non si legge fanno uscire il gate con `2` e il motivo, prima della review.
+- **Il livello 1 si ammette solo per `dominio`**: è l'unica classe che il gate mergia senza una
+  persona. Fuori dai domini la persona la tiene il tier, e un livello 1 dichiarato lì direbbe una
+  cosa che il gate poi non fa.
+- **Una chiave malformata non ricade sul default**: un livello che non sia l'intero 1, 2 o 3 (un
+  booleano o una stringa non valgono), una classe che il gate non conosce, `gate` che non è un
+  oggetto, due voci con lo stesso `path`, un manifest senza l'elenco `repos`, che non si legge, che
+  è un link rotto o una cartella, o un `REVIEW_GATE_MANIFEST` che punta a un file che non esiste
+  fanno uscire il gate con `2` e il motivo, prima della review.
 - **Un manifest dentro il repo in review si rifiuta**: lo scriverebbe il branch che si sta
   rivedendo. Per lo stesso motivo il `triage.json` dell'umbrella non vale per l'umbrella stesso,
   che lo tiene dentro di sé, né quello di una kb personale per il tier nella cui radice sta: lì il
@@ -120,9 +127,10 @@ stesso un file cancellato che li portava.
   nell'umbrella, col nome che la voce dichiara in `path`. Da un clone altrove o da un worktree il
   gate usa il default, a meno che la variabile non indichi il manifest, e lo dice nella riga della
   politica, che è il solo segnale.
-- **Un'istanza che non fa triage resta al default**: non ha `triage.json`, e crearlo solo per il
-  gate renderebbe falsa la lettura che il passo «Il materiale in ingresso» di `onboarding.md` fa
-  della sua presenza, cioè che il triage c'è. È un limite dichiarato, non una scelta.
+- **Un'istanza che non fa triage resta al default**, salvo che `REVIEW_GATE_MANIFEST` indichi un
+  manifest tenuto altrove, fuori dal repo in review: non ha `triage.json`, e crearlo solo per il gate renderebbe falsa
+  la lettura che il passo «Il materiale in ingresso» di `onboarding.md` fa della sua presenza,
+  cioè che il triage c'è. È un limite dichiarato, non una scelta.
 
 ## Cinque cose che il manifest NON porta, e non è una dimenticanza
 

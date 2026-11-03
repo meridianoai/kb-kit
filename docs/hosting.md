@@ -24,7 +24,7 @@ la prima:
 | il `run` della pipeline di ingestion | sì, ma è un giro di modello | il registry, nel percorso che `store` dichiara — e dove sia lo decide la tua istanza, perché quella chiave non ha un default | `run` non parte senza `linker_cmd`, e `linker_cmd` **è** il turno di modello. Quello che lo rende automatizzabile non è che sia gratuito, perché non lo è: è che non chiede nessuna decisione a una persona. Il costo si governa con la cadenza, e lo predice quante unità la novelty lascia passare |
 | gli audit di manutenzione | sì | niente: stampano e basta | producono un elenco che una persona legge dopo, e il ritmo lo decide `docs/maintenance.md` |
 | il triage | no | lo strato 0 e il journal | è propose-first, e le due decisioni che non prende da sola sono se il materiale debba entrare affatto e per quale audience |
-| il review gate | a richiesta | niente, salvo quando lo si invoca per mergiare | il merge di un file **tier human** resta di una persona, ed è la ragione vera; `docs/gate.md` |
+| il review gate | a richiesta | niente, salvo quando lo si invoca per mergiare | il merge di un file **tier human**, o di un diff a cui la politica del gate assegna livello 2 o 3, resta di una persona, ed è la ragione vera; `docs/gate.md` |
 
 ## Che cosa consigliamo
 

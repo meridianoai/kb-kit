@@ -136,9 +136,10 @@ grep -e '\[FAIL\]' -e '\[WARN\]' -e '\[UPSTREAM\]' -e 'VERDICT' -e 'COPERTURA' -
   possiedi: i file copiati byte per byte, e le righe che stanno dentro un blocco normativo,
   che il gate dichiara come `<file>:<prima>-<ultima>`. Non si correggono qui, si aprono come
   issue sul tracker del kit. Stessa sezione dello stesso file. Il filtro qui sopra li cerca
-  apposta: senza, spariscono. Le ultime due voci del filtro cercano la **copertura** e le
-  righe che il gate stampa di suo, che marcatore non ne hanno: senza, sparirebbero uguale, ed
-  è la stessa ragione. Quello che il filtro ti dà sono le righe col marcatore; i
+  apposta: senza, spariscono. Le voci `COPERTURA` e `^review-gate: ` cercano la
+  **copertura** e le righe che il gate stampa di suo, e le voci `politica del gate` e
+  `livello del diff` la politica che sta usando e il livello che ne esce: marcatore non ne
+  hanno, e senza sparirebbero uguale, per la stessa ragione. Quello che il filtro ti dà sono le righe col marcatore; i
   conteggi e gli elenchi completi stanno nelle sezioni del gate e nelle note sotto
   `== ESITO`, che si leggono per intero.
 - `[FAIL]` → un `[FAIL]` nomina **un'occorrenza**, non l'inventario della sua classe: prima di

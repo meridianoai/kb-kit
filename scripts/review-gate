@@ -391,7 +391,8 @@ if [[ -e "$LOCK" ]]; then
 fi
 
 # --- la politica: tre livelli per classe di file, letta da triage.json (#571) ---
-# Il tier dice CHI mergia; il livello dice QUANTO costa arrivarci, ed e' l'unica cosa del gate
+# Il livello dice QUANTO costa arrivare al merge (la persona resta se un file e' tier human,
+# o se il livello e' 2 o 3), ed e' l'unica cosa del gate
 # che e' davvero per istanza: tarato su un'istanza grande e applicato a una piccola fa pagare
 # due revisori a un diff di due righe di prosa. Tre livelli:
 #   1 = un revisore, e con --merge il gate mergia da se';
@@ -402,16 +403,16 @@ fi
 # scrittura degli agenti), curato (fuori dai domini), harness (harness/meta/cifrato),
 # cancellazione. Un file curato o cancellato che porta marcatori kit:normativo costa in piu' il
 # livello dell'harness: la regola sta accanto al calcolo del livello, piu' sotto.
-# Il default - dominio 1, tutto il resto 3 - fa uscire il gate come prima di questo blocco. La politica si legge da `triage.json`, che
+# Il default - dominio 1, tutto il resto 3 - decide il merge come prima di questo blocco. La politica si legge da `triage.json`, che
 # l'istanza scrive gia' e che il kit non spedisce, nella voce `repos[]` il cui `path` e' il
 # nome di questo repo: e' lo stesso posto e la stessa regola di ricerca di `curate-page`
 # (`../triage.json` rispetto alla radice del repo), con `REVIEW_GATE_MANIFEST` per un path
-# diverso. Il manifest sta FUORI dal repo in review, quindi un branch non puo' abbassare il
-# livello a cui viene rivisto.
+# diverso. Il manifest sta FUORI dal repo in review, quindi un branch non lo riscrive; ma il
+# lettore qui sotto gira dalla radice del repo in review, e un modulo python del branch puo'
+# girare dentro il gate e cambiare la politica letta (#619): contro un branch non e' piena.
 # Il livello 1 e' ammesso solo per `dominio`: e' l'unica classe che ADR 0002 D4 lascia
-# mergiare senza una persona, e un manifest che lo chiedesse per lo strato curato o per
-# l'harness toglierebbe la persona proprio dove il gate esiste. Non e' una preferenza del
-# gate su come tarare l'istanza: e' il pavimento sotto cui la taratura smette di essere una.
+# mergiare senza una persona. Fuori dai domini la persona la tiene il tier (stadio C, prima
+# del livello), e un livello 1 dichiarato li' stamperebbe una promessa che il gate non mantiene.
 # Una politica malformata esce 2 col motivo, PRIMA di spendere una review: ricadere sul
 # default la farebbe sembrare applicata.
 POLITICA_PY='

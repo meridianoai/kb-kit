@@ -99,7 +99,7 @@ record e non si ripete.
 
    Il resto dei campi (`name`, `curated`, `archetypes`, `agent_writable`, `journal`) si compila
    come per qualunque istanza: `triage/references/manifest.md` li descrive e non cambia per il
-   caso personale. `gate` invece, senza `REVIEW_GATE_MANIFEST`, vale solo per un tier che sta in una sottocartella della radice
+   caso personale. `gate` invece, senza `REVIEW_GATE_MANIFEST`, vale solo per un tier che sta in una sottocartella diretta della radice
    che tiene `triage.json`: il review gate cerca il manifest nella cartella sopra il repo, quindi
    per il tier capofila, che lo tiene nella propria radice, non lo legge.
 

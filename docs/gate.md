@@ -313,7 +313,8 @@ scritto qui invece che scoperto dopo.
 
 Due note che pesano più di quanto sembri. Il ramo `claude` richiede **python3**, che il gate già
 usa per `refs-audit` ma lì in modo facoltativo: qui non può esserlo, perché senza parser il
-verdetto non si estrae, e senza python3 esce 2 dicendolo. Il ramo `codex` su Linux con la
+verdetto non si estrae, e senza python3 esce 2 dicendolo. Lo chiede anche la politica del gate,
+su qualunque provider, quando c'è un manifest da leggere («Quanto costa un diff»). Il ramo `codex` su Linux con la
 restrizione AppArmor sugli user namespace non privilegiati — il default di Ubuntu 24.04 e
 successive — richiede un profilo per-binario che conceda `userns` a `bwrap`, altrimenti la
 sandbox che dovrebbe **imporre** `-s read-only` non si costruisce. È un prerequisito dell'host,
@@ -467,7 +468,8 @@ CLI del provider corrispondente, se non è nel PATH),
 `KIT_MAIN_BRANCH` (default `main`, quello del clone del **kit**, usato dal controllo di
 provenienza), `REVIEW_GATE_OK=1` (bypass consapevole del pre-push guard su `main`, vedi
 `scripts/install-main-guard`), `REVIEW_GATE_TOOL_OK=1` (bypass consapevole del controllo di
-provenienza).
+provenienza), `REVIEW_GATE_MANIFEST` (il `triage.json` da cui leggere la politica del gate, se
+non sta nella cartella sopra il repo; vedi «Quanto costa un diff»).
 
 ## Codici di uscita
 
@@ -650,8 +652,9 @@ Il razionale sta in ADR 0002, addendum «Il testo dentro un blocco `kit:normativ
 
 ## Quanto costa un diff: la politica a tre livelli
 
-Il tier dice **chi** mergia; il **livello** dice quanto costa arrivarci, ed è l'unica parte del
-gate che cambia da un'istanza all'altra. Lo stadio A mette ogni file in una classe — `dominio`,
+Il **livello** dice quanto costa a un diff arrivare al merge, ed è l'unica parte del gate che cambia
+da un'istanza all'altra. Il merge resta di una persona se un file è tier human, come prima, e
+anche se il livello è 2 o 3. Lo stadio A mette ogni file in una classe — `dominio`,
 `curato`, `harness`, `cancellazione`, che sono le ragioni stampate accanto al tier — e la politica
 assegna un livello a ogni classe:
 
@@ -685,13 +688,16 @@ le chiavi del manifest. Senza manifest vale il **default del kit**: `dominio` 1,
 nemmeno `python3`; con un manifest da leggere sì, e se manca lo dice ed esce `2`.
 
 Due cose che la politica non può fare: assegnare il livello 1 a una classe diversa da `dominio`,
-perché il livello 1 vuol dire nessuna persona; e ricadere sul default quando è scritta male: un
-livello fuori da 1-3, una classe sconosciuta, un manifest che non si legge o che è un link rotto
-fanno uscire `2` prima della review.
+perché il livello 1 dice che il gate mergia da sé, e fuori dai domini non lo fa: lì la persona la
+tiene il tier; e ricadere sul default quando è scritta male: una
+politica o un manifest che il gate rifiuta fanno uscire `2` prima della review, col motivo.
 
 **Contro chi vale.** Un manifest **dentro** il repo in review si rifiuta, anche passato con la
-variabile, perché lo scriverebbe il branch che si sta rivedendo: contro un branch, la politica è
-piena. Non lo è contro **chi lancia il gate**: senza la variabile, la politica si trova solo dal
+variabile, perché lo scriverebbe il branch che si sta rivedendo. Contro un branch non è comunque
+piena, finché resta aperta la `#619`: il lettore della politica gira dalla radice del repo in
+review, e un modulo python che il branch porta lì gira dentro il gate, con i permessi di chi lo
+lancia, e può cambiare la politica letta. E il manifest si legge dal disco, non da un commit: vale la
+copia che sta lì in quel momento, rivista o no. Non è piena nemmeno contro **chi lancia il gate**: senza la variabile, la politica si trova solo dal
 clone che sta nell'umbrella col nome che la voce dichiara. Da un clone altrove o da un worktree il
 gate usa il default, a meno che `REVIEW_GATE_MANIFEST` non indichi il manifest. Lo stesso
 dall'umbrella stesso, con un limite in più: il gate cerca nella cartella sopra di lui, dove il suo
@@ -700,7 +706,7 @@ review, quindi la sua politica può venire solo da un manifest esterno. In ogni 
 nella riga della politica. Quella riga è il solo segnale, e va letta. Sul clone del kit, che di
 `triage.json` non ne ha, il livello è il default finché non ce n'è uno nella cartella sopra.
 
-## Merge quando il tier è human
+## Merge quando il gate non mergia da sé
 
 ```sh
 git checkout main
