@@ -14,6 +14,57 @@ come si verifica di essere arrivati.
 **Questo file parte dal primo rilascio di questo repository**, e non è una perdita: quello che è
 successo prima è già dentro i file che hai in mano. Le versioni sono quelle di `.kb-kit-source`,
 non le date di lavorazione del kit.
+## 2026-11-03 (centoquarantaduesimo giro: `template-check` sui link versionati, sul `settings.json` del kit e su git che non risponde)
+### Che cosa risponde `template-check` su un link versionato, sul `settings.json` del kit e su git che non risponde
+
+**ISTANZE (manuale)**: non c'è niente da ricopiare, cambia che cosa lo strumento risponde su sei
+casi. Un repo che ieri usciva 0 può uscire 1 se una skill è un link a una cartella che non è una
+skill, un blocco del kit manca dalle tue skill e una sua copia sta in quella cartella; 3 se git non
+risponde sul tuo clone, se la cartella su cui lanci lo strumento non è un repo git, o se `hooks/` è
+un link a una cartella che non si raggiunge; 2 se il `settings.json` della copia del kit che lanci è
+malformato.
+
+- **Un file spedito che nel tuo repo è un link a un bersaglio che c'è ma non si raggiunge**, per
+  esempio dietro una cartella chiusa, non esce più `MANCA`, che mandava a ricopiare un file che c'è.
+  Un hook in `hooks/` o in `.claude/hooks/` e una regola sotto `.claude/rules/` escono `DIVERGE ...
+  e' un symlink, non una copia`, come quando il bersaglio si raggiunge; il `.claude/settings.json`
+  esce `DIVERGE` con la causa; un markdown o un dotfile che lo strumento apre escono 3, con una
+  `Nota` che conta per ogni controllo che non si è fatto (un documento derivato ne ha due, perché
+  anche la sua versione non è stata confrontata). Un `.refs-*` non lo apre nessun controllo, e non
+  dice niente. Se il link è la cartella `hooks/` intera, prima usciva 0 con la `Nota` «nessuna
+  cartella hooks/», che non conta, e adesso esce 3 con una `Nota` che conta. Un link rotto, o a un
+  nome troppo lungo, resta un'assenza ed esce `MANCA` come prima, e per un markdown a path fisso,
+  come `CLAUDE.md`, senza più la `Nota` contata che accanto al `MANCA` diceva che non si leggeva.
+- **Un markdown sotto `.claude/skills/` che è un link rotto o che punta a se stesso** non fa più
+  uscire 3 a ogni giro con una `Nota` che diceva che non si leggeva: è un'assenza, e se il resto è
+  allineato l'uscita è 0.
+- **Il `.claude/settings.json` del template, nella copia del kit che hai lanciato,** con un evento
+  che non è una lista, un suo gruppo che non è un oggetto con una lista `hooks`, o una voce che non è
+  un oggetto, esce 2 invece di 0: prima le voci di quell'evento non si confrontavano, e niente lo
+  diceva. Esce 2 anche se il tuo repo il `settings.json` non ce l'ha, dove prima usciva 1 col solo
+  `MANCA`, e lo stesso vale per un `settings.json` del kit che non si legge. Lo stesso caso nel tuo
+  `.claude/settings.json` resta un `DIVERGE` sulla voce del kit che manca: Claude Code scarta quella
+  voce e tiene il resto del file.
+- **Con git che non risponde sul tuo clone**, per esempio perché il suo proprietario è un altro
+  utente, la ricerca dei segnaposto rimasti non esce più `0 placeholder` come se non ce ne fossero:
+  esce 3 con una `Nota` che dice che non sono stati cercati. Sotto una radice che non si attraversa
+  quella `Nota` non esce, perché lo dice già la `Nota` sulla radice.
+- **Un file con l'intestazione di git-crypt, su un clone dove git non risponde,** non si legge più
+  come testo, perché non si sa se il repo lo dichiari cifrato. Una regola sotto `.claude/rules/` non
+  esce più `DIVERGE ... ricopiala dal template`, che mandava a sovrascrivere un file cifrato con il
+  testo in chiaro; un markdown non esce più `MANCA BLOCCO` cercato nel testo cifrato. Esce 3, con una
+  `Nota` che dice che non si sa se sia cifrato e che cosa non è stato confrontato.
+- **Una skill che è un link**: i blocchi del kit si cercano attraverso il link solo se il bersaglio
+  ha un `SKILL.md`, cioè se Claude Code la carica come skill, o se non si sa perché il bersaglio non
+  si raggiunge. Un link a una cartella senza `SKILL.md`, o a una che contiene `.claude/skills/` (la
+  radice del repo, `.claude`, la radice del filesystem), lo strumento non lo segue: prima faceva
+  leggere come skill ogni markdown di quella cartella, e un blocco tolto da una skill risultava
+  presente perché ne stava una copia altrove, con uscita 0 se la cartella era fuori dal repo; verso
+  la radice del filesystem lo strumento non finiva più. Adesso esce `MANCA BLOCCO`. Dentro una skill
+  un link si segue come prima, perché è materiale della skill, salvo verso una cartella che contiene
+  `.claude/skills/`, anche quando `.claude` o `.claude/skills` sono a loro volta un link fuori dal
+  tuo repo.
+
 ## 2026-11-03 (centoquarantunesimo giro: `template-check` smette di leggere «non ci arrivo» come «non c'è» dove era rimasto)
 ### Che cosa risponde `template-check` su una skill che non legge, uno slot che non vede e il `settings.json` del kit
 

@@ -24,8 +24,10 @@ Cosa verifica:
            marcatori compresi. Per un blocco delle skill non esce se la ricerca non ha letto
            tutto `.claude/skills/` (una cartella che non si elenca, un file che non si apre o
            cifrato, un link che non si raggiunge): il blocco puo' stare in cio' che non ha
-           letto, e lo dice la Nota su quella causa (#647). I link si seguono, anche fuori dal
-           repo, e un link rotto o in ciclo e' un'assenza
+           letto, e lo dice la Nota su quella causa (#647). Un link diretto sotto le skill si
+           segue, anche fuori dal repo, se il bersaglio ha un `SKILL.md`, come fa Claude Code, o
+           se non si sa perche' non si raggiunge; uno a una cartella che contiene le skill, o la
+           radice del filesystem, non si segue mai (#653); un link rotto o in ciclo e' un'assenza
   FORMA?   il blocco c'e' ma con accenti o apostrofi resi diversamente (`perche'` o
            `perchè` invece di `perché`). NON conta come divergenza: la riduzione manda
            ogni vocale accentata su vocale piu' apostrofo, e da `e'` non si risale
@@ -78,8 +80,10 @@ Da dove sa che cosa il kit spedisce in `hooks/`: da git su un clone, dalle righe
 di `.kb-kit-source` su una copia installata, che git non ce l'ha. Se nessuno dei due risponde,
 quel controllo non e' stato eseguito, e `0 divergenze` da solo non vorrebbe dire niente.
 
-Exit: 0 allineato, 1 divergenze, 2 uso o template malformato (anche un suo markdown o il suo
-`settings.json` che non si legge, o una sua cartella che non si elenca), 3 nessuna divergenza trovata ma un
+Exit: 0 allineato, 1 divergenze, 2 uso o template malformato (anche un suo markdown che non si
+legge, il suo `settings.json` che non si legge, o in cui la chiave `hooks`, un suo evento, un gruppo o
+una voce non sono un oggetto o una lista dove serve (#651), o una sua cartella che non si elenca), 3
+nessuna divergenza trovata ma un
 controllo non eseguito, che e' la quarta cifra del riepilogo e non e' un pass. Quella cifra conta
 le `Nota` sopra il riepilogo che dicono di non aver confrontato, cercato o eseguito qualcosa (#605,
 #643: «eseguito» c'e' per le due sugli hook di cui non si sa l'elenco e sul `CHANGELOG.md` del kit
@@ -96,7 +100,12 @@ Una cartella dell'istanza che non si attraversa (#641) non e' un'assenza: cio' c
 spedisce li' sotto non risulta MANCA, e una `Nota` per cartella, che conta, dice che li' non si e'
 guardato. Lo stesso per lo slot `pre-commit` che git cerca in `.git/hooks/` o fuori dall'istanza,
 anche quando git non risponde, per una radice che si attraversa e non si elenca, dove il profilo
-rinominato non si cerca, e per la `hooks/` della copia del kit che sta girando (#646).
+rinominato non si cerca, e per la `hooks/` della copia del kit che sta girando (#646). E per un
+link versionato a un bersaglio che c'e' e non si raggiunge (#650): non e' MANCA, e se una sezione lo
+apre lo dice lei, o una `Nota` che conta se il link e' la cartella `hooks/` intera; un file che
+nessuna sezione apre (un `.refs-*`, la cui assenza e' esentata) non dice niente. Con git che non
+risponde sull'istanza i segnaposto non si cercano, e un file con l'intestazione di git-crypt non si
+legge come testo, perche' non si sa se sia cifrato: una `Nota` che conta lo dice (#652).
 """
 import codecs, errno, os, re, shlex, stat, subprocess, sys
 
@@ -641,7 +650,13 @@ def e_cifrato(repo, path):
     Un link simbolico non lo e' mai: git non passa un link dai filtri, quindi nessun clone con la
     chiave lo decifrera'. Leggerne il bersaglio faceva saltare come cifrata una regola che e' un
     link a un blob cifrato, che la sezione 8 rifiuta come «symlink, non una copia» (rilievo del
-    gate, giro 5 del blocco #638)."""
+    gate, giro 5 del blocco #638).
+
+    Torna None se il file porta l'intestazione e git non risponde sull'istanza (#652): se il repo lo
+    dichiari cifrato non si sa. Chi chiama allora non lo legge come testo e lo dice con una `Nota`
+    che conta: leggerlo come «non cifrato» dava, nella sezione 8, DIVERGE col rimedio di ricopiare la
+    regola dal template, cioe' di sovrascrivere in chiaro un file cifrato, e altrove, quando il blob
+    decodifica, un MANCA BLOCCO cercato nel testo cifrato (rilievi della rilettura)."""
     if os.path.islink(path):
         return False
     try:
@@ -651,7 +666,9 @@ def e_cifrato(repo, path):
     except OSError:
         return False
     out = git("-C", repo, "check-attr", "-z", "filter", "--", os.path.relpath(path, repo))
-    return out.returncode == 0 and out.stdout.split(b"\0")[2:3] == [b"git-crypt"]
+    if out.returncode != 0:
+        return None
+    return out.stdout.split(b"\0")[2:3] == [b"git-crypt"]
 
 
 def e_markdown(nome):
@@ -1054,7 +1071,23 @@ def skills_presenti(repo):
 # un'assenza: un link in ciclo e' versionato, quindi e' lo stesso su ogni clone, e nasconde file che
 # mancano davvero; leggerlo come «non si attraversa» faceva uscire 3 dove prima usciva 1, col rimedio
 # di lanciare lo strumento altrove invece di rimettere i file (rilievo di due lenti).
-ASSENTE = (errno.ENOENT, errno.ENOTDIR, errno.ELOOP)
+# ENAMETOOLONG anche: un link versionato a un nome troppo lungo non risolve su nessun clone, e
+# leggerlo «c'e' ma non ci arrivo» faceva uscire DIVERGE un hook che MANCA (rilievo della rilettura)
+ASSENTE = (errno.ENOENT, errno.ENOTDIR, errno.ELOOP, errno.ENAMETOOLONG)
+
+
+def presente(p):
+    """`p` c'e', anche quando non ci si arriva: `exists` segue il link e risponde False anche per un
+    bersaglio chiuso. Un link il cui bersaglio c'e' e non si raggiunge e' presente, uno rotto o in
+    ciclo manca (#646 per lo slot, #650 per ogni file spedito: un link versionato a un bersaglio
+    chiuso usciva MANCA, col rimedio di ricopiare un file che c'e')."""
+    if os.path.exists(p):
+        return True
+    try:
+        os.stat(p)
+    except OSError as e:
+        return os.path.islink(p) and e.errno not in ASSENTE
+    return False
 
 
 def non_si_raggiunge(repo, rel):
@@ -1098,9 +1131,10 @@ def leggi_skills(repo):
     nella ricerca dei residui, che la conta o no secondo la propria regola. Un link rotto o in ciclo
     non la rende incompleta: e' un'assenza (`ASSENTE`), e li' il blocco non puo' stare.
 
-    I link a una cartella FUORI da `.claude/skills/`, nel repo o fuori, si seguono: e' cio' che Claude
-    Code carica, e dire «non letto» di una skill leggibile nascondeva con uscita 0 un blocco che manca
-    davvero da un'altra (rilievo delle lenti). Si cammina prima l'albero vero e poi ciascun link, in
+    I link a una cartella FUORI da `.claude/skills/`, nel repo o fuori, si seguono quando sono cio' che
+    Claude Code carica (`da_non_seguire`, #653: un link diretto senza `SKILL.md` non e' una skill, e
+    un link a un antenato delle skill non si segue mai), e dire «non letto» di una skill leggibile
+    nascondeva con uscita 0 un blocco che manca davvero da un'altra (rilievo delle lenti). Si cammina prima l'albero vero e poi ciascun link, in
     quest'ordine, perche' un link dentro le skill a un'altra skill non faccia leggere lo stesso file
     sotto due nomi (rilievo del secondo giro). La ricerca dei residui nei link non entra, quindi
     cio' che sotto un link non si legge torna a parte, in `sotto_link` (link -> causa), e lo dice
@@ -1110,12 +1144,41 @@ def leggi_skills(repo):
     """
     skills = os.path.join(repo, ".claude", "skills")
     dentro = os.path.realpath(skills) + os.sep
+    # dalla radice reale e poi lessicale: `realpath` su `.claude` risolverebbe proprio il link che va
+    # tenuto, quando `.claude` e' un link fuori dal repo (rilievo della rilettura)
+    skills_nel_repo = os.path.join(os.path.realpath(repo), ".claude", "skills", "")
     parti, saltati, sotto_link, da_seguire = [], [], {}, []
     stato = {"incompleta": False}
     visitate = set()
 
     def fuori(p):
         return not (os.path.realpath(p) + os.sep).startswith(dentro)
+
+    def da_non_seguire(q, base):
+        """#653: sotto un link si legge cio' che Claude Code carica come skill, non ogni markdown del
+        bersaglio. Misurato sulla CLI 2.1.316: carica una figlia diretta di `.claude/skills/`, link
+        compresi, solo se ha un `SKILL.md`, e non una skill un livello piu' sotto. Quindi un link
+        diretto a una cartella senza `SKILL.md` non e' una skill; e un link il cui bersaglio contiene
+        `.claude/skills/` (la radice del repo, `.claude`) non si segue mai, nemmeno annidato: faceva
+        leggere come skill ogni markdown del repo, e un blocco tolto da una skill risultava presente
+        perche' ne stava una copia altrove. Un link dentro una skill invece si segue senza chiedere
+        `SKILL.md`: e' materiale suo, che la skill puo' far leggere.
+
+        L'antenato si chiede su due path delle skill, quello reale e quello del repo, perche' con
+        `.claude/skills` che e' a sua volta un link fuori dal repo un link indietro alla radice del
+        repo contiene la seconda e non la prima; e con `os.path.join(..., "")`, perche' la radice
+        del filesystem piu' il separatore e' `//`, e un link a `/` si seguiva percorrendo tutto il
+        disco (rilievi della rilettura)."""
+        r = os.path.join(os.path.realpath(q), "")
+        if dentro.startswith(r) or skills_nel_repo.startswith(r):
+            return True
+        if os.path.realpath(base) + os.sep != dentro:
+            return False
+        try:
+            return not stat.S_ISREG(os.stat(os.path.join(q, "SKILL.md")).st_mode)
+        except OSError as e:
+            # un bersaglio che non si raggiunge non si sa: lo si segue, e lo dice l'`onerror`
+            return e.errno in ASSENTE
 
     def non_letto(link, causa):
         if link is None:
@@ -1132,7 +1195,7 @@ def leggi_skills(repo):
                 if d == ".git" or (link is not None and not fuori(q)):
                     continue   # dentro le skill la cammina il giro sull'albero vero
                 if os.path.islink(q):
-                    if fuori(q):
+                    if fuori(q) and not da_non_seguire(q, base):
                         da_seguire.append((q, link or q))
                     continue   # un link dentro le skill: il bersaglio lo visita gia' l'albero vero
                 tieni.append(d)
@@ -1156,9 +1219,14 @@ def leggi_skills(repo):
                             continue
                 if not e_markdown(f):
                     continue
-                if e_cifrato(repo, path):
+                cifrato = e_cifrato(repo, path)
+                if cifrato:
                     # lo nomina la ricerca dei residui, che lo dichiara cifrato e non lo conta
                     non_letto(link, "cifrato con git-crypt, senza la chiave")
+                    continue
+                if cifrato is None:
+                    # non si sa (#652): lo nomina la ricerca dei residui, e conta
+                    non_letto(link, "porta l'intestazione di git-crypt e git non risponde")
                     continue
                 try:
                     with open(path, encoding="utf-8") as fh:
@@ -1280,8 +1348,8 @@ def main():
         # i profili hanno nomi alternativi legittimi (company/community), la skill
         # viene rinominata all'istanziazione: si controlla la cartella, non il nome
         target = os.path.join(repo, rel)
-        if os.path.exists(target):
-            continue
+        if presente(target):
+            continue   # un link a un bersaglio chiuso c'e': lo dice la sezione che lo apre (#650)
         if rel.startswith("company-profile"):
             if not si_raggiunge(rel):
                 continue   # una radice che non si attraversa non si elenca: lo dice la Nota (#641)
@@ -1337,7 +1405,7 @@ def main():
         if not attese:
             continue
         dst = os.path.join(repo, rel)
-        if not os.path.exists(dst):
+        if not presente(dst):
             continue   # gia' segnalato come MANCA dalla sezione 1 (o esentato li'): elencare
                        # qui anche le sue righe raddoppierebbe l'avviso sullo stesso vuoto,
                        # che e' la scelta gia' fatta per i blocchi delle skill (#236)
@@ -1431,7 +1499,7 @@ def main():
             skill_incompleta = skill_incompleta or bool(sotto_link)
         else:
             dst = os.path.join(repo, rel)
-            if not os.path.exists(dst):
+            if not presente(dst):
                 continue  # gia' segnalato come MANCA, o dalla Nota sulla cartella chiusa (#641)
             if rel.startswith(".claude/rules/") and not os.path.isfile(dst):
                 continue  # non e' un file: lo dice la sezione 8, con la causa
@@ -1444,7 +1512,18 @@ def main():
             # Un file cifrato senza chiave si dice e non conta, per la ragione scritta li'. Anche una
             # regola (#638): prima la si lasciava alla sezione 8, che usciva DIVERGE col rimedio di
             # ricopiarla dal template, cioe' di sovrascrivere un file cifrato col testo in chiaro.
-            if e_cifrato(repo, dst):
+            cifrato = e_cifrato(repo, dst)
+            if cifrato is None:
+                # non si sa se sia cifrato (#652): una regola la dice la sezione 8, che nomina anche i
+                # suoi blocchi; gli altri file qui, e contano
+                if not rel.startswith(".claude/rules/"):
+                    print("Nota: %s porta l'intestazione di git-crypt e git non risponde su questo"
+                          " clone: non si sa se sia cifrato, quindi ne' i suoi blocchi del kit ne'"
+                          " quelli residui sono stati confrontati." % una_riga(rel))
+                    non_eseguiti += 1
+                gia_dichiarati.add(rel)
+                continue
+            if cifrato:
                 print("Nota: %s e' cifrato con git-crypt e su questo clone la chiave non c'e': ne' i"
                       " suoi blocchi del kit ne' quelli residui%s sono stati confrontati; li confronta"
                       " lo strumento lanciato su un clone che ha la chiave."
@@ -1551,7 +1630,9 @@ def main():
         # ogni path che c'e', non solo un file: una cartella al posto di `index.md` passa la sezione
         # 1, e saltarla qui era un «non ho guardato» muto (rilievo del gate). Non le regole che non
         # sono un file: quelle le dice la sezione 8, con la causa, come fa la sezione 3
-        if (rel.endswith(".md") and not rel.startswith(".claude/skills/") and os.path.lexists(dst)
+        # `presente` e non `lexists`: un link rotto e' un'assenza, che la sezione 1 dice MANCA, e qui ne
+        # usciva anche una Nota contata sullo stesso vuoto (#650, rilievo della rilettura)
+        if (rel.endswith(".md") and not rel.startswith(".claude/skills/") and presente(dst)
                 and not (rel.startswith(".claude/rules/") and not os.path.isfile(dst))):
             with open(os.path.join(tpl, rel), encoding="utf-8") as fh:
                 residui_da_cercare.append((rel, os.path.join(repo, rel), fh.read(),
@@ -1578,7 +1659,8 @@ def main():
         # Un link che punta dentro il repo ma fuori da `.claude/skills/` invece conta: li' non lo
         # cerca nessuno, nemmeno lanciando lo strumento altrove.
         # I blocchi del KIT invece la sezione 3 li cerca attraverso il link (#647), quando il template
-        # ne ha nelle skill: le due Nota non lo dicono, perche' non sempre e' vero (rilievo del secondo
+        # ne ha nelle skill e il link e' una skill o sta dentro una (#653, `da_non_seguire` in
+        # `leggi_skills`): le due Nota non lo dicono, perche' non sempre e' vero (rilievo del secondo
         # giro). Un link il cui bersaglio non si raggiunge o non si elenca (#647) non l'ha letto
         # nessuno dei due, e conta: senza questa riga non lo diceva nessuno.
         illeggibili, link, link_nel_repo, link_chiusi = [], [], [], []
@@ -1590,6 +1672,11 @@ def main():
                 return None
             try:
                 if stat.S_ISDIR(os.stat(p).st_mode):
+                    if os.path.dirname(p) == skills_dir:
+                        # un link diretto senza `SKILL.md` non e' una skill, e la ricerca dei blocchi
+                        # del kit non lo segue (#653): dirlo chiuso dava una Nota che negava il MANCA
+                        # BLOCCO stampato accanto (rilievo della rilettura). Lo dice la Nota sul link
+                        os.stat(os.path.join(p, "SKILL.md"))
                     os.listdir(p)   # un bersaglio che si raggiunge e non si elenca (secondo giro)
             except OSError as e:
                 return None if e.errno in ASSENTE else e
@@ -1617,6 +1704,13 @@ def main():
                     link_chiusi.append((os.path.join(base, f), e))
                 if e_markdown(f):
                     path = os.path.join(base, f)
+                    if os.path.islink(path) and not presente(path):
+                        # #650: un link rotto o in ciclo e' versionato, quindi e' lo stesso su ogni
+                        # clone: e' un'assenza, come per la ricerca dei blocchi del kit. Prima usciva
+                        # la Nota «non si legge», che conta, e l'istanza non usciva mai 0. Solo un
+                        # link: un file in una cartella che non si attraversa lo nomina la Nota su
+                        # quella cartella, qui sotto (#641)
+                        continue
                     residui_da_cercare.append((os.path.relpath(path, repo), path, "\n".join(testi),
                                                "nessuna skill del template lo porta"))
         incerte = ", e non si sa se l'istanza porti le skill del template" if presenza_skills is None else ""
@@ -1694,8 +1788,17 @@ def main():
             continue   # la sezione 3 l'ha gia' nominato, e ha detto anche di questa ricerca (#320)
         if sotto_una_chiusa(rel) or not si_raggiunge(rel):
             continue   # sta in una cartella che non si attraversa: una Nota per cartella (#641)
-        if e_cifrato(repo, dst):
+        cifrato = e_cifrato(repo, dst)
+        if cifrato:
             cifrati.append(rel)
+            continue
+        if cifrato is None:
+            # non si sa se sia cifrato (#652): una regola la dice la sezione 8, una Nota per una causa
+            if not rel.startswith(".claude/rules/"):
+                print("Nota: %s porta l'intestazione di git-crypt e git non risponde su questo clone:"
+                      " non si sa se sia cifrato, quindi i blocchi residui non sono stati cercati."
+                      % una_riga(rel))
+                non_eseguiti += 1
             continue
         ist = blocchi_istanza(dst)
         if ist is None:
@@ -1747,7 +1850,21 @@ def main():
     # segnaposto rimasto li' non e' mai stato segnalato. Stessa specie di refs-audit e della
     # nota in `review-gate` (`load_encrypted_attrs`): l'appartenenza si chiede PER PATH.
     out = git("-C", repo, "ls-files", "-z")
-    for rel in (os.fsdecode(p) for p in out.stdout.split(b"\0") if p):
+    if out.returncode != 0 and not sotto_una_chiusa("."):
+        # #652: con git che non risponde lo stdout e' vuoto, e `0 placeholder` si leggeva come
+        # «nessun segnaposto rimasto», che e' cio' che questo elenco dice subito dopo un'istanziazione.
+        # Conta per conto suo accanto alla Nota sullo slot, che e' un altro controllo (#605); ma non
+        # sotto una radice che non si attraversa, dove git non risponde per quella causa e la Nota
+        # sulla radice ha gia' detto che li' non si e' guardato niente (#641)
+        # dove `.git` non c'e' non e' un clone, e la causa di esempio sarebbe falsa (rilievo della
+        # rilettura): la stessa distinzione di `hook_dir_effettiva`
+        print("Nota: %s: i segnaposto rimasti, che si cercano fra i file che git versiona, non sono"
+              " stati cercati." % (
+                  "git non risponde su questo clone (per esempio perche' il suo proprietario e' un"
+                  " altro utente)" if os.path.lexists(os.path.join(repo, ".git")) else
+                  "questa cartella non e' un repo git"))
+        non_eseguiti += 1
+    for rel in (os.fsdecode(p) for p in out.stdout.split(b"\0") if p and out.returncode == 0):
         # un file identico al template non e' stato istanziato, e' stato copiato: segnalarne
         # i placeholder significa segnalare il contenuto del kit (caso reale: tools/README.md)
         src_eq = os.path.join(tpl, rel)
@@ -1845,7 +1962,7 @@ def main():
             non_eseguiti += 1
             continue
         dst = os.path.join(repo, rel)
-        if not os.path.exists(dst):
+        if not presente(dst):
             # Di norma e' gia' segnalato come MANCA dalla sezione 1, e da quando il ramo qui
             # sotto PARLA questa riga non e' piu' ridondante con lui: senza, un file assente
             # uscirebbe come «non si apre», cioe' un secondo avviso sullo stesso vuoto con la
@@ -1867,7 +1984,14 @@ def main():
                       " stata confrontata." % (tpl_name, rel))
                 non_eseguiti += 1
             continue
-        if e_cifrato(repo, dst):
+        cifrato = e_cifrato(repo, dst)
+        if cifrato is None:
+            print("Nota: %s porta l'intestazione di git-crypt e git non risponde su questo clone: non"
+                  " si sa se sia cifrato, quindi la sua versione non e' stata confrontata."
+                  % una_riga(rel))
+            non_eseguiti += 1   # #652: un altro controllo, come le altre Nota di questa sezione
+            continue
+        if cifrato:
             # si dice e non conta, come nelle sezioni 3 e 3-bis: contarlo farebbe uscire 3 per
             # sempre chi la chiave non ce l'ha (rilievo del gate, giro 1 del blocco #320)
             print("Nota: %s e' cifrato con git-crypt e su questo clone la chiave non c'e': la sua"
@@ -1918,7 +2042,19 @@ def main():
             return None, "non si legge (%s)" % perche_non_si_legge(e)
     kit_hooks = os.path.join(kit_root(), "hooks")
     inst_hooks = os.path.join(repo, "hooks")
-    if not os.path.isdir(inst_hooks):
+    if not os.path.exists(inst_hooks) and presente(inst_hooks):
+        # #650 (rilievo della rilettura): `isdir` segue il link, e una `hooks/` che e' un link a una
+        # cartella che c'e' e non si raggiunge usciva «nessuna cartella hooks/», che non conta:
+        # uscita 0, e gli hook non confrontati senza che niente lo dicesse
+        try:
+            os.stat(inst_hooks)
+            causa = "il bersaglio e' cambiato fra due letture"
+        except OSError as e:
+            causa = perche_non_si_legge(e)
+        print("Nota: hooks/ e' un link il cui bersaglio non si raggiunge (%s): gli hook del kit non"
+              " sono stati confrontati." % causa)
+        non_eseguiti += 1
+    elif not os.path.isdir(inst_hooks):
         # una riga, non un elenco di MANCA: il passo 5 e' raccomandato, non obbligatorio,
         # e un elenco su ogni esecuzione sarebbe rumore permanente per chi ha scelto di
         # non attivarli. Per personal-tier nemmeno la riga: quel README non ha il passo. Ne'
@@ -1979,17 +2115,7 @@ def main():
                     slot = list({os.path.realpath(p): p for p in reversed(
                         [os.path.join(inst_hooks, rel)]
                         + ([os.path.join(dir_git, rel)] if dir_git else []))}.values())[::-1]
-                    def c_e(p):
-                        """`exists` segue il link e risponde False anche per un bersaglio chiuso:
-                        quello slot c'e' e non si raggiunge, un link rotto invece manca (#646)."""
-                        if os.path.exists(p):
-                            return True
-                        try:
-                            os.stat(p)
-                        except OSError as e:
-                            return os.path.islink(p) and e.errno not in ASSENTE
-                        return False
-                    presenti, esiti = [p for p in slot if c_e(p)], []
+                    presenti, esiti = [p for p in slot if presente(p)], []
                     for p in presenti:
                         # una cartella al posto dello slot git non la esegue: non invoca, e resta
                         # un DIVERGE. Un file che non si apre invece non si sa (#646), e nemmeno un
@@ -2096,7 +2222,9 @@ def main():
                     problems += 1
                     continue
                 dst = os.path.join(inst_hooks, rel)
-                if not os.path.exists(dst):
+                # un link a un bersaglio chiuso c'e', e non e' una copia: lo dice `_leggi` qui sotto
+                # (#650). Prima usciva MANCA, col rimedio di ricopiare un file che c'e'
+                if not presente(dst):
                     if not si_raggiunge("hooks/" + rel):
                         continue   # #641: una hooks/ che non si attraversa non e' una hooks/ vuota
                     print("MANCA    hooks/%s" % rel)
@@ -2139,7 +2267,7 @@ def main():
     for rel in sorted(r for r in shipped(tpl) if r.startswith(".claude/hooks/")
                       and (versionati_tpl is None or r in versionati_tpl)):
         src, dst = os.path.join(tpl, rel), os.path.join(repo, rel)
-        if not os.path.exists(dst):
+        if not presente(dst):
             continue
         try:
             # #642: lato kit, come nella sezione 6, che apre il file seguendo un link: un link nella
@@ -2163,7 +2291,10 @@ def main():
                   " ricopialo)" % rel)
             problems += 1
     settings_rel = ".claude/settings.json"
-    if os.path.isfile(os.path.join(tpl, settings_rel)) and os.path.exists(os.path.join(repo, settings_rel)):
+    # Il template si valida anche quando l'istanza il settings non ce l'ha: dentro la condizione sulla
+    # sua presenza, un kit malformato su un'istanza senza settings usciva 1 col solo MANCA (rilievo
+    # della rilettura, dalla #648)
+    if os.path.isfile(os.path.join(tpl, settings_rel)):
         import json
         try:
             with open(os.path.join(tpl, settings_rel), encoding="utf-8") as fh:
@@ -2173,6 +2304,21 @@ def main():
                 # traceback e il path del kit: lo stesso template rotto, lo stesso rifiuto (rilievo
                 # di una lente)
                 raise ValueError("la chiave hooks non e' un oggetto")
+            # #651: un livello piu' sotto `registrati` scarta in silenzio cio' che non ha la forma, e
+            # lato template voleva dire voci mai confrontate e uscita 0. Qui si controllano i
+            # contenitori; i valori dentro una voce (un `type` sconosciuto, un `command` assente o di un
+            # altro tipo, un `matcher` non stringa) restano alla #655. Lato istanza no: Claude
+            # Code scarta la sola voce malformata (misurato, CLI 2.1.316), e la voce del kit che
+            # stava li' risulta mancante, che e' il verdetto giusto
+            for evento, gruppi in voci_tpl.items():
+                if not isinstance(gruppi, list):
+                    raise ValueError("l'evento %s non e' una lista" % evento)
+                for g in gruppi:
+                    if not isinstance(g, dict) or not isinstance(g.get("hooks"), list):
+                        raise ValueError("un gruppo dell'evento %s non e' un oggetto con una lista"
+                                         " hooks" % evento)
+                    if not all(isinstance(h, dict) for h in g["hooks"]):
+                        raise ValueError("una voce dell'evento %s non e' un oggetto" % evento)
         except (ValueError, OSError, AttributeError) as e:
             # #648: `sys.exit(<messaggio>)` esce 1, che e' il codice delle divergenze dell'istanza
             # (la specie della #24): un template malformato esce 2, e la causa senza il path (#320)
@@ -2183,9 +2329,12 @@ def main():
                              "  Il file sta nella copia del kit che sta girando, non nella tua\n"
                              "  istanza: quella copia e' rotta, rifalla (un clone nuovo, o il\n"
                              "  plugin reinstallato).\n")
+    if os.path.isfile(os.path.join(tpl, settings_rel)) and presente(os.path.join(repo, settings_rel)):
         voci_ist = None
         try:
-            if not os.path.isfile(os.path.join(repo, settings_rel)):
+            # un link a un bersaglio chiuso non e' «non un file»: lo dice l'apertura, con la causa (#650)
+            if os.path.exists(os.path.join(repo, settings_rel)) and not os.path.isfile(
+                    os.path.join(repo, settings_rel)):
                 raise OSError("non e' un file regolare")
             with open(os.path.join(repo, settings_rel), encoding="utf-8") as fh:
                 doc = json.load(fh)
@@ -2277,9 +2426,19 @@ def main():
                              " innesco:\n  senza `paths:` Claude Code la carica a ogni sessione,"
                              " e il file non ha motivo di stare li'.\n")
         dst = os.path.join(repo, rel)
-        if not os.path.exists(dst):
+        if not presente(dst):
             continue
-        if e_cifrato(repo, dst):
+        cifrato = e_cifrato(repo, dst)
+        if cifrato is None:
+            # la sezione 3 e la ricerca dei residui una regola cosi' la lasciano a questa, quindi la
+            # Nota dice anche dei blocchi, come quella sulla regola cifrata con git che risponde
+            # (rilievi della rilettura)
+            print("Nota: %s porta l'intestazione di git-crypt e git non risponde su questo clone: non"
+                  " si sa se sia cifrato, quindi ne' i suoi blocchi del kit ne' quelli residui ne' il"
+                  " suo `paths:` sono stati confrontati." % una_riga(rel))
+            non_eseguiti += 1
+            continue
+        if cifrato:
             # #638: non e' una regola rotta, e il rimedio di prima («ricopiala dal template») faceva
             # sovrascrivere un file cifrato col testo in chiaro. Si dice e non conta, come altrove, e
             # l'ha gia' detto la sezione 3, o la 3-bis per una regola senza blocchi: tutte e due
