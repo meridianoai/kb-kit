@@ -57,7 +57,7 @@ eseguiti` conta le `Nota` sopra il riepilogo che dicono di non aver confrontato,
 eseguito qualcosa, e ciascuna dice che cosa: se nomina un file del repo su cui l'hai lanciato, si
 sistema lì; se nomina la copia del kit che hai lanciato, non si corregge nella copia e si segnala
 al kit. Tre `Nota` restano fuori dal conto ed escono anche con uscita 0, e il loro testo dice
-perché: una cartella `hooks/` assente, una skill che è un link a una cartella fuori dal repo e un
+perché: una cartella `hooks/` assente, una skill che è un link a una cartella fuori dal repo che si legge e un
 markdown cifrato su un clone senza la chiave.
 
 Il terzo, il quarto e il quinto leggono le regole che il repo dichiara di sé, non le portano dentro: le trovano

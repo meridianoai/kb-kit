@@ -14,6 +14,58 @@ come si verifica di essere arrivati.
 **Questo file parte dal primo rilascio di questo repository**, e non è una perdita: quello che è
 successo prima è già dentro i file che hai in mano. Le versioni sono quelle di `.kb-kit-source`,
 non le date di lavorazione del kit.
+## 2026-11-03 (centoquarantunesimo giro: `template-check` smette di leggere «non ci arrivo» come «non c'è» dove era rimasto)
+### Che cosa risponde `template-check` su una skill che non legge, uno slot che non vede e il `settings.json` del kit
+
+**ISTANZE.** Rigenera `clone-update.md` (versione **2026-11-03.2**), e riporta a mano nella skill di
+blocco dell'umbrella, nel paragrafo che comincia con «`template-check` si legge sull'exit code», le
+parole «che si legge» dopo «una skill che è un link a una cartella fuori dal repo». La skill è la
+copia che hai rinominato in `<org>-block`, o la skill tua che ne fa le veci; quel paragrafo sta fuori
+dai blocchi del kit e la skill non porta un footer di versione, quindi `template-check` non te lo
+segnala. Il resto non chiede niente da ricopiare: casi che uscivano 1, o con una traceback, escono
+adesso 0 o 3; casi che uscivano 0 senza aver guardato escono 3; uno può far uscire 2 un repo che ieri
+usciva 1, e solo se la copia del kit che lanci è rotta.
+
+- **Una skill che è un link a una cartella fuori da `.claude/skills/`**, nel repo o fuori, si legge attraverso
+  il link quando si cercano i blocchi del kit, perché è quella che Claude Code carica: una skill di
+  blocco condivisa con un link non dà più `MANCA BLOCCO` sui blocchi che porta. I blocchi residui
+  lì dentro continuano a non cercarsi, e la `Nota` sul link lo dice; quella su un link fuori dal
+  repo che si legge continua a non contare. Un link il cui bersaglio non si raggiunge o non si
+  elenca, o sotto cui una parte non si legge, conta invece: prima, accanto a un'altra skill che si
+  leggeva, usciva 0 o un `MANCA BLOCCO` senza nessuna `Nota`, e adesso esce 3.
+- **Una skill che la ricerca dei blocchi del kit non riesce a leggere per intero** non dà più
+  `MANCA BLOCCO` sui blocchi che porta. I casi sono una cartella sotto `.claude/skills/` che si
+  attraversa ma non si elenca, un file che non si apre, un markdown cifrato con git-crypt su un
+  clone senza la chiave, e un link come quelli del punto sopra. Il blocco può stare in ciò che non si è letto, e lo dice la
+  `Nota` su quella causa: l'uscita è 3, salvo per il markdown cifrato, la cui `Nota` non conta,
+  dove è 0 e il controllo lo fa un clone che ha la chiave. Vale per tutte le skill insieme: se una
+  sola non si legge, nessun blocco delle skill esce `MANCA BLOCCO`, anche uno che manca davvero da
+  una skill che si legge, perché lo strumento non sa in quale file sarebbe dovuto stare. Un link
+  rotto o che punta a se stesso non è fra questi casi: lì non c'è niente da leggere, e un blocco che
+  manca esce `MANCA BLOCCO` come prima.
+- **Lo slot `pre-commit` che git usa**, in `.git/hooks/` o nella cartella che `core.hooksPath`
+  nomina fuori dal tuo repo, quando `hooks/pre-commit` non c'è o non invoca i controlli del kit: se
+  la strada fino a lì non si attraversa, o lo slot c'è ma non si apre, non esce più `MANCA
+  hooks/pre-commit` né `DIVERGE hooks/pre-commit: non invoca`: esce 3, con una `Nota` che conta e
+  nomina lo slot, senza il path quando sta fuori dal tuo repo. Se git non risponde su quel clone,
+  per esempio perché il suo proprietario è un altro utente o perché `.git` è chiusa, lo strumento
+  non sa dove git cerchi gli hook, e lo dice con una `Nota` che conta invece di indovinare. Se uno slot invoca i controlli del kit, lo
+  strumento esce 0 come prima e non guarda quello che non vede. Una cartella al posto dello slot
+  resta `DIVERGE`, perché git non la esegue.
+- **La radice del tuo repo che si attraversa ma non si elenca**, con il profilo rinominato (per
+  esempio `community-profile.md`), non va più in traceback stampando il path del tuo clone: esce 3
+  con una `Nota` che dice che il profilo non è stato cercato.
+- **La cartella `hooks/` della copia del kit che hai lanciato, se non si attraversa**, dà una
+  `Nota` sola sulla cartella invece di una per hook che diceva che il file non c'era. L'uscita resta
+  3, e il conteggio dei controlli non eseguiti scende a 1. Come ogni `Nota` che nomina la copia del
+  kit, si segnala al kit.
+- **Il `.claude/settings.json` del template che non si legge, nella copia del kit che hai
+  lanciato,** esce 2, che è il codice di un template rotto, invece di 1, che è quello delle
+  divergenze del tuo repo. Lo stesso se la sua chiave `hooks` non è un oggetto, che prima finiva in
+  una traceback. Il messaggio nomina il file relativo alla copia del kit e la causa senza
+  il path assoluto. Anche il `DIVERGE` sul tuo `.claude/settings.json` che non si legge porta adesso
+  la causa senza il path del tuo clone.
+
 ## 2026-11-03 (centoquarantesimo giro: due testi dell'umbrella dicono quali `Nota` di `template-check` contano)
 ### Quali `Nota` spiegano un'uscita 3
 
