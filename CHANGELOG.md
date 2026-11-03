@@ -14,6 +14,44 @@ come si verifica di essere arrivati.
 **Questo file parte dal primo rilascio di questo repository**, e non è una perdita: quello che è
 successo prima è già dentro i file che hai in mano. Le versioni sono quelle di `.kb-kit-source`,
 non le date di lavorazione del kit.
+## 2026-11-03 (centotrentanovesimo giro: `template-check` distingue un file che manca da uno che non vede)
+### Che cosa risponde `template-check` su una regola cifrata, una cartella chiusa e un hook del kit che non si legge
+
+**ISTANZE (manuale)**: quattro casi in cui lo strumento usciva pulito senza aver guardato, o
+segnalava una divergenza che non c'era. Non c'è niente da ricopiare. Tre casi che uscivano 1
+escono adesso 0 o 3; il quarto può far uscire 2 un repo che ieri usciva 0, e solo se la copia del
+kit che lanci è rotta.
+
+- **Una regola sotto `.claude/rules/` cifrata con git-crypt, su un clone senza la chiave**, non
+  esce più `DIVERGE` col rimedio di ricopiarla dal template, che faceva sovrascrivere il file
+  cifrato col testo in chiaro. Esce una `Nota`, che non conta, come per gli altri markdown cifrati:
+  né i suoi blocchi del kit, né quelli residui, né il suo `paths:` sono stati confrontati, e li
+  confronta lo strumento lanciato da un clone che ha la chiave. Le voci del centotrentacinquesimo
+  e del centotrentasettesimo giro dicevano che una regola cifrata esce `DIVERGE`: da oggi non è
+  più vero. Un file che porta l'intestazione di git-crypt senza che il `.gitattributes` del repo
+  lo dichiari cifrato non è un file cifrato per lo strumento, e si confronta come prima. Non lo è
+  nemmeno un link simbolico, che git non passa dai filtri: una regola che è un link esce `DIVERGE`
+  come prima, e un altro markdown spedito che è un link a un file cifrato esce adesso come un file
+  che non si legge, con una `Nota` che conta.
+- **Una cartella del tuo repo che non si attraversa**, per esempio `.claude` o `hooks/` senza il
+  permesso di esecuzione, una `.claude/skills` che si elenca ma non si attraversa, o l'unica skill
+  chiusa, non dà più un `MANCA` per ogni file che il kit spedisce lì sotto. Esce 3 con una `Nota`
+  per cartella, che conta: lì non è stato cercato né confrontato niente. Rendi la cartella
+  attraversabile e rilancia. Sotto `.claude`, un link simbolico che punta a se stesso o un file al
+  posto di una cartella non sono una cartella chiusa: quello che nascondono manca su ogni clone, ed
+  esce `MANCA` come prima. Una skill che è un link a una cartella fuori dal repo resta, come prima,
+  alla sua `Nota`, che non conta: si controlla sul repo in cui vive.
+- **Un hook sotto `.claude/hooks/` che non si legge nella copia del kit che hai lanciato** esce 3
+  con una `Nota`, come lo stesso caso in `hooks/`, invece di `DIVERGE` col rimedio di ricopiarlo
+  nel tuo repo. Come ogni `Nota` che nomina la copia del kit, si segnala al kit.
+- **Una cartella del template che non si elenca, nella copia del kit che hai lanciato,** esce 2
+  col nome della cartella. Una che si elenca ma non si attraversa esce dove si legge il primo file
+  che contiene: 2 su un markdown, 3 con la `Nota` su un hook. Prima i file che conteneva sparivano dal controllo senza che niente lo
+  dicesse, e lo strumento poteva uscire 0 accanto a una regola che mancava davvero. È la copia del
+  kit a essere rotta: si rifà quella, oppure, se la cartella è estranea al kit, si toglie. Se il
+  kit che lanci è un clone git e sotto quella cartella non versiona niente, per esempio un
+  `__pycache__` scritto da un altro utente, lo strumento la ignora come prima.
+
 ## 2026-11-03 (centotrentottesimo giro: due guide dicono che cosa fa `template-check` dopo gli ultimi tre giri)
 ### Che cosa dicono le guide sui blocchi residui e sull'uscita 3
 

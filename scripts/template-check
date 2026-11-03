@@ -75,17 +75,21 @@ di `.kb-kit-source` su una copia installata, che git non ce l'ha. Se nessuno dei
 quel controllo non e' stato eseguito, e `0 divergenze` da solo non vorrebbe dire niente.
 
 Exit: 0 allineato, 1 divergenze, 2 uso o template malformato (anche un suo markdown che non si
-legge), 3 nessuna divergenza trovata ma un
+legge, o una sua cartella che non si elenca), 3 nessuna divergenza trovata ma un
 controllo non eseguito, che e' la quarta cifra del riepilogo e non e' un pass. Quella cifra conta
 ogni `Nota` che dice di non aver confrontato o cercato qualcosa (#605). Restano fuori, e lo dicono,
 tre cose che si controllano altrove: un'istanza senza `hooks/`, dove il passo 5 e' raccomandato; una
 skill che e' un link a una cartella fuori dal repo, che si controlla sul repo in cui vive; un markdown
 cifrato con git-crypt su un clone senza la chiave, che si controlla da un clone che ce l'ha. Vale per
 quelli sotto `.claude/skills/` e per ogni markdown a path fisso, che porti blocchi del kit o no
-(`index.md` e `log.md` dell'overlay cifrato non ne portano); una regola cifrata esce invece DIVERGE
-dalla sezione 8.
+(`index.md` e `log.md` dell'overlay cifrato non ne portano), regole sotto `.claude/rules/` comprese,
+di cui allora non si confronta nemmeno il `paths:` (#638).
+
+Una cartella dell'istanza che non si attraversa (#641) non e' un'assenza: cio' che il template
+spedisce li' sotto non risulta MANCA, e una `Nota` per cartella, che conta, dice che li' non si e'
+guardato.
 """
-import codecs, os, re, shlex, subprocess, sys
+import codecs, errno, os, re, shlex, stat, subprocess, sys
 
 # I dotfile in cui OGNI riga e' del kit, quindi confrontati per intero. Le tre liste di
 # `refs-audit` (.refs-allow, .refs-external, .refs-ignore) sono per-repo per costruzione -
@@ -623,7 +627,14 @@ def e_cifrato(repo, path):
     git-crypt scrive in testa al blob, E il repo lo dichiara cifrato (`filter=git-crypt`). Le stesse
     due domande che fa `hooks/kit-precommit.sh`. L'intestazione da sola non basta: un file che la
     porta senza che nessuna regola lo dichiari non lo decifrera' mai nessuno, e dire «lo controlla un
-    clone con la chiave» mandava a un controllo che non esiste (rilievo dello sweep)."""
+    clone con la chiave» mandava a un controllo che non esiste (rilievo dello sweep).
+
+    Un link simbolico non lo e' mai: git non passa un link dai filtri, quindi nessun clone con la
+    chiave lo decifrera'. Leggerne il bersaglio faceva saltare come cifrata una regola che e' un
+    link a un blob cifrato, che la sezione 8 rifiuta come «symlink, non una copia» (rilievo del
+    gate, giro 5 del blocco #638)."""
+    if os.path.islink(path):
+        return False
     try:
         with open(path, "rb") as fh:
             if fh.read(10) != b"\x00GITCRYPT\x00":
@@ -956,9 +967,35 @@ def righe_normative(src, display, tutto):
     return [x for x in tutte if "<" not in x] if tutto else marcate
 
 
+CONSIGLIO_CARTELLA_ILLEGGIBILE = (
+    "  La cartella sta nella copia del kit che sta girando, non nella tua istanza. Se e' del\n"
+    "  kit, quella copia e' rotta: rifalla (un clone nuovo, o il plugin reinstallato). Se e'\n"
+    "  una cartella estranea lasciata nel template, toglila.\n")
+
+
+def _template_illeggibile(e):
+    """#640: `os.walk` salta in silenzio una cartella che non elenca, e ogni sezione che chiede a
+    `shipped()` che cosa il template spedisce ricevera' un elenco piu' corto senza saperlo: una
+    regola tolta dall'istanza usciva `0 divergenze`. E' la copia del kit a essere rotta, come per un
+    markdown del template che non si legge, quindi 2. Il path e' relativo al kit (#320).
+
+    Salvo dove git sa rispondere: su un clone una cartella sotto cui il kit non versiona niente non
+    spedisce niente, e fermare lo strumento per lei (un `__pycache__` scritto da un altro utente su
+    una macchina condivisa) farebbe uscire 2 ogni istanza di quel template per un file che col kit
+    non c'entra. Lo stesso criterio della sezione 2 per un dotfile estraneo (rilievo di una lente)."""
+    rel = os.path.relpath(e.filename, kit_root())
+    if kit_e_un_clone():
+        ls = git("-C", kit_root(), "ls-files", "-z", "--", rel)
+        if ls.returncode == 0 and not ls.stdout:
+            return
+    rifiuta_template(rel, 0,
+                     "una cartella del template non si apre (%s)" % perche_non_si_legge(e),
+                     CONSIGLIO_CARTELLA_ILLEGGIBILE)
+
+
 def shipped(tpl_dir):
     out = []
-    for base, dirs, files in os.walk(tpl_dir):
+    for base, dirs, files in os.walk(tpl_dir, onerror=_template_illeggibile):
         dirs[:] = [d for d in dirs if d != ".git"]
         for f in files:
             out.append(os.path.relpath(os.path.join(base, f), tpl_dir))
@@ -977,18 +1014,54 @@ def skills_presenti(repo):
     passare senza che ci fosse nessuna skill).
 
     Torna None se la cartella c'e' e non si apre (#636): li' non si sa, e chi chiama non deve
-    leggerlo come «nessuna skill», che darebbe un MANCA a ogni file delle skill del template.
+    leggerlo come «nessuna skill», che darebbe un MANCA a ogni file delle skill del template. E
+    None anche quando nessuna skill risulta e una non si raggiunge (#641): `isdir` e `isfile`
+    rispondono False sia per «non c'e'» sia per «non ci arrivo», e una `.claude/skills` che si
+    elenca ma non si attraversa, o l'unica skill chiusa, davano lo stesso MANCA falso.
     """
     skills = os.path.join(repo, ".claude", "skills")
-    if not os.path.isdir(skills):
-        return False
     try:
         nomi = os.listdir(skills)
-    except OSError:
-        return None
-    return any(os.path.isfile(os.path.join(skills, d, "SKILL.md"))
-              for d in nomi
-              if os.path.isdir(os.path.join(skills, d)))
+    except OSError as e:
+        return False if e.errno in ASSENTE else None
+    incerto = False
+    for d in nomi:
+        try:
+            if not stat.S_ISDIR(os.stat(os.path.join(skills, d)).st_mode):
+                continue
+            if stat.S_ISREG(os.stat(os.path.join(skills, d, "SKILL.md")).st_mode):
+                return True
+        except OSError as e:
+            if e.errno not in ASSENTE:
+                incerto = True
+    return None if incerto else False
+
+
+# Le cause per cui un path NON C'E', a differenza di quelle per cui non ci si arriva (#641). ELOOP e'
+# un'assenza: un link in ciclo e' versionato, quindi e' lo stesso su ogni clone, e nasconde file che
+# mancano davvero; leggerlo come «non si attraversa» faceva uscire 3 dove prima usciva 1, col rimedio
+# di lanciare lo strumento altrove invece di rimettere i file (rilievo di due lenti).
+ASSENTE = (errno.ENOENT, errno.ENOTDIR, errno.ELOOP)
+
+
+def non_si_raggiunge(repo, rel):
+    """La cartella dell'istanza che non si attraversa sulla strada verso `rel`, con la causa, o None
+    se `rel` si raggiunge, ci sia o no (#641).
+
+    `os.path.exists` risponde False sia quando il path non c'e' sia quando non ci si arriva, e
+    leggere il secondo come il primo dava un MANCA per ogni file che il template spedisce sotto una
+    `.claude` senza il permesso di attraversarla: divergenze false, col rimedio implicito di
+    ricopiare file che ci sono. Si chiede `lstat` a ogni passo: un passo che non c'e' e' un'assenza
+    vera, uno che fallisce per un'altra ragione dice che la cartella prima non si attraversa."""
+    parti = rel.split("/")
+    for i in range(1, len(parti) + 1):
+        try:
+            os.lstat(os.path.join(repo, *parti[:i]))
+        except OSError as e:
+            if e.errno in ASSENTE:
+                return None
+            return "/".join(parti[:i - 1]) or ".", perche_non_si_legge(e)
+    return None
 
 
 def leggi_skills(repo):
@@ -1085,6 +1158,31 @@ def main():
 
     problems = 0
     non_eseguiti = 0   # controlli che non hanno guardato: la quarta cifra e l'uscita 3 (#523)
+    # #641: le cartelle dell'istanza che non si attraversano, dette una volta sola e contate una
+    # volta sola: una `.claude` chiusa nasconde le regole, gli hook, il settings e le skill, e una
+    # Nota per file sarebbe sette cifre per una causa.
+    chiuse = []
+
+    def sotto_una_chiusa(rel):
+        return any(c == "." or rel == c or rel.startswith(c + "/") for c in chiuse)
+
+    def si_raggiunge(rel):
+        """True se `rel` si raggiunge, che ci sia o no; altrimenti la Nota sulla cartella che non si
+        attraversa, se non e' gia' stata detta, e False: chi chiama non deve dire MANCA."""
+        nonlocal non_eseguiti
+        r = non_si_raggiunge(repo, rel)
+        if r is None:
+            return True
+        cartella, causa = r
+        if not sotto_una_chiusa(cartella):
+            chiuse.append(cartella)
+            print("Nota: %s non si attraversa (%s): cio' che il kit spedisce li' sotto non e' stato"
+                  " cercato ne' confrontato."
+                  % ("la radice dell'istanza" if cartella == "." else
+                     "la cartella %s/ dell'istanza" % una_riga(cartella), causa))
+            non_eseguiti += 1
+        return False
+
     # 1. file spediti dal template
     for rel in shipped(tpl):
         # i profili hanno nomi alternativi legittimi (company/community), la skill
@@ -1092,9 +1190,9 @@ def main():
         target = os.path.join(repo, rel)
         if os.path.exists(target):
             continue
-        if rel.startswith("company-profile") and any(
-                f.endswith("-profile.md") for f in os.listdir(repo)):
-            continue
+        if rel.startswith("company-profile") and (not si_raggiunge(rel) or any(
+                f.endswith("-profile.md") for f in os.listdir(repo))):
+            continue   # una radice che non si attraversa non si elenca: lo dice la Nota (#641)
         if os.path.basename(rel) in VARIANTS:
             continue
         if os.path.basename(rel).startswith(".refs-"):
@@ -1102,6 +1200,8 @@ def main():
         if rel.startswith(".claude/skills/"):
             if skills_presenti(repo) is not False:
                 continue   # None: la cartella non si apre, e lo dice la sezione 3-bis (#636)
+        if not si_raggiunge(rel):
+            continue   # non si sa se manchi: la Nota sulla cartella lo dice (#641)
         print("MANCA    %s" % rel)
         problems += 1
 
@@ -1215,7 +1315,7 @@ def main():
         else:
             dst = os.path.join(repo, rel)
             if not os.path.exists(dst):
-                continue  # gia' segnalato come MANCA
+                continue  # gia' segnalato come MANCA, o dalla Nota sulla cartella chiusa (#641)
             if rel.startswith(".claude/rules/") and not os.path.isfile(dst):
                 continue  # non e' un file: lo dice la sezione 8, con la causa
             # #320: un file che non si legge si dichiara, come in `leggi_skills` e nella sezione 6,
@@ -1224,11 +1324,15 @@ def main():
             # lo legge per lo stesso motivo: lo salta, cosi' quella ricerca non ne aggiunge una
             # seconda. Un documento derivato ne ha comunque un'altra, della sezione 5, che e' un
             # altro controllo e conta per conto suo (la regola della #605).
-            # Un file cifrato senza chiave si dice e non conta, per la ragione scritta li'.
-            if not rel.startswith(".claude/rules/") and e_cifrato(repo, dst):
+            # Un file cifrato senza chiave si dice e non conta, per la ragione scritta li'. Anche una
+            # regola (#638): prima la si lasciava alla sezione 8, che usciva DIVERGE col rimedio di
+            # ricopiarla dal template, cioe' di sovrascrivere un file cifrato col testo in chiaro.
+            if e_cifrato(repo, dst):
                 print("Nota: %s e' cifrato con git-crypt e su questo clone la chiave non c'e': ne' i"
-                      " suoi blocchi del kit ne' quelli residui sono stati confrontati; li confronta"
-                      " lo strumento lanciato su un clone che ha la chiave." % una_riga(rel))
+                      " suoi blocchi del kit ne' quelli residui%s sono stati confrontati; li confronta"
+                      " lo strumento lanciato su un clone che ha la chiave."
+                      % (una_riga(rel), ", ne' il suo `paths:`" if rel.startswith(".claude/rules/")
+                         else ""))
                 gia_dichiarati.add(rel)
                 continue
             try:
@@ -1330,14 +1434,11 @@ def main():
                 residui_da_cercare.append((rel, os.path.join(repo, rel), fh.read(),
                                            "il template in questo file non lo porta"))
     presenza_skills = skills_presenti(repo)
-    if presenza_skills is None:
-        # #636: e' la cartella stessa a non aprirsi, e prima usciva una traceback con codice 1. La
-        # Nota e' quella di una sottocartella che non si apre, qui sotto, e conta come quella: la
-        # sezione 1 non ha detto MANCA e la 3 non ha cercato, quindi qui non ha guardato nessuno
-        print("Nota: .claude/skills non si apre: ne' i blocchi del kit ne' quelli residui vi sono"
-              " stati cercati, e non si sa se l'istanza porti le skill del template.")
-        non_eseguiti += 1
-    elif presenza_skills:
+    if presenza_skills is not False:
+        # None (#636, #641): non si sa se l'istanza porti le skill del template, perche' qualcosa
+        # sotto `.claude/skills` non si apre. La sezione 1 non ha detto MANCA e la 3 non ha cercato,
+        # quindi la ricerca qui sotto gira lo stesso: e' il suo `onerror` a nominare la cartella che
+        # non si apre, e una skill che si legge la si guarda comunque.
         testi = []
         for rel in spediti:
             if rel.startswith(".claude/skills/") and rel.endswith(".md"):
@@ -1372,11 +1473,48 @@ def main():
                     path = os.path.join(base, f)
                     residui_da_cercare.append((os.path.relpath(path, repo), path, "\n".join(testi),
                                                "nessuna skill del template lo porta"))
+        incerte = ", e non si sa se l'istanza porti le skill del template" if presenza_skills is None else ""
+        prima = len(chiuse)
         for err in illeggibili:
+            rel_err = os.path.relpath(err.filename, repo)
+            # una cartella che si elenca ma non si attraversa fa fallire ogni sua sottocartella: la
+            # Nota nomina quella che non si attraversa, una volta, e non ciascuna figlia (#641)
+            if non_si_raggiunge(repo, rel_err):
+                # la cartella che non si attraversa sta sopra: stessa Nota della sezione 1, e su
+                # quella si conta (personal-tier, dove sotto `.claude` ci sono solo skill, la
+                # sezione 1 non la chiede mai)
+                si_raggiunge(rel_err)
+                continue
+            chiuse.append(rel_err)   # la ricerca dei residui qui sotto non ci rientra (#641)
             print("Nota: %s non si apre (%s): ne' i blocchi del kit ne' quelli residui vi sono"
-                  " stati cercati." % (una_riga(os.path.relpath(err.filename, repo)),
-                                       err.__class__.__name__))
+                  " stati cercati%s." % (una_riga(rel_err), err.__class__.__name__, incerte))
             non_eseguiti += 1
+        if presenza_skills is None:
+            # Una skill che si elenca e non si attraversa la ricerca non la vede come un errore: ne
+            # elenca i file, e poi non li apre. La cartella la nomina la stessa domanda della sezione
+            # 1, chiesta sul file che `skills_presenti` non ha raggiunto, una Nota per cartella.
+            try:
+                nomi = sorted(os.listdir(skills_dir))
+            except OSError:
+                nomi = []
+            for d in nomi:
+                p = os.path.join(skills_dir, d)
+                bersaglio = os.path.realpath(p) + os.sep
+                if os.path.islink(p) and not bersaglio.startswith(dentro):
+                    # un link fuori da `.claude/skills/` ha la sua Nota qui sotto, con la sua regola
+                    # di conteggio: chiamarlo cartella dell'istanza e contarlo gli dava una seconda
+                    # Nota, contraria alla prima (rilievo della rilettura). `os.walk` non lo elenca
+                    # fra le cartelle se il bersaglio non si raggiunge, quindi lo si aggiunge qui
+                    if p not in link and p not in link_nel_repo:
+                        (link_nel_repo if bersaglio.startswith(nel_repo) else link).append(p)
+                    continue
+                si_raggiunge(".claude/skills/%s/SKILL.md" % d)
+            if (len(chiuse) == prima and not link and not link_nel_repo
+                    and not sotto_una_chiusa(".claude/skills")):
+                # nessuno l'ha nominata (un permesso cambiato fra le due letture): lo si dice qui
+                print("Nota: .claude/skills non si apre: ne' i blocchi del kit ne' quelli residui vi"
+                      " sono stati cercati, e non si sa se l'istanza porti le skill del template.")
+                non_eseguiti += 1
         if link:
             print("Nota: link a una cartella fuori da questo repo sotto .claude/skills/, non"
                   " attraversati: %s. I blocchi che vi stanno si controllano lanciando questo"
@@ -1397,6 +1535,8 @@ def main():
     for rel, dst, testo_tpl, perche in residui_da_cercare:
         if rel in gia_dichiarati:
             continue   # la sezione 3 l'ha gia' nominato, e ha detto anche di questa ricerca (#320)
+        if sotto_una_chiusa(rel) or not si_raggiunge(rel):
+            continue   # sta in una cartella che non si attraversa: una Nota per cartella (#641)
         if e_cifrato(repo, dst):
             cifrati.append(rel)
             continue
@@ -1421,14 +1561,16 @@ def main():
         # essere un blocco che sta li' dentro, e la Nota lo deve dire (rilievo del gate)
         # La frase sul MANCA BLOCCO vale solo sotto le skill, dove la sezione 3 salta il file: a un
         # path fisso il template, in quel file, blocchi non ne ha (rilievo dello sweep): quelli che ne
-        # hanno li nomina la sezione 3, e qui non arrivano (#320), salvo le regole sotto
-        # `.claude/rules/`, che la sezione 3 lascia alla 8 e qui arrivano
+        # hanno li nomina la sezione 3, e qui non arrivano (#320), regole sotto `.claude/rules/`
+        # comprese (#638)
         nelle_skill = any(c.startswith(".claude/skills/") for c in cifrati)
+        nelle_regole = any(c.startswith(".claude/rules/") for c in cifrati)
         print("Nota: cifrati con git-crypt e senza chiave su questo clone: %s. Li' i blocchi residui"
-              " non sono stati cercati%s; li cerca lo strumento lanciato su un clone che ha la chiave."
+              " non sono stati cercati%s%s; li cerca lo strumento lanciato su un clone che ha la chiave."
               % (", ".join(map(una_riga, cifrati)),
                  ", e sotto .claude/skills/ nemmeno quelli del kit, quindi un MANCA BLOCCO puo'"
-                 " venire da un blocco che sta in uno di quei file" if nelle_skill else ""))
+                 " venire da un blocco che sta in uno di quei file" if nelle_skill else "",
+                 ", e delle regole sotto .claude/rules/ nemmeno il `paths:`" if nelle_regole else ""))
 
     # 4. placeholder di prima specie sopravvissuti. NON contano come divergenza: alcuni
     #    restano legittimamente come pattern generico in prosa (`kb-<function>` e' una
@@ -1600,8 +1742,9 @@ def main():
     #    finche' non era qui l'unico canale verso un'istanza indietro di un hook era una voce
     #    di changelog letta da una persona. Confronto byte per byte: gli hook non contengono
     #    placeholder, si copiano identici, quindi qui l'uguaglianza esatta e' verificabile.
-    # Un file da confrontare byte per byte come copia del kit, per le sezioni 6, 7 e 8: (byte,
-    # None), o (None, perche' non e' una copia). Nato nella 7 (blocco #568), usato nella 6 dalla
+    # Un file dell'ISTANZA da confrontare byte per byte come copia del kit, per le sezioni 6, 7 e 8:
+    # (byte, None), o (None, perche' non e' una copia). Il file del kit si apre invece seguendo un
+    # link, nella sezione 6 e nella 7 (#642). Nato nella 7 (blocco #568), usato nella 6 dalla
     # #589, dove un hook che era una cartella o un file senza permessi usciva con una traceback.
     def _leggi(path):
         try:
@@ -1620,8 +1763,9 @@ def main():
     if not os.path.isdir(inst_hooks):
         # una riga, non un elenco di MANCA: il passo 5 e' raccomandato, non obbligatorio,
         # e un elenco su ogni esecuzione sarebbe rumore permanente per chi ha scelto di
-        # non attivarli. Per personal-tier nemmeno la riga: quel README non ha il passo.
-        if tpl_name.startswith("org-annex/"):
+        # non attivarli. Per personal-tier nemmeno la riga: quel README non ha il passo. Ne'
+        # quando la radice non si attraversa: li' `isdir` non sa, e lo dice la Nota (#641).
+        if tpl_name.startswith("org-annex/") and si_raggiunge("hooks"):
             print("Nota: nessuna cartella hooks/: passo 5 del README non eseguito, gli hook"
                   " del kit non sono attivi su questo clone (raccomandato, non obbligatorio).")
     else:
@@ -1662,6 +1806,8 @@ def main():
                             os.path.join(hook_dir_effettiva(repo), rel)]
                     presenti = [p for p in dict.fromkeys(slot) if os.path.exists(p)]
                     if not presenti:
+                        if not si_raggiunge("hooks/" + rel):
+                            continue   # #641: non si sa se manchi, lo dice la Nota sulla cartella
                         print("MANCA    hooks/%s" % rel)
                         problems += 1
                         continue
@@ -1709,6 +1855,8 @@ def main():
                     continue
                 dst = os.path.join(inst_hooks, rel)
                 if not os.path.exists(dst):
+                    if not si_raggiunge("hooks/" + rel):
+                        continue   # #641: una hooks/ che non si attraversa non e' una hooks/ vuota
                     print("MANCA    hooks/%s" % rel)
                     problems += 1
                     continue
@@ -1739,18 +1887,30 @@ def main():
     #    sezione 6, e in `.claude/settings.json` la PRESENZA di ogni voce che li registra.
     #    Un hook spedito e non registrato non gira, e un settings che non e' JSON spegne in
     #    silenzio tutti gli hook del file: Claude Code lo scarta intero. I file assenti li ha
-    #    gia' detti la sezione 1, qui si guarda solo il contenuto di quelli presenti.
+    #    gia' detti la sezione 1, come MANCA o con la Nota sulla cartella che non si attraversa
+    #    (#641): qui si guarda solo il contenuto di quelli presenti.
     #    L'elenco si chiede a git quando risponde (`versionati_tpl`), non alla directory:
     #    un `__pycache__` lasciato da chi ha eseguito il kit non e' un hook spedito (#516).
-    #    Un path presente ma che non e' un file regolare leggibile (una directory, un file
-    #    senza permessi) non e' una copia: Claude Code non lo eseguirebbe, quindi e' un
-    #    DIVERGE e non un salto silenzioso.
+    #    Un path dell'istanza presente ma che non e' un file regolare leggibile (una directory,
+    #    un file senza permessi) non e' una copia: Claude Code non lo eseguirebbe, quindi e' un
+    #    DIVERGE e non un salto silenzioso. Dal lato del kit lo stesso caso e' una Nota (#642).
     for rel in sorted(r for r in shipped(tpl) if r.startswith(".claude/hooks/")
                       and (versionati_tpl is None or r in versionati_tpl)):
         src, dst = os.path.join(tpl, rel), os.path.join(repo, rel)
         if not os.path.exists(dst):
             continue
-        atteso, _ = _leggi(src)
+        try:
+            # #642: lato kit, come nella sezione 6, che apre il file seguendo un link: un link nella
+            # copia del kit e' come la copia l'ha installato, non una copia sbagliata dell'istanza.
+            # Prima la causa si scartava, e `None` diverso dai byte dell'istanza usciva DIVERGE, col
+            # rimedio di ricopiare un file che non si legge.
+            with open(src, "rb") as fh:
+                atteso = fh.read()
+        except OSError as e:
+            print("Nota: %s non si legge nella copia del kit che sta girando (%s): quel file non e'"
+                  " stato confrontato." % (una_riga(rel), perche_non_si_legge(e)))
+            non_eseguiti += 1
+            continue
         trovato, perche = _leggi(dst)
         if perche:
             print("DIVERGE  %s: %s, e Claude Code non lo eseguirebbe (gli hook si copiano"
@@ -1861,6 +2021,12 @@ def main():
                              " e il file non ha motivo di stare li'.\n")
         dst = os.path.join(repo, rel)
         if not os.path.exists(dst):
+            continue
+        if e_cifrato(repo, dst):
+            # #638: non e' una regola rotta, e il rimedio di prima («ricopiala dal template») faceva
+            # sovrascrivere un file cifrato col testo in chiaro. Si dice e non conta, come altrove, e
+            # l'ha gia' detto la sezione 3, o la 3-bis per una regola senza blocchi: tutte e due
+            # nominano anche il `paths:`. Ogni regola cifrata che arriva qui passa da una delle due.
             continue
         trovato, perche = _leggi(dst)
         if not perche:
