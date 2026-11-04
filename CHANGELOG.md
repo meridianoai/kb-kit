@@ -14,6 +14,52 @@ come si verifica di essere arrivati.
 **Questo file parte dal primo rilascio di questo repository**, e non è una perdita: quello che è
 successo prima è già dentro i file che hai in mano. Le versioni sono quelle di `.kb-kit-source`,
 non le date di lavorazione del kit.
+## 2026-11-04 (centoquarantottesimo giro: `template-check` sulla skill e sul profilo rinominati che git non versiona, su un appunto nella cartella del template e sulla causa di uno `SKILL.md` che non si legge)
+### Che cosa risponde `template-check` sulla skill e sul profilo che git non versiona, su un appunto nella cartella del template, e su uno `SKILL.md` che non si legge
+
+**ISTANZE (manuale)**: non c'è niente da ricopiare, cambia che cosa lo strumento risponde. Un repo
+che ieri usciva 0 può uscire 1, se una sua skill o il suo profilo ci sono sul disco e git non li
+versiona, o 3, se stanno in un repo annidato che non risponde e che potrebbe versionarli; uno che
+usciva 1 per un file, o per un blocco del kit, che il kit non spedisce esce 0.
+
+- **Una skill che git non versiona**, in tutto o in parte, esce `MANCA <file>: c'e' sul disco, ma git
+  non versiona il file`, con il nome della skill: Claude Code la carica sul tuo clone, e a un clone
+  nuovo non arriva, o non arriva intera. Vale per ogni markdown di ogni skill sotto `.claude/skills/`,
+  le stesse in cui lo strumento cerca i blocchi del kit, qualunque nome abbia la cartella: la skill
+  del template rinominata all'istanziazione, e anche una skill tua che il template non spedisce. Il
+  rimedio è aggiungere il file e committarlo, con `git add -f` se un `.gitignore` lo esclude; se la
+  skill è un avanzo, per esempio la cartella col nome del template rimasta accanto a quella
+  rinominata, toglila. Un link non versionato sulla strada di una skill esce una riga sola, sul link,
+  anche quando è un secondo nome di una skill che c'è già, o un secondo link allo stesso bersaglio; e
+  lo stesso file non versionato raggiunto anche da un link esce una riga sola. Il rimedio di
+  togliere la skill compare solo se il suo `SKILL.md` non arriva e un'altra skill sì: per un file che
+  manca da una skill che arriva si aggiunge il file, e l'unica skill non si toglie. Non si guardano gli altri file di una skill, uno
+  script per esempio, né ciò che sta fuori dal tuo repo dietro un link: quello lo consegna il repo in
+  cui vive. Una skill che sta in un repo annidato dentro il tuo la consegna quel repo, come per ogni
+  altro file: vale per chi clona anche i repo annidati al loro path, e un clone del solo tuo repo
+  quella skill non la riceve. Lo strumento legge dal disco la forma di un file: uno che nell'indice
+  è un link e sul disco hai sostituito con un file regolare senza `git add`, o il contrario, lo
+  giudica per come sta sul disco, e questo vale per ogni file che il template spedisce. Fuori da quel
+  caso, da questo giro l'indicazione del giro precedente, controllare a mano skill e profilo con
+  `git ls-files`, non serve più.
+- **Il profilo che git non versiona**, col nome del template o con un altro (`<x>-profile.md` nella
+  radice), esce `MANCA` allo stesso modo, ma solo se nessun profilo della radice arriva ai clone: un
+  avanzo ignorato accanto a quello versionato non è una divergenza. Arriva anche un profilo che è
+  nell'indice di git e che hai tolto dal disco senza `git rm`: è nel commit che un clone riceve; se
+  nell'indice è un link, arriva solo se il file a cui punta è versionato anche lui. Un
+  profilo versionato lo strumento lo trova nell'indice anche se la radice del tuo repo non si elenca;
+  uno rinominato che git non versiona, in una radice che non si elenca, non lo vede, e se manca anche
+  quello col nome del template esce la `Nota` che dice che il profilo non è stato cercato.
+- **Un file che il kit non versiona nella cartella di un template**, per esempio un appunto lasciato
+  da chi mantiene il kit nel suo clone, non esce più `MANCA` sulla tua istanza, e un blocco del kit
+  dentro un appunto del genere sotto le skill del template non esce più `MANCA BLOCCO`: il kit non li
+  spedisce.
+  Su una copia del kit senza `.git`, dove git non può rispondere, l'elenco resta quello del disco.
+- **Un markdown di una skill che non si legge**, per esempio uno `SKILL.md` coi permessi a 000, ha la
+  `Nota` della ricerca dei blocchi del kit con la causa vera (`PermissionError`, `UnicodeDecodeError`).
+  Prima diceva «non decodifica come UTF-8 (o non si apre)», due cause di cui una assente. Le `Nota`
+  restano due, e la cifra dei controlli non eseguiti resta 1.
+
 ## 2026-11-04 (centoquarantasettesimo giro: `template-check` su un file spedito che git non versiona, e su due `Nota` che non dicevano la causa giusta)
 ### Che cosa risponde `template-check` su un file spedito che git non versiona, e su due `Nota` che non dicevano la causa giusta
 

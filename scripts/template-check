@@ -23,12 +23,18 @@ Cosa verifica:
            decide lui). Contro chi vale: chi clona l'istanza e i repo annidati al
            loro path, come prescrive la procedura dell'umbrella (un clone della sola istanza non
            riceve cio' che sta in un repo annidato); i file spediti al path del template, che
-           siano file e non cartelle; non la skill ne' il profilo, che l'istanza puo' rinominare
-           (#673), non i `.refs-*` ne' la variante del `.gitattributes`, la cui assenza e'
+           siano file e non cartelle; la skill e il profilo, che l'istanza puo' rinominare, per
+           nome qualunque (#673): ogni markdown di ogni skill dell'istanza, le stesse in cui si
+           cercano i blocchi del kit, quindi anche una che non viene dal template, e il profilo se
+           nessun `<x>-profile.md` della radice arriva ai clone (un avanzo ignorato accanto a
+           quello versionato non e' un MANCA); non i `.refs-*` ne' la variante del `.gitattributes`, la cui assenza e'
            esentata, non un link che un'altra riga rifiuta gia' come «symlink, non una copia». Non guarda un pezzo della
            strada fuori dall'istanza, dietro un link: lo consegna (o no) il repo in cui vive; e di
            un link il cui bersaglio e' un altro link non segue i passi in mezzo, quindi un link
-           intermedio che git non versiona non lo vede
+           intermedio che git non versiona non lo vede; e la forma di un file la legge dal disco,
+           quindi un file che nell'indice e' un link e sul disco e' stato sostituito senza `git add`
+           da un file regolare si giudica per come sta sul disco (un nome che c'e' solo
+           nell'indice, per il profilo, la forma la prende dall'indice)
   DIVERGE  una riga normativa dei dotfile del template assente nell'istanza; oppure una
            copia byte per byte (`hooks/`, `.claude/hooks/`) diversa dal kit, o un link al posto
            della copia, di un file, di una delle due cartelle intere o di `.claude/` che contiene
@@ -1278,10 +1284,20 @@ def leggi_skills(repo):
     di `.claude/skills/` che hanno un `SKILL.md` e in cio' che i loro link raggiungono, invece che a
     un path fisso, che e' la traduzione diretta della regola di audience
     (arriva il TESTO, non serve che stia a un certo path). Torna (testo normalizzato,
-    apostrofi normalizzati, path saltati, incompleta, sotto_link, scartate, non_letti): le stesse due forme che la sezione 3
-    confronta per un file singolo, piu' l'elenco di cio' che non e' stato letto - chi chiama lo
-    stampa, perche' un salto muto e' il fallimento che questo strumento rifiuta altrove
-    (sezione 6, «il controllo non e' stato eseguito»).
+    apostrofi normalizzati, saltati, incompleta, sotto_link, scartate, non_letti, markdown, alias): le stesse
+    due forme che la sezione 3 confronta per un file singolo, piu' l'elenco di cio' che non e' stato
+    letto - chi chiama lo stampa, perche' un salto muto e' il fallimento che questo strumento rifiuta
+    altrove (sezione 6, «il controllo non e' stato eseguito»). `saltati` sono coppie (path, causa):
+    col solo path la Nota che li nomina diceva «non decodifica come UTF-8 (o non si apre)», cioe' due
+    cause di cui una assente (#675).
+
+    `markdown` sono i path, relativi all'istanza e lessicali (attraverso i link), di ogni markdown che
+    la ricerca ha considerato, letto o no: e' la definizione di «cio' che una skill porta» che la
+    sezione 1 usa per sapere se arriva ai clone (#673), la stessa con cui qui si cercano i blocchi.
+    `alias` sono i link a una cartella che la ricerca non ha camminato perche' il bersaglio lo
+    cammina gia' un altro path (un alias di una skill, un secondo link allo stesso bersaglio, un link
+    che rientra nelle skill): i loro markdown non stanno in `markdown` col path del link, e la
+    sezione 1 lo chiede anche li'. Non un link al primo livello a una cartella che non e' una skill.
 
     `incompleta` e' True se una parte dell'albero delle skill non e' stata letta (#647): un file che
     non si apre o non decodifica, una cartella che non si elenca, un markdown cifrato senza chiave,
@@ -1313,7 +1329,11 @@ def leggi_skills(repo):
     # dalla radice reale e poi lessicale: `realpath` su `.claude` risolverebbe proprio il link che va
     # tenuto, quando `.claude` e' un link fuori dal repo (rilievo della rilettura)
     skills_nel_repo = os.path.join(os.path.realpath(repo), ".claude", "skills", "")
-    parti, saltati, sotto_link, da_seguire, non_letti = [], [], {}, [], {}
+    parti, saltati, sotto_link, da_seguire, non_letti, markdown = [], [], {}, [], {}, []
+    # i link a una cartella che la ricerca non cammina perche' il bersaglio lo cammina gia' un altro
+    # path: i loro markdown non sono in `markdown` col path del link, e chi chiede se arrivano ai
+    # clone li deve chiedere anche li' (gate, giro 1: un alias non versionato di una skill usciva 0)
+    alias = []
     stato = {"incompleta": False}
     visitate = set()
 
@@ -1371,6 +1391,7 @@ def leggi_skills(repo):
                     # secondo giro): li' l'albero vero non entra, e lo si cammina a parte
                     if bersaglio_scartato(skills, q):
                         da_seguire.append((q, None))
+                    alias.append(os.path.relpath(q, repo))
                     continue
                 if os.path.islink(q):
                     if fuori(q):
@@ -1382,6 +1403,8 @@ def leggi_skills(repo):
                         # vero li' non entra, quindi si cammina come albero vero, a parte. Al primo
                         # livello se e' una skill, piu' sotto perche' e' materiale suo
                         da_seguire.append((q, None))
+                    elif not fuori(q) and not (radice_skills and e_una_skill(q) is False):
+                        alias.append(os.path.relpath(q, repo))
                     continue   # altrimenti il bersaglio lo visita gia' l'albero vero
                 if radice_skills and e_una_skill(q) is False:
                     continue
@@ -1414,6 +1437,7 @@ def leggi_skills(repo):
                             continue
                 if not e_markdown(f):
                     continue
+                markdown.append(os.path.relpath(path, repo))
                 cifrato = e_cifrato(repo, path)
                 if cifrato:
                     # dentro le skill lo nomina la ricerca dei residui, che lo dichiara cifrato e non
@@ -1440,7 +1464,7 @@ def leggi_skills(repo):
                     # incompleta: un blocco che vivesse proprio in questo file non esce MANCA BLOCCO,
                     # e la Nota sul file, che conta, dice che li' non si e' guardato.
                     if link is None:
-                        saltati.append(os.path.relpath(path, repo))
+                        saltati.append((os.path.relpath(path, repo), perche_non_si_legge(e)))
                     non_letto(link, perche_non_si_legge(e), path)
         for e in errori:
             if radice == link and os.path.realpath(e.filename) == os.path.realpath(radice):
@@ -1462,11 +1486,13 @@ def leggi_skills(repo):
             if link is None:
                 scartate.add(reale)
             cammina(q, link)
+        else:
+            alias.append(os.path.relpath(q, repo))   # un secondo link allo stesso bersaglio
     have = norm_ws("\n".join(parti))
     return (have, norm_apostrofi(have), saltati, stato["incompleta"],
             {os.path.relpath(k, repo): v for k, v in sotto_link.items()}, scartate,
             {os.path.relpath(k, repo): {d and os.path.relpath(d, repo): c for d, c in v.items()}
-             for k, v in non_letti.items()})
+             for k, v in non_letti.items()}, markdown, alias)
 
 
 def non_versionato(repo, rel, versionati):
@@ -1616,6 +1642,11 @@ def main():
     # cifra, come per una cartella che non si attraversa (#641), invece di una per file. Lo stesso un
     # repo che non risponde (rilievo della rilettura: una `.claude` con un `.git` rotto ne dava sette)
     link_non_versionati, repo_muti = {}, {}
+    di_una_skill = set()   # i file che il controllo delle skill passa a `arriva_ai_clone` (#673)
+    mancanti_detti = set()   # i file non versionati gia' detti MANCA, col loro path reale
+    skill_haystack = None  # lazy, e condiviso: ogni skill del template cerca nello stesso
+                           # albero, e leggerlo una volta sola evita un walk per skill; lo chiede
+                           # gia' la sezione 1 (#673), e la 3 e la 3-bis lo riusano
 
     spedisce_hook_cc = any(r.startswith(".claude/hooks/") for r in shipped(tpl))
 
@@ -1631,8 +1662,10 @@ def main():
             return True
         return rel.startswith((".claude/hooks/", ".claude/rules/")) and link(rel)
 
-    def arriva_ai_clone(rel):
-        """#668: se `rel`, che c'e', git non lo versiona, lo dice MANCA, che conta."""
+    def arriva_ai_clone(rel, di=None, avanzo=None):
+        """#668: se `rel`, che c'e', git non lo versiona, lo dice MANCA, che conta. `di` dice di che
+        cosa e' parte, e `avanzo` che cosa togliere se e' un avanzo: per la skill e il profilo, che
+        l'istanza puo' rinominare (#673), il file puo' anche esserlo, e il rimedio lo dice."""
         nonlocal problems, non_eseguiti
         if versionati_ist is None or not si_raggiunge(rel) or rifiutato_come_link(rel):
             return   # git non risponde: lo dice la Nota della sezione 4; o non ci si arriva (#641)
@@ -1640,6 +1673,11 @@ def main():
         if nv is None:
             return
         r, specie, traccia, muti = nv
+        if specie != "link" and traccia is not None:
+            if r in mancanti_detti:
+                return   # lo stesso file che git non versiona, raggiunto da un altro path per un link:
+                         # una causa, una riga e una cifra (rilievo della rilettura)
+            mancanti_detti.add(r)
         if traccia is None:
             # un repo fra il file e l'istanza non risponde: puo' essere lui a tracciarlo (#666)
             muto = os.path.relpath(muti[0], os.path.realpath(repo)) if muti else "?"
@@ -1654,13 +1692,18 @@ def main():
             cosa, aggiungi = "il file (ignorato, o mai aggiunto)", "lo"
         else:
             cosa, aggiungi = "%s, il file a cui arriva per un link" % una_riga(r), " " + una_riga(r)
-        print("MANCA    %s: c'e' sul disco, ma git non versiona %s, quindi nessun clone lo riceve:"
-              " aggiungi%s e committa, con `git add -f` se un `.gitignore` lo esclude."
-              % (una_riga(rel), cosa, aggiungi))
+        print("MANCA    %s: c'e' sul disco, ma git non versiona %s, quindi nessun clone lo riceve%s:"
+              " aggiungi%s e committa, con `git add -f` se un `.gitignore` lo esclude%s."
+              % (una_riga(rel), cosa, " (%s)" % di if di else "", aggiungi,
+                 ", o %s se e' un avanzo" % avanzo if avanzo else ""))
         problems += 1
 
     # 1. file spediti dal template
     for rel in shipped(tpl):
+        if versionati_tpl is not None and rel not in versionati_tpl:
+            continue   # #672: il kit non versiona quel file, quindi non lo spedisce: e' un appunto
+                       # nell'albero di chi esegue, e dirlo MANCA su ogni istanza mandava a copiarlo.
+                       # La stessa domanda delle sezioni 2 e 3-bis
         # i profili hanno nomi alternativi legittimi (company/community), la skill
         # viene rinominata all'istanziazione: si controlla la cartella, non il nome
         target = os.path.join(repo, rel)
@@ -1669,19 +1712,16 @@ def main():
         # MANCA BLOCCO nella sezione 3, che salta i blocchi delle skill quando nessuna skill risulta
         skill_md = rel.startswith(".claude/skills/") and os.path.basename(rel) == "SKILL.md"
         if (presente(target) and os.path.isfile(target)
-                and (versionati_tpl is None or rel in versionati_tpl)
                 and os.path.basename(rel) not in VARIANTS
                 and not os.path.basename(rel).startswith(".refs-")
                 and not rel.startswith(("company-profile", ".claude/skills/"))):
             # #668: c'e', ma un file che git non versiona non arriva a nessun clone. Non per i due
-            # file la cui assenza e' esentata qui sotto, per la stessa ragione, ne' per un file che
-            # il kit non versiona nella cartella del template: e' junk di chi esegue, non spedito;
-            # ne' per la skill e il profilo, che l'istanza puo' rinominare: guardarli solo al path
-            # del template mandava a committare un avanzo accanto a quello rinominato, e lasciava
-            # fuori quello vero (rilievo della rilettura, #673)
-            # (la stessa domanda delle sezioni 2 e 3-bis). Solo un file: una cartella al suo posto la
-            # dice la sezione che lo apre, e qui il rimedio di aggiungerlo era sbagliato (rilievo della
-            # rilettura)
+            # file la cui assenza e' esentata qui sotto, per la stessa ragione; ne' per la skill e il
+            # profilo, che l'istanza puo' rinominare: guardarli solo al path del template mandava a
+            # committare un avanzo accanto a quello rinominato, e lasciava fuori quello vero (rilievo
+            # della rilettura). Li guarda il controllo qui sotto il ciclo, per nome qualunque (#673).
+            # Solo un file: una cartella al suo posto la dice la sezione che lo apre, e qui il rimedio
+            # di aggiungerlo era sbagliato (rilievo della rilettura)
             arriva_ai_clone(rel)
         if presente(target) and not skill_md:
             continue   # un link a un bersaglio chiuso c'e': lo dice la sezione che lo apre (#650)
@@ -1713,19 +1753,113 @@ def main():
                                       " skill)" if presente(target) else ""))
         problems += 1
 
+    # #673: la skill e il profilo per nome qualunque. Al path del template li salta il ciclo qui sopra,
+    # perche' l'istanza li rinomina (`setup-instance` porta `org-block` a `<slug>-block`), e senza
+    # questo una skill o un profilo che git non versiona usciva 0, cioe' la forma normale di un'istanza
+    # non era guardata. Il profilo arriva se arriva uno dei `<x>-profile.md` della radice, gli stessi
+    # nomi che il ciclo accetta per la sua presenza: un avanzo ignorato accanto a quello versionato non
+    # e' un MANCA. Le skill sono quelle di `leggi_skills`, la definizione con cui si cercano i blocchi
+    # del kit: ogni markdown che porta una skill, che venga dal template o no, perche' anche una skill
+    # dell'istanza che git non versiona Claude Code la carica qui e su nessun clone. Contro chi vale:
+    # cio' che sta dentro l'istanza, come per il resto della #668; un pezzo fuori, dietro un link, lo
+    # consegna il repo in cui vive.
+    if (versionati_tpl is None or "company-profile.md" in versionati_tpl) and \
+            "company-profile.md" in shipped(tpl) and versionati_ist is not None:
+        # I candidati sono quelli sul disco, e quelli dell'indice: un profilo che arriva ai clone sta per
+        # forza nell'indice, quindi con una radice che non si elenca la risposta si ha lo stesso, e una
+        # Nota li' dava 3 a un'istanza sana (rilievo della rilettura). `presente` e non `isfile`: un
+        # link versionato a un bersaglio che qui non si raggiunge arriva ai clone (#650, rilievo della
+        # rilettura); una cartella non e' un profilo
+        try:
+            nomi = {f for f in os.listdir(repo) if f.endswith("-profile.md")}
+        except OSError:
+            nomi = set()   # la radice non si elenca: bastano l'indice e il nome del template
+        indice = {r for r in versionati_set if "/" not in r and r.endswith("-profile.md")}
+        nomi |= indice
+        nomi.add("company-profile.md")
+        profili = sorted(f for f in nomi if presente(os.path.join(repo, f))
+                         and not os.path.isdir(os.path.join(repo, f)))
+        esiti = {f: non_versionato(repo, f, versionati_set) for f in profili}
+        # uno dell'indice che sul disco non c'e' arriva lo stesso: e' nel commit che un clone riceve
+        # (rilievo della rilettura: col solo disco usciva «nessuno arriva»)
+        def arriva_dall_indice(f):
+            """Un profilo che c'e' solo nell'indice: sul disco non c'e', quindi se e' un link lo dice
+            l'indice e non il filesystem, e un link arriva solo se arriva il suo bersaglio (gate, giro
+            2: un link a un file non versionato contava come profilo arrivato). Un passo solo, come
+            `non_versionato` per una catena (#674): il bersaglio deve essere nell'indice."""
+            ls = git("-C", repo, "ls-files", "-s", "-z", "--", f)
+            if ls.returncode != 0 or not ls.stdout.startswith(b"120000 "):
+                return non_versionato(repo, f, versionati_set) is None
+            blob = git("-C", repo, "cat-file", "-p", ":" + f)
+            if blob.returncode != 0:
+                return non_versionato(repo, f, versionati_set) is None
+            bersaglio = os.path.normpath(os.path.join(os.path.dirname(f), os.fsdecode(blob.stdout)))
+            return bersaglio.replace(os.sep, "/") in versionati_set
+        arriva = None in esiti.values() or any(map(arriva_dall_indice, indice - set(profili)))
+        if profili and not arriva:
+            # nessuno arriva: se di uno non si sa, puo' essere lui il profilo, e lo dice la Nota sul
+            # repo che non risponde; altrimenti MANCA per ciascuno
+            incerti = [f for f in profili if esiti[f][2] is None]
+            for f in incerti or profili:
+                arriva_ai_clone(f, "e' il profilo, che puo' avere un altro nome, e nessun"
+                                   " `<x>-profile.md` della radice arriva ai clone",
+                                "toglilo" if len(profili) > 1 else None)
+    if any(r.startswith(".claude/skills/") and (versionati_tpl is None or r in versionati_tpl)
+           for r in shipped(tpl)) and versionati_ist is not None and skills_presenti(repo):
+        skill_haystack = leggi_skills(repo)
+        # quali skill arrivano, dal loro `SKILL.md`: False certo, None non si sa, True arriva
+        arrivo = {}
+        for rel in skill_haystack[7]:
+            if rel.count("/") >= 3 and rel.split("/")[2] not in arrivo:
+                nv = non_versionato(repo, "/".join((".claude", "skills", rel.split("/")[2], "SKILL.md")),
+                                    versionati_set)
+                arrivo[rel.split("/")[2]] = True if nv is None else (None if nv[2] is None else False)
+        # per ogni alias, un suo markdown col path del link: basta uno, perche' se il link non e'
+        # versionato e' una riga sola sul link, e se lo e' il file reale l'ha gia' guardato il ciclo
+        reali = sorted((os.path.realpath(os.path.join(repo, m)), m) for m in skill_haystack[7])
+        per_alias = []
+        for a in skill_haystack[8]:
+            ra = os.path.join(os.path.realpath(os.path.join(repo, a)), "")
+            sotto = [r for r, _ in reali if r.startswith(ra)]
+            if sotto:
+                per_alias.append(a + "/" + os.path.relpath(sotto[0], ra).replace(os.sep, "/"))
+        for rel in skill_haystack[7] + per_alias:
+            q = os.path.join(repo, rel)
+            if rel.count("/") < 3:
+                continue   # un file al primo livello delle skill non e' una skill (#654)
+            if presente(q) and not os.path.isdir(q):   # come per il profilo (rilievo della rilettura)
+                di_una_skill.add(rel)
+                nome = rel.split("/")[2]
+                # una skill e' un avanzo solo se non arriva lei e un'altra si': con lo `SKILL.md` che
+                # arriva il file che manca e' suo, e il rimedio di toglierla cancellava la skill per
+                # un appunto; e se e' l'unica, toglierla la fa mancare (rilievi della rilettura)
+                avanzo = arrivo.get(nome) is False and any(
+                    v is True for k, v in arrivo.items() if k != nome)
+                arriva_ai_clone(rel, "e' un markdown della skill %s: qui Claude Code la carica, e a"
+                                     " un clone non arriva intera, che venga dal template o no"
+                                % una_riga(nome), "togli la skill %s" % una_riga(nome) if avanzo else None)
+
+    def da_dove(rels):
+        """Che cosa sono i file di una riga aggregata: un markdown di una skill dell'istanza il
+        template puo' non spedirlo (#673), e dirlo spedito era un'affermazione falsa."""
+        n = sum(r in di_una_skill for r in rels)
+        di = "che %s di una skill dell'istanza" % ("e'" if len(rels) == 1 else "sono")
+        return ("che il template spedisce" if not n else di if n == len(rels)
+                else "che il template spedisce o " + di)
+
     for muto, rels in repo_muti.items():
         uno = len(rels) == 1
-        print("Nota: git non risponde sul repo %s, sulla strada di %s, che il template spedisce:"
+        print("Nota: git non risponde sul repo %s, sulla strada di %s, %s:"
               " non e' stato cercato se %s ai clone, perche' puo' essere quel repo a %s."
               % ("fuori dall'istanza che la contiene" if muto is None else una_riga(muto),
-                 ", ".join(map(una_riga, rels)), "arrivi" if uno else "arrivino",
+                 ", ".join(map(una_riga, rels)), da_dove(rels), "arrivi" if uno else "arrivino",
                  "tracciarlo" if uno else "tracciarli"))
         non_eseguiti += 1
     for r, rels in link_non_versionati.items():
-        print("MANCA    %s: e' un link sulla strada di %s, che il template spedisce, ma git non lo"
+        print("MANCA    %s: e' un link sulla strada di %s, %s, ma git non lo"
               " versiona, quindi nessun clone %s riceve: aggiungilo e committa, con `git add -f` se"
               " un `.gitignore` lo esclude." % (una_riga(r), ", ".join(map(una_riga, rels)),
-                                                "lo" if len(rels) == 1 else "li"))
+                                                da_dove(rels), "lo" if len(rels) == 1 else "li"))
         problems += 1
 
     # 2. righe normative dei dotfile
@@ -1806,11 +1940,13 @@ def main():
     #    sono misti per costruzione, normativo piu' specifico dell'istanza)
     forme = 0
     gia_dichiarati = set()  # file che la sezione 3 non ha letto e ha gia' nominato (#320)
-    skill_haystack = None  # lazy, e condiviso: ogni skill del template cerca nello stesso
-                           # albero, e leggerlo una volta sola evita un walk per skill
+    note_skill_dette = False
     for rel in shipped(tpl):
         if not rel.endswith(".md"):
             continue
+        if versionati_tpl is not None and rel not in versionati_tpl:
+            continue   # #672 anche qui: un appunto che il kit non versiona non spedisce blocchi, e un
+                       # suo blocco usciva MANCA BLOCCO su ogni istanza (rilievo della rilettura)
         src = os.path.join(tpl, rel)
         blocks = blocchi_normativi(src, "templates/%s/%s" % (tpl_name, rel))
         if not blocks:
@@ -1826,11 +1962,14 @@ def main():
                 continue  # gia' segnalato come MANCA, o la cartella non si apre (#636, 3-bis)
             if skill_haystack is None:
                 skill_haystack = leggi_skills(repo)
-                for saltato in map(una_riga, skill_haystack[2]):
-                    print("Nota: %s non decodifica come UTF-8 (o non si apre): il"
+            if not note_skill_dette:
+                # una volta sola, anche quando la ricerca l'ha gia' fatta la sezione 1 (#673)
+                note_skill_dette = True
+                for saltato, causa in skill_haystack[2]:
+                    print("Nota: %s non si legge (%s): il"
                           " controllo dei blocchi normativi delle skill non l'ha"
                           " esaminato, e un blocco che vivesse li' non sarebbe"
-                          " verificato." % saltato)
+                          " verificato." % (una_riga(saltato), causa))
                     # non conta qui: lo stesso file lo conta gia' la ricerca dei residui qui
                     # sotto, che lo apre con lo stesso criterio e la stessa soglia, e due cifre
                     # per un file solo gonfierebbero il conteggio (rilievo di una lente, #605)
@@ -1873,7 +2012,7 @@ def main():
                     if not (os.path.realpath(os.path.join(repo, link_rel)) + os.sep).startswith(
                             os.path.realpath(repo) + os.sep):
                         non_eseguiti += 1
-            have, have_ap, _, skill_incompleta, sotto_link, _, _ = skill_haystack
+            have, have_ap, _, skill_incompleta, sotto_link, _, _, _, _ = skill_haystack
             skill_incompleta = skill_incompleta or bool(sotto_link)
         else:
             dst = os.path.join(repo, rel)
