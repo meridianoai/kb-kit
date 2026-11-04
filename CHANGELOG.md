@@ -14,6 +14,46 @@ come si verifica di essere arrivati.
 **Questo file parte dal primo rilascio di questo repository**, e non è una perdita: quello che è
 successo prima è già dentro i file che hai in mano. Le versioni sono quelle di `.kb-kit-source`,
 non le date di lavorazione del kit.
+## 2026-11-04 (centoquarantacinquesimo giro: `template-check` sulla cartella degli hook di Claude Code collegata, su un file cifrato fuori dal repo, su uno `SKILL.md` collegato e chiuso e su un link fra le skill che non è una skill)
+### Che cosa risponde `template-check` sulla cartella degli hook di Claude Code collegata, su un file cifrato dietro una cartella collegata fuori dal repo, su uno `SKILL.md` collegato a un file chiuso e su un link fra le skill senza `SKILL.md`
+
+**ISTANZE (manuale)**: non c'è niente da ricopiare, cambia che cosa lo strumento risponde su quattro
+casi. Un repo che ieri usciva 0 può uscire 1 se `.claude/hooks/` è un link, o se una regola dietro
+una cartella collegata fuori dal repo si diceva cifrata per un attributo scritto nel tuo repo; uno
+che usciva 3 su `.claude/hooks/` collegata a un bersaglio chiuso esce 1; uno che usciva 1 su quella
+stessa regola, cifrata dal repo che la contiene, esce 0, e se quel repo non risponde esce 3; uno che
+usciva 3 per sempre su un link fra le skill a una cartella del repo senza `SKILL.md` esce 0.
+
+- **`.claude/hooks/` che è un link**, a una cartella fuori dal repo o dentro, o a un bersaglio che
+  non si raggiunge, esce `DIVERGE .claude/hooks/: e' un symlink, non una copia`, come già un singolo file
+  lì dentro che è un link e come `hooks/` dal giro precedente. Il `.claude/settings.json` registra
+  gli hook per path, con `onFailure: block`: su un clone dove il link risolve altrove lo script non
+  parte, e ogni scrittura si ferma; un link dentro il repo i file li porta, ma non è la forma che la
+  guida prescrive. Prima, con i file giusti dall'altra parte, l'uscita era 0. Il
+  rimedio è una cartella `.claude/hooks/` vera, con i file del kit copiati e committati. Un link
+  rotto resta un'assenza, e ogni hook esce `MANCA`.
+- **Un file con l'intestazione di git-crypt dietro una cartella collegata fuori dal repo**, per
+  esempio una `.claude/rules` che è un link a una cartella di un altro repo, si dice cifrato solo
+  se lo dichiara cifrato il repo che lo contiene davvero, il primo sopra di lui. Prima decideva un
+  attributo scritto nel tuo repo sul path che passa per il link, che non cifra niente, e usciva la
+  `Nota` «li confronta lo strumento lanciato su un clone che ha la chiave», con uscita 0. Se nessun
+  repo lo contiene non lo decifrerà nessuno, e lo strumento lo tratta come ogni file che non si
+  legge: per una regola, `DIVERGE`. Se il repo che lo contiene non risponde, esce la `Nota` che non
+  si sa, che conta. Un markdown cifrato in una skill collegata da un altro repo, per esempio la
+  skill dell'umbrella in un function repo, dà una `Nota` che non conta, come ogni markdown cifrato
+  su un clone senza la chiave: prima la `Nota` sul link contava, e un clone senza la chiave
+  dell'altro repo usciva 3 per sempre.
+- **Uno `SKILL.md` che è un link a un file che non si raggiunge**, per esempio in una cartella
+  chiusa, quando nessun'altra skill si legge esce con una `Nota` che nomina quel file e la causa.
+  Prima la `Nota` diceva che `.claude/skills` non si apriva, che si apre, e ne usciva una seconda
+  più vaga sullo stesso file: adesso una sola, che conta. L'uscita resta 3. Se un'altra skill si
+  legge, la risposta resta quella di prima.
+- **Un link al primo livello di `.claude/skills/` a una cartella senza `SKILL.md`**, nel repo o
+  fuori, non dice più niente: non è una skill, e Claude Code non la carica. Prima un link a una
+  cartella del repo fuori dalle skill dava la `Nota` «lì non li cerca nessuno», che conta, e il repo
+  usciva 3 per sempre, mentre la stessa cartella messa dentro le skill usciva 0. Con uno `SKILL.md`
+  è una skill, e la `Nota` resta com'era.
+
 ## 2026-11-04 (centoquarantaquattresimo giro: quattro casi in cui `template-check` usciva pulito, o divergente, a torto)
 ### Che cosa risponde `template-check` su una cartella fra le skill, sul `settings.json` del kit, sulla cartella degli hook collegata e su una regola cifrata dietro un link
 
