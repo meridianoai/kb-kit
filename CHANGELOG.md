@@ -14,6 +14,49 @@ come si verifica di essere arrivati.
 **Questo file parte dal primo rilascio di questo repository**, e non è una perdita: quello che è
 successo prima è già dentro i file che hai in mano. Le versioni sono quelle di `.kb-kit-source`,
 non le date di lavorazione del kit.
+## 2026-11-04 (centoquarantaseiesimo giro: `template-check` su `.claude/` collegata, su un file che git non traccia e su uno `SKILL.md` chiuso accanto ad altre skill)
+### Che cosa risponde `template-check` su `.claude/` collegata, su un file che git non traccia e su uno `SKILL.md` chiuso accanto ad altre skill
+
+**ISTANZE (manuale)**: non c'è niente da ricopiare, cambia che cosa lo strumento risponde su tre
+casi. Un repo che ieri usciva 0 può uscire 1 se `.claude/` è un link, o se una regola con
+l'intestazione di git-crypt git non la traccia; uno che usciva 3 su `.claude/` collegata a un
+bersaglio chiuso esce 1; un altro markdown con l'intestazione che git non traccia può uscire 3, o 1
+se dopo l'intestazione il testo si legge e gli mancano i blocchi del kit; uno che usciva
+1 su una regola cifrata da un repo fuori dal tuo, sotto una cartella in cui è nato un altro `.git`,
+esce 0; uno che usciva 3 su uno `SKILL.md` collegato a un file chiuso esce ancora 3, con una `Nota`
+che dice perché.
+
+- **`.claude/` intera che è un link**, a una cartella fuori dal repo o dentro, o a un bersaglio che
+  non si raggiunge, esce `DIVERGE .claude/: e' un symlink, non una copia`, come `.claude/hooks/` dal
+  giro precedente. Vale dove il template spedisce hook di Claude Code, cioè per l'umbrella e il
+  function repo: il `.claude/settings.json` li registra per path, con `onFailure: block`, e su un
+  clone dove il link risolve altrove ogni scrittura si ferma. Prima gli hook si confrontavano
+  attraverso il link, e con i file giusti dall'altra parte l'uscita era 0. Il rimedio è una
+  cartella `.claude/` vera, con i file del kit copiati e committati. Nel tier personale, che sotto
+  `.claude/` spedisce solo skill, la risposta resta quella di prima.
+- **Un file con l'intestazione di git-crypt che git non traccia**, cioè che non sta nell'indice
+  perché è ignorato o perché non è mai stato aggiunto, non si dice più cifrato: nessun clone lo
+  riceve, quindi nessun clone con la chiave lo controllerà. Vale dietro una cartella collegata e
+  senza. Prima usciva la `Nota` «li confronta lo strumento lanciato su un clone che ha la chiave»,
+  con uscita 0; adesso lo strumento lo tratta come un file con l'intestazione che nessuna regola
+  dichiara. Per una regola esce `DIVERGE`, uscita 1; un altro markdown si legge come testo, e se non
+  decodifica esce la `Nota` che non si legge, uscita 3. Un file dentro il tuo repo ma in un **repo
+  annidato**, che il tuo repo non traccia, si chiede al repo annidato, che è quello che lo filtra:
+  un attributo scritto nel tuo repo su quel path non decide niente, e se lo dichiara cifrato il tuo
+  repo e non quello annidato, una regola che ieri usciva 0 oggi esce 1. Se il repo annidato non
+  risponde esce la `Nota` che non si sa, uscita 3, anche se il tuo repo traccia il file: non si sa
+  quale dei due lo filtri, e ieri lo decideva il tuo, con uscita 0. Lo stesso
+  vale fuori dal tuo repo: decide il primo repo sopra il file che lo traccia, e un `.git` nato dopo
+  in una sua cartella non gli toglie il file.
+- **Uno `SKILL.md` che è un link a un file che non si raggiunge**, quando un'altra skill si legge,
+  esce con una `Nota` che nomina quel file e la causa, e dice che un blocco del kit che manca
+  dalle skill lette può stare lì, per cui non esce `MANCA BLOCCO`. Prima la `Nota` elencava tre
+  cause possibili, di cui due assenti. La stessa `Nota` con la causa vale per ogni markdown che
+  è un link a un file che non si raggiunge, per esempio un `company-profile.md` collegato a una
+  cartella chiusa; fuori dalle skill senza la frase sui blocchi del kit. Lo stesso quando è la cartella della skill a essere un link
+  e il suo `SKILL.md` un link a un file che non si raggiunge: prima la `Nota` dava la colpa alla
+  cartella, che si raggiunge. L'uscita resta 3.
+
 ## 2026-11-04 (centoquarantacinquesimo giro: `template-check` sulla cartella degli hook di Claude Code collegata, su un file cifrato fuori dal repo, su uno `SKILL.md` collegato e chiuso e su un link fra le skill che non è una skill)
 ### Che cosa risponde `template-check` sulla cartella degli hook di Claude Code collegata, su un file cifrato dietro una cartella collegata fuori dal repo, su uno `SKILL.md` collegato a un file chiuso e su un link fra le skill senza `SKILL.md`
 
