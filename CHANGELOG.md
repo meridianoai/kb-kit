@@ -14,6 +14,54 @@ come si verifica di essere arrivati.
 **Questo file parte dal primo rilascio di questo repository**, e non è una perdita: quello che è
 successo prima è già dentro i file che hai in mano. Le versioni sono quelle di `.kb-kit-source`,
 non le date di lavorazione del kit.
+## 2026-11-04 (centoquarantasettesimo giro: `template-check` su un file spedito che git non versiona, e su due `Nota` che non dicevano la causa giusta)
+### Che cosa risponde `template-check` su un file spedito che git non versiona, e su due `Nota` che non dicevano la causa giusta
+
+**ISTANZE (manuale)**: non c'è niente da ricopiare, cambia che cosa lo strumento risponde su tre
+casi. Un repo che ieri usciva 0 può uscire 1, se un file che il template spedisce c'è sul disco e
+git non lo versiona, o 3, se un repo annidato che potrebbe versionarlo non risponde; uno che usciva 3
+per una sola causa con due `Nota`, o con una `Nota` che non la nominava, esce ancora 3, con una
+`Nota` sola che la dice.
+
+- **Un file che il template spedisce, al suo path, sul disco ma non versionato**, perché un
+  `.gitignore` lo esclude o perché non è mai stato aggiunto, esce `MANCA <file>: c'e' sul disco, ma
+  git non versiona il file`, uscita 1. Prima il confronto col template guardava il file che c'è
+  qui, e usciva 0: su un clone nuovo quella regola, o quel documento, non c'era. Vale anche dietro
+  un link: una `.claude/rules` versionata come link a una cartella che git ignora esce `MANCA` per
+  ogni regola, nominando il file a cui il link arriva; un link che git non versiona esce una riga
+  sola, sul link, con l'elenco dei file spediti che ci passano. Un file aggiunto e non ancora
+  committato è versionato. Il rimedio è aggiungerlo e committarlo: se un `.gitignore` lo esclude,
+  togli da lì la riga che lo esclude, oppure aggiungilo con `git add -f`.
+- **Chi versiona il file** è il primo repo sopra di lui che lo traccia, fino al tuo: un function
+  repo annidato nell'umbrella, o un sottomodulo, lo consegnano loro, e lì non esce niente. Vale per
+  chi clona l'istanza e poi i repo annidati al loro path, come prescrive la procedura
+  dell'umbrella: un clone della sola istanza non riceve ciò che sta in un repo annidato. Un repo
+  fuori dal tuo che lo contiene non lo consegna a chi clona il tuo, quindi non conta. Se il tuo repo
+  non versiona il file e un repo annidato che sta sulla strada non risponde, esce una `Nota` per
+  quel repo, che conta, con l'elenco dei file spediti che ci passano: può essere lui a versionarli. Non conta un pezzo della
+  strada che sta fuori dal tuo repo, dietro un link: lo consegna il repo in cui vive.
+- **Che cosa resta fuori**: la skill e il profilo, che all'istanziazione si possono rinominare,
+  col nome del template o col tuo; i file la cui assenza non conta (le liste `.refs-*` e la
+  variante del `.gitattributes` per l'overlay cifrato); e un link che un'altra riga rifiuta già
+  come «symlink, non una copia», sotto `.claude/hooks/`, sotto `.claude/rules/` o per `.claude/`
+  intera, dove il rimedio è ricopiare il file e non committare il link. Per la skill e il profilo
+  controlla a mano con `git ls-files`. Resta fuori anche un link che punta a un altro link: lo
+  strumento guarda il primo link e il file a cui la catena arriva, non i link in mezzo. In una
+  cartella che non sta in nessun repo git, o dove git non risponde, la `Nota` che dice che i
+  segnaposto non sono stati cercati dice anche che questo controllo non è stato fatto; in una
+  cartella che è una sottocartella di un altro repo il controllo gira, e chiede a quel repo.
+- **Una skill collegata fuori dal repo con lo `SKILL.md` che è un link a un file che non si
+  raggiunge**, accanto a un'altra skill che si legge, esce con una `Nota` sola, quella che nomina
+  lo `SKILL.md`, e la quarta cifra del riepilogo conta 1. Prima usciva anche una seconda `Nota` sul
+  link della skill, con la stessa causa, e la cifra contava 2. Se sotto quel link un altro file non
+  si legge, la seconda `Nota` resta, perché è un'altra causa, e adesso dice la causa di quel file.
+- **Un markdown che non si apre o non decodifica**, per esempio un `company-profile.md` coi
+  permessi a 000, esce con una `Nota` che dice che non si legge e perché (`PermissionError`,
+  `UnicodeDecodeError`), e sotto le skill dice anche che un blocco del kit che manca dalle skill
+  lette può stare lì. Prima usciva la `Nota` che elencava tre cause possibili, fra cui i marcatori
+  sbilanciati, senza nominare quella vera. Quella `Nota` resta per i marcatori sbilanciati e per un
+  fence mai chiuso che ne contiene, e non dice più «non si legge». L'uscita resta 3.
+
 ## 2026-11-04 (centoquarantaseiesimo giro: `template-check` su `.claude/` collegata, su un file che git non traccia e su uno `SKILL.md` chiuso accanto ad altre skill)
 ### Che cosa risponde `template-check` su `.claude/` collegata, su un file che git non traccia e su uno `SKILL.md` chiuso accanto ad altre skill
 
