@@ -14,6 +14,59 @@ come si verifica di essere arrivati.
 **Questo file parte dal primo rilascio di questo repository**, e non è una perdita: quello che è
 successo prima è già dentro i file che hai in mano. Le versioni sono quelle di `.kb-kit-source`,
 non le date di lavorazione del kit.
+## 2026-11-04 (centoquarantanovesimo giro: come `template-check` giudica la strada di un file spedito: la forma dall'indice, una catena di link, un link assoluto, una cartella col nome di un profilo)
+### Che cosa risponde `template-check` sulla strada di un file spedito, e sul profilo
+
+**ISTANZE (manuale)**: non c'è niente da ricopiare, cambia che cosa lo strumento risponde. Un repo
+che ieri usciva 0 può uscire 1, per uno dei primi tre casi qui sotto o per una cartella al posto
+del profilo; uno che usciva 0 può uscire 3, se un link in mezzo a una catena sta in un repo
+annidato che non risponde; uno che usciva 1 per un link sul disco che non hai ancora messo in
+staging può uscire 0; uno che usciva 3 per una radice che non si elenca, col profilo rinominato,
+versionato e sul disco, esce 0.
+
+- **Un file che nell'indice di git ha un'altra forma che sul disco**, un link nell'indice e un file
+  regolare sul disco o il contrario, per un cambio non ancora messo in staging con `git add`, si
+  giudica per come sta nell'indice, perché è quello che il prossimo commit consegna a un clone. Un
+  link nell'indice verso un file che git non versiona esce `MANCA`, anche se sul disco al suo posto
+  c'è il file, o un link a un altro bersaglio, e la riga dice che indice e disco sono diversi: se è
+  giusto il disco, il rimedio è metterlo in staging, se è giusto l'indice rimettere il disco
+  com'era. Lo dice ogni riga che giudica la strada di un
+  file, anche quella su un link non versionato o su un link che punta a questa macchina. Un file regolare nell'indice, che sul disco hai
+  sostituito con un link, non esce più `MANCA` per il bersaglio del link, e lo stesso una cartella i
+  cui file sono nell'indice e che sul disco hai sostituito con un link. Vale per ciò che versiona il
+  tuo repo: un file dentro un repo annidato si giudica per come sta sul disco.
+- **Una catena di link** sulla strada di un file spedito si segue un passo alla volta: un link in
+  mezzo che git non versiona esce `MANCA <link>: e' un link sulla strada di ...`, una riga sola per
+  tutti i file che ci passano, perché su un clone quel link non c'è e i file non arrivano. Prima si
+  guardavano solo il primo link e il file a cui la catena arriva, e l'uscita era 0. Un link in mezzo
+  che sta in un repo annidato lo consegna quel repo, e se il repo non risponde esce la `Nota` che lo
+  dice, che conta. Una strada che
+  segue più di 40 link, un ciclo o una catena troppo lunga, esce `MANCA` anche lei, dopo un link
+  della strada che git non versiona, se c'è. E una strada che entra in una cartella del tuo repo
+  sotto cui git non versiona niente e ne risale con `..`, per esempio un link scritto passando per
+  una cartella vuota, esce `MANCA <cartella>/`: su un clone quella cartella non c'è, e il link è
+  rotto. Se la cartella sta in un repo annidato, decide quel repo, e se non risponde esce la sua
+  `Nota`.
+- **Un link con un percorso assoluto** sulla strada di un file spedito, il cui bersaglio sta dentro
+  il tuo repo, esce `MANCA <link>: e' un link con un percorso assoluto`, col rimedio di renderlo
+  relativo: su un clone in un'altra cartella punta alla cartella della macchina di chi l'ha creato,
+  anche quando da lì la strada prosegue fuori. La skill che sta dietro un link del genere non
+  riceve il rimedio di toglierla come avanzo.
+  Lo stesso un link relativo che per arrivare al bersaglio esce dalla cartella del tuo repo e ci
+  rientra per nome (`../<nome della cartella>/...`). Un link verso fuori dal tuo repo resta com'è,
+  perché è il modo in cui un function repo può collegare una skill dell'umbrella, e lì decide il
+  repo in cui il bersaglio vive. Se sulla stessa strada c'è anche un file che git non versiona, la
+  riga su quello viene prima.
+- **Una cartella col nome di un profilo** (`acme-profile.md/`) non conta più come profilo
+  rinominato: senza nessun file di profilo esce `MANCA company-profile.md`, come senza la cartella.
+  E una cartella col nome del profilo del template (`company-profile.md/`), che prima dava solo la
+  `Nota` di lettura con uscita 3, esce `MANCA company-profile.md (c'e' ma e' una cartella, non un
+  profilo)`.
+  E con la radice del tuo repo che si attraversa e non si elenca, un profilo rinominato che git
+  versiona, e che c'è sul disco, si trova lo stesso, e la `Nota` che diceva che il profilo non era stato cercato non
+  esce più: resta per un profilo rinominato che git non versiona, che con la radice chiusa lo
+  strumento non vede.
+
 ## 2026-11-04 (centoquarantottesimo giro: `template-check` sulla skill e sul profilo rinominati che git non versiona, su un appunto nella cartella del template e sulla causa di uno `SKILL.md` che non si legge)
 ### Che cosa risponde `template-check` sulla skill e sul profilo che git non versiona, su un appunto nella cartella del template, e su uno `SKILL.md` che non si legge
 
