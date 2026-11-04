@@ -14,6 +14,50 @@ come si verifica di essere arrivati.
 **Questo file parte dal primo rilascio di questo repository**, e non è una perdita: quello che è
 successo prima è già dentro i file che hai in mano. Le versioni sono quelle di `.kb-kit-source`,
 non le date di lavorazione del kit.
+## 2026-11-04 (centoquarantaquattresimo giro: quattro casi in cui `template-check` usciva pulito, o divergente, a torto)
+### Che cosa risponde `template-check` su una cartella fra le skill, sul `settings.json` del kit, sulla cartella degli hook collegata e su una regola cifrata dietro un link
+
+**ISTANZE (manuale)**: non c'è niente da ricopiare, cambia che cosa lo strumento risponde su quattro
+casi. Un repo che ieri usciva 0 può uscire 1 se fra le skill tiene una cartella che non è una skill,
+o se `hooks/` è un link (che usciva 3 se il bersaglio non si raggiungeva); 2 se il `settings.json`
+della copia del kit che lanci è malformato. Un repo che usciva 1 su un `RESIDUO` fuori da una
+skill, o su una regola cifrata dietro un link, può uscire 0, e lo stesso uno che usciva 3 su una
+cartella chiusa dentro una cartella che non è una skill; e uno che usciva 0 può uscire 1 se
+dichiara cifrata la regola sul path che passa per il link invece che su quello reale.
+
+- **Una cartella sotto `.claude/skills/` senza `SKILL.md`**, per esempio un archivio di appunti, o
+  un file al primo livello di `.claude/skills/`, non si legge più come una skill: Claude Code non li
+  carica. Prima una copia dei blocchi del kit lì dentro nascondeva i blocchi tolti dalla skill vera,
+  con uscita 0; adesso esce `MANCA BLOCCO`. Per la stessa ragione un blocco che nessuna skill del
+  template porta, lì, non esce più `RESIDUO`, né una cartella chiusa lì dentro la `Nota` che contava
+  perché non si apriva. Una skill vera che sta dentro una di quelle cartelle
+  e che le skill raggiungono con un link si legge come prima, perché Claude Code la carica.
+  **Un `SKILL.md` che è una cartella** non fa una skill: se nel tuo repo non c'è nessun'altra
+  skill esce `MANCA` con la nota che c'è ma non è un file regolare, dove prima usciva 0; se un'altra
+  skill c'è, lo strumento non sa quale delle tue sia la skill di blocco rinominata, e se ne accorge
+  solo dai blocchi del kit che mancano (`MANCA BLOCCO`).
+- **Il `.claude/settings.json` del template, nella copia del kit che hai lanciato,** con una voce
+  di hook il cui `type` manca o non è uno di quelli che Claude Code conosce (`command`, `http`,
+  `mcp_tool`, `prompt`, `agent`), una voce `command` senza un `command` stringa, un `matcher` che
+  non è una stringa o un `onFailure` che non vale `continue` né `block`, esce 2. Prima la voce non
+  si confrontava e l'uscita era 0, un `matcher` lista o un `onFailure` scritto male uscivano
+  `DIVERGE` sul tuo repo, e un valore di un altro tipo faceva uscire lo strumento con un errore Python e codice 1. Una voce `prompt` o
+  `http` senza `command` resta valida.
+- **`hooks/` che è un link**, nel repo o fuori, a una cartella, a un file o a un bersaglio che non
+  si raggiunge, esce `DIVERGE hooks/: e' un symlink, non una copia`, come già un singolo file di
+  `hooks/` che è un link: a chi clona un link fuori dal repo porta il solo path. Prima, con i file
+  giusti dall'altra parte, l'uscita era 0; con un file, 0 con la riga «nessuna cartella hooks/»; con
+  un bersaglio chiuso, 3. Il rimedio è una cartella `hooks/` vera, con i file del kit copiati e
+  committati. Un link rotto resta un'assenza, come una cartella che non c'è.
+- **Una regola cifrata con git-crypt dietro una `.claude/rules` collegata**, dichiarata cifrata
+  sul suo path reale, su un clone senza la chiave, non esce più `DIVERGE ... ricopiala dal
+  template`, che mandava a sovrascrivere il file cifrato con il testo in chiaro: esce la `Nota` sul
+  file cifrato, come quando la cartella non è un link. Conta il path reale perché è il solo che git
+  filtra: una regola dichiarata cifrata soltanto sul path che passa per il link non la cifra
+  nessuno, e adesso lo strumento la tratta come ogni file con l'intestazione di git-crypt che
+  nessuna regola dichiara cifrato: una regola che non si legge, `DIVERGE`. Se quel file doveva
+  essere cifrato, l'attributo va dichiarato sul path reale.
+
 ## 2026-11-03 (centoquarantaduesimo giro: `template-check` sui link versionati, sul `settings.json` del kit e su git che non risponde)
 ### Che cosa risponde `template-check` su un link versionato, sul `settings.json` del kit e su git che non risponde
 

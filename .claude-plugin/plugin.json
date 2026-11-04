@@ -1,7 +1,7 @@
 {
   "name": "kb",
   "description": "Motore e template per istanziare una LLM-wiki e un company brain: la skill che istanzia un'organizzazione, il triage del materiale in ingresso, la cura delle pagine, i profili di ingestion validati, gli strumenti di verifica di un'istanza contro il template da cui deriva.",
-  "version": "1.4.20",
+  "version": "1.4.21",
   "author": {
     "name": "Francesco Vadicamo"
   },

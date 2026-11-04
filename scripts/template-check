@@ -11,9 +11,12 @@ che prometteva una normalizzazione dei fine riga che nessuno faceva).
 Senza `--template` prova a dedurlo dal contenuto del repo.
 
 Cosa verifica:
-  MANCA    un file che il template spedisce e l'istanza non ha
+  MANCA    un file che il template spedisce e l'istanza non ha (anche un `SKILL.md` che c'e' e non e'
+           un file regolare, perche' Claude Code quella skill non la carica, se nessun'altra skill
+           c'e': le skill si rinominano, e con un'altra presente lo dice il MANCA BLOCCO)
   DIVERGE  una riga normativa dei dotfile del template assente nell'istanza; oppure una
-           copia byte per byte (`hooks/`, `.claude/hooks/`) diversa dal kit; oppure, nel
+           copia byte per byte (`hooks/`, `.claude/hooks/`) diversa dal kit, o un link al posto
+           della copia, di un file o della cartella `hooks/` intera; oppure, nel
            `settings.json` sotto `.claude/`, una voce di hook del template assente o senza
            il suo `onFailure`, un file che non si legge come JSON, o `disableAllHooks` acceso
            (fuori da un blocco marcato si ignorano le righe con placeholder `<...>`,
@@ -24,7 +27,10 @@ Cosa verifica:
            marcatori compresi. Per un blocco delle skill non esce se la ricerca non ha letto
            tutto `.claude/skills/` (una cartella che non si elenca, un file che non si apre o
            cifrato, un link che non si raggiunge): il blocco puo' stare in cio' che non ha
-           letto, e lo dice la Nota su quella causa (#647). Un link diretto sotto le skill si
+           letto, e lo dice la Nota su quella causa (#647). Una figlia di `.claude/skills/` e' una
+           skill, e se ne leggono i markdown, solo se ha un `SKILL.md` file regolare, come per
+           Claude Code: un file al primo livello, o una cartella senza `SKILL.md`, non si legge
+           (#654). Un link diretto sotto le skill si
            segue, anche fuori dal repo, se il bersaglio ha un `SKILL.md`, come fa Claude Code, o
            se non si sa perche' non si raggiunge; uno a una cartella che contiene le skill, o la
            radice del filesystem, non si segue mai (#653); un link rotto o in ciclo e' un'assenza
@@ -41,7 +47,7 @@ Cosa verifica:
            di non averlo guardato, invece di tacere
   RESIDUO  un blocco `kit:normativo` in un markdown che il template spedisce a un path fisso
            (il `CLAUDE.md`, le regole sotto `.claude/rules/`, `access-matrix.md`, ...) che il
-           file omonimo del template non porta, o in un markdown sotto `.claude/skills/` che
+           file omonimo del template non porta, o in un markdown di una skill dell'istanza che
            nessuna skill del template porta: un blocco spostato altrove dal kit, o una sua
            versione vecchia. Si toglie: resta caricato, e nessuno lo aggiorna
   DIVERGE  (anche) una regola sotto `.claude/rules/` il cui `paths:` non copre piu' tutto
@@ -82,7 +88,9 @@ quel controllo non e' stato eseguito, e `0 divergenze` da solo non vorrebbe dire
 
 Exit: 0 allineato, 1 divergenze, 2 uso o template malformato (anche un suo markdown che non si
 legge, il suo `settings.json` che non si legge, o in cui la chiave `hooks`, un suo evento, un gruppo o
-una voce non sono un oggetto o una lista dove serve (#651), o una sua cartella che non si elenca), 3
+una voce non sono un oggetto o una lista dove serve (#651), o una voce ha un `type` che Claude Code non
+conosce, un `command` che non e' una stringa, un `matcher` o un `onFailure` fuori dal contratto
+(#655), o una sua cartella che non si elenca), 3
 nessuna divergenza trovata ma un
 controllo non eseguito, che e' la quarta cifra del riepilogo e non e' un pass. Quella cifra conta
 le `Nota` sopra il riepilogo che dicono di non aver confrontato, cercato o eseguito qualcosa (#605,
@@ -91,7 +99,9 @@ che manca o non si legge, che contano e non dicono le altre due parole). Restano
 tre cose che si controllano altrove: un'istanza senza `hooks/`, dove il passo 5 e' raccomandato; una
 skill che e' un link a una cartella fuori dal repo che si legge, i cui blocchi residui si controllano
 sul repo in cui vive (un bersaglio che non si raggiunge o non si elenca invece conta, #647); un markdown
-cifrato con git-crypt su un clone senza la chiave, che si controlla da un clone che ce l'ha. Vale per
+cifrato con git-crypt su un clone senza la chiave, che si controlla da un clone che ce l'ha; cifrato,
+per un file dentro il repo, vuol dire dichiarato sul path reale, che e' quello che git filtra anche
+dietro una cartella collegata (#658). Vale per
 quelli sotto `.claude/skills/` e per ogni markdown a path fisso, che porti blocchi del kit o no
 (`index.md` e `log.md` dell'overlay cifrato non ne portano), regole sotto `.claude/rules/` comprese,
 di cui allora non si confronta nemmeno il `paths:` (#638).
@@ -164,6 +174,11 @@ CONSIGLIO_DOTFILE_DUE = (
     "  citare - non ci sono fence ne' backtick - quindi una coppia in piu' e' quasi sempre un\n"
     "  esempio scritto nell'intestazione, e le sue righe diventerebbero un obbligo per ogni\n"
     "  istanza. La sintassi si mostra altrove: nelle regole del template, nel changelog.\n")
+
+# I valori di `type` di una voce di hook che Claude Code conosce, dalla tabella «Common fields» della
+# sua documentazione degli hook (#655). Servono a rifiutare un `settings.json` del template con una
+# voce che Claude Code non eseguirebbe: un tipo nuovo di Claude Code si aggiunge qui.
+TIPI_DI_HOOK = ("command", "http", "mcp_tool", "prompt", "agent")
 
 # File che il template offre COME ALTERNATIVA a un altro (si usa l'uno o l'altro):
 # la loro assenza nell'istanza non e' una divergenza.
@@ -665,7 +680,18 @@ def e_cifrato(repo, path):
                 return False
     except OSError:
         return False
-    out = git("-C", repo, "check-attr", "-z", "filter", "--", os.path.relpath(path, repo))
+    # #658: sul path reale, quando il file sta nel repo. Dietro una cartella collegata
+    # (`.claude/rules` -> `../regole`) git indicizza, e quindi filtra, il solo path reale: misurato
+    # con un filtro `clean` finto, l'attributo sul path reale cifra il blob e quello sul path col link
+    # no, e `check-attr` sul path col link risponde `unspecified`. Prima lo strumento concludeva «non
+    # cifrato», e la sezione 8 mandava a ricopiare in chiaro la regola. Fuori dal repo la domanda resta
+    # quella di prima, sul path col link, e non e' quella giusta: git di questo repo li' non indicizza
+    # niente, quindi nessun suo attributo decide (preesistente, aperto a parte)
+    radice = os.path.realpath(repo)
+    reale = os.path.realpath(path)
+    rel = (os.path.relpath(reale, radice) if reale.startswith(os.path.join(radice, ""))
+           else os.path.relpath(path, repo))
+    out = git("-C", repo, "check-attr", "-z", "filter", "--", rel)
     if out.returncode != 0:
         return None
     return out.stdout.split(b"\0")[2:3] == [b"git-crypt"]
@@ -1056,15 +1082,44 @@ def skills_presenti(repo):
         return False if e.errno in ASSENTE else None
     incerto = False
     for d in nomi:
-        try:
-            if not stat.S_ISDIR(os.stat(os.path.join(skills, d)).st_mode):
-                continue
-            if stat.S_ISREG(os.stat(os.path.join(skills, d, "SKILL.md")).st_mode):
-                return True
-        except OSError as e:
-            if e.errno not in ASSENTE:
-                incerto = True
+        skill = e_una_skill(os.path.join(skills, d))
+        if skill:
+            return True
+        if skill is None:
+            incerto = True
     return None if incerto else False
+
+
+def e_una_skill(cartella):
+    """La sola definizione di «skill» dello strumento (#654): una figlia diretta di `.claude/skills/`
+    e' una skill se ha un `SKILL.md` che e' un file regolare, link compresi. Misurato sull'evento
+    `init` della CLI 2.1.316: «ha un `SKILL.md`» dal blocco #653, «file regolare» da questo (una
+    figlia il cui `SKILL.md` e' una cartella, con un `SKILL.md` dentro, non e' elencata). Sotto una skill
+    ogni markdown e' suo. Una cartella senza `SKILL.md`, o con un `SKILL.md` che e' una cartella,
+    Claude Code non la carica, e leggerla come skill faceva trovare in un archivio di appunti un blocco
+    tolto dalla skill vera: uscita 0 su un blocco che manca.
+
+    Torna None se non si sa, perche' `SKILL.md` o la cartella non si raggiungono: chi chiama lo dice
+    con la causa, invece di leggerlo come «non e' una skill»."""
+    try:
+        return stat.S_ISREG(os.stat(os.path.join(cartella, "SKILL.md")).st_mode)
+    except OSError as e:
+        return False if e.errno in ASSENTE else None
+
+
+def bersaglio_scartato(skills, q):
+    """True se `q`, un link dentro `.claude/skills/`, ha il bersaglio reale sotto una figlia di primo
+    livello che non e' una skill (`e_una_skill` False): la camminata dell'albero vero li' non entra
+    (#654), quindi chi ci arriva per un link va seguito a parte. Prima di #654 ogni link dentro le
+    skill puntava a qualcosa che quella camminata visitava, e si saltava: una skill spostata in un
+    archivio e collegata col suo nome usciva MANCA BLOCCO, e un suo residuo usciva 0 (rilievi della
+    rilettura)."""
+    radice = os.path.realpath(skills)
+    reale = os.path.realpath(q)
+    if not reale.startswith(os.path.join(radice, "")):
+        return False
+    prima = os.path.relpath(reale, radice).split(os.sep)[0]
+    return e_una_skill(os.path.join(radice, prima)) is False
 
 
 # Le cause per cui un path NON C'E', a differenza di quelle per cui non ci si arriva (#641). ELOOP e'
@@ -1111,15 +1166,16 @@ def non_si_raggiunge(repo, rel):
 
 
 def leggi_skills(repo):
-    """Concatena il testo di tutti i markdown sotto `.claude/skills/` dell'istanza.
+    """Concatena il testo di tutti i markdown delle skill dell'istanza (`e_una_skill`, #654).
 
     La cartella di una skill viene rinominata all'istanziazione (`org-function-ops`
     diventa `<org>-<function>-ops`), quindi il path letterale del template non esiste mai
     nell'istanza: cercare un blocco normativo li' produce silenzio anche quando il blocco
-    manca davvero (#236). Il blocco si cerca per CONTENUTO in tutto l'albero delle skill
-    invece che a un path fisso, che e' la traduzione diretta della regola di audience
+    manca davvero (#236). Il blocco si cerca per CONTENUTO in tutte le skill, cioe' nelle figlie
+    di `.claude/skills/` che hanno un `SKILL.md` e in cio' che i loro link raggiungono, invece che a
+    un path fisso, che e' la traduzione diretta della regola di audience
     (arriva il TESTO, non serve che stia a un certo path). Torna (testo normalizzato,
-    apostrofi normalizzati, path saltati, incompleta): le stesse due forme che la sezione 3
+    apostrofi normalizzati, path saltati, incompleta, sotto_link, scartate): le stesse due forme che la sezione 3
     confronta per un file singolo, piu' l'elenco di cio' che non e' stato letto - chi chiama lo
     stampa, perche' un salto muto e' il fallimento che questo strumento rifiuta altrove
     (sezione 6, «il controllo non e' stato eseguito»).
@@ -1141,6 +1197,10 @@ def leggi_skills(repo):
     chi chiama: altrimenti nessuna Nota lo nominava, e l'uscita era 0 (rilievo del secondo giro). Un
     link il cui bersaglio stesso non si raggiunge o non si elenca lo nomina la ricerca dei residui.
     Una cartella gia' visitata non si rivisita, o un link in ciclo non finirebbe.
+
+    `scartate` sono i path reali delle cartelle sotto una figlia che non e' una skill che le skill
+    raggiungono per un link (`bersaglio_scartato`, #654): la ricerca dei residui cammina quelle, e le
+    chiede qui perche' le due ricerche non divergano.
     """
     skills = os.path.join(repo, ".claude", "skills")
     dentro = os.path.realpath(skills) + os.sep
@@ -1174,11 +1234,8 @@ def leggi_skills(repo):
             return True
         if os.path.realpath(base) + os.sep != dentro:
             return False
-        try:
-            return not stat.S_ISREG(os.stat(os.path.join(q, "SKILL.md")).st_mode)
-        except OSError as e:
-            # un bersaglio che non si raggiunge non si sa: lo si segue, e lo dice l'`onerror`
-            return e.errno in ASSENTE
+        # un bersaglio che non si raggiunge non si sa (None): lo si segue, e lo dice l'`onerror`
+        return e_una_skill(q) is False
 
     def non_letto(link, causa):
         if link is None:
@@ -1189,19 +1246,40 @@ def leggi_skills(repo):
     def cammina(radice, link):
         errori = []
         for base, dirs, files in os.walk(radice, onerror=errori.append):
+            # #654: al primo livello delle skill vale `e_una_skill`, anche per le cartelle vere: un
+            # file li', o una cartella senza `SKILL.md`, Claude Code non lo carica
+            radice_skills = link is None and base == skills
             tieni = []
             for d in sorted(dirs):
                 q = os.path.join(base, d)
-                if d == ".git" or (link is not None and not fuori(q)):
-                    continue   # dentro le skill la cammina il giro sull'albero vero
+                if d == ".git":
+                    continue
+                if link is not None and not fuori(q):
+                    # un link che da fuori rientra nelle skill: il bersaglio lo cammina l'albero vero,
+                    # salvo che stia sotto una cartella che non e' una skill (#654, rilievo del
+                    # secondo giro): li' l'albero vero non entra, e lo si cammina a parte
+                    if bersaglio_scartato(skills, q):
+                        da_seguire.append((q, None))
+                    continue
                 if os.path.islink(q):
-                    if fuori(q) and not da_non_seguire(q, base):
-                        da_seguire.append((q, link or q))
-                    continue   # un link dentro le skill: il bersaglio lo visita gia' l'albero vero
+                    if fuori(q):
+                        if not da_non_seguire(q, base):
+                            da_seguire.append((q, link or q))
+                    elif bersaglio_scartato(skills, q) and not (
+                            radice_skills and e_una_skill(q) is False):
+                        # dentro le skill ma sotto una cartella che non e' una skill (#654): l'albero
+                        # vero li' non entra, quindi si cammina come albero vero, a parte. Al primo
+                        # livello se e' una skill, piu' sotto perche' e' materiale suo
+                        da_seguire.append((q, None))
+                    continue   # altrimenti il bersaglio lo visita gia' l'albero vero
+                if radice_skills and e_una_skill(q) is False:
+                    continue
                 tieni.append(d)
             dirs[:] = tieni
             for f in sorted(files):
                 path = os.path.join(base, f)
+                if radice_skills and not os.path.islink(path):
+                    continue   # un file al primo livello delle skill non e' una skill (#654)
                 if os.path.islink(path):
                     # `os.walk` mette fra i file un link il cui bersaglio non si raggiunge: se non c'e'
                     # e' un'assenza, se e' chiuso li' non si e' letto
@@ -1216,6 +1294,12 @@ def leggi_skills(repo):
                         # un link dentro le skill a un bersaglio chiuso: se e' un markdown lo dice
                         # l'apertura qui sotto, se e' una cartella l'`onerror` dell'albero vero
                         if not e_markdown(f):
+                            continue
+                    else:
+                        if radice_skills:
+                            # al primo livello un link che si raggiunge ed e' fra i file non e' una
+                            # cartella, quindi non e' una skill (#654); uno che non si raggiunge puo'
+                            # esserlo, e resta il ramo qui sopra
                             continue
                 if not e_markdown(f):
                     continue
@@ -1257,15 +1341,18 @@ def leggi_skills(repo):
             non_letto(link, perche_non_si_legge(e))
 
     cammina(skills, None)
+    scartate = set()
     while da_seguire:
         q, link = da_seguire.pop(0)
         reale = os.path.realpath(q)
         if reale not in visitate:
             visitate.add(reale)
+            if link is None:
+                scartate.add(reale)
             cammina(q, link)
     have = norm_ws("\n".join(parti))
     return (have, norm_apostrofi(have), saltati, stato["incompleta"],
-            {os.path.relpath(k, repo): v for k, v in sotto_link.items()})
+            {os.path.relpath(k, repo): v for k, v in sotto_link.items()}, scartate)
 
 
 def main():
@@ -1348,7 +1435,11 @@ def main():
         # i profili hanno nomi alternativi legittimi (company/community), la skill
         # viene rinominata all'istanziazione: si controlla la cartella, non il nome
         target = os.path.join(repo, rel)
-        if presente(target):
+        # #654: un `SKILL.md` che c'e' e non e' un file non fa una skill. Lo decide `skills_presenti`
+        # qui sotto: prima `presente` bastava, e una cartella al suo posto non dava ne' MANCA qui ne'
+        # MANCA BLOCCO nella sezione 3, che salta i blocchi delle skill quando nessuna skill risulta
+        skill_md = rel.startswith(".claude/skills/") and os.path.basename(rel) == "SKILL.md"
+        if presente(target) and not skill_md:
             continue   # un link a un bersaglio chiuso c'e': lo dice la sezione che lo apre (#650)
         if rel.startswith("company-profile"):
             if not si_raggiunge(rel):
@@ -1374,7 +1465,8 @@ def main():
                 continue   # None: la cartella non si apre, e lo dice la sezione 3-bis (#636)
         if not si_raggiunge(rel):
             continue   # non si sa se manchi: la Nota sulla cartella lo dice (#641)
-        print("MANCA    %s" % rel)
+        print("MANCA    %s%s" % (rel, " (c'e' ma non e' un file regolare: Claude Code non carica la"
+                                      " skill)" if presente(target) else ""))
         problems += 1
 
     # 2. righe normative dei dotfile
@@ -1468,7 +1560,7 @@ def main():
         if e_skill:
             # la cartella viene rinominata all'istanziazione: `rel` e' il path del
             # template e nell'istanza non esiste mai. Il blocco si cerca per contenuto in
-            # tutto l'albero delle skill (#236), con la stessa soglia di presenza della
+            # tutte le skill (#236, `e_una_skill` dalla #654), con la stessa soglia di presenza della
             # sezione 1: sotto quella soglia il file e' gia' MANCA, e cercare qui
             # raddoppierebbe l'avviso sullo stesso vuoto.
             if not skills_presenti(repo):
@@ -1495,7 +1587,7 @@ def main():
                     if not (os.path.realpath(os.path.join(repo, link_rel)) + os.sep).startswith(
                             os.path.realpath(repo) + os.sep):
                         non_eseguiti += 1
-            have, have_ap, _, skill_incompleta, sotto_link = skill_haystack
+            have, have_ap, _, skill_incompleta, sotto_link, _ = skill_haystack
             skill_incompleta = skill_incompleta or bool(sotto_link)
         else:
             dst = os.path.join(repo, rel)
@@ -1575,7 +1667,7 @@ def main():
                 forme += 1
                 continue
             if e_skill and skill_incompleta:
-                # #647: la ricerca non ha letto tutto l'albero delle skill, e il blocco puo' stare in
+                # #647: la ricerca non ha letto tutte le skill, e il blocco puo' stare in
                 # cio' che ha saltato. Non e' un'assenza ma un controllo non eseguito, e la Nota della
                 # ricerca dei residui sulla stessa causa lo dice gia', contata o no secondo la sua
                 # regola: un MANCA BLOCCO qui dava uscita 1 col rimedio di ricopiare un blocco che c'e'
@@ -1655,7 +1747,8 @@ def main():
         # sull'umbrella. Si dice, e NON conta: contarla farebbe uscire 3 per sempre ogni function
         # repo costruita cosi'. Un link che punta dentro questo stesso albero no: il suo bersaglio
         # la ricerca lo visita comunque, ed e' la forma che il kit suggerisce per una skill di
-        # blocco con un altro nome.
+        # blocco con un altro nome; se il bersaglio sta sotto una cartella che non e' una skill, che
+        # la camminata non visita, lo si cammina a parte (#654).
         # Un link che punta dentro il repo ma fuori da `.claude/skills/` invece conta: li' non lo
         # cerca nessuno, nemmeno lanciando lo strumento altrove.
         # I blocchi del KIT invece la sezione 3 li cerca attraverso il link (#647), quando il template
@@ -1667,8 +1760,11 @@ def main():
 
         def link_chiuso(p):
             """La causa se `p` e' un link a qualcosa fuori da `.claude/skills/` che non si raggiunge,
-            o None: un bersaglio che non c'e' e' un'assenza, uno dentro le skill lo dice `onerror`."""
-            if not os.path.islink(p) or (os.path.realpath(p) + os.sep).startswith(dentro):
+            o None: un bersaglio che non c'e' e' un'assenza, uno dentro le skill lo dice `onerror`.
+            Non uno sotto una cartella che non e' una skill, che questa ricerca non cammina (#654,
+            rilievo del secondo giro): li' lo dice questa Nota, o nessuno."""
+            if not os.path.islink(p) or ((os.path.realpath(p) + os.sep).startswith(dentro)
+                                         and not bersaglio_scartato(skills_dir, p)):
                 return None
             try:
                 if stat.S_ISDIR(os.stat(p).st_mode):
@@ -1684,35 +1780,63 @@ def main():
         skills_dir = os.path.join(repo, ".claude", "skills")
         dentro = os.path.realpath(skills_dir) + os.sep
         nel_repo = os.path.realpath(repo) + os.sep
-        for base, dirs, files in os.walk(skills_dir, onerror=illeggibili.append):
-            dirs.sort()
-            for d in dirs:
-                # col separatore anche qui: un link alla radice stessa delle skill, o del repo,
-                # risolve proprio in `dentro` o `nel_repo` senza la barra finale (rilievo del gate)
-                bersaglio = os.path.realpath(os.path.join(base, d)) + os.sep
-                if not os.path.islink(os.path.join(base, d)) or bersaglio.startswith(dentro):
-                    continue
-                e = link_chiuso(os.path.join(base, d))
-                if e is not None:
-                    link_chiusi.append((os.path.join(base, d), e))
-                    continue
-                (link_nel_repo if bersaglio.startswith(nel_repo) else link).append(
-                    os.path.join(base, d))
-            for f in sorted(files):
-                e = None if e_markdown(f) else link_chiuso(os.path.join(base, f))
-                if e is not None:
-                    link_chiusi.append((os.path.join(base, f), e))
-                if e_markdown(f):
-                    path = os.path.join(base, f)
-                    if os.path.islink(path) and not presente(path):
-                        # #650: un link rotto o in ciclo e' versionato, quindi e' lo stesso su ogni
-                        # clone: e' un'assenza, come per la ricerca dei blocchi del kit. Prima usciva
-                        # la Nota «non si legge», che conta, e l'istanza non usciva mai 0. Solo un
-                        # link: un file in una cartella che non si attraversa lo nomina la Nota su
-                        # quella cartella, qui sotto (#641)
+        # #654: le radici della camminata sono `.claude/skills/` e le cartelle sotto una figlia che
+        # non e' una skill che le skill raggiungono per un link: le stesse che segue la ricerca dei
+        # blocchi del kit, chieste a lei perche' le due ricerche non divergano. Una radice dentro
+        # un'altra si toglie: `os.walk` la visita gia', e un residuo usciva due volte sotto due nomi
+        # (rilievi del secondo giro). Si confrontano sul path reale e si camminano attraverso il path
+        # delle skill dell'istanza: sul path reale, con `.claude/skills` collegata fuori dal repo o
+        # l'istanza passata da un alias, i path uscivano `../...`, e un file cifrato si diceva «git
+        # non risponde» (rilievo della rilettura)
+        if skill_haystack is None:
+            skill_haystack = leggi_skills(repo)
+        radici, reali = [skills_dir], []
+        for r in sorted(skill_haystack[5]):
+            if not any((r + os.sep).startswith(os.path.join(k, "")) for k in reali):
+                reali.append(r)
+                radici.append(os.path.join(skills_dir, os.path.relpath(r, dentro[:-1])))
+        for radice in radici:
+            for base, dirs, files in os.walk(radice, onerror=illeggibili.append):
+                dirs.sort()
+                radice_skills = base == skills_dir
+                if radice_skills:
+                    # #654: la stessa definizione della ricerca dei blocchi del kit. Un blocco in una
+                    # cartella che non e' una skill, o in un file al primo livello, Claude Code non lo
+                    # carica, quindi non e' un residuo che resta in contesto
+                    dirs[:] = [d for d in dirs if os.path.islink(os.path.join(base, d))
+                               or e_una_skill(os.path.join(base, d)) is not False]
+                for d in dirs:
+                    # col separatore anche qui: un link alla radice stessa delle skill, o del repo,
+                    # risolve proprio in `dentro` o `nel_repo` senza la barra finale (rilievo del gate)
+                    bersaglio = os.path.realpath(os.path.join(base, d)) + os.sep
+                    if not os.path.islink(os.path.join(base, d)):
                         continue
-                    residui_da_cercare.append((os.path.relpath(path, repo), path, "\n".join(testi),
-                                               "nessuna skill del template lo porta"))
+                    if bersaglio.startswith(dentro):
+                        continue   # lo cammina questa ricerca, o e' una radice qui sopra (#654)
+                    e = link_chiuso(os.path.join(base, d))
+                    if e is not None:
+                        link_chiusi.append((os.path.join(base, d), e))
+                        continue
+                    (link_nel_repo if bersaglio.startswith(nel_repo) else link).append(
+                        os.path.join(base, d))
+                for f in sorted(files):
+                    # al primo livello anche un markdown: li' non si legge (#654), quindi un link che non
+                    # si raggiunge, che puo' essere una skill, lo nomina questa Nota o nessuno
+                    e = (None if e_markdown(f) and not radice_skills
+                         else link_chiuso(os.path.join(base, f)))
+                    if e is not None:
+                        link_chiusi.append((os.path.join(base, f), e))
+                    if e_markdown(f) and not radice_skills:
+                        path = os.path.join(base, f)
+                        if os.path.islink(path) and not presente(path):
+                            # #650: un link rotto o in ciclo e' versionato, quindi e' lo stesso su ogni
+                            # clone: e' un'assenza, come per la ricerca dei blocchi del kit. Prima usciva
+                            # la Nota «non si legge», che conta, e l'istanza non usciva mai 0. Solo un
+                            # link: un file in una cartella che non si attraversa lo nomina la Nota su
+                            # quella cartella, qui sotto (#641)
+                            continue
+                        residui_da_cercare.append((os.path.relpath(path, repo), path, "\n".join(testi),
+                                                   "nessuna skill del template lo porta"))
         incerte = ", e non si sa se l'istanza porti le skill del template" if presenza_skills is None else ""
         prima = len(chiuse)
         for err in illeggibili:
@@ -2042,6 +2166,21 @@ def main():
             return None, "non si legge (%s)" % perche_non_si_legge(e)
     kit_hooks = os.path.join(kit_root(), "hooks")
     inst_hooks = os.path.join(repo, "hooks")
+    if os.path.islink(inst_hooks) and presente(inst_hooks):
+        # #656: la regola per cui un file di `hooks/` che e' un link esce DIVERGE vale per la
+        # cartella intera. Il passo 5 del README dell'org-annex dice di copiare i file in `hooks/` e
+        # committarli (personal-tier quel passo non ce l'ha, e la regola sul file singolo valeva gia'),
+        # «e' cosi' che arrivano a chi clona», e un link versionato a una cartella fuori dal repo
+        # porta a chi clona il solo path, che li' risolve altrove o da nessuna parte (con un path
+        # assoluto anche dentro il repo). Un link relativo dentro il repo i file li porta, ma non
+        # e' la forma del contratto, ed e' la scelta che lo strumento fa gia' sul file singolo.
+        # Prima i file si confrontavano attraverso il link, e con i byte giusti l'uscita era 0. Vale
+        # qualunque sia il bersaglio, anche chiuso o un file (rilievo della rilettura): e' il link a
+        # non essere una copia. Un link rotto resta un'assenza, la riga del passo 5. Il confronto
+        # qui sotto, o la Nota sul bersaglio chiuso, resta: dice che cosa c'e' su questo clone
+        print("DIVERGE  hooks/: e' un symlink, non una copia (i controlli si copiano identici in"
+              " una cartella hooks/ versionata, ricopiali)")
+        problems += 1
     if not os.path.exists(inst_hooks) and presente(inst_hooks):
         # #650 (rilievo della rilettura): `isdir` segue il link, e una `hooks/` che e' un link a una
         # cartella che c'e' e non si raggiunge usciva «nessuna cartella hooks/», che non conta:
@@ -2055,11 +2194,13 @@ def main():
               " sono stati confrontati." % causa)
         non_eseguiti += 1
     elif not os.path.isdir(inst_hooks):
+        if os.path.islink(inst_hooks) and presente(inst_hooks):
+            pass   # un link a un file: l'ha detto il DIVERGE qui sopra, e non e' un passo 5 saltato
         # una riga, non un elenco di MANCA: il passo 5 e' raccomandato, non obbligatorio,
         # e un elenco su ogni esecuzione sarebbe rumore permanente per chi ha scelto di
         # non attivarli. Per personal-tier nemmeno la riga: quel README non ha il passo. Ne'
         # quando la radice non si attraversa: li' `isdir` non sa, e lo dice la Nota (#641).
-        if tpl_name.startswith("org-annex/") and si_raggiunge("hooks"):
+        elif tpl_name.startswith("org-annex/") and si_raggiunge("hooks"):
             print("Nota: nessuna cartella hooks/: passo 5 del README non eseguito, gli hook"
                   " del kit non sono attivi su questo clone (raccomandato, non obbligatorio).")
     else:
@@ -2306,10 +2447,16 @@ def main():
                 raise ValueError("la chiave hooks non e' un oggetto")
             # #651: un livello piu' sotto `registrati` scarta in silenzio cio' che non ha la forma, e
             # lato template voleva dire voci mai confrontate e uscita 0. Qui si controllano i
-            # contenitori; i valori dentro una voce (un `type` sconosciuto, un `command` assente o di un
-            # altro tipo, un `matcher` non stringa) restano alla #655. Lato istanza no: Claude
-            # Code scarta la sola voce malformata (misurato, CLI 2.1.316), e la voce del kit che
-            # stava li' risulta mancante, che e' il verdetto giusto
+            # contenitori e, dalla #655, i valori che `registrati` legge: un `type` assente o che
+            # Claude Code non conosce, una voce `command` senza `command` stringa, un `matcher` o un
+            # `onFailure` che non hanno il tipo e i valori del contratto. Prima una voce cosi' non
+            # si confrontava (uscita 0), un `matcher` lista usciva DIVERGE dell'istanza, e un valore
+            # non stringa usciva con una traceback e codice 1. Il controllo e' sul tipo, non sulla
+            # presenza del campo: una voce `prompt` o `http` senza `command` e' legittima. I tipi e i
+            # valori di `onFailure` vengono dalla documentazione degli hook di Claude Code (tabella
+            # «Common fields» e campi delle voci `command` e `http`). Lato istanza no: Claude Code
+            # scarta la sola voce malformata (misurato, CLI 2.1.316), e la voce del kit che stava
+            # li' risulta mancante, che e' il verdetto giusto
             for evento, gruppi in voci_tpl.items():
                 if not isinstance(gruppi, list):
                     raise ValueError("l'evento %s non e' una lista" % evento)
@@ -2317,8 +2464,24 @@ def main():
                     if not isinstance(g, dict) or not isinstance(g.get("hooks"), list):
                         raise ValueError("un gruppo dell'evento %s non e' un oggetto con una lista"
                                          " hooks" % evento)
-                    if not all(isinstance(h, dict) for h in g["hooks"]):
-                        raise ValueError("una voce dell'evento %s non e' un oggetto" % evento)
+                    if not isinstance(g.get("matcher", ""), str):
+                        raise ValueError("un gruppo dell'evento %s ha un matcher che non e' una"
+                                         " stringa" % evento)
+                    for h in g["hooks"]:
+                        if not isinstance(h, dict):
+                            raise ValueError("una voce dell'evento %s non e' un oggetto" % evento)
+                        if h.get("type") not in TIPI_DI_HOOK:
+                            raise ValueError("una voce dell'evento %s non ha un type che Claude Code"
+                                             " conosca (%s)" % (evento, ", ".join(TIPI_DI_HOOK)))
+                        if h["type"] == "command" and not (isinstance(h.get("command"), str)
+                                                           and h["command"]):
+                            raise ValueError("una voce command dell'evento %s non ha un command che"
+                                             " sia una stringa non vuota" % evento)
+                        # su ogni tipo: la documentazione lo elenca per `command` e `http`, ma un
+                        # valore fuori dai due e' malformato dovunque stia
+                        if h.get("onFailure", "block") not in ("continue", "block"):
+                            raise ValueError("una voce dell'evento %s ha un onFailure che non e'"
+                                             " continue ne' block" % evento)
         except (ValueError, OSError, AttributeError) as e:
             # #648: `sys.exit(<messaggio>)` esce 1, che e' il codice delle divergenze dell'istanza
             # (la specie della #24): un template malformato esce 2, e la causa senza il path (#320)
