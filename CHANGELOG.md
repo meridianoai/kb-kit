@@ -14,6 +14,47 @@ come si verifica di essere arrivati.
 **Questo file parte dal primo rilascio di questo repository**, e non è una perdita: quello che è
 successo prima è già dentro i file che hai in mano. Le versioni sono quelle di `.kb-kit-source`,
 non le date di lavorazione del kit.
+## 2026-11-21 (centocinquantaquattresimo giro: i rimedi che `template-check` stampa sulle cartelle collegate, su un repo annidato e dove git rifiuta il ripristino)
+### Che cosa risponde `template-check` su un repo annidato, su una cartella esclusa o in conflitto, e sotto un link che rifiuta
+
+**ISTANZE (manuale)**: non c'è niente da ricopiare, cambia che cosa lo strumento risponde. Un repo che
+ieri usciva 0 può uscire 3, per il primo caso qui sotto; uno che usciva 3 può uscire 1, per il secondo.
+
+- **`hooks` versionata come repo annidato e tolta dal solo disco** usciva 0: sull'org-annex con la
+  riga del passo 5 non eseguito, che non conta e dava una causa falsa, sul personal-tier senza nessuna
+  riga. Adesso esce la `Nota` che conta di una cartella
+  `hooks/` nell'indice e non sul disco, col rimedio di un repo annidato: `git checkout -- hooks` ne
+  ricrea la sola cartella, vuota, quindi la riga dice `git submodule update --init --checkout -- hooks` se il tuo
+  `.gitmodules` lo dichiara, e se no di rimettere il repo annidato al suo posto; se lì c'è un file,
+  prima di toglierlo. Lo stesso rimedio prende la riga che esce quando sul disco un link sta al posto
+  del repo annidato, e comincia col togliere il link: sopra un link `git submodule update` esce senza
+  errori e non cambia niente.
+- **`.agents` collegata a una cartella che non si attraversa** usciva 3 con la sola `Nota` sulla
+  cartella chiusa, e il link si scopriva al giro dopo. Adesso esce anche `DIVERGE .agents/`, come
+  `hooks/` e `.claude/` nello stesso stato.
+- **La `Nota` su `hooks/` nell'indice e non sul disco** proponeva `git checkout -- hooks`, che git
+  rifiuta in tre stati, e chi lo eseguiva restava fermo sulla stessa riga. Adesso con un conflitto non
+  risolto sotto `hooks/` propone `git checkout -m -- hooks`, che rimette anche il conflitto da
+  risolvere, e se un lato del conflitto ha cancellato un file, che `-m` non sa rimettere, chiede di
+  risolvere prima tutti i conflitti sotto `hooks/` e poi di ripristinare la cartella con `git checkout --
+  hooks`; con `hooks/` esclusa da una sparse checkout lo dice e propone `git sparse-checkout add
+  hooks`, preceduto da `rm hooks` se al posto della cartella c'è un file, che quel comando lascerebbe
+  dov'è; se la sparse checkout ne esclude solo una parte, propone `git checkout -- hooks` e dice che le
+  voci escluse restano fuori; con le voci marcate skip-worktree a mano propone `git checkout --ignore-skip-worktree-bits --
+  hooks`. Conta in tutti e tre: gli hook non sono stati confrontati.
+- **Un file letto attraverso un link che un'altra riga rifiuta** (una regola che è un link, o un file
+  sotto `hooks/`, `.claude/`, `.claude/hooks/` o `.claude/rules/` quando la cartella è un link sul disco)
+  riceveva anche le righe sul suo contenuto con il loro rimedio: copiare un blocco del kit, ricopiare il
+  file, togliere un blocco residuo, aggiungere una voce al `settings.json`, rimettere il `paths:`,
+  aggiungere le righe che invocano il kit allo slot `pre-commit`. Eseguito alla lettera, quel rimedio
+  scriveva nel bersaglio del link, che può stare fuori dal repo o essere una regola cifrata. Le righe
+  restano, ma al posto del rimedio dicono che il file si legge attraverso il link e che il rimedio passa
+  dalla riga sul link. La riga su una cartella collegata sul solo disco non dice più di ricopiarla,
+  perché in coda alla stessa riga c'è già il rimedio giusto, rimettere sul disco la cartella com'è
+  nell'indice; e le righe sul link che dicono di ricopiare (la cartella, un hook, una regola) dicono
+  adesso di togliere prima il link, perché ricopiare sopra un link scrive nel suo bersaglio. Prima segui
+  la riga sul link, poi rilancia: se il contenuto resta diverso, lo strumento lo dice con il suo rimedio.
+
 ## 2026-11-21 (centocinquantatreesimo giro: la regola dell'indice anche su un file spedito, sulla cartella delle regole intera e sotto una cartella collegata)
 ### Che cosa risponde `template-check` su un file collegato sul solo disco, sulla cartella delle regole collegata e sotto una cartella collegata
 

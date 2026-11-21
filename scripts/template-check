@@ -121,8 +121,13 @@ suo, quindi li' si verifica che i controlli del kit vengano **invocati**, non ch
 sia identico. Un'istanza senza `hooks/`, ne' sul disco ne' nell'indice di git, non ha eseguito il
 passo 5 del README, che e' raccomandato e non obbligatorio: una riga, non un elenco, e non conta
 come divergenza. Con la cartella nell'indice e non sul disco il passo 5 e' stato eseguito, e a non
-esserci e' il confronto: lo dice una `Nota` che conta (#698); non ancora per una `hooks` versionata
-come repo annidato, che ha la riga del passo 5 (#705).
+esserci e' il confronto: lo dice una `Nota` che conta (#698), anche per una `hooks` versionata come
+repo annidato (#705), col rimedio che la rimette: `git checkout -- hooks`, o un altro dove quello non
+basta, cioe' per un repo annidato, di cui ricrea la sola cartella, vuota, e dove git lo rifiuta, in una
+sparse checkout, sulle voci skip-worktree e con un conflitto sotto `hooks/` (#705, #709).
+Una riga sul contenuto di un file letto attraverso un link che un'altra riga rifiuta (il file stesso,
+o una cartella sopra di lui) resta, perche' dice che cosa c'e' su questo clone, ma il suo rimedio passa
+da quella riga: eseguito alla lettera scriveva nel bersaglio del link (#711).
 
 Seconda classe byte per byte: gli hook di Claude Code che un template spedisce sotto
 `.claude/hooks/`, confrontati esatti come quelli di `hooks/` (stesso contratto: nessun
@@ -1843,6 +1848,7 @@ def main():
     # col loro blob. L'elenco dei path e' lo stesso di `ls-files -z`, stadi di un conflitto compresi
     ls_ist = git("-C", repo, "ls-files", "-s", "-z")
     versionati_ist, link_ist, gitlink_ist = None, {}, set()
+    non_risolti_ist = {}   # #709: i path con uno stadio di conflitto (1, 2 o 3) nell'indice, coi loro stadi
     if ls_ist.returncode == 0:
         versionati_ist = []
         for x in ls_ist.stdout.split(b"\0"):
@@ -1854,6 +1860,8 @@ def main():
                 link_ist[path] = os.fsdecode(meta.split()[1])
             elif meta.startswith(b"160000 "):
                 gitlink_ist.add(path)   # un repo annidato: `ls-files` lo elenca come un file
+            if meta.split()[2:3] != [b"0"]:
+                non_risolti_ist.setdefault(path, set()).add(meta.split()[2])
             versionati_ist.append(path)
     versionati_set = set(versionati_ist or ())
     # #682: su un clone con `core.symlinks` spento git tiene un link come file regolare col bersaglio
@@ -1880,7 +1888,8 @@ def main():
 
     def rifiutato_come_link(rel):
         """Un link sulla strada di `rel` che un'altra sezione rifiuta gia' come «symlink, non una
-        copia», col rimedio di ricopiare, o come «non una cartella» (`.claude/rules/`, #706): un file sotto `.claude/hooks/` o `.claude/rules/` che e' un
+        copia» (col rimedio di ricopiare, o di rimettere la forma dell'indice se il link e' sul solo
+        disco), o come «non una cartella» (`.claude/rules/`, #706): un file sotto `.claude/hooks/` o `.claude/rules/` che e' un
         link (sezioni 7 e 8), `.claude/hooks/` o `.claude/` collegate dove il template spedisce hook
         di Claude Code (#661, #665), e `.claude/rules/` collegata dove il template spedisce regole
         (#706). Li' il MANCA della #668 mandava a committare il link che l'altra riga rifiuta
@@ -1907,12 +1916,53 @@ def main():
         return x.startswith((".claude/rules/", ".claude/hooks/")) or (
             spedisce_hook_cc and x in (".claude", ".claude/hooks"))
 
-    def nota_forma(forma, giusta=None):
+    def attraverso_un_link(rel, anche_rel=True):
+        """#711: il pezzo della strada verso `rel` (una cartella sopra, o `rel` stesso se `anche_rel`) che
+        sul disco e' un link e che un'altra riga rifiuta, o None: `hooks/` (sezione 6), `.claude/`,
+        `.claude/hooks/` e `.claude/rules/` quando escono le loro righe (sezioni 7 e 8), e una regola sotto
+        `.claude/rules/`, che la sezione 8 rifiuta come link e la 3 legge lo stesso. Un hook che e' un link
+        non ha righe sul contenuto: le sezioni 6 e 7 non lo leggono (rilievo della rilettura).
+        Le righe sul contenuto di `rel` lo leggono attraverso quel link, e il loro rimedio (copia il
+        blocco, ricopialo, rimettilo) eseguito alla lettera scriveva nel bersaglio, che puo' stare fuori
+        dal repo o essere una regola cifrata, mentre la riga sul link dice di rimettere la forma giusta.
+        Solo un link SUL DISCO: con il link nel solo indice il contenuto si legge da una cartella vera,
+        e li' il rimedio non attraversa niente"""
+        pezzi = rel.split("/")
+        for k in range(1, len(pezzi) + (1 if anche_rel else 0)):
+            x = "/".join(pezzi[:k])
+            if not os.path.islink(os.path.join(repo, x)):
+                continue
+            causa = cartella_collegata(x)[0] if x in ("hooks", ".claude", ".claude/hooks", ".claude/rules") else None
+            if (x == "hooks" and causa
+                    or x == ".claude" and causa and (spedisce_hook_cc or causa == "sul disco e' un symlink")
+                    or x == ".claude/hooks" and causa and spedisce_hook_cc
+                    or x == ".claude/rules" and causa and spedisce_regole
+                    or k == len(pezzi) and x.startswith(".claude/rules/")):
+                return x
+        return None
+
+    def togli_il_link(rel):
+        """#711 (rilievo di una lente): «ricopialo» detto di un path che sul disco e' un link, fatto alla
+        lettera con `cp`, segue il link e scrive nel bersaglio: prima si toglie il link"""
+        return "togli il link con `rm %s` e " % shlex.quote(rel) if os.path.islink(os.path.join(repo, rel)) else ""
+
+    def rimedio_sul_contenuto(rel, testo, anche_rel=True):
+        """#711: il rimedio fra parentesi di una riga sul contenuto di `rel`, o, se lo legge attraverso un
+        link che un'altra riga rifiuta, dove passa il rimedio"""
+        x = attraverso_un_link(rel, anche_rel)
+        if x is None:
+            return " (%s)" % testo
+        return (" (si legge attraverso il link %s, che un'altra riga rifiuta: il rimedio passa da quella)"
+                % (x if x == rel else x + "/"))
+
+    def nota_forma(forma, giusta=None, annidato=None):
         """#680: la strada e' quella dell'indice, e sul disco un pezzo ha un'altra forma: il rimedio
         della riga puo' essere metterlo in staging. Ogni riga che giudica una strada lo dice (rilievo
         della rilettura: lo diceva solo quella del file). `giusta`, «disco», «indice» o «nessuna»,
         quando la riga stessa ne rifiuta una: offrirla come rimedio portava alla forma rifiutata
-        (rilievo della rilettura sulla #682)."""
+        (rilievo della rilettura sulla #682). `annidato`, il rimedio quando la forma giusta e' quella
+        dell'indice e li' il path e' un repo annidato: rimetterla sul disco con `git checkout` ricrea
+        una cartella vuota (#705)."""
         forma = list(dict.fromkeys(forma))
         if not forma:
             return ""
@@ -1921,11 +1971,33 @@ def main():
                 % (", ".join(map(una_riga, forma)),
                    "e' diversa" if len(forma) == 1 else "sono diverse",   # #684: il plurale
                    "quella giusta e' sul disco, mettila in staging con `git add`" if giusta == "disco"
-                   else "quella giusta e' nell'indice, rimettila sul disco com'e' li'"
+                   else "quella giusta e' nell'indice, dove e' un repo annidato: %s" % annidato
+                   if giusta == "indice" and annidato else
+                   "quella giusta e' nell'indice, rimettila sul disco com'e' li'"
                    if giusta == "indice" else
                    "non e' giusta ne' quella dell'indice ne' quella del disco" if giusta == "nessuna" else
                    "se e' giusta quella del disco, mettila in staging con `git add`; se e' giusta"
                    " quella dell'indice, rimettila sul disco"))
+
+    def rimedio_annidato(rel):
+        """#705: come si rimette sul disco `rel`, che nell'indice e' un repo annidato. `git checkout`
+        ricrea una cartella vuota, e il giro dopo usciva un MANCA per ogni file: con `.gitmodules` che lo
+        dichiara lo rimette `git submodule update`, con `--checkout`, che vale anche con `update = none` nel
+        `.gitmodules` (gate, giro 10), senza il suo contenuto non arriva da questo repo. Se al
+        suo posto c'e' un link o un file, prima si toglie: `git submodule update` su un file esce 1, e su
+        un link a una copia esce 0 lasciando il link (gate, giro 1)"""
+        p = os.path.join(repo, rel)
+        prima = ("togli %s con `rm %s`, poi " % ("il link" if os.path.islink(p) else "il file", shlex.quote(rel))
+                 if os.path.islink(p) or (os.path.lexists(p) and not os.path.isdir(p)) else "")
+        # `-z`: chiave e valore separati da un a capo, voci da un NUL. Separarli sullo spazio leggeva male
+        # un submodule col nome che ne contiene uno (`submodule.kit hooks.path`), e il rimedio diceva che
+        # il contenuto non arriva da questo repo (rilievo di una lente)
+        dich = git("-C", repo, "config", "-z", "-f", ".gitmodules", "--get-regexp", r"^submodule\..*\.path$")
+        if dich.returncode == 0 and any(r.partition(b"\n")[2] == os.fsencode(rel)
+                                        for r in dich.stdout.split(b"\0")):
+            return prima + "rimettilo con `git submodule update --init --checkout -- %s`" % shlex.quote(rel)
+        return prima + ("rimetti al suo posto il repo annidato (`git checkout` ne ricrea solo la cartella, vuota,"
+                " perche' il suo contenuto non arriva da questo repo)")
 
     def sotto_un_link_sul_disco(rel):
         """#710: True se una cartella sopra `rel`, dentro l'istanza, sul disco e' un link."""
@@ -1966,7 +2038,8 @@ def main():
         # cartelle che le voci attraversano non c'e' (rilievo di due lenti sul blocco #700)
         indice = nell_indice if vuole_link else not nell_indice and (
             (rel in cartelle_ist or rel in gitlink_ist) if cartella else rel in versionati_set)
-        return nell_indice, nota_forma([rel], "disco" if disco else "indice" if indice else "nessuna")
+        return nell_indice, nota_forma([rel], "disco" if disco else "indice" if indice else "nessuna",
+                                       rimedio_annidato(rel) if indice and rel in gitlink_ist else None)
 
     def cartella_collegata(rel):
         """#700, #699: (come la riga dice che `rel` e' un link, la nota sulla forma), con None al posto
@@ -2094,8 +2167,6 @@ def main():
             # non si stampa: e' un path del nodo (#320). L'arrivo ai clone e' quello dei file spediti,
             # senza giudicare la cartella a cui il link arriva, che dicono le righe sui suoi file
             atteso = link_a_cartella(rel)
-            if not si_raggiunge(rel):
-                continue   # non si sa: la Nota sulla cartella lo dice (#641)
             p = os.path.join(repo, rel)
             sopra = os.path.dirname(rel)
             # le cartelle sopra il link il template le spedisce vere, come `.claude/` per gli hook
@@ -2115,7 +2186,15 @@ def main():
                       % (collegata, causa, os.path.basename(rel), atteso,
                          "" if causa == "sul disco e' un symlink" else " e committa", nota))
                 problems += 1
+                # #708: la cartella collegata si dice prima di chiedere se il link dentro si raggiunge.
+                # Un `.agents` collegato a una cartella che non si attraversa usciva con la sola Nota, e
+                # il link, che `lstat` vede, si scopriva al giro dopo; `hooks/` e `.claude/` nello
+                # stesso stato dicono tutte e due le righe. La Nota resta: il link dentro non e' stato
+                # confrontato
+                si_raggiunge(rel)
                 continue
+            if not si_raggiunge(rel):
+                continue   # non si sa: la Nota sulla cartella lo dice (#641)
             norm = lambda b: (None if b is None or os.path.isabs(b)
                               else os.path.normpath(os.path.join(sopra, b)).replace(os.sep, "/"))
             giusto = norm(atteso)
@@ -2598,6 +2677,14 @@ def main():
                 # regola: un MANCA BLOCCO qui dava uscita 1 col rimedio di ricopiare un blocco che c'e'
                 continue
             print("MANCA BLOCCO  %s: %s..." % (etichetta, first))
+            problems += 1
+            sopra_link = attraverso_un_link(rel)
+            if sopra_link:
+                # #711: copiare il blocco nel file lo scriverebbe nel bersaglio del link
+                print("              si legge attraverso il link %s, che un'altra riga rifiuta: il rimedio"
+                      % (sopra_link if sopra_link == rel else sopra_link + "/"))
+                print("              passa da quella, e copiarlo qui scriverebbe nel bersaglio del link.")
+                continue
             if e_skill:
                 print("              e' il path nel TEMPLATE, non della tua istanza: la tua")
                 print("              skill e' una cartella rinominata sotto .claude/skills/.")
@@ -2619,7 +2706,6 @@ def main():
             # dichiarato ("Dalla root del kit"), non lo tocca la correzione qui sopra.
             print("                sed -n '%d,%dp' templates/%s/%s"
                   % (prima, ultima, tpl_name, rel))
-            problems += 1
 
     # 3-bis. il verso opposto: un blocco che l'istanza porta e il template no. E' cio' che resta
     #    quando il kit SPOSTA un blocco da un file a un altro: senza, la copia nuova entra (MANCA)
@@ -2932,9 +3018,13 @@ def main():
             if norm_apostrofi(norm_ws(b)) in nel_tpl:
                 continue
             first = norm_ws(NORM_CLOSE.sub("", NORM_OPEN.sub("", b)))[:70]
-            print("RESIDUO  %s:%d-%d: %s... (%s: se viene dal kit e' stato spostato o riscritto, e"
-                  " si toglie; se e' testo tuo, togli i marcatori, che dichiarano testo del kit)"
-                  % (una_riga(rel), prima, ultima, una_riga(first), perche))
+            sopra_link = attraverso_un_link(rel)   # #711: togliere il blocco scriverebbe nel bersaglio
+            print("RESIDUO  %s:%d-%d: %s... (%s%s)"
+                  % (una_riga(rel), prima, ultima, una_riga(first), perche,
+                     "; si legge attraverso il link %s, che un'altra riga rifiuta: il rimedio passa da quella"
+                     % (sopra_link if sopra_link == rel else sopra_link + "/") if sopra_link else
+                     ": se viene dal kit e' stato spostato o riscritto, e si toglie; se e' testo tuo, togli"
+                     " i marcatori, che dichiarano testo del kit"))
             problems += 1
     if cifrati:
         # «ne' i blocchi del kit»: sotto le skill la sezione 3 li salta, quindi un blocco del kit puo'
@@ -3148,11 +3238,13 @@ def main():
     # disco e' un link non si legge: il prossimo commit consegnerebbe il link (#704).
     SUL_DISCO = "sul disco e' un symlink, non una copia"   # #704
 
-    def rimedio(perche, testo):
+    def rimedio(perche, testo, rel):
         """Il rimedio fra parentesi di una riga sul file, se non e' il link sul solo disco: li' lo dice
         la nota sulla forma (rimettilo com'e' nell'indice), e ricopiare attraverso il link ne
-        sovrascriveva il bersaglio, anche una regola cifrata (gate, giro 1 del blocco #704)."""
-        return "" if perche == SUL_DISCO else " (%s)" % testo
+        sovrascriveva il bersaglio, anche una regola cifrata (gate, giro 1 del blocco #704). Ne' sotto
+        una cartella che e' un link che un'altra riga rifiuta (#711): li' il rimedio passa da quella."""
+        return "" if perche == SUL_DISCO else rimedio_sul_contenuto(rel, testo % togli_il_link(rel),
+                                                                     anche_rel=False)
 
     def _leggi(path, rel):
         e_link, nota = forma_link(rel)
@@ -3193,7 +3285,9 @@ def main():
         # #698). Il confronto qui sotto, o la Nota sul bersaglio chiuso, resta: dice che cosa c'e' su
         # questo clone
         print("DIVERGE  hooks/: %s, non una copia (i controlli si copiano identici in"
-              " una cartella hooks/ versionata, ricopiali)%s" % (hooks_causa, hooks_nota))
+              " una cartella hooks/ versionata%s)%s"
+              % (hooks_causa, "" if hooks_causa == "sul disco e' un symlink"
+                 else ", %sricopiali" % togli_il_link("hooks"), hooks_nota))
         problems += 1
     if not os.path.exists(inst_hooks) and presente(inst_hooks):
         # #650 (rilievo della rilettura): `isdir` segue il link, e una `hooks/` che e' un link a una
@@ -3211,16 +3305,82 @@ def main():
         if hooks_causa:
             pass   # un link a un file, rotto o tolto dal disco: l'ha detto il DIVERGE qui sopra, e
                    # non e' un passo 5 saltato
+        elif "hooks" in gitlink_ist and si_raggiunge("hooks"):
+            # #705: la #698 per un repo annidato, che e' una voce sola e fra le cartelle che le voci
+            # attraversano non c'e': usciva la riga del passo 5 non eseguito, che non conta
+            print("Nota: nell'indice hooks e' un repo annidato e sul disco non c'e', quindi gli hook del"
+                  " kit non sono stati confrontati: %s." % rimedio_annidato("hooks"))
+            non_eseguiti += 1
         elif "hooks" in cartelle_ist and si_raggiunge("hooks"):
             # #698: l'indice porta la cartella, quindi un clone riceve gli hook (sull'org-annex il
             # passo 5 e' stato eseguito; sul personal-tier, che quel passo non ce l'ha, li ha versionati
             # chi li usa); sul disco non c'e' (o al suo posto c'e' un file), quindi qui non si
-            # confrontano, e il prossimo `git add -A` li toglierebbe a ogni clone. Diceva il passo 5 non
-            # eseguito, che non conta: uscita 0 e una causa falsa. `git checkout` rimette la cartella
-            # anche sopra un file che ne ha preso il posto
-            print("Nota: nell'indice c'e' la cartella hooks/ e sul disco no, quindi gli hook del kit non"
-                  " sono stati confrontati: ripristinala con `git checkout -- hooks`.")
-            non_eseguiti += 1
+            # confrontano, e il prossimo `git add -A` li toglierebbe a ogni clone, salvo voci marcate
+            # skip-worktree, che git lascia stare. Diceva il passo 5 non eseguito, che non conta: uscita
+            # 0 e una causa falsa. `git checkout` rimette la cartella anche sopra un file che ne ha preso
+            # il posto, ma non in due stati, che hanno ciascuno il proprio rimedio (#709): un conflitto
+            # sotto `hooks/` («is unmerged»), che `-m` rimette insieme ai suoi marcatori salvo che un lato
+            # abbia cancellato il file (li' si risolve prima, ramo qui sotto), e le voci
+            # skip-worktree («did not match any file(s) known to git»), che sono una sparse checkout o un
+            # `update-index --skip-worktree`
+            sotto = [v for v in versionati_set if v.startswith("hooks/")]
+            tagliate = git("-C", repo, "ls-files", "-t", "-z", "--", "hooks")
+            # Esclusa dalla sparse checkout vuol dire TUTTE le voci: con una parte marcata da un pattern
+            # (`!/hooks/<file>`), `sparse-checkout add hooks` non vince su quel pattern e gira a vuoto,
+            # mentre `git checkout -- hooks` rimette le altre, e il file escluso resta fuori per scelta
+            # (rilievo di una lente: regressione rispetto alla Nota della #698). Senza sparse checkout le
+            # voci marcate a mano le rimette `--ignore-skip-worktree-bits` anche se sono solo alcune, e
+            # `git checkout -- hooks` le lascerebbe assenti (gate, giro 4)
+            voci_t = [x for x in tagliate.stdout.split(b"\0") if x] if tagliate.returncode == 0 else []
+            marcate = [x.startswith(b"S ") for x in voci_t]
+            sparse = os.fsdecode(git("-C", repo, "config", "--bool", "core.sparseCheckout").stdout).strip() == "true"
+            if any(not {b"2", b"3"} <= non_risolti_ist.get(v, {b"2", b"3"}) for v in sotto):
+                # un lato ha cancellato il file (modify/delete): `checkout -m` risponde «does not have
+                # all necessary versions» e non rimette nemmeno gli altri (rilievo di una lente). Tutti i
+                # conflitti, non quello solo: con un altro accanto `git checkout -- hooks` resta rifiutato
+                # (gate, giro 8)
+                print("Nota: nell'indice c'e' la cartella hooks/ e sul disco no, quindi gli hook del kit non"
+                      " sono stati confrontati; sotto hooks/ c'e' un conflitto in cui un lato ha cancellato"
+                      " un file, che `git checkout -m` non sa rimettere: risolvi prima tutti i conflitti sotto"
+                      " hooks/ (quello, togliendo il file o tenendolo), poi ripristinala con `git checkout --"
+                      " hooks`.")
+                non_eseguiti += 1
+            elif any(v in non_risolti_ist for v in sotto):
+                print("Nota: nell'indice c'e' la cartella hooks/ e sul disco no, quindi gli hook del kit non"
+                      " sono stati confrontati; sotto hooks/ c'e' un conflitto non risolto, e `git checkout"
+                      " -- hooks` lo rifiuta: ripristinala con `git checkout -m -- hooks`, che rimette"
+                      " anche il conflitto da risolvere.")
+                non_eseguiti += 1
+            elif sparse and marcate and all(marcate):
+                # con un file al posto della cartella `sparse-checkout add` toglie il bit e non scrive
+                # niente: esce 0 e la cartella non torna (gate, giro 1)
+                print("Nota: la cartella hooks/ e' esclusa dalla sparse checkout di questo clone, quindi gli"
+                      " hook del kit non sono stati confrontati: per confrontarli %sreincludila con"
+                      " `git sparse-checkout add hooks`."
+                      % ("togli con `rm hooks` il file che ne ha preso il posto, poi "
+                         if os.path.lexists(inst_hooks) else ""))
+                non_eseguiti += 1
+            elif not sparse and any(marcate):
+                print("Nota: nell'indice c'e' la cartella hooks/ e sul disco no, quindi gli hook del kit non"
+                      " sono stati confrontati; sotto hooks/ ci sono voci marcate skip-worktree, e `git checkout --"
+                      " hooks` non le vede: ripristinala con `git checkout --ignore-skip-worktree-bits --"
+                      " hooks`.")
+                non_eseguiti += 1
+            elif any(marcate):
+                # sparse checkout attiva e solo alcune voci marcate: un pattern che esclude un file o un
+                # bit messo a mano, e quale dei due la Nota non lo sa senza valutare i pattern. `git
+                # checkout -- hooks` rimette le altre, e la Nota dice che quelle restano fuori e come si
+                # rimettono se il bit e' a mano (gate, giro 9: prometteva il ripristino intero)
+                print("Nota: nell'indice c'e' la cartella hooks/ e sul disco no, quindi gli hook del kit non"
+                      " sono stati confrontati; sotto hooks/ alcune voci sono marcate skip-worktree, e restano"
+                      " fuori anche dopo il ripristino (se il bit non viene dalla sparse checkout le rimette"
+                      " `git checkout --ignore-skip-worktree-bits -- hooks`): ripristinala con `git checkout"
+                      " -- hooks`.")
+                non_eseguiti += 1
+            else:
+                print("Nota: nell'indice c'e' la cartella hooks/ e sul disco no, quindi gli hook del kit non"
+                      " sono stati confrontati: ripristinala con `git checkout -- hooks`.")
+                non_eseguiti += 1
         # una riga, non un elenco di MANCA: il passo 5 e' raccomandato, non obbligatorio,
         # e un elenco su ogni esecuzione sarebbe rumore permanente per chi ha scelto di
         # non attivarli. Per personal-tier nemmeno la riga: quel README non ha il passo. Ne'
@@ -3364,6 +3524,16 @@ def main():
                     print("DIVERGE  hooks/%s: non invoca %s, dove il kit tiene i suoi"
                           " controlli:" % (rel, HOOK_ENTRY))
                     print("         quello che il kit ci aggiunge o corregge non arriva qui.")
+                    sopra_link = attraverso_un_link("hooks/" + rel, anche_rel=False)
+                    if sopra_link and any(os.path.dirname(p) == inst_hooks for p in presenti):
+                        # #711 (rilievo della rilettura): aggiungere le righe o ricopiare lo slot
+                        # scriverebbe nel bersaglio del link `hooks/`, che la riga sopra rifiuta. Basta
+                        # uno slot sotto il link: con quello di `.git/hooks` accanto, le istruzioni non
+                        # dicevano quale dei due, e per l'altro tornano al giro dopo (gate, giro 6)
+                        print("         Si legge attraverso il link %s/, che un'altra riga rifiuta: il"
+                              " rimedio passa da quella." % sopra_link)
+                        problems += 1
+                        continue
                     print("         Se questo pre-commit e' tuo aggiungici le righe")
                     # Piu' righe e non una, e sono le stesse due cose che `hooks/pre-commit`
                     # del kit fa da questo giro: la guardia (un file VUOTO passa `[ -f ]` e
@@ -3426,11 +3596,11 @@ def main():
                 nota = nota or ("" if hooks_link else hooks_nota)
                 if perche:
                     print("DIVERGE  hooks/%s: %s%s%s" % (
-                        rel, perche, rimedio(perche, "i controlli si copiano identici, ricopialo"), nota))
+                        rel, perche, rimedio(perche, "i controlli si copiano identici, %sricopialo", "hooks/" + rel), nota))
                     problems += 1
                 elif atteso != trovato:
-                    print("DIVERGE  hooks/%s: contenuto diverso dal kit (i controlli si"
-                          " copiano identici, ricopialo)%s" % (rel, nota))
+                    print("DIVERGE  hooks/%s: contenuto diverso dal kit%s%s" % (rel, rimedio_sul_contenuto(
+                        "hooks/" + rel, "i controlli si copiano identici, ricopialo"), nota))
                     problems += 1
 
     # 7. gli hook di Claude Code del template: `.claude/hooks/*` byte per byte, come la
@@ -3477,7 +3647,10 @@ def main():
         # solo skill lascia la domanda a quella sulle skill collegate (#635)
         print("DIVERGE  .claude/: %s, non una copia (gli hook di Claude Code si copiano"
               " identici in una cartella .claude/hooks/ versionata, dentro una .claude/ che e' una"
-              " cartella vera: ricopiala)%s" % (claude_causa, claude_nota_c))
+              " cartella vera%s)%s"
+              % (claude_causa, "" if claude_causa == "sul disco e' un symlink"
+                 else ": %sricopiala" % togli_il_link(".claude"),
+                 claude_nota_c))
         problems += 1
     if hook_cc and hook_cc_causa and not dentro_tace:
         # #661: la regola della sezione 6 sulla cartella `hooks/` (#656), con la stessa ragione; su un
@@ -3492,8 +3665,10 @@ def main():
         # rotto che l'indice non porta resta un'assenza, che la sezione 1 dice MANCA file per file,
         # e uno che porta, o che sul solo disco sostituisce la cartella dell'indice, no (#700)
         print("DIVERGE  .claude/hooks/: %s, non una copia (gli hook di Claude Code si"
-              " copiano identici in una cartella .claude/hooks/ versionata, ricopiali)%s"
-              % (hook_cc_causa, hook_cc_nota_c))
+              " copiano identici in una cartella .claude/hooks/ versionata%s)%s"
+              % (hook_cc_causa, "" if hook_cc_causa == "sul disco e' un symlink"
+                 else ", %sricopiali" % togli_il_link(".claude/hooks"),
+                 hook_cc_nota_c))
         problems += 1
     for rel in hook_cc:
         src, dst = os.path.join(tpl, rel), os.path.join(repo, rel)
@@ -3518,11 +3693,11 @@ def main():
             # forma che il prossimo commit consegnerebbe, e la dice la nota (gate, giro 3)
             print("DIVERGE  %s: %s%s%s%s" % (
                 rel, perche, "" if perche == SUL_DISCO else ", e Claude Code non lo eseguirebbe",
-                rimedio(perche, "gli hook si copiano identici, ricopialo"), nota))
+                rimedio(perche, "gli hook si copiano identici, %sricopialo", rel), nota))
             problems += 1
         elif atteso != trovato:
-            print("DIVERGE  %s: contenuto diverso dal kit (gli hook si copiano identici,"
-                  " ricopialo)%s" % (rel, nota))
+            print("DIVERGE  %s: contenuto diverso dal kit%s%s"
+                  % (rel, rimedio_sul_contenuto(rel, "gli hook si copiano identici, ricopialo"), nota))
             problems += 1
     settings_rel = ".claude/settings.json"
     # Il template si valida anche quando l'istanza il settings non ce l'ha: dentro la condizione sulla
@@ -3649,19 +3824,18 @@ def main():
                 trovate = [v for v in presenti
                            if v[0] == evento and v[2] == comando and copre(v[1], matcher)]
                 if not trovate:
-                    print("DIVERGE  %s: manca la voce che registra il hook %s%s -> %s (aggiungila"
-                          " accanto alle tue)" % (settings_rel, evento,
-                                                  " su %s" % matcher if matcher else "", comando))
+                    print("DIVERGE  %s: manca la voce che registra il hook %s%s -> %s%s"
+                          % (settings_rel, evento, " su %s" % matcher if matcher else "", comando,
+                             rimedio_sul_contenuto(settings_rel, "aggiungila accanto alle tue")))
                     problems += 1
                 elif on_failure and not any(v[3] == on_failure for v in trovate):
                     # `onFailure: block` e' cio' che rende il controllo fail-closed: una copia
                     # che lo toglie registra lo stesso comando e lascia passare quando lo script
                     # non parte (rilievo del gate sul giro 1 del blocco #568)
                     print("DIVERGE  %s: la voce che registra il hook %s%s -> %s non porta"
-                          " onFailure: %s, quindi se lo script non parte la scrittura passa"
-                          " (rimettilo)" % (settings_rel, evento,
-                                           " su %s" % matcher if matcher else "", comando,
-                                           on_failure))
+                          " onFailure: %s, quindi se lo script non parte la scrittura passa%s"
+                          % (settings_rel, evento, " su %s" % matcher if matcher else "", comando,
+                             on_failure, rimedio_sul_contenuto(settings_rel, "rimettilo")))
                     problems += 1
 
     # 8. le regole con `paths:`. La sezione 3 ne confronta il blocco, ma il frontmatter deve
@@ -3704,8 +3878,9 @@ def main():
             # usciva con la sola Nota sul cifrato, che non conta: il prossimo commit consegnava il link
             # (rilievo della rilettura)
             _, perche, nota = _leggi(dst, rel)
-            print("DIVERGE  %s: %s, e quindi non e' una regola che il kit puo' confrontare"
-                  " (ricopiala dal template)%s" % (rel, perche, nota))
+            print("DIVERGE  %s: %s, e quindi non e' una regola che il kit puo' confrontare%s%s"
+                  % (rel, perche, rimedio_sul_contenuto(rel, "%sricopiala dal template" % togli_il_link(rel),
+                                                         anche_rel=False), nota))
             problems += 1
             continue
         cifrato = e_cifrato(repo, dst)
@@ -3734,21 +3909,23 @@ def main():
                 perche = "non decodifica come UTF-8"
         if perche:
             print("DIVERGE  %s: %s, e quindi non e' una regola che il kit puo' confrontare%s%s"
-                  % (rel, perche, rimedio(perche, "ricopiala dal template"), nota))
+                  % (rel, perche, rimedio(perche, "%sricopiala dal template", rel), nota))
             problems += 1
             continue
         presenti = paths_di_regola(trovato)
         if presenti is None:
             print("DIVERGE  %s: il frontmatter non dichiara `paths:` in una forma che questo"
                   " controllo sa leggere: senza `paths:` la regola si carica a ogni sessione, e con"
-                  " un frontmatter riscritto puo' caricarsi altrove. Rimettilo come nel template,"
-                  " `paths` come unica chiave: %s%s" % (rel, ", ".join(attesi), nota))
+                  " un frontmatter riscritto puo' caricarsi altrove%s%s"
+                  % (rel, rimedio_sul_contenuto(rel, "rimettilo come nel template, `paths` come unica"
+                                                " chiave: %s" % ", ".join(attesi)), nota))
             problems += 1
             continue
         mancanti = [p for p in attesi if not any(copre_pattern(x, p) for x in presenti)]
         if mancanti:
             print("DIVERGE  %s: `paths:` non copre piu' %s, quindi la regola non si carica su quei"
-                  " file (rimettilo, puoi aggiungerne altri)%s" % (rel, ", ".join(mancanti), nota))
+                  " file%s%s" % (rel, ", ".join(mancanti),
+                                 rimedio_sul_contenuto(rel, "rimettilo, puoi aggiungerne altri"), nota))
             problems += 1
 
     # Prima del riepilogo, perche' conti (#605): il kit che sta girando non porta il proprio
