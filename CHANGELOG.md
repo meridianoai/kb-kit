@@ -14,6 +14,58 @@ come si verifica di essere arrivati.
 **Questo file parte dal primo rilascio di questo repository**, e non è una perdita: quello che è
 successo prima è già dentro i file che hai in mano. Le versioni sono quelle di `.kb-kit-source`,
 non le date di lavorazione del kit.
+## 2026-11-21 (centocinquantaseiesimo giro: i rimedi che `template-check` stampava in uno stato di git di bordo, sbagliati, rifiutati o in tondo)
+### Che cosa risponde `template-check` su una cartella esclusa dalla sparse checkout, su un repo annidato non inizializzato e su un file il cui posto è occupato
+
+**ISTANZE (manuale)**: non c'è niente da ricopiare, cambia che cosa lo strumento risponde. Un repo che
+ieri usciva 1 può uscire 3, per i primi due casi qui sotto; negli altri l'uscita resta quella e cambia
+il rimedio, che adesso si esegue.
+
+- **Un file spedito che il tuo clone esclude dalla sparse checkout**, o che l'indice marca
+  skip-worktree a mano, usciva `MANCA`, e per il link `.agents/skills` il rimedio era un `git
+  checkout` che git rifiuta. Il file è nell'indice e un clone lo riceve: adesso esce una `Nota` per
+  cartella di primo livello, che conta (uscita 3), col comando che lo rimette sul disco per
+  confrontarlo: `git sparse-checkout add` con le cartelle in modalità cone, coi path preceduti da `/`
+  in modalità no-cone, `git checkout --ignore-skip-worktree-bits --` coi path se la sparse checkout
+  non è attiva. Vale anche per un file solo di `hooks/`, per lo slot, per il profilo e per la skill
+  rinominati, quest'ultima quando nessun'altra skill è sul disco: accanto a un'altra skill escono
+  ancora dei `MANCA BLOCCO`, ed è un difetto aperto.
+- **`hooks` versionata come repo annidato, con la cartella vuota sul disco** (un clone fatto senza
+  `--recurse-submodules`) usciva con un `MANCA` per ogni hook, come se andassero ricopiati lì dentro.
+  Adesso esce una `Nota` sola, che conta, col rimedio del repo annidato: `git submodule update --init
+  --checkout -- hooks` se `.gitmodules` lo dichiara. Se il repo annidato è in conflitto nell'indice,
+  dopo un merge, la `Nota` chiede prima di risolvere il conflitto: lì `git submodule update` risponde
+  «Skipping unmerged submodule» ed esce 0 senza rimettere niente.
+- **Un `.gitmodules` sul disco che non si legge o non dichiara `hooks`** (un link rotto, una
+  cartella, un file vuoto), con l'indice che lo dichiara: il rimedio diceva che il contenuto del repo
+  annidato non arriva da questo repo. Arriva: adesso dice di rimettere `.gitmodules` con `git
+  checkout -- .gitmodules`, poi `git submodule update`. Se sul disco `.gitmodules` è una cartella con
+  dei file dentro, la riga dice prima di spostarla fuori dal repo, perché quel `git checkout` la
+  toglierebbe con tutto ciò che contiene. Se invece il `.gitmodules`
+  che verrebbe sostituito porta qualcosa (sul disco un file con del contenuto, o uno qualunque
+  nell'indice, dove è uno stato in staging), la riga dice di rimettere la sola sezione di `hooks`, che
+  mostra `git show :.gitmodules`, perché il `checkout` cambierebbe anche il resto; se la sezione viene
+  dall'ultimo commit, dice anche di metterla in staging con `git add .gitmodules`, salvo che anche
+  l'indice porti un suo `.gitmodules`: lì l'unione è a mano, e la riga dice di rimettere la sezione in
+  tutti e due senza un comando che sovrascriva. Un `.gitmodules`
+  tolto anche dall'indice si rimette dall'ultimo commit, e la riga dice perché: finché `hooks` è
+  nell'indice, un commit senza `.gitmodules` lascia chi clona senza il suo indirizzo.
+- **Un file spedito a cui si arriva attraverso un link che c'è solo sul disco**, con un file regolare
+  al suo posto nell'indice, usciva `MANCA` col rimedio `git add -f`, che git rifiuta («beyond a
+  symbolic link»). Adesso la riga dice perché, e il rimedio è la forma del pezzo collegato: un link
+  relativo dentro l'istanza si mette in staging con `git add`, uno assoluto non è giusto nemmeno lui,
+  e per uno che arriva fuori dall'istanza la riga non sceglie, perché se un file spedito possa
+  arrivare da fuori è una domanda ancora aperta. Sotto `.claude/hooks/` quel `MANCA` non esce più,
+  perché la riga sulla cartella collegata lo dice già.
+- **Lo slot `hooks/pre-commit`, un hook o una regola che sul disco sono una cartella** ricevevano il
+  rimedio di ricopiare il file, e con `cp` il file finiva dentro la cartella. Adesso il rimedio
+  comincia togliendo la cartella: con `rmdir` se è vuota; se contiene dei file la riga dice di
+  spostarla fuori dal repo, e non stampa nessun comando che li cancelli.
+- **Su un clone con `core.symlinks=false`**, un file che nell'indice è un link (un hook, lo slot, una
+  regola, un `.gitattributes`) riceveva il rimedio di ricopiarlo: git conserva il link anche dopo il
+  `git add`, e la riga restava identica. Adesso il rimedio comincia togliendolo dall'indice con `git
+  rm --cached -f`, e finisce rimettendo nell'indice il file ricopiato con `git add`.
+
 ## 2026-11-21 (centocinquantacinquesimo giro: i link che `template-check` non vedeva, sullo slot, sui dotfile di git e sul solo disco)
 ### Che cosa risponde `template-check` su uno slot collegato, su un dotfile di git collegato e su un file collegato sul solo disco
 
