@@ -14,6 +14,62 @@ come si verifica di essere arrivati.
 **Questo file parte dal primo rilascio di questo repository**, e non è una perdita: quello che è
 successo prima è già dentro i file che hai in mano. Le versioni sono quelle di `.kb-kit-source`,
 non le date di lavorazione del kit.
+## 2026-11-04 (centocinquantesimo giro: `template-check` chiede all'indice anche se un file è un link, e guarda il link `.agents/skills`)
+### Che cosa risponde `template-check` su un link
+
+**ISTANZE (manuale)**: non c'è niente da ricopiare, cambia che cosa lo strumento risponde. Un repo
+che ieri usciva 0 può uscire 1, per uno dei primi due casi qui sotto; uno che usciva 3 per una
+cartella sotto un repo annidato che non risponde può uscire 1; uno che usciva 1 per un link sul
+disco che non hai ancora messo in staging può uscire 0, o 3 se è `hooks/` collegata a un file; uno
+che usciva 0 può uscire 3 se la cartella `.agents/` non si attraversa, o se nell'indice `hooks` è
+un file e sul disco una cartella.
+
+- **Il link `.agents/skills`**, che il template spedisce verso `../.claude/skills` perché gli agenti
+  che seguono lo standard aperto trovino le skill, non lo guardava nessuno: tolto, collegato
+  altrove, sostituito da una cartella, l'uscita era 0. Adesso un link a una cartella che il template
+  spedisce si confronta come link. Se sul disco non c'è esce `MANCA .agents/skills`, col comando che
+  lo ricrea, o che lo ripristina se l'hai tolto solo dal disco e nell'indice di git ha il bersaglio
+  giusto. Se nell'indice è una cartella o un file esce `DIVERGE`, e così se è un link a un
+  altro bersaglio; e se nell'indice è giusto ma sul disco l'hai cambiato senza `git add`, esce
+  `DIVERGE` con la riga che dice di rimetterlo com'è nell'indice, perché il prossimo `git add` lo
+  consegnerebbe così. Il bersaglio si confronta col testo del template, normalizzato rispetto alla
+  cartella del link, quindi `../.claude/skills/` va bene come `../.claude/skills`; se git non legge il
+  bersaglio che l'indice porta, esce una `Nota` che conta. Un link con un
+  percorso assoluto, o uno che esce dalla cartella del tuo repo, esce `DIVERGE` senza stampare il
+  percorso, che è un percorso della tua macchina. Il template spedisce `.agents/` come cartella vera:
+  se è un link esce `DIVERGE .agents/`, una riga sola, perché sposta la cartella da cui il bersaglio
+  si legge. Un repo annidato che versiona il link lo consegna lui, e lì forma e bersaglio si leggono
+  dal disco, come per ogni pezzo che versiona un repo annidato: l'indice che lo strumento legge è
+  quello del tuo repo. Un pezzo della strada del link che git non versiona esce
+  `MANCA` col rimedio di aggiungere quel pezzo. Se manca la cartella a cui il link porta, lo dicono le
+  righe sulle skill, una volta sola. Che il template spedisca un link lo dice l'indice del kit,
+  quindi il controllo c'è anche su un clone del kit senza link simbolici, e un clone del kit di cui git
+  non legge quel link si rifiuta, con uscita 2, come una copia del kit rotta. Su un clone Windows senza `core.symlinks` il link arriva come
+  file di testo, ma nell'indice resta un link, e lo strumento non lo segnala: lì vale ancora la nota
+  sui symlink della guida di onboarding.
+- **Una regola, un hook di Claude Code o un hook del kit che nell'indice di git è un link**, e che
+  sul disco hai sostituito con una copia senza `git add`, usciva 0, e il prossimo commit consegnava
+  ai clone proprio il link che lo strumento rifiuta. Adesso esce `DIVERGE ...: nell'indice e' un
+  symlink, non una copia`, e la riga dice che la forma giusta è quella del disco, da mettere in
+  staging, o che non lo è nessuna delle due, se sul disco al posto di un file c'è una cartella o il
+  contrario. Lo stesso per le cartelle `hooks/`, `.claude/hooks/` e `.claude/`, e per una regola
+  dichiarata cifrata, che sul disco porta l'intestazione di git-crypt; dentro un repo annidato la
+  forma resta quella del disco, perché l'indice che lo strumento legge è quello del tuo repo. Il
+  rovescio: un file regolare
+  nell'indice che sul disco hai sostituito con un link non esce più «symlink, non una copia», perché
+  un clone riceve il file; il contenuto si confronta comunque sul disco, attraverso il link, e se
+  una riga lo giudica dice che la forma giusta è quella dell'indice, da rimettere sul disco. Se il
+  contenuto è uguale non esce nessuna riga. Una `hooks/` che nell'indice è una cartella e sul disco
+  un link a un file esce con una `Nota` che conta: un clone riceve la cartella, ma qui gli hook non
+  si possono confrontare; e lo stesso se nell'indice `hooks` è un file e sul disco una cartella. Su un
+  clone con `core.symlinks` spento un link dell'indice è un file sul
+  disco per costruzione, e la riga non propone di metterlo in staging.
+- **Di due cartelle da cui la strada di un file risale con `..`**, la prima sotto un repo annidato
+  che non risponde e la seconda certamente vuota, si diceva la prima, con la `Nota` sul repo
+  (uscita 3); adesso esce il `MANCA` sulla seconda (uscita 1).
+- **La frase sulla forma diversa fra indice e disco** con due o più pezzi diceva «sono diversa»:
+  adesso «sono diverse», e nomina anche il caso di una cartella.
+
 ## 2026-11-04 (centoquarantanovesimo giro: come `template-check` giudica la strada di un file spedito: la forma dall'indice, una catena di link, un link assoluto, una cartella col nome di un profilo)
 ### Che cosa risponde `template-check` sulla strada di un file spedito, e sul profilo
 
