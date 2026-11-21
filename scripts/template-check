@@ -35,7 +35,9 @@ Cosa verifica:
            un percorso assoluto il cui bersaglio sta dentro l'istanza, o uno relativo che per
            arrivarci esce dalla cartella dell'istanza e ci rientra per nome, col rimedio di renderlo
            relativo dentro l'istanza, perche' su un clone in un'altra cartella punta a questa
-           macchina (#674); uno verso fuori resta com'e'. Lo e' anche una cartella dell'istanza da
+           macchina (#674); uno verso fuori resta com'e', anche con un percorso assoluto che passa per
+           l'istanza e ne esce con `..`: passarci non e' rientrarci (#714), mentre uno relativo che passa
+           per la cartella dell'istanza col suo nome ci rientra, perche' dipende da quel nome. Lo e' anche una cartella dell'istanza da
            cui la strada risale con `..` e sotto cui git non versiona niente (il repo annidato che
            la contiene, se c'e'; se non risponde, la sua Nota): su un clone non c'e'.
            Un pezzo che git non versiona si dice prima di un link che punta a questa macchina. La forma di ogni pezzo che l'indice dell'istanza
@@ -43,10 +45,15 @@ Cosa verifica:
            voci attraversano e' una cartella, perche' un clone riceve cio' che il prossimo commit
            prende dall'indice: un cambio fra link e file, o un link riorientato, non ancora in
            staging si giudica per come sta nell'indice, e il MANCA lo nomina (#680); un pezzo che
-           versiona un repo annidato ha la forma che ha sul disco. Un link a una cartella che il
+           versiona un repo annidato ha la forma che ha sul disco. Se sul disco un pezzo ha un'altra
+           forma, si giudica anche la strada del disco, cioe' cio' che il prossimo commit prenderebbe:
+           se da li' il file non arriva (un link sul solo disco a un bersaglio ignorato) e' MANCA gia'
+           adesso, col rimedio di rimettere la forma dell'indice (#713). Un link a una cartella che il
            template spedisce (`.agents/skills`) e' MANCA se non c'e' sul disco, o se la sua strada non
            arriva ai clone, come per un file (#683)
-  DIVERGE  una riga normativa dei dotfile del template assente nell'istanza; oppure una
+  DIVERGE  una riga normativa dei dotfile del template assente nell'istanza, o un `.gitattributes`
+           o un `.gitignore` che e' un link, nell'indice o sul solo disco: git non lo segue, e le sue
+           righe non valgono (#715); oppure una
            copia byte per byte (`hooks/`, `.claude/hooks/`) diversa dal kit, o un link al posto
            della copia, di un file (anche di una regola sotto `.claude/rules/`), di una delle due
            cartelle intere, di `.claude/rules/` intera (#706) o di `.claude/` che le contiene, dove
@@ -118,7 +125,9 @@ la prima delle due classi che il kit spedisce **byte per byte** (nessun placehol
 istanziazione), quindi li' il confronto e' l'uguaglianza esatta del file. Non vale per
 `pre-commit`, che e' lo slot: git ne tiene uno per evento e l'istanza puo' averne gia' uno
 suo, quindi li' si verifica che i controlli del kit vengano **invocati**, non che il file
-sia identico. Un'istanza senza `hooks/`, ne' sul disco ne' nell'indice di git, non ha eseguito il
+sia identico; ma lo slot in `hooks/` che e' un link, nell'indice o sul solo disco, e' un DIVERGE come
+gli altri file della cartella, qualunque cosa invochi il bersaglio: a un clone arriva il solo path
+(#712). Un'istanza senza `hooks/`, ne' sul disco ne' nell'indice di git, non ha eseguito il
 passo 5 del README, che e' raccomandato e non obbligatorio: una riga, non un elenco, e non conta
 come divergenza. Con la cartella nell'indice e non sul disco il passo 5 e' stato eseguito, e a non
 esserci e' il confronto: lo dice una `Nota` che conta (#698), anche per una `hooks` versionata come
@@ -1560,7 +1569,7 @@ def bersaglio_nell_indice(repo, sha):
     return _BERSAGLI_INDICE[chiave]
 
 
-def non_versionato(repo, rel, versionati, link_indice, cartelle_indice, cartella=False):
+def non_versionato(repo, rel, versionati, link_indice, cartelle_indice, cartella=False, disco=False):
     """#668: il primo pezzo della strada verso `rel` che nessun repo traccia, come (path relativo
     all'istanza, specie, False, [], forma), o (..., None, [repo che non risponde], forma) se non si sa,
     o None se arriva ai clone. Tre ritorni non dicono un file non versionato: (link, «assoluto» o
@@ -1601,7 +1610,12 @@ def non_versionato(repo, rel, versionati, link_indice, cartelle_indice, cartella
     lo consegna (o no) il repo in cui vive, come per i residui delle skill collegate fuori, e un link
     assoluto verso fuori resta com'e': e' la forma con cui una function repo collega la skill
     dell'umbrella. La forma dall'indice vale per l'indice dell'istanza: un pezzo che versiona un repo
-    annidato ha la forma che ha sul disco."""
+    annidato ha la forma che ha sul disco.
+
+    Con `disco` la strada e' quella del disco anche dove l'indice porta un'altra forma (#713): cio' che il
+    prossimo commit consegnerebbe se prendesse il disco. Un pezzo che l'indice porta, in qualunque forma,
+    quel commit lo consegna con la forma del disco, e non si chiede se lo traccia; `forma` resta quella
+    dell'indice contro il disco, perche' il rimedio la nomini."""
     radice = os.path.realpath(repo)
     dentro = lambda r: not (r == os.pardir or r.startswith(os.pardir + "/"))
     voci, forma = [], []   # voci: [path reale del pezzo, specie, None, «assoluto» o «esce»]
@@ -1623,6 +1637,8 @@ def non_versionato(repo, rel, versionati, link_indice, cartelle_indice, cartella
         if parte is None:   # finito il bersaglio del link `ultimo`
             aperti.remove(ultimo)
             voce, assoluto, stato = ultimo
+            if stato[0] and dentro(os.path.relpath(cur, radice).replace(os.sep, "/")):
+                stato[1] = True   # uscito, e il suo bersaglio finisce dentro l'istanza
             if stato[1]:   # uscito e rientrato
                 voci[voce][2] = "assoluto" if assoluto else "esce"
             continue
@@ -1662,6 +1678,8 @@ def non_versionato(repo, rel, versionati, link_indice, cartelle_indice, cartella
                 bersaglio = sul_disco   # fuori dall'indice dell'istanza, o un blob che git non legge
             elif bersaglio != sul_disco:
                 forma.append(r)
+            if disco:
+                bersaglio = sul_disco
             if bersaglio is None:
                 cur = p
                 if ultimo:
@@ -1675,16 +1693,29 @@ def non_versionato(repo, rel, versionati, link_indice, cartelle_indice, cartella
                     break   # un ciclo, o una catena troppo lunga: lo si dice dopo i pezzi non versionati
                 voci.append([p, "file" if ultimo else "link", None])
                 collegato = collegato or ultimo
+                # #714: un link che uscito dall'istanza ne segue un altro dentro di lei ci e' rientrato,
+                # anche se poi la catena prosegue fuori: dove arriva dipende da questa istanza
+                if dentro(r):
+                    for aperto in aperti:
+                        if aperto[2][0]:
+                            aperto[2][1] = True
                 if os.path.isabs(bersaglio):
                     cur = os.path.abspath(os.sep)
                 aperto = (len(voci) - 1, os.path.isabs(bersaglio), [False, False])
                 aperti.append(aperto)
                 coda = [(x, False) for x in bersaglio.split("/")] + [(None, aperto)] + coda
+        # #714: per un link con un percorso assoluto passare per l'istanza non e' rientrarci. `<istanza>/../x`
+        # o `<istanza>/sub/../../x` ci entravano per un passo, e il link usciva «il bersaglio sta dentro
+        # l'istanza» con il bersaglio fuori: il rientro lo decidono un link seguito dentro l'istanza (sopra)
+        # o un bersaglio che finisce dentro (alla chiusura), e il resto e' quello di ogni link assoluto verso
+        # fuori. Un link relativo che passa per la cartella dell'istanza col suo nome invece rientra: su un
+        # clone in una cartella con un altro nome quel passo non c'e', e il link e' rotto (lente del primo
+        # giro: `../inst/../fuori/t` usciva 0)
         fuori = not dentro(os.path.relpath(cur, radice).replace(os.sep, "/"))
         for aperto in aperti:
             if fuori:
                 aperto[2][0] = True
-            elif aperto[2][0]:
+            elif aperto[2][0] and not aperto[1]:
                 aperto[2][1] = True
     ciclo = salti > MAX_LINK
     if collegato and not ciclo:
@@ -1694,6 +1725,12 @@ def non_versionato(repo, rel, versionati, link_indice, cartelle_indice, cartella
         r = os.path.relpath(reale, radice).replace(os.sep, "/")
         if not dentro(r):
             continue   # fuori dall'istanza: non e' questa a consegnarlo
+        if disco and (r in versionati or r in cartelle_indice):
+            # il commit che prende il disco lo consegna, con la forma del disco (#713): non si chiede chi lo
+            # traccia, ma un link sul disco che punta a questa macchina resta tale (gate, giro 1)
+            if esce and radicato is None:
+                radicato = (r, esce, True, [], forma)
+            continue
         muti = []
         traccia = repo_che_traccia(repo, reale, versionati, muti)
         if not traccia:
@@ -1876,6 +1913,10 @@ def main():
     # cifra, come per una cartella che non si attraversa (#641), invece di una per file. Lo stesso un
     # repo che non risponde (rilievo della rilettura: una `.claude` con un `.git` rotto ne dava sette)
     link_non_versionati, repo_muti = {}, {}
+    # #713: i file spediti che arrivano ai clone dalla forma dell'indice e non da quella del disco, per i
+    # pezzi della strada la cui forma cambia fra i due: (pezzi) -> [(file, pezzo che non arriva, specie)]
+    dal_solo_indice = {}
+    colpevoli_d = {}   # il pezzo che non arriva -> la chiave della sua riga: una causa, una riga (lente C)
     link_assoluti = {}   # #674: un link che punta a questa macchina, (link, specie) -> i file sulla strada
     di_una_skill = set()   # i file che il controllo delle skill passa a `arriva_ai_clone` (#673)
     mancanti_detti = set()   # i file non versionati gia' detti MANCA, col loro path reale
@@ -1904,6 +1945,10 @@ def main():
             return True
         # nell'indice, sul solo disco o non versionata: la riga su `.claude/rules/` esce in tutti e tre
         if spedisce_regole and rel.startswith(".claude/rules/") and cartella_collegata(".claude/rules")[0]:
+            return True
+        # #715: un `.gitattributes` o un `.gitignore` che e' un link, nell'indice o sul disco, lo rifiuta la
+        # sezione 2, e il MANCA mandava a versionare il bersaglio del link (lente del primo giro)
+        if os.path.basename(rel) in DOTFILES and (link(rel) or os.path.islink(os.path.join(repo, rel))):
             return True
         return rel.startswith((".claude/hooks/", ".claude/rules/")) and link(rel)
 
@@ -1937,7 +1982,10 @@ def main():
                     or x == ".claude" and causa and (spedisce_hook_cc or causa == "sul disco e' un symlink")
                     or x == ".claude/hooks" and causa and spedisce_hook_cc
                     or x == ".claude/rules" and causa and spedisce_regole
-                    or k == len(pezzi) and x.startswith(".claude/rules/")):
+                    or k == len(pezzi) and x.startswith(".claude/rules/")
+                    # il link sul solo disco che la riga della strada del disco rifiuta (#713, lente del
+                    # primo giro): copiare un blocco attraverso di lui scriveva nel suo bersaglio
+                    or any(x in v[0] for v in dal_solo_indice.values())):
                 return x
         return None
 
@@ -1992,10 +2040,21 @@ def main():
         # `-z`: chiave e valore separati da un a capo, voci da un NUL. Separarli sullo spazio leggeva male
         # un submodule col nome che ne contiene uno (`submodule.kit hooks.path`), e il rimedio diceva che
         # il contenuto non arriva da questo repo (rilievo di una lente)
-        dich = git("-C", repo, "config", "-z", "-f", ".gitmodules", "--get-regexp", r"^submodule\..*\.path$")
+        # #719: `.gitmodules` si legge da dove lo legge git: il disco se c'e', se no l'indice, se no HEAD.
+        # Col solo disco, un `.gitmodules` tolto dal disco e ancora nell'indice dava il ramo «non
+        # dichiarato», con una causa falsa, mentre `git submodule update` lo rimette
+        fonte = (("-f", ".gitmodules") if os.path.lexists(os.path.join(repo, ".gitmodules")) else
+                 ("--blob", ":.gitmodules") if git("-C", repo, "cat-file", "-e", ":.gitmodules").returncode == 0
+                 else ("--blob", "HEAD:.gitmodules"))
+        dich = git("-C", repo, "config", "-z", *fonte, "--get-regexp", r"^submodule\..*\.path$")
         if dich.returncode == 0 and any(r.partition(b"\n")[2] == os.fsencode(rel)
                                         for r in dich.stdout.split(b"\0")):
-            return prima + "rimettilo con `git submodule update --init --checkout -- %s`" % shlex.quote(rel)
+            # `.gitmodules` tolto dal disco si rimette prima: senza, il submodule torna e il prossimo commit
+            # toglie `.gitmodules` ai clone, dove `git submodule update` esce «No url found» (lente del
+            # secondo giro)
+            gm = ("" if fonte[0] == "-f" else "rimetti .gitmodules con `git checkout %s-- .gitmodules`, poi "
+                  % ("" if fonte[1] == ":.gitmodules" else "HEAD "))
+            return prima + gm + "rimettilo con `git submodule update --init --checkout -- %s`" % shlex.quote(rel)
         return prima + ("rimetti al suo posto il repo annidato (`git checkout` ne ricrea solo la cartella, vuota,"
                 " perche' il suo contenuto non arriva da questo repo)")
 
@@ -2066,6 +2125,13 @@ def main():
             return "sul disco e' un symlink", nota
         return None, nota
 
+    def rimedio_in_coda(rel, causa):
+        """#719: True se il rimedio di una riga su una cartella collegata lo porta la nota in coda, cioe'
+        se il link e' sul solo disco e l'indice porta la cartella (o un repo annidato): li' la nota dice di
+        rimetterla com'e' nell'indice. Con un file nell'indice la nota dice che non e' giusta nessuna
+        delle due forme e un rimedio non lo porta, e togliere quello della riga la lasciava senza"""
+        return causa == "sul disco e' un symlink" and (rel in cartelle_ist or rel in gitlink_ist)
+
     def arriva_ai_clone(rel, di=None, avanzo=None, cartella=False):
         """#668: se `rel`, che c'e', git non lo versiona, lo dice MANCA, che conta. `di` dice di che
         cosa e' parte, e `avanzo` che cosa togliere se e' un avanzo: per la skill e il profilo, che
@@ -2075,6 +2141,31 @@ def main():
             return   # git non risponde: lo dice la Nota della sezione 4; o non ci si arriva (#641)
         nv = non_versionato(repo, rel, versionati_set, link_ist, cartelle_ist, cartella)
         if nv is None:
+            # #713: arriva dalla forma dell'indice. Se sul disco un pezzo della strada ha un'altra forma,
+            # si giudica anche quella: e' cio' che il prossimo `git add -A` consegna, e un link sul solo
+            # disco a un bersaglio ignorato usciva 0 fino al commit che toglieva il file ai clone
+            nvd = non_versionato(repo, rel, versionati_set, link_ist, cartelle_ist, cartella, disco=True)
+            # un pezzo che un'altra riga rifiuta gia' come link (un dotfile di git, un file sotto
+            # `.claude/rules/` o `.claude/hooks/`) lo dice quella, col rimedio di rimettere la forma
+            # dell'indice: qui era una seconda riga, e la sua alternativa (versionare il bersaglio)
+            # portava al link che quella rifiuta (lente del primo giro)
+            if (nvd is None or not nvd[4]
+                    or any(link_rifiutato(f) or os.path.basename(f) in DOTFILES for f in nvd[4])):
+                return
+            if nvd[2] is None:
+                # un repo sulla strada del disco non risponde: non si sa, e lo dice la Nota dei repo che non
+                # rispondono, come sulla strada dell'indice (lente del secondo giro: usciva 0 in silenzio)
+                muto = os.path.relpath(nvd[3][0], os.path.realpath(repo)) if nvd[3] else "?"
+                if muto == os.pardir or muto.startswith(os.pardir + os.sep):
+                    muto = None
+                repo_muti.setdefault(muto and muto.replace(os.sep, "/"), []).append(rel)
+                return
+            # lo stesso pezzo che non arriva, raggiunto da piu' link, e' una causa sola: si aggiunge alla
+            # riga che lo nomina gia', come `mancanti_detti` sulla strada dell'indice (lente del secondo giro)
+            chiave = colpevoli_d.setdefault(nvd[0], tuple(dict.fromkeys(nvd[4])))
+            dal_solo_indice.setdefault(chiave, ([], []))
+            dal_solo_indice[chiave][0].extend(f for f in nvd[4] if f not in dal_solo_indice[chiave][0])
+            dal_solo_indice[chiave][1].append((rel, nvd[0], nvd[1]))
             return
         r, specie, traccia, muti, forma = nv
         # un pezzo della strada che sul disco e' un link e nell'indice no, dove un link lo rifiutano le
@@ -2182,9 +2273,9 @@ def main():
                 causa, nota = cartella_collegata(collegata)
                 # sul solo disco non c'e' niente da committare: la cartella e' gia' nell'indice
                 print("DIVERGE  %s/: %s, non una cartella, e il template spedisce una cartella"
-                      " con dentro il link %s a %s (rimettila come cartella%s)%s"
-                      % (collegata, causa, os.path.basename(rel), atteso,
-                         "" if causa == "sul disco e' un symlink" else " e committa", nota))
+                      " con dentro il link %s a %s (%srimettila come cartella%s)%s"
+                      % (collegata, causa, os.path.basename(rel), atteso, togli_il_link(collegata),
+                         "" if rimedio_in_coda(collegata, causa) else " e committa", nota))
                 problems += 1
                 # #708: la cartella collegata si dice prima di chiedere se il link dentro si raggiunge.
                 # Un `.agents` collegato a una cartella che non si attraversa usciva con la sola Nota, e
@@ -2326,6 +2417,8 @@ def main():
                 continue   # None: la cartella non si apre, e lo dice la sezione 3-bis (#636)
         if not si_raggiunge(rel):
             continue   # non si sa se manchi: la Nota sulla cartella lo dice (#641)
+        if os.path.basename(rel) in DOTFILES and (os.path.islink(target) or rel in link_ist):
+            continue   # #715: un `.gitattributes` o un `.gitignore` che e' un link, anche rotto, lo dice la sezione 2
         print("MANCA    %s%s" % (rel, " (c'e' ma e' una cartella, non un profilo)" if profilo_cartella
                                  else " (c'e' ma non e' un file regolare: Claude Code non carica la"
                                       " skill)" if presente(target) else ""))
@@ -2350,6 +2443,15 @@ def main():
         # che dall'indice prende la forma (#680)
         arriva = None in esiti.values() or any(
             non_versionato(repo, f, versionati_set, link_ist, cartelle_ist) is None for f in solo_indice)
+        if profili and arriva:
+            # #713 (lente del secondo giro): arriva dall'indice, ma se nessuno di quelli sul disco arriva
+            # anche dalla strada del disco il prossimo commit che la prende toglie il profilo ai clone, e
+            # usciva 0: lo giudica `arriva_ai_clone`, che per un file che arriva dall'indice guarda il disco
+            dall_indice = [f for f in profili if esiti[f] is None]
+            if dall_indice and not any(non_versionato(repo, f, versionati_set, link_ist, cartelle_ist, disco=True)
+                                       is None for f in profili):
+                for f in dall_indice:
+                    arriva_ai_clone(f)
         if profili and not arriva:
             # nessuno arriva: se di uno non si sa, puo' essere lui il profilo, e lo dice la Nota sul
             # repo che non risponde; altrimenti MANCA per ciascuno
@@ -2440,6 +2542,31 @@ def main():
                                                   da_dove(rels), "lo" if len(rels) == 1 else "li",
                                                   nota_forma(forme_aggregate.get(("link", r), []))))
         problems += 1
+    for pezzi, voci_d in dal_solo_indice.values():
+        # #713: una riga per i pezzi che cambiano forma, come per un link non versionato: una causa sola
+        rels = list(dict.fromkeys(v[0] for v in voci_d))
+        cause = []
+        for _, r, specie in voci_d:
+            cause.append("git non versiona %s" % una_riga(r) if specie in ("file", "bersaglio", "link") else
+                         "%s e' un link con un percorso assoluto, che su un clone in un'altra cartella punta a"
+                         " questa macchina" % una_riga(r) if specie == "assoluto" else
+                         "%s e' un link che esce dall'istanza e ci rientra per nome" % una_riga(r) if specie == "esce"
+                         else "la strada risale con `..` da %s/, sotto cui git non versiona niente" % una_riga(r)
+                         if specie == "cartella" else "per arrivarci si seguono piu' di %d link" % MAX_LINK)
+        da_aggiungere = list(dict.fromkeys(r for _, r, sp in voci_d if sp in ("file", "bersaglio", "link")))
+        uno = len(rels) == 1
+        print("MANCA    %s: sul disco %s un'altra forma che nell'indice (un link al posto di un file o di una"
+              " cartella, il contrario, o un link a un altro bersaglio), e un clone riceve quella dell'indice;"
+              " con quella del disco %s, %s, non %s ai clone (%s), quindi un commit che prende la forma del disco"
+              " senza cio' a cui arriva %s toglierebbe: rimetti sul disco la forma dell'indice%s."
+              % (", ".join(map(una_riga, pezzi)), "ha" if len(pezzi) == 1 else "hanno",
+                 ", ".join(map(una_riga, rels)), da_dove(rels), "arriva" if uno else "arrivano",
+                 "; ".join(dict.fromkeys(cause)), "lo" if uno else "li",
+                 ", o aggiungi %s e committa, con `git add -f` se un `.gitignore` lo esclude"
+                 % ", ".join(map(una_riga, da_aggiungere))
+                 if len(da_aggiungere) == len(voci_d) or all(sp in ("file", "bersaglio", "link") for _, _, sp in voci_d)
+                 else ""))
+        problems += 1
 
     # 2. righe normative dei dotfile
     for rel in shipped(tpl):
@@ -2455,6 +2582,24 @@ def main():
             continue   # il kit non versiona quel file: e' junk nell'albero di chi esegue, non
                        # qualcosa che il template spedisce. La stessa domanda che si fa
                        # `shipped_hooks()`, e per la stessa specie di file
+        dst = os.path.join(repo, rel)
+        if base in DOTFILES:
+            # #715: git non segue un `.gitattributes` o un `.gitignore` che sia un link (avvisa «Too many
+            # levels of symbolic links» e lo ignora), quindi le sue righe non valgono, comprese quelle che
+            # dichiarano cifrato un file, mentre il confronto qui sotto le legge attraverso il link e usciva
+            # 0. Un link nell'indice lo riceve ogni clone; uno sul solo disco, al posto del file dell'indice,
+            # vale gia' qui e il prossimo `git add -A` lo consegna: la regola dei file confrontati byte per
+            # byte (#704). Le righe sotto si confrontano lo stesso: dicono che cosa porta il bersaglio
+            # Anche rotto o in ciclo (gate, giro 2), o tolto dal disco con l'indice che lo porta come link
+            # (gate, giro 5): la sezione 1 non lo dice MANCA, lo dice questa riga
+            e_link, nota = forma_link(rel)
+            if (os.path.lexists(dst) or rel in link_ist) and (e_link or (nota and os.path.islink(dst))):
+                print("DIVERGE  %s: %s, e git non segue un %s che sia un link: le sue righe non valgono%s%s"
+                      % (rel, "sul disco e' un symlink" if not e_link else
+                         "nell'indice e' un symlink" if nota else "e' un symlink", base,
+                         " (%srimettilo come file regolare e committa)" % togli_il_link(rel) if e_link else "",
+                         nota))
+                problems += 1
         tutto = base in DOTFILES
         attese = righe_normative(os.path.join(tpl, rel),
                                  "templates/%s/%s" % (tpl_name, rel), tutto)
@@ -2468,7 +2613,6 @@ def main():
             continue
         if not attese:
             continue
-        dst = os.path.join(repo, rel)
         if not presente(dst):
             continue   # gia' segnalato come MANCA dalla sezione 1 (o esentato li'): elencare
                        # qui anche le sue righe raddoppierebbe l'avviso sullo stesso vuoto,
@@ -3286,7 +3430,7 @@ def main():
         # questo clone
         print("DIVERGE  hooks/: %s, non una copia (i controlli si copiano identici in"
               " una cartella hooks/ versionata%s)%s"
-              % (hooks_causa, "" if hooks_causa == "sul disco e' un symlink"
+              % (hooks_causa, "" if rimedio_in_coda("hooks", hooks_causa)
                  else ", %sricopiali" % togli_il_link("hooks"), hooks_nota))
         problems += 1
     if not os.path.exists(inst_hooks) and presente(inst_hooks):
@@ -3452,6 +3596,27 @@ def main():
                     slot = list({os.path.realpath(p): p for p in reversed(
                         [os.path.join(inst_hooks, rel)]
                         + ([os.path.join(dir_git, rel)] if dir_git else []))}.values())[::-1]
+                    # #712: lo slot di hooks/ e' versionato, e un link non e' una copia, come per gli altri
+                    # file di hooks/ (#656, #704): a un clone arriva il solo path, che li' risolve altrove
+                    # o da nessuna parte (un file ignorato, un percorso assoluto), e `git commit` esce 0
+                    # senza nessun controllo del kit. Si giudicava il solo contenuto, e un link a una copia
+                    # che invoca il kit usciva 0. La forma si dice prima e il link non conta come slot:
+                    # aggiungerci le righe o ricopiarlo scriveva nel bersaglio (#711); uno slot di
+                    # `.git/hooks` diverso resta giudicato per il contenuto. Anche rotto o in ciclo: usciva
+                    # MANCA, e ricopiarlo sopra il link creava il file nel bersaglio (gate, giro 2); e anche
+                    # tolto dal disco, se l'indice lo porta: con lo slot di `.git/hooks` che invoca il kit
+                    # usciva 0, e un clone riceve il link (gate, giro 5)
+                    slot_ist = os.path.join(inst_hooks, rel)
+                    _, perche_slot, nota_slot = _leggi(slot_ist, "hooks/" + rel) if (
+                        os.path.lexists(slot_ist) or "hooks/" + rel in link_ist) else (None, None, "")
+                    escluso = perche_slot in (SUL_DISCO, "e' un symlink, non una copia",
+                                              "nell'indice e' un symlink, non una copia")
+                    if escluso:
+                        print("DIVERGE  hooks/%s: %s%s%s" % (rel, perche_slot, rimedio(
+                            perche_slot, "lo slot va in hooks/ come file: %%srimettici il %s del kit, o il tuo"
+                            " con le righe che invocano %s" % (rel, HOOK_ENTRY), "hooks/" + rel), nota_slot))
+                        problems += 1
+                        slot = [p for p in slot if p != slot_ist]
                     presenti, esiti = [p for p in slot if presente(p)], []
                     for p in presenti:
                         # una cartella al posto dello slot git non la esegue: non invoca, e resta
@@ -3462,6 +3627,10 @@ def main():
                         except OSError as e:
                             esiti.append(e)
                     if any(x is True for x in esiti):
+                        continue
+                    if not presenti and escluso:
+                        # #712: lo slot c'e', ed e' il link che la riga qui sopra rifiuta: anche la Nota su git
+                        # che non risponde sarebbe una seconda riga per la stessa causa (gate, giro 3)
                         continue
                     if dir_git is None:
                         # nessuno slot visibile invoca il kit, e quello che git usa non si sa
@@ -3648,7 +3817,7 @@ def main():
         print("DIVERGE  .claude/: %s, non una copia (gli hook di Claude Code si copiano"
               " identici in una cartella .claude/hooks/ versionata, dentro una .claude/ che e' una"
               " cartella vera%s)%s"
-              % (claude_causa, "" if claude_causa == "sul disco e' un symlink"
+              % (claude_causa, "" if rimedio_in_coda(".claude", claude_causa)
                  else ": %sricopiala" % togli_il_link(".claude"),
                  claude_nota_c))
         problems += 1
@@ -3666,7 +3835,7 @@ def main():
         # e uno che porta, o che sul solo disco sostituisce la cartella dell'indice, no (#700)
         print("DIVERGE  .claude/hooks/: %s, non una copia (gli hook di Claude Code si"
               " copiano identici in una cartella .claude/hooks/ versionata%s)%s"
-              % (hook_cc_causa, "" if hook_cc_causa == "sul disco e' un symlink"
+              % (hook_cc_causa, "" if rimedio_in_coda(".claude/hooks", hook_cc_causa)
                  else ", %sricopiali" % togli_il_link(".claude/hooks"),
                  hook_cc_nota_c))
         problems += 1

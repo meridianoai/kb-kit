@@ -14,6 +14,62 @@ come si verifica di essere arrivati.
 **Questo file parte dal primo rilascio di questo repository**, e non è una perdita: quello che è
 successo prima è già dentro i file che hai in mano. Le versioni sono quelle di `.kb-kit-source`,
 non le date di lavorazione del kit.
+## 2026-11-21 (centocinquantacinquesimo giro: i link che `template-check` non vedeva, sullo slot, sui dotfile di git e sul solo disco)
+### Che cosa risponde `template-check` su uno slot collegato, su un dotfile di git collegato e su un file collegato sul solo disco
+
+**ISTANZE (manuale)**: non c'è niente da ricopiare, cambia che cosa lo strumento risponde. Un repo che
+ieri usciva 0 può uscire 1, per uno dei primi tre casi qui sotto, o 3 se sul terzo un repo annidato
+non risponde; uno che usciva 3 perché lo slot o un
+dotfile di git collegati non si aprivano può uscire 1, perché il link è già una divergenza; uno che
+usciva 1 per un link con un percorso assoluto verso fuori dall'istanza può uscire 0, per il quarto.
+
+- **Lo slot `hooks/pre-commit` che è un link** usciva 0 se il bersaglio invocava i controlli del kit,
+  anche quando il bersaglio stava in una cartella ignorata o fuori dal repo: su un clone il link non
+  risolve, e `git commit` esce 0 senza nessun controllo del kit, guard della privacy compreso. Adesso
+  esce `DIVERGE hooks/pre-commit: e' un symlink, non una copia`, come ogni altro file di `hooks/`,
+  qualunque cosa invochi il bersaglio, anche rotto. Se il link è committato, il rimedio è togliere il
+  link e rimettere al suo posto un file: il `pre-commit` del kit, o il tuo con le righe che invocano i
+  controlli del kit. Se è sul solo disco, al posto del file che git ha già, la riga dice `sul disco e'
+  un symlink` e il rimedio è rimettere sul disco il file com'è nell'indice. La riga sullo slot che non invoca il kit, con le righe da aggiungere, non esce più
+  per un link, perché eseguita alla lettera scriveva nel suo bersaglio.
+- **Un `.gitattributes` o un `.gitignore` che è un link** usciva 0: git non segue questi due file
+  quando sono un link, quindi le loro righe non valgono, comprese quelle che dichiarano cifrato un file
+  o che normalizzano i fine riga, mentre lo strumento le leggeva attraverso il link. Adesso esce
+  `DIVERGE`, nell'indice o sul solo disco al posto del file che l'indice porta.
+- **Un file o una cartella spediti che nell'indice sono un file o una cartella vera, e sul solo disco
+  un link a qualcosa dentro l'istanza che git non versiona** (una cartella ignorata come `.local/`), o
+  con un percorso assoluto, uscivano 0 finché
+  un commit non toglieva il file a chi clona. Adesso esce `MANCA` già prima, e dice che oggi un clone
+  lo riceve dall'indice e che un commit che prende il disco senza ciò a cui il link arriva glielo
+  toglierebbe: rimetti sul disco la forma dell'indice, o versiona ciò a cui il link arriva. Vale per `CLAUDE.md`,
+  `access-matrix.md`, `.claude/settings.json`, la cartella `tools/` del function repo e ogni altro file
+  spedito fuori da quelli che lo strumento rifiuta già come link, profilo compreso. Più link sul disco
+  allo stesso bersaglio sono una riga sola. Se sulla strada del disco un repo annidato non risponde,
+  esce la `Nota` che lo dice, che conta: uscita 3. Un link a qualcosa fuori dall'istanza resta com'è: è
+  una domanda ancora aperta. Una voce precedente diceva che un file regolare nell'indice sostituito sul
+  disco da un link non esce più `MANCA` per il bersaglio del link: adesso esce, quando il bersaglio non
+  arriva ai clone, ma con la causa giusta, cioè che il file oggi arriva dall'indice.
+- **Un link con un percorso assoluto scritto come `<cartella dell'istanza>/../x`** usciva `MANCA` con
+  la causa «il bersaglio sta dentro l'istanza» per un bersaglio che sta fuori. Passare per l'istanza
+  non è rientrarci: adesso è trattato come qualunque link assoluto verso fuori, che lo strumento lascia
+  com'è. Un link relativo che passa per la cartella dell'istanza col suo nome resta `MANCA`, perché su
+  un clone con un altro nome si rompe.
+- **La riga su `hooks/` collegata sul solo disco, quando nell'indice `hooks` è un file**, non portava
+  nessun rimedio. Il giro precedente aveva tolto «ricopiali» contando sulla nota in coda alla riga, ma
+  quella nota, in questo stato, dice solo che nessuna delle due forme è giusta: la frase della voce
+  precedente, «in coda alla stessa riga c'è già il rimedio giusto», qui non era vera. Adesso la riga
+  dice di togliere il link e ricopiare i controlli. Lo stesso vale per la riga sulla cartella `.claude/`
+  o `.claude/hooks/` nello stesso stato. La riga su `.agents/` un rimedio lo aveva già, rimetterla come
+  cartella: adesso comincia col togliere il link, sul solo disco come nell'indice, perché lavorare dentro
+  un link scrive nel suo bersaglio.
+- **Il rimedio su un `hooks` versionato come repo annidato e tolto dal disco** diceva che il suo
+  contenuto non arriva da questo repo quando `.gitmodules` mancava dal solo disco, mentre `git
+  submodule update`, che lo legge dall'indice o dall'ultimo commit, lo rimette. Adesso lo legge da lì
+  anche lo strumento, e propone di rimettere prima `.gitmodules` sul disco (`git checkout --
+  .gitmodules`, o `git checkout HEAD -- .gitmodules` se è rimasto solo nell'ultimo commit), perché
+  senza il prossimo commit lo toglierebbe a chi clona, e poi `git submodule update --init --checkout --
+  hooks`.
+
 ## 2026-11-21 (centocinquantaquattresimo giro: i rimedi che `template-check` stampa sulle cartelle collegate, su un repo annidato e dove git rifiuta il ripristino)
 ### Che cosa risponde `template-check` su un repo annidato, su una cartella esclusa o in conflitto, e sotto un link che rifiuta
 
