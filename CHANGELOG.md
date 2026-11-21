@@ -14,6 +14,51 @@ come si verifica di essere arrivati.
 **Questo file parte dal primo rilascio di questo repository**, e non è una perdita: quello che è
 successo prima è già dentro i file che hai in mano. Le versioni sono quelle di `.kb-kit-source`,
 non le date di lavorazione del kit.
+## 2026-11-21 (centocinquantatreesimo giro: la regola dell'indice anche su un file spedito, sulla cartella delle regole intera e sotto una cartella collegata)
+### Che cosa risponde `template-check` su un file collegato sul solo disco, sulla cartella delle regole collegata e sotto una cartella collegata
+
+**ISTANZE (manuale)**: non c'è niente da ricopiare, cambia che cosa lo strumento risponde. Un repo che
+ieri usciva 0 può uscire 1, per uno dei primi tre casi qui sotto; uno che usciva 3 perché dietro una
+`.claude/rules` collegata qualcosa non si guardava (un repo che non risponde, git che non risponde sul
+clone, una cartella che non si attraversa) esce 1, perché la riga sulla cartella è una divergenza
+certa, e la `Nota` su ciò che non si è guardato resta accanto.
+
+- **Un hook del kit confrontato byte per byte (non lo slot `pre-commit`), un hook di Claude Code o
+  una regola che nell'indice di git sono un file**, e che
+  sul disco hai sostituito con un link a una copia giusta senza `git add`, uscivano 0: il prossimo
+  commit consegnava proprio il link che lo strumento rifiuta. Adesso esce `DIVERGE <file>: sul disco
+  e' un symlink, non una copia`, con la riga che dice che la forma giusta è quella dell'indice, da
+  rimettere sul disco (`rm <file> && git checkout -- <file>`). È la regola che dal giro precedente
+  valeva per le cartelle, adesso anche per il file.
+- **La cartella `.claude/rules/` intera sostituita da un link** usciva 0 se le regole erano giuste,
+  sul solo disco, committata, o con un percorso assoluto verso fuori dal repo, mentre un singolo file
+  di regola collegato usciva già `DIVERGE`. A chi clona arriva il link, che con un percorso assoluto o
+  verso fuori risolve altrove o da nessuna parte, e le regole che si caricano su innesco non si
+  caricano. Adesso esce `DIVERGE .claude/rules/: ... non una cartella`: il rimedio è rimetterla come
+  cartella con dentro i file che ha adesso, non ricopiarli dal template, perché una regola cifrata si
+  riscriverebbe in chiaro. Con il link nell'indice le righe `MANCA` sulle regole dietro di lui (un
+  bersaglio che git non versiona, un percorso assoluto da rendere relativo) non escono più accanto,
+  perché mandavano a sistemare il link che questa riga rifiuta. Lo stesso con il link sul solo disco:
+  lì un `MANCA` su una regola che git non versiona mandava ad aggiungerla, e git rifiuta `git add`
+  attraverso il link; il file lo dice il giro dopo, a cartella rimessa. Con un link che git non
+  versiona e l'indice che la cartella non la porta, esce questa riga al posto del `MANCA` sul link, e
+  il rimedio si rovescia: prima diceva di committare il link, adesso di rimettere la cartella.
+- **Sul personal-tier, `.claude` cartella nell'indice e link sul solo disco** usciva 0, e dopo `git add
+  -A` (che per il `.gitignore` del tier non mette in staging il link e toglie dall'indice i file sotto
+  la cartella) usciva `MANCA`. Adesso esce subito `DIVERGE .claude/: sul disco e' un symlink`, con la forma giusta
+  nell'indice; un `MANCA` su un file della skill che git non versiona, che mandava a un `git add` che
+  git rifiuta attraverso il link, non esce più accanto. Un `.claude` committato come link, dove il template sotto
+  `.claude` spedisce solo una skill, resta com'era.
+- **Sotto una `.claude` collegata sul solo disco**, le righe sui pezzi dentro (`.claude/hooks/` o una
+  regola che nell'indice sono un link) proponevano di mettere in staging la forma del disco, e git lo
+  rifiuta attraverso il link sopra («beyond a symbolic link»), e contraddicevano la riga su `.claude/`,
+  che dice giusta quella dell'indice. Adesso la riga su `.claude/hooks/` non esce più accanto a
+  quella su `.claude/`, né quella su `.claude/rules/`, e la riga su una regola dentro dice che è un
+  link senza proporre di mettere in staging niente, né i `MANCA` sui file dentro; un difetto della
+  cartella dentro, se resta, lo dice il giro dopo, quando `.claude/` è tornata vera. Vale solo per una
+  `.claude` collegata sul disco: con il link nel solo indice e la cartella vera sul disco, il prossimo
+  commit ne prende i pezzi, e le righe su `.claude/hooks/` e `.claude/rules/` escono accanto.
+
 ## 2026-11-21 (centocinquantaduesimo giro: `template-check` guarda anche il disco sulle cartelle che il template spedisce vere)
 ### Che cosa risponde `template-check` su una cartella collegata, o tolta dal solo disco
 
@@ -33,8 +78,10 @@ file `hooks` dell'indice, esce 1, e così uno che usciva 0 per un link a un file
 `hooks` dell'indice.
 
 - **Le cartelle `hooks/`, `.claude/` e `.claude/hooks/`** (queste due dove il template spedisce hook
-  di Claude Code, cioè l'umbrella e il function repo) che nell'indice di git sono cartelle e che
-  sul disco hai sostituito con un link, senza `git add`, uscivano 0 se il contenuto era giusto: il
+  di Claude Code, cioè l'umbrella e il function repo; **dal centocinquantatreesimo giro anche
+  `.claude/rules/`, e `.claude/` sul personal-tier per il solo link sul disco al posto della cartella
+  dell'indice, ciascuna con la propria riga: vedi quella voce**) che nell'indice di git sono
+  cartelle e che sul disco hai sostituito con un link, senza `git add`, uscivano 0 se il contenuto era giusto: il
   prossimo commit consegnava proprio il link che lo strumento rifiuta. Adesso esce `DIVERGE
   <cartella>: sul disco e' un symlink, non una copia`, con la riga che dice che la forma giusta è
   quella dell'indice, da rimettere sul disco (per esempio `rm hooks && git checkout -- hooks`). Vale
@@ -120,7 +167,8 @@ nell'indice `hooks` è un file e sul disco una cartella.
   `.claude/hooks/` (queste due dove il template spedisce hook di Claude Code), né per un link
   `hooks` sul disco dove l'indice porta un file `hooks`: il prossimo `git add -A` cambierebbe che
   cosa ricevono i clone, ed escono `DIVERGE`; vedi la voce del centocinquantaduesimo giro.** Per
-  un file spedito (un hook, una regola) resta com'era. Su un
+  un file spedito (un hook, una regola) restava com'era: **dal centocinquantatreesimo giro non più,
+  esce `DIVERGE <file>: sul disco e' un symlink`; vedi quella voce.** Su un
   clone con `core.symlinks` spento un link dell'indice è un file sul
   disco per costruzione, e la riga non propone di metterlo in staging.
 - **Di due cartelle da cui la strada di un file risale con `..`**, la prima sotto un repo annidato
@@ -243,8 +291,12 @@ per una sola causa con due `Nota`, o con una `Nota` che non la nominava, esce an
   qui, e usciva 0: su un clone nuovo quella regola, o quel documento, non c'era. Vale anche dietro
   un link: una `.claude/rules` versionata come link a una cartella che git ignora esce `MANCA` per
   ogni regola, nominando il file a cui il link arriva; un link che git non versiona esce una riga
-  sola, sul link, con l'elenco dei file spediti che ci passano. Un file aggiunto e non ancora
-  committato è versionato. Il rimedio è aggiungerlo e committarlo: se un `.gitignore` lo esclude,
+  sola, sul link, con l'elenco dei file spediti che ci passano. **Dal centocinquantatreesimo giro
+  una `.claude/rules` collegata esce invece `DIVERGE .claude/rules/`: versionata come link, i `MANCA`
+  sulle regole dietro di lei non escono più; non versionata, con l'indice che la cartella non la porta,
+  la riga sostituisce il `MANCA` sul link; sul solo disco al posto della cartella dell'indice, i `MANCA`
+  dietro di lei non escono nemmeno, perché git rifiuta `git add` attraverso il link; la regola sui file dietro un link resta per le cartelle in cui
+  un link è ammesso: vedi quella voce.** Un file aggiunto e non ancora committato è versionato. Il rimedio è aggiungerlo e committarlo: se un `.gitignore` lo esclude,
   togli da lì la riga che lo esclude, oppure aggiungilo con `git add -f`.
 - **Chi versiona il file** è il primo repo sopra di lui che lo traccia, fino al tuo: un function
   repo annidato nell'umbrella, o un sottomodulo, lo consegnano loro, e lì non esce niente. Vale per
@@ -295,7 +347,9 @@ che dice perché.
   clone dove il link risolve altrove ogni scrittura si ferma. Prima gli hook si confrontavano
   attraverso il link, e con i file giusti dall'altra parte l'uscita era 0. Il rimedio è una
   cartella `.claude/` vera, con i file del kit copiati e committati. Nel tier personale, che sotto
-  `.claude/` spedisce solo skill, la risposta resta quella di prima.
+  `.claude/` spedisce solo skill, la risposta resta quella di prima (**dal centocinquantatreesimo giro
+  salvo per un link sul solo disco al posto della cartella dell'indice, che esce `DIVERGE`: vedi
+  quella voce**).
 - **Un file con l'intestazione di git-crypt che git non traccia**, cioè che non sta nell'indice
   perché è ignorato o perché non è mai stato aggiunto, non si dice più cifrato: nessun clone lo
   riceve, quindi nessun clone con la chiave lo controllerà. Vale dietro una cartella collegata e
@@ -346,7 +400,8 @@ usciva 3 per sempre su un link fra le skill a una cartella del repo senza `SKILL
   `Nota` «li confronta lo strumento lanciato su un clone che ha la chiave», con uscita 0. Se nessun
   repo lo contiene non lo decifrerà nessuno, e lo strumento lo tratta come ogni file che non si
   legge: per una regola, `DIVERGE`. Se il repo che lo contiene non risponde, esce la `Nota` che non
-  si sa, che conta. Un markdown cifrato in una skill collegata da un altro repo, per esempio la
+  si sa, che conta. **Dal centocinquantatreesimo giro la `.claude/rules` collegata esce anche
+  `DIVERGE .claude/rules/`: vedi quella voce.** Un markdown cifrato in una skill collegata da un altro repo, per esempio la
   skill dell'umbrella in un function repo, dà una `Nota` che non conta, come ogni markdown cifrato
   su un clone senza la chiave: prima la `Nota` sul link contava, e un clone senza la chiave
   dell'altro repo usciva 3 per sempre.
@@ -405,7 +460,9 @@ dichiara cifrata la regola sul path che passa per il link invece che su quello r
   filtra: una regola dichiarata cifrata soltanto sul path che passa per il link non la cifra
   nessuno, e adesso lo strumento la tratta come ogni file con l'intestazione di git-crypt che
   nessuna regola dichiara cifrato: una regola che non si legge, `DIVERGE`. Se quel file doveva
-  essere cifrato, l'attributo va dichiarato sul path reale.
+  essere cifrato, l'attributo va dichiarato sul path reale. **Dal centocinquantatreesimo giro la
+  cartella collegata esce anche `DIVERGE .claude/rules/`, col rimedio di rimetterla come cartella e non
+  di ricopiare le regole: vedi quella voce.**
 
 ## 2026-11-03 (centoquarantaduesimo giro: `template-check` sui link versionati, sul `settings.json` del kit e su git che non risponde)
 ### Che cosa risponde `template-check` su un link versionato, sul `settings.json` del kit e su git che non risponde

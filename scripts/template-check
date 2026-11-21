@@ -28,7 +28,7 @@ Cosa verifica:
            cercano i blocchi del kit, quindi anche una che non viene dal template, e il profilo se
            nessun `<x>-profile.md` della radice arriva ai clone (un avanzo ignorato accanto a
            quello versionato non e' un MANCA); non i `.refs-*` ne' la variante del `.gitattributes`, la cui assenza e'
-           esentata, non un link che un'altra riga rifiuta gia' come «symlink, non una copia». Non guarda un pezzo della
+           esentata, non un link che un'altra riga rifiuta gia' come «symlink, non una copia» o «non una cartella». Non guarda un pezzo della
            strada fuori dall'istanza, dietro un link: lo consegna (o no) il repo in cui vive. I link
            si seguono un passo alla volta, quindi un link intermedio di una catena che git non
            versiona e' un MANCA, come una strada di piu' di 40 link, e lo e' un link sulla strada con
@@ -48,11 +48,18 @@ Cosa verifica:
            arriva ai clone, come per un file (#683)
   DIVERGE  una riga normativa dei dotfile del template assente nell'istanza; oppure una
            copia byte per byte (`hooks/`, `.claude/hooks/`) diversa dal kit, o un link al posto
-           della copia, di un file, di una delle due cartelle intere o di `.claude/` che contiene
-           la seconda, dove se e' un link lo dice l'indice quando porta il path (#682), e per le tre
-           cartelle anche il disco: un link sul solo disco al posto della cartella che l'indice porta,
-           che il prossimo `git add -A` toglierebbe ai clone, e un link nell'indice esce anche tolto
-           dal disco o rotto (#700, #698); oppure un link a una cartella che il template spedisce
+           della copia, di un file (anche di una regola sotto `.claude/rules/`), di una delle due
+           cartelle intere, di `.claude/rules/` intera (#706) o di `.claude/` che le contiene, dove
+           se e' un link lo dice l'indice quando porta il path (#682), e
+           anche il disco: un link sul solo disco al posto del file o della cartella che l'indice
+           porta, che il prossimo `git add -A` consegnerebbe (#704, #706), e un link nell'indice esce
+           anche tolto dal disco o rotto (#700, #698). `.claude/` collegata esce dove il template
+           spedisce hook di Claude Code, e altrove (sotto `.claude` il personal-tier spedisce una
+           skill) per il solo link sul disco al posto della cartella dell'indice: un link
+           nell'indice li' e' la domanda delle skill collegate, #635 (#707). Sotto una cartella che
+           sul disco e' un link la forma dei pezzi dentro non si giudica, perche' il prossimo commit
+           prende il link sopra, e detta la riga su `.claude/` quelle sulle cartelle dentro tacciono
+           (#710); oppure un link a una cartella che il template spedisce
            che non e' un link, che ha un altro bersaglio, o che e' giusto nell'indice e diverso sul
            disco (#683), o
            la cartella sopra di lui (`.agents/`) che e' un link, nell'indice o sul solo disco, e allora
@@ -1869,16 +1876,25 @@ def main():
                            # gia' la sezione 1 (#673), e la 3 e la 3-bis lo riusano
 
     spedisce_hook_cc = any(r.startswith(".claude/hooks/") for r in shipped(tpl))
+    spedisce_regole = any(r.startswith(".claude/rules/") for r in shipped(tpl))   # #706
 
     def rifiutato_come_link(rel):
         """Un link sulla strada di `rel` che un'altra sezione rifiuta gia' come «symlink, non una
-        copia», col rimedio di ricopiare: un file sotto `.claude/hooks/` o `.claude/rules/` che e' un
+        copia», col rimedio di ricopiare, o come «non una cartella» (`.claude/rules/`, #706): un file sotto `.claude/hooks/` o `.claude/rules/` che e' un
         link (sezioni 7 e 8), `.claude/hooks/` o `.claude/` collegate dove il template spedisce hook
-        di Claude Code (#661, #665). Li' il MANCA della #668 mandava a committare il link che l'altra
-        riga rifiuta (rilievo della rilettura). Link per chi clona, cioe' per l'indice (#682)."""
+        di Claude Code (#661, #665), e `.claude/rules/` collegata dove il template spedisce regole
+        (#706). Li' il MANCA della #668 mandava a committare il link che l'altra riga rifiuta
+        (rilievo della rilettura), o a renderlo relativo. Link per chi clona, cioe' per l'indice (#682)."""
         link = lambda x: forma_link(x)[0]
+        # #710: sotto `.claude/` collegata sul solo disco la riga su `.claude/` esce sempre, e il MANCA
+        # mandava a un `git add` che git rifiuta attraverso il link sopra («beyond a symbolic link»)
+        if rel.startswith(".claude/") and cartella_collegata(".claude")[0] == "sul disco e' un symlink":
+            return True
         if spedisce_hook_cc and rel.startswith(".claude/") and (
                 link(".claude") or (rel.startswith(".claude/hooks/") and link(".claude/hooks"))):
+            return True
+        # nell'indice, sul solo disco o non versionata: la riga su `.claude/rules/` esce in tutti e tre
+        if spedisce_regole and rel.startswith(".claude/rules/") and cartella_collegata(".claude/rules")[0]:
             return True
         return rel.startswith((".claude/hooks/", ".claude/rules/")) and link(rel)
 
@@ -1911,6 +1927,11 @@ def main():
                    "se e' giusta quella del disco, mettila in staging con `git add`; se e' giusta"
                    " quella dell'indice, rimettila sul disco"))
 
+    def sotto_un_link_sul_disco(rel):
+        """#710: True se una cartella sopra `rel`, dentro l'istanza, sul disco e' un link."""
+        pezzi = rel.split("/")
+        return any(os.path.islink(os.path.join(repo, *pezzi[:k])) for k in range(1, len(pezzi)))
+
     def forma_link(rel, vuole_link=False, cartella=False):
         """#682: (`rel` e' un link per chi clona, la nota se sul disco ha l'altra forma). La forma la
         dice l'indice quando porta il path, come per l'arrivo ai clone (#680): un link nell'indice
@@ -1928,6 +1949,11 @@ def main():
         if versionati_ist is None or not (rel in versionati_set or rel in cartelle_ist):
             return sul_disco, ""
         nell_indice = rel in link_ist
+        if sotto_un_link_sul_disco(rel):
+            # #710: sotto una cartella che sul disco e' un link git non vede il pezzo, e il prossimo
+            # `git add -A` prende il link sopra: la forma che il pezzo ha li' non la consegna nessun
+            # commit, e giudicarla mandava a un `git add` che git rifiuta («beyond a symbolic link»)
+            return nell_indice, ""
         if nell_indice and not sul_disco and symlinks_spenti and os.path.isfile(p):
             sul_disco = True
         if nell_indice == sul_disco:
@@ -1945,7 +1971,8 @@ def main():
     def cartella_collegata(rel):
         """#700, #699: (come la riga dice che `rel` e' un link, la nota sulla forma), con None al posto
         della prima se non e' un link da rifiutare. Vale per le cartelle che il template spedisce vere
-        (`hooks/`, `.claude/`, `.claude/hooks/`, e `.agents/` sopra il link `.agents/skills`). Un link
+        (`hooks/`, `.claude/`, `.claude/hooks/`, `.claude/rules/` dalla #706, e `.agents/` sopra il link
+        `.agents/skills`). Un link
         nell'indice lo riceve ogni clone, anche se dal disco e' sparito; un link sul solo disco, con
         l'indice che porta la cartella, il prossimo `git add -A` lo consegnerebbe (sul personal-tier,
         che lo ignora, toglierebbe invece i file sotto la cartella): escono tutti e due,
@@ -3118,7 +3145,15 @@ def main():
     # #589, dove un hook che era una cartella o un file senza permessi usciva con una traceback.
     # Se e' un link lo dice l'indice quando porta `rel` (#682), e `nota` e' quella che chi
     # chiama mette in coda alla riga quando sul disco la forma e' l'altra. Un file nell'indice che sul
-    # disco e' un link si legge attraverso il link: e' li' che il contenuto c'e'.
+    # disco e' un link non si legge: il prossimo commit consegnerebbe il link (#704).
+    SUL_DISCO = "sul disco e' un symlink, non una copia"   # #704
+
+    def rimedio(perche, testo):
+        """Il rimedio fra parentesi di una riga sul file, se non e' il link sul solo disco: li' lo dice
+        la nota sulla forma (rimettilo com'e' nell'indice), e ricopiare attraverso il link ne
+        sovrascriveva il bersaglio, anche una regola cifrata (gate, giro 1 del blocco #704)."""
+        return "" if perche == SUL_DISCO else " (%s)" % testo
+
     def _leggi(path, rel):
         e_link, nota = forma_link(rel)
         try:
@@ -3127,6 +3162,11 @@ def main():
                 # e git lo tiene come un oggetto diverso (rilievo del gate, giro 4 del blocco #568)
                 return None, ("e' un symlink, non una copia" if not nota
                               else "nell'indice e' un symlink, non una copia"), nota
+            if nota and os.path.islink(path):
+                # #704: nell'indice un file regolare, sul disco un link: il prossimo `git add -A`
+                # consegna il link che la riga qui sopra rifiuta. Usciva 0 con i byte giusti, mentre
+                # le cartelle nello stesso caso uscivano DIVERGE (#700): la loro regola, scesa al file
+                return None, SUL_DISCO, nota
             if not os.path.isfile(path):
                 return None, "non e' un file regolare", nota
             with open(path, "rb") as fh:
@@ -3385,8 +3425,8 @@ def main():
                 # della rilettura sulla #682)
                 nota = nota or ("" if hooks_link else hooks_nota)
                 if perche:
-                    print("DIVERGE  hooks/%s: %s (i controlli si copiano identici, ricopialo)%s"
-                          % (rel, perche, nota))
+                    print("DIVERGE  hooks/%s: %s%s%s" % (
+                        rel, perche, rimedio(perche, "i controlli si copiano identici, ricopialo"), nota))
                     problems += 1
                 elif atteso != trovato:
                     print("DIVERGE  hooks/%s: contenuto diverso dal kit (i controlli si"
@@ -3414,7 +3454,21 @@ def main():
     # le righe sulle cartelle: link per l'indice, o sul solo disco con la cartella nell'indice (#700)
     claude_causa, claude_nota_c = cartella_collegata(".claude")
     hook_cc_causa, hook_cc_nota_c = cartella_collegata(".claude/hooks")
-    if hook_cc and claude_causa:
+    # #707: dove il template sotto `.claude` non spedisce hook di Claude Code (il personal-tier, che ci
+    # spedisce una skill), la riga esce per il solo link sul disco al posto della cartella che l'indice
+    # porta: il prossimo `git add -A` cambierebbe cio' che un clone riceve (li', ignorando il link,
+    # toglierebbe i file sotto la cartella), ed e' la regola della #700. Un link nell'indice resta la
+    # domanda delle skill collegate (#635). Detta questa riga, quelle sulle cartelle dentro tacciono
+    # (#710, come per `.agents/` dalla #699): il rimedio passa da qui
+    claude_detta = bool(claude_causa and (hook_cc or claude_causa == "sul disco e' un symlink"))
+    # le righe dentro tacciono solo se `.claude` e' un link SUL DISCO: con il link nel solo indice la
+    # cartella sul disco e' vera, e il prossimo commit ne prende i pezzi (lente del secondo giro)
+    dentro_tace = claude_detta and os.path.islink(inst_claude)
+    if claude_detta and not hook_cc:
+        print("DIVERGE  .claude/: %s, al posto della cartella che l'indice porta (il prossimo `git add"
+              " -A` cambierebbe cio' che un clone riceve)%s" % (claude_causa, claude_nota_c))
+        problems += 1
+    elif claude_detta:
         # #665: la regola qui sotto (#661) un livello piu' su. Con `.claude` intera collegata,
         # `.claude/hooks/` non e' un link e i file si confrontavano attraverso quello di sopra: con i
         # byte giusti l'uscita era 0, e a chi clona arriva il solo path, dove gli hook che il
@@ -3425,7 +3479,7 @@ def main():
               " identici in una cartella .claude/hooks/ versionata, dentro una .claude/ che e' una"
               " cartella vera: ricopiala)%s" % (claude_causa, claude_nota_c))
         problems += 1
-    if hook_cc and hook_cc_causa:
+    if hook_cc and hook_cc_causa and not dentro_tace:
         # #661: la regola della sezione 6 sulla cartella `hooks/` (#656), con la stessa ragione; su un
         # link a un file qui esce anche il MANCA della sezione 1, che `hooks/` non ha (rilievo dello
         # sweep: due righe per una causa, l'uscita resta 1), e cosi' su un link rotto che l'indice
@@ -3460,8 +3514,11 @@ def main():
         trovato, perche, nota = _leggi(dst, rel)
         nota = nota or ("" if hook_cc_link else hook_cc_nota) or ("" if claude_link else claude_nota)
         if perche:
-            print("DIVERGE  %s: %s, e Claude Code non lo eseguirebbe (gli hook si copiano"
-                  " identici, ricopialo)%s" % (rel, perche, nota))
+            # sul solo disco il link qui risolve, e Claude Code lo eseguirebbe: a non essere giusta e' la
+            # forma che il prossimo commit consegnerebbe, e la dice la nota (gate, giro 3)
+            print("DIVERGE  %s: %s%s%s%s" % (
+                rel, perche, "" if perche == SUL_DISCO else ", e Claude Code non lo eseguirebbe",
+                rimedio(perche, "gli hook si copiano identici, ricopialo"), nota))
             problems += 1
         elif atteso != trovato:
             print("DIVERGE  %s: contenuto diverso dal kit (gli hook si copiano identici,"
@@ -3615,8 +3672,21 @@ def main():
     #    uguale. Lo stesso per un `paths:` tolto: la regola si carica sempre, che non la perde
     #    ma riporta nel contesto di ogni sessione proprio cio' che il kit ne ha tolto.
     rules_link, rules_nota = forma_link(".claude/rules", cartella=True)   # #682
-    for rel in sorted(r for r in shipped(tpl) if r.startswith(".claude/rules/") and r.endswith(".md")
-                      and (versionati_tpl is None or r in versionati_tpl)):
+    regole_tpl = sorted(r for r in shipped(tpl) if r.startswith(".claude/rules/") and r.endswith(".md")
+                        and (versionati_tpl is None or r in versionati_tpl))
+    rules_causa, rules_nota_c = cartella_collegata(".claude/rules")
+    if regole_tpl and rules_causa and not dentro_tace:
+        # #706: la regola della cartella `.claude/hooks/` (#661) per `.claude/rules/`, e quella del link
+        # sul solo disco (#700). Un singolo file di regola che e' un link usciva gia' DIVERGE, la cartella
+        # intera no: sul solo disco, committata, o con un percorso assoluto verso fuori usciva 0, e a chi
+        # clona arriva un link che risolve altrove o da nessuna parte, e le regole su innesco non si
+        # caricano. I file si confrontano lo stesso qui sotto, attraverso il link. Il rimedio non dice di
+        # ricopiarle dal template: una regola cifrata si riscriverebbe in chiaro (la specie della #638)
+        print("DIVERGE  .claude/rules/: %s, non una cartella (le regole stanno in una cartella"
+              " .claude/rules/ versionata: rimettila come cartella, con dentro i file)%s"
+              % (rules_causa, rules_nota_c))
+        problems += 1
+    for rel in regole_tpl:
         with open(os.path.join(tpl, rel), encoding="utf-8") as fh:
             attesi = paths_di_regola(fh.read())
         if attesi is None:
@@ -3663,8 +3733,8 @@ def main():
             except UnicodeDecodeError:
                 perche = "non decodifica come UTF-8"
         if perche:
-            print("DIVERGE  %s: %s, e quindi non e' una regola che il kit puo' confrontare"
-                  " (ricopiala dal template)%s" % (rel, perche, nota))
+            print("DIVERGE  %s: %s, e quindi non e' una regola che il kit puo' confrontare%s%s"
+                  % (rel, perche, rimedio(perche, "ricopiala dal template"), nota))
             problems += 1
             continue
         presenti = paths_di_regola(trovato)
