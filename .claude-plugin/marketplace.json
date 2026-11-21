@@ -6,14 +6,14 @@
   },
   "metadata": {
     "description": "Motore e template per istanziare una LLM-wiki e un company brain: la skill che istanzia un'organizzazione, il triage del materiale in ingresso, la cura delle pagine, i profili di ingestion validati, gli strumenti di verifica di un'istanza contro il template da cui deriva.",
-    "version": "1.4.27"
+    "version": "1.4.28"
   },
   "plugins": [
     {
       "name": "kb",
       "source": "./",
       "description": "Motore e template per istanziare una LLM-wiki e un company brain: la skill che istanzia un'organizzazione, il triage del materiale in ingresso, la cura delle pagine, i profili di ingestion validati, gli strumenti di verifica di un'istanza contro il template da cui deriva.",
-      "version": "1.4.27",
+      "version": "1.4.28",
       "strict": true,
       "skills": ["./skills/"]
     }

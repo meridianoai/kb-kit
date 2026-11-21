@@ -49,9 +49,14 @@ Cosa verifica:
   DIVERGE  una riga normativa dei dotfile del template assente nell'istanza; oppure una
            copia byte per byte (`hooks/`, `.claude/hooks/`) diversa dal kit, o un link al posto
            della copia, di un file, di una delle due cartelle intere o di `.claude/` che contiene
-           la seconda, dove se e' un link lo dice l'indice quando porta il path (#682); oppure un
-           link a una cartella che il template spedisce che non e' un link, o che ha un altro bersaglio
-           (#683); oppure, nel
+           la seconda, dove se e' un link lo dice l'indice quando porta il path (#682), e per le tre
+           cartelle anche il disco: un link sul solo disco al posto della cartella che l'indice porta,
+           che il prossimo `git add -A` toglierebbe ai clone, e un link nell'indice esce anche tolto
+           dal disco o rotto (#700, #698); oppure un link a una cartella che il template spedisce
+           che non e' un link, che ha un altro bersaglio, o che e' giusto nell'indice e diverso sul
+           disco (#683), o
+           la cartella sopra di lui (`.agents/`) che e' un link, nell'indice o sul solo disco, e allora
+           il link dentro non si giudica (#699); oppure, nel
            `settings.json` sotto `.claude/`, una voce di hook del template assente o senza
            il suo `onFailure`, un file che non si legge come JSON, o `disableAllHooks` acceso
            (fuori da un blocco marcato si ignorano le righe con placeholder `<...>`,
@@ -106,8 +111,11 @@ la prima delle due classi che il kit spedisce **byte per byte** (nessun placehol
 istanziazione), quindi li' il confronto e' l'uguaglianza esatta del file. Non vale per
 `pre-commit`, che e' lo slot: git ne tiene uno per evento e l'istanza puo' averne gia' uno
 suo, quindi li' si verifica che i controlli del kit vengano **invocati**, non che il file
-sia identico. Un'istanza senza `hooks/` non ha eseguito il passo 5 del README, che e'
-raccomandato e non obbligatorio: una riga, non un elenco, e non conta come divergenza.
+sia identico. Un'istanza senza `hooks/`, ne' sul disco ne' nell'indice di git, non ha eseguito il
+passo 5 del README, che e' raccomandato e non obbligatorio: una riga, non un elenco, e non conta
+come divergenza. Con la cartella nell'indice e non sul disco il passo 5 e' stato eseguito, e a non
+esserci e' il confronto: lo dice una `Nota` che conta (#698); non ancora per una `hooks` versionata
+come repo annidato, che ha la riga del passo 5 (#705).
 
 Seconda classe byte per byte: gli hook di Claude Code che un template spedisce sotto
 `.claude/hooks/`, confrontati esatti come quelli di `hooks/` (stesso contratto: nessun
@@ -131,7 +139,8 @@ controllo non eseguito, che e' la quarta cifra del riepilogo e non e' un pass. Q
 le `Nota` sopra il riepilogo che dicono di non aver confrontato, cercato o eseguito qualcosa (#605,
 #643: «eseguito» c'e' per le due sugli hook di cui non si sa l'elenco e sul `CHANGELOG.md` del kit
 che manca o non si legge, che contano e non dicono le altre due parole). Restano fuori, e lo dicono,
-tre cose che si controllano altrove: un'istanza senza `hooks/`, dove il passo 5 e' raccomandato; una
+tre cose che si controllano altrove: un'istanza senza `hooks/` ne' sul disco ne' nell'indice, dove il
+passo 5 e' raccomandato; una
 skill che e' un link a una cartella fuori dal repo che si legge, i cui blocchi residui si controllano
 sul repo in cui vive (un bersaglio che non si raggiunge o non si elenca invece conta, #647); un markdown
 cifrato con git-crypt su un clone senza la chiave, che si controlla da un clone che ce l'ha; cifrato
@@ -1927,9 +1936,35 @@ def main():
         # cartella o a un file: `isdir` e `isfile` seguono il link, e nell'indice un link e' un path
         # versionato come un file
         disco = sul_disco if vuole_link else not sul_disco and (os.path.isdir(p) if cartella else os.path.isfile(p))
+        # un repo annidato nell'indice e' una cartella giusta, come altrove: e' una voce sola, e fra le
+        # cartelle che le voci attraversano non c'e' (rilievo di due lenti sul blocco #700)
         indice = nell_indice if vuole_link else not nell_indice and (
-            rel in cartelle_ist if cartella else rel in versionati_set)
+            (rel in cartelle_ist or rel in gitlink_ist) if cartella else rel in versionati_set)
         return nell_indice, nota_forma([rel], "disco" if disco else "indice" if indice else "nessuna")
+
+    def cartella_collegata(rel):
+        """#700, #699: (come la riga dice che `rel` e' un link, la nota sulla forma), con None al posto
+        della prima se non e' un link da rifiutare. Vale per le cartelle che il template spedisce vere
+        (`hooks/`, `.claude/`, `.claude/hooks/`, e `.agents/` sopra il link `.agents/skills`). Un link
+        nell'indice lo riceve ogni clone, anche se dal disco e' sparito; un link sul solo disco, con
+        l'indice che porta la cartella, il prossimo `git add -A` lo consegnerebbe (sul personal-tier,
+        che lo ignora, toglierebbe invece i file sotto la cartella): escono tutti e due,
+        con la regola del link `.agents/skills` giusto nell'indice e cambiato sul solo disco (#683).
+        `forma_link` qui rispondeva con la sola forma dell'indice, e un link sul solo disco usciva 0.
+        Senza l'indice (git non risponde, o non porta il path) decide il disco, e un link rotto e'
+        un'assenza (per `.agents/` lo dice il MANCA del link dentro)."""
+        p = os.path.join(repo, rel)
+        e_link, nota = forma_link(rel, cartella=True)
+        portato = versionati_ist is not None and (rel in versionati_set or rel in cartelle_ist)
+        if e_link and not portato:
+            return ("e' un symlink" if presente(p) else None), ""
+        if e_link:
+            if not os.path.lexists(p):
+                return "nell'indice e' un symlink", ""   # tolto dal solo disco: sul disco non c'e' forma
+            return ("nell'indice e' un symlink" if nota else "e' un symlink"), nota
+        if nota and os.path.islink(p):
+            return "sul disco e' un symlink", nota
+        return None, nota
 
     def arriva_ai_clone(rel, di=None, avanzo=None, cartella=False):
         """#668: se `rel`, che c'e', git non lo versiona, lo dice MANCA, che conta. `di` dice di che
@@ -2040,12 +2075,18 @@ def main():
             # (#665): un `.agents` collegato altrove sposta la cartella da cui il bersaglio si legge, e
             # il confronto del bersaglio non sa piu' dove arriva (rilievo della rilettura: un link rotto
             # usciva 0, uno funzionante usciva 1, e il rimedio cancellava le skill)
+            # Link per l'indice o sul solo disco (#699): un `.agents` collegato senza `git add` il prossimo
+            # commit lo consegna, e col link dentro sbagliato nell'indice il rimedio di metterlo in
+            # staging attraverso il link sopra git lo rifiuta («beyond a symbolic link»)
             collegata = next((c for c in ("/".join(sopra.split("/")[:k]) for k in range(1, sopra.count("/") + 2))
-                              if sopra and forma_link(c, cartella=True)[0]), None)
+                              if sopra and cartella_collegata(c)[0]), None)
             if collegata:
-                print("DIVERGE  %s/: e' un symlink, non una cartella, e il template spedisce una cartella"
-                      " con dentro il link %s a %s (rimettila come cartella e committa)%s"
-                      % (collegata, os.path.basename(rel), atteso, forma_link(collegata, cartella=True)[1]))
+                causa, nota = cartella_collegata(collegata)
+                # sul solo disco non c'e' niente da committare: la cartella e' gia' nell'indice
+                print("DIVERGE  %s/: %s, non una cartella, e il template spedisce una cartella"
+                      " con dentro il link %s a %s (rimettila come cartella%s)%s"
+                      % (collegata, causa, os.path.basename(rel), atteso,
+                         "" if causa == "sul disco e' un symlink" else " e committa", nota))
                 problems += 1
                 continue
             norm = lambda b: (None if b is None or os.path.isabs(b)
@@ -3094,8 +3135,10 @@ def main():
             return None, "non si legge (%s)" % perche_non_si_legge(e), nota
     kit_hooks = os.path.join(kit_root(), "hooks")
     inst_hooks = os.path.join(repo, "hooks")
-    hooks_link, hooks_nota = forma_link("hooks", cartella=True)   # per l'indice (#682)
-    if hooks_link and presente(inst_hooks):
+    hooks_link = forma_link("hooks", cartella=True)[0]   # per l'indice (#682)
+    # per l'indice, o sul solo disco con la cartella nell'indice (#700), anche rotto o tolto dal disco
+    hooks_causa, hooks_nota = cartella_collegata("hooks")
+    if hooks_causa:
         # #656: la regola per cui un file di `hooks/` che e' un link esce DIVERGE vale per la
         # cartella intera. Il passo 5 del README dell'org-annex dice di copiare i file in `hooks/` e
         # committarli (personal-tier quel passo non ce l'ha, e la regola sul file singolo valeva gia'),
@@ -3105,11 +3148,12 @@ def main():
         # e' la forma del contratto, ed e' la scelta che lo strumento fa gia' sul file singolo.
         # Prima i file si confrontavano attraverso il link, e con i byte giusti l'uscita era 0. Vale
         # qualunque sia il bersaglio, anche chiuso o un file (rilievo della rilettura): e' il link a
-        # non essere una copia. Un link rotto resta un'assenza, la riga del passo 5. Il confronto
-        # qui sotto, o la Nota sul bersaglio chiuso, resta: dice che cosa c'e' su questo clone
+        # non essere una copia. Un link rotto fuori dall'indice resta un'assenza, la riga del passo 5;
+        # uno che l'indice porta, o che sostituisce sul solo disco la cartella dell'indice, no (#700,
+        # #698). Il confronto qui sotto, o la Nota sul bersaglio chiuso, resta: dice che cosa c'e' su
+        # questo clone
         print("DIVERGE  hooks/: %s, non una copia (i controlli si copiano identici in"
-              " una cartella hooks/ versionata, ricopiali)%s"
-              % ("nell'indice e' un symlink" if hooks_nota else "e' un symlink", hooks_nota))
+              " una cartella hooks/ versionata, ricopiali)%s" % (hooks_causa, hooks_nota))
         problems += 1
     if not os.path.exists(inst_hooks) and presente(inst_hooks):
         # #650 (rilievo della rilettura): `isdir` segue il link, e una `hooks/` che e' un link a una
@@ -3124,13 +3168,18 @@ def main():
               " sono stati confrontati." % causa)
         non_eseguiti += 1
     elif not os.path.isdir(inst_hooks):
-        if hooks_link and presente(inst_hooks):
-            pass   # un link a un file: l'ha detto il DIVERGE qui sopra, e non e' un passo 5 saltato
-        elif os.path.islink(inst_hooks) and presente(inst_hooks) and "hooks" in cartelle_ist:
-            # #682: sul disco un link a un file, nell'indice una cartella, che e' cio' che un clone
-            # riceve: non e' un passo 5 saltato, ma qui i file non ci sono da confrontare
-            print("Nota: hooks/ sul disco e' un link a qualcosa che non e' una cartella, e gli hook"
-                  " del kit non sono stati confrontati%s." % hooks_nota)
+        if hooks_causa:
+            pass   # un link a un file, rotto o tolto dal disco: l'ha detto il DIVERGE qui sopra, e
+                   # non e' un passo 5 saltato
+        elif "hooks" in cartelle_ist and si_raggiunge("hooks"):
+            # #698: l'indice porta la cartella, quindi un clone riceve gli hook (sull'org-annex il
+            # passo 5 e' stato eseguito; sul personal-tier, che quel passo non ce l'ha, li ha versionati
+            # chi li usa); sul disco non c'e' (o al suo posto c'e' un file), quindi qui non si
+            # confrontano, e il prossimo `git add -A` li toglierebbe a ogni clone. Diceva il passo 5 non
+            # eseguito, che non conta: uscita 0 e una causa falsa. `git checkout` rimette la cartella
+            # anche sopra un file che ne ha preso il posto
+            print("Nota: nell'indice c'e' la cartella hooks/ e sul disco no, quindi gli hook del kit non"
+                  " sono stati confrontati: ripristinala con `git checkout -- hooks`.")
             non_eseguiti += 1
         # una riga, non un elenco di MANCA: il passo 5 e' raccomandato, non obbligatorio,
         # e un elenco su ogni esecuzione sarebbe rumore permanente per chi ha scelto di
@@ -3139,12 +3188,13 @@ def main():
         elif tpl_name.startswith("org-annex/") and si_raggiunge("hooks"):
             print("Nota: nessuna cartella hooks/: passo 5 del README non eseguito, gli hook"
                   " del kit non sono attivi su questo clone (raccomandato, non obbligatorio).")
-    elif (versionati_ist is not None and "hooks" in versionati_set and not hooks_link
+    elif (versionati_ist is not None and "hooks" in versionati_set and not hooks_causa
           and "hooks" not in gitlink_ist):
-        # #682: nell'indice `hooks` e' un file, e sul disco una cartella o un link a una cartella: un
-        # clone riceve il file, e confrontare gli hook sul disco usciva 0 senza dire niente (rilievo
-        # della rilettura). `ls-files` elenca anche un link come un file: un link nell'indice l'ha
-        # gia' detto il DIVERGE qui sopra, e qui la Nota darebbe una causa falsa che conta; un repo
+        # #682: nell'indice `hooks` e' un file, e sul disco una cartella: un clone riceve il file, e
+        # confrontare gli hook sul disco usciva 0 senza dire niente (rilievo della rilettura).
+        # `ls-files` elenca anche un link come un file: un link nell'indice, o uno sul solo disco al
+        # posto del file (#700), l'ha gia' detto il DIVERGE qui sopra, e qui la Nota sarebbe una
+        # seconda riga per la stessa causa (rilievo di una lente), o una causa falsa che conta; un repo
         # annidato (gitlink) i suoi file li consegna lui, come altrove (rilievo della rilettura)
         print("Nota: nell'indice hooks e' un file, quindi un clone non riceve la cartella hooks/: gli hook"
               " del kit non sono stati confrontati%s." % hooks_nota)
@@ -3361,7 +3411,10 @@ def main():
     inst_claude = os.path.join(repo, ".claude")
     claude_link, claude_nota = forma_link(".claude", cartella=True)   # per l'indice (#682)
     hook_cc_link, hook_cc_nota = forma_link(".claude/hooks", cartella=True)
-    if hook_cc and claude_link and presente(inst_claude):
+    # le righe sulle cartelle: link per l'indice, o sul solo disco con la cartella nell'indice (#700)
+    claude_causa, claude_nota_c = cartella_collegata(".claude")
+    hook_cc_causa, hook_cc_nota_c = cartella_collegata(".claude/hooks")
+    if hook_cc and claude_causa:
         # #665: la regola qui sotto (#661) un livello piu' su. Con `.claude` intera collegata,
         # `.claude/hooks/` non e' un link e i file si confrontavano attraverso quello di sopra: con i
         # byte giusti l'uscita era 0, e a chi clona arriva il solo path, dove gli hook che il
@@ -3370,22 +3423,23 @@ def main():
         # solo skill lascia la domanda a quella sulle skill collegate (#635)
         print("DIVERGE  .claude/: %s, non una copia (gli hook di Claude Code si copiano"
               " identici in una cartella .claude/hooks/ versionata, dentro una .claude/ che e' una"
-              " cartella vera: ricopiala)%s"
-              % ("nell'indice e' un symlink" if claude_nota else "e' un symlink", claude_nota))
+              " cartella vera: ricopiala)%s" % (claude_causa, claude_nota_c))
         problems += 1
-    if hook_cc and hook_cc_link and presente(inst_hook_cc):
+    if hook_cc and hook_cc_causa:
         # #661: la regola della sezione 6 sulla cartella `hooks/` (#656), con la stessa ragione; su un
         # link a un file qui esce anche il MANCA della sezione 1, che `hooks/` non ha (rilievo dello
-        # sweep: due righe per una causa, l'uscita resta 1). Il
+        # sweep: due righe per una causa, l'uscita resta 1), e cosi' su un link rotto che l'indice
+        # porta o che sostituisce sul solo disco la cartella dell'indice (#700, rilievo di una lente). Il
         # `settings.json` registra gli hook per path sotto `${CLAUDE_PROJECT_DIR}/.claude/hooks/`, e
         # un link versionato a una cartella fuori dal repo a chi clona porta il solo path: li' lo
         # script non parte, e con `onFailure: block` ogni scrittura si ferma. Prima i file si
         # confrontavano attraverso il link, e con i byte giusti l'uscita era 0, mentre un singolo
         # file che e' un link usciva gia' DIVERGE qui sotto. Qualunque sia il bersaglio; un link
-        # rotto resta un'assenza, che la sezione 1 dice MANCA file per file
+        # rotto che l'indice non porta resta un'assenza, che la sezione 1 dice MANCA file per file,
+        # e uno che porta, o che sul solo disco sostituisce la cartella dell'indice, no (#700)
         print("DIVERGE  .claude/hooks/: %s, non una copia (gli hook di Claude Code si"
               " copiano identici in una cartella .claude/hooks/ versionata, ricopiali)%s"
-              % ("nell'indice e' un symlink" if hook_cc_nota else "e' un symlink", hook_cc_nota))
+              % (hook_cc_causa, hook_cc_nota_c))
         problems += 1
     for rel in hook_cc:
         src, dst = os.path.join(tpl, rel), os.path.join(repo, rel)

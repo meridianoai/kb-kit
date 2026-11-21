@@ -30,7 +30,7 @@ Il kit cambia; le istanze non si aggiornano da sole. Il giro è sempre lo stesso
    **3** vuol dire che non ha trovato divergenze ma non ha guardato tutto, e che cosa lo dicono
    le `Nota` sopra il riepilogo che dicono di non aver confrontato, cercato o eseguito qualcosa.
    Non tutte le `Nota` contano: tre restano fuori ed escono anche con uscita 0, cioè una cartella
-   `hooks/` assente, una skill che è un link a una cartella fuori dal repo che si legge e un markdown cifrato
+   `hooks/` assente anche dall'indice di git, una skill che è un link a una cartella fuori dal repo che si legge e un markdown cifrato
    su un clone senza la chiave, e nessuna di loro è la causa di un 3, anche quando è la più
    vicina al riepilogo.
 3. Rigenera i file derivati che il changelog indica e risostituisci i placeholder. Quali

@@ -644,7 +644,7 @@ non eseguiti`, e le voci `ISTANZE` più recenti della tua copia sono state lette
 solo non basta: con uscita 3 lo strumento non ha trovato divergenze ma non ha guardato tutto, e che
 cosa lo dicono le `Nota` sopra il riepilogo che dicono di non aver confrontato, cercato o eseguito
 qualcosa. Non tutte le `Nota` contano: tre restano fuori ed escono anche con uscita 0, cioè una
-cartella `hooks/` assente, una skill che è un link a una cartella fuori dal repo che si legge e un markdown
+cartella `hooks/` assente anche dall'indice di git, una skill che è un link a una cartella fuori dal repo che si legge e un markdown
 cifrato su un clone senza la chiave, e nessuna di loro è la causa di un 3, anche quando è la più
 vicina al riepilogo. Se una `Nota` che conta nomina un file di quel repo, si
 sistema lì; se nomina la copia del kit, non si corregge nella copia e si segnala al kit.
@@ -731,7 +731,7 @@ e **ogni** skill uscirebbe «tracciata». Un verde per tutte, che è la direzion
 ---
 Questo documento è la copia, dentro questo repo, del template
 `org-annex/umbrella/clone-update.md` del kit di architettura dell'org, che è documentazione
-interna e non viaggia con questi repo. Versione **2026-11-03.2**: la data è quella della revisione
+interna e non viaggia con questi repo. Versione **2026-11-21**: la data è quella della revisione
 del template, il suffisso distingue più revisioni nello stesso giorno.
 
 Serve a chi mantiene la copia per sapere da dove viene; a te che leggi non chiede niente.

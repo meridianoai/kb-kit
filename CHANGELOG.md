@@ -14,15 +14,69 @@ come si verifica di essere arrivati.
 **Questo file parte dal primo rilascio di questo repository**, e non è una perdita: quello che è
 successo prima è già dentro i file che hai in mano. Le versioni sono quelle di `.kb-kit-source`,
 non le date di lavorazione del kit.
+## 2026-11-21 (centocinquantaduesimo giro: `template-check` guarda anche il disco sulle cartelle che il template spedisce vere)
+### Che cosa risponde `template-check` su una cartella collegata, o tolta dal solo disco
+
+**ISTANZE**: rigenera `clone-update.md` dal template (footer `2026-11-21`), e riporta a mano nella
+skill di blocco dell'umbrella la frase cambiata di `.claude/skills/org-block/SKILL.md`, nel
+paragrafo che comincia con «`template-check` si legge sull'exit code»: fra le tre `Nota` che restano
+fuori dal conto, «una cartella `hooks/` assente» diventa «una cartella `hooks/` assente anche
+dall'indice di git». La skill è la copia di quel file che hai rinominato in `<org>-block`, oppure,
+se all'istanziazione hai tenuto una skill tua per lo stesso scopo, quella. Il paragrafo sta fuori
+dai blocchi del kit e la skill non porta un footer di versione, quindi `template-check` non te lo
+segnala. Per il resto non c'è niente da ricopiare: cambia che cosa lo
+strumento risponde. Un repo che ieri usciva 0 può uscire 1, per una cartella collegata, un link
+nell'indice o `.agents/` collegata, o 3, per una cartella `hooks/` tolta dal solo disco (i quattro
+casi qui sotto); uno che usciva 3 per un link sul solo disco al posto di `hooks/`, `.claude/` o
+`.claude/hooks/` che l'indice porta, anche verso un bersaglio che non si raggiunge, o al posto di un
+file `hooks` dell'indice, esce 1, e così uno che usciva 0 per un link a un file al posto di un file
+`hooks` dell'indice.
+
+- **Le cartelle `hooks/`, `.claude/` e `.claude/hooks/`** (queste due dove il template spedisce hook
+  di Claude Code, cioè l'umbrella e il function repo) che nell'indice di git sono cartelle e che
+  sul disco hai sostituito con un link, senza `git add`, uscivano 0 se il contenuto era giusto: il
+  prossimo commit consegnava proprio il link che lo strumento rifiuta. Adesso esce `DIVERGE
+  <cartella>: sul disco e' un symlink, non una copia`, con la riga che dice che la forma giusta è
+  quella dell'indice, da rimettere sul disco (per esempio `rm hooks && git checkout -- hooks`). Vale
+  anche per un link rotto, accanto ai `MANCA` dei file che sotto `.claude/` non ci sono, e per uno
+  con un percorso assoluto, che non si stampa. È la regola che dal
+  2026-11-04 valeva per il link `.agents/skills`, adesso per tutte e quattro: l'indice decide che
+  cosa riceve un clone, e una differenza sul solo disco che il prossimo `git add -A` porterebbe nel
+  commit esce `DIVERGE`. Sull'org-annex porterebbe il link; sul personal-tier, il cui `.gitignore`
+  ignora tutto tranne ciò che elenca, il link non entra e escono invece dall'indice i file che
+  stavano sotto la cartella: in tutti e due i casi i clone smetterebbero di ricevere la cartella.
+- **Un link nell'indice al posto di una di quelle cartelle esce `DIVERGE` anche se l'hai tolto dal
+  disco o è rotto**: un clone lo riceve comunque. Prima un link rotto valeva come un'assenza, e per
+  `hooks/` usciva la riga del passo 5 non eseguito, che non conta. Un link rotto che git non versiona
+  resta un'assenza, come prima.
+- **`.agents/` sostituita da un link sul solo disco** usciva 0, e il prossimo `git add -A` toglieva
+  la cartella ai clone; con il link `.agents/skills` sbagliato nell'indice usciva una riga
+  che proponeva `git add`, e git lo rifiuta attraverso un link. Adesso esce `DIVERGE .agents/: sul
+  disco e' un symlink, non una cartella`, e il link dentro non si giudica finché la cartella non
+  torna vera. Con il link nell'indice e la cartella sul disco la riga dice `nell'indice e' un
+  symlink`, come le righe sulle altre cartelle; prima diceva `e' un symlink`.
+- **Una cartella `hooks/` che l'indice porta e che sul disco non c'è**, tolta senza `git rm` o
+  sostituita da un file, usciva con la riga del passo 5 non eseguito, che non conta: uscita 0, e una
+  causa falsa, perché il passo 5 è stato eseguito e gli hook arrivano a chi clona. A mancare è il
+  confronto, e il prossimo `git add -A` li toglierebbe a tutti. Adesso esce una `Nota` che conta,
+  «gli hook del kit non sono stati confrontati», col rimedio `git checkout -- hooks`, che rimette la
+  cartella anche sopra un file. La riga del passo 5 resta per una cartella `hooks/` che non c'è né
+  sul disco né nell'indice, e resta fuori dal conto. La `Nota` vale anche sul personal-tier, che
+  il passo 5 non ce l'ha, se gli hook li hai versionati: lì prima non usciva nessuna riga, e adesso
+  l'uscita è 3.
+
 ## 2026-11-04 (centocinquantesimo giro: `template-check` chiede all'indice anche se un file è un link, e guarda il link `.agents/skills`)
 ### Che cosa risponde `template-check` su un link
 
 **ISTANZE (manuale)**: non c'è niente da ricopiare, cambia che cosa lo strumento risponde. Un repo
 che ieri usciva 0 può uscire 1, per uno dei primi due casi qui sotto; uno che usciva 3 per una
 cartella sotto un repo annidato che non risponde può uscire 1; uno che usciva 1 per un link sul
-disco che non hai ancora messo in staging può uscire 0, o 3 se è `hooks/` collegata a un file; uno
-che usciva 0 può uscire 3 se la cartella `.agents/` non si attraversa, o se nell'indice `hooks` è
-un file e sul disco una cartella.
+disco che non hai ancora messo in staging può uscire 0, o 3 se è `hooks/` collegata a un file
+(**dal 2026-11-21 non più per le cartelle `hooks/`, `.claude/` e `.claude/hooks/`, queste due dove
+il template spedisce hook di Claude Code, che lì escono di nuovo 1: vedi la voce del
+centocinquantaduesimo giro**); uno che usciva 0 può uscire 3 se la cartella `.agents/`
+non si attraversa, se git non legge il bersaglio che l'indice porta per `.agents/skills`, o se
+nell'indice `hooks` è un file e sul disco una cartella.
 
 - **Il link `.agents/skills`**, che il template spedisce verso `../.claude/skills` perché gli agenti
   che seguono lo standard aperto trovino le skill, non lo guardava nessuno: tolto, collegato
@@ -61,7 +115,12 @@ un file e sul disco una cartella.
   una riga lo giudica dice che la forma giusta è quella dell'indice, da rimettere sul disco. Se il
   contenuto è uguale non esce nessuna riga. Una `hooks/` che nell'indice è una cartella e sul disco
   un link a un file esce con una `Nota` che conta: un clone riceve la cartella, ma qui gli hook non
-  si possono confrontare; e lo stesso se nell'indice `hooks` è un file e sul disco una cartella. Su un
+  si possono confrontare; e lo stesso se nell'indice `hooks` è un file e sul disco una cartella.
+  **Dal 2026-11-21 il rovescio non vale più per le cartelle `hooks/`, `.claude/` e
+  `.claude/hooks/` (queste due dove il template spedisce hook di Claude Code), né per un link
+  `hooks` sul disco dove l'indice porta un file `hooks`: il prossimo `git add -A` cambierebbe che
+  cosa ricevono i clone, ed escono `DIVERGE`; vedi la voce del centocinquantaduesimo giro.** Per
+  un file spedito (un hook, una regola) resta com'era. Su un
   clone con `core.symlinks` spento un link dell'indice è un file sul
   disco per costruzione, e la riga non propone di metterlo in staging.
 - **Di due cartelle da cui la strada di un file risale con `..`**, la prima sotto un repo annidato
@@ -277,7 +336,9 @@ usciva 3 per sempre su un link fra le skill a una cartella del repo senza `SKILL
   parte, e ogni scrittura si ferma; un link dentro il repo i file li porta, ma non è la forma che la
   guida prescrive. Prima, con i file giusti dall'altra parte, l'uscita era 0. Il
   rimedio è una cartella `.claude/hooks/` vera, con i file del kit copiati e committati. Un link
-  rotto resta un'assenza, e ogni hook esce `MANCA`.
+  rotto resta un'assenza, e ogni hook esce `MANCA`. **Dal 2026-11-21 solo se l'indice non porta
+  quel link: uno committato, o uno sul solo disco al posto della cartella dell'indice, esce anche
+  `DIVERGE`; vedi la voce del centocinquantaduesimo giro.**
 - **Un file con l'intestazione di git-crypt dietro una cartella collegata fuori dal repo**, per
   esempio una `.claude/rules` che è un link a una cartella di un altro repo, si dice cifrato solo
   se lo dichiara cifrato il repo che lo contiene davvero, il primo sopra di lui. Prima decideva un
@@ -334,7 +395,9 @@ dichiara cifrata la regola sul path che passa per il link invece che su quello r
   `hooks/` che è un link: a chi clona un link fuori dal repo porta il solo path. Prima, con i file
   giusti dall'altra parte, l'uscita era 0; con un file, 0 con la riga «nessuna cartella hooks/»; con
   un bersaglio chiuso, 3. Il rimedio è una cartella `hooks/` vera, con i file del kit copiati e
-  committati. Un link rotto resta un'assenza, come una cartella che non c'è.
+  committati. Un link rotto resta un'assenza, come una cartella che non c'è. **Dal 2026-11-21 solo
+  se l'indice non porta quel link: uno committato, o uno sul solo disco al posto della cartella
+  dell'indice, esce `DIVERGE`; vedi la voce del centocinquantaduesimo giro.**
 - **Una regola cifrata con git-crypt dietro una `.claude/rules` collegata**, dichiarata cifrata
   sul suo path reale, su un clone senza la chiave, non esce più `DIVERGE ... ricopiala dal
   template`, che mandava a sovrascrivere il file cifrato con il testo in chiaro: esce la `Nota` sul
@@ -362,7 +425,11 @@ malformato.
   `Nota` che conta per ogni controllo che non si è fatto (un documento derivato ne ha due, perché
   anche la sua versione non è stata confrontata). Un `.refs-*` non lo apre nessun controllo, e non
   dice niente. Se il link è la cartella `hooks/` intera, prima usciva 0 con la `Nota` «nessuna
-  cartella hooks/», che non conta, e adesso esce 3 con una `Nota` che conta. Un link rotto, o a un
+  cartella hooks/», che non conta, e adesso esce 3 con una `Nota` che conta. **Dal
+  centoquarantaquattresimo giro un link che l'indice porta, o che git non versiona, esce 1 col
+  `DIVERGE hooks/` accanto alla `Nota`; dal 2026-11-21 anche un link sul solo disco al posto della
+  cartella che l'indice porta, che fino ad allora usciva 3: vedi la voce del centocinquantaduesimo
+  giro.** Un link rotto, o a un
   nome troppo lungo, resta un'assenza ed esce `MANCA` come prima, e per un markdown a path fisso,
   come `CLAUDE.md`, senza più la `Nota` contata che accanto al `MANCA` diceva che non si leggeva.
 - **Un markdown sotto `.claude/skills/` che è un link rotto o che punta a se stesso** non fa più
