@@ -31,8 +31,10 @@ Cosa verifica:
            esentata, non un link che un'altra riga rifiuta gia' come «symlink, non una copia» o «non una cartella»,
            non un file che l'indice porta col bit skip-worktree e il disco non ha (una sparse checkout,
            o il bit messo a mano): un clone lo riceve, e lo dice una `Nota` per cartella, che conta (#716);
-           per lo `SKILL.md` di una skill accanto a un'altra skill sul disco, solo se un blocco del kit sta li'
-           e non sul disco (#739, vedi MANCA BLOCCO).
+           per un markdown di una skill, solo se un blocco del kit sta li' e non sul disco (#739, vedi
+           MANCA BLOCCO), o se li' c'e' un blocco `kit:normativo` che nessuna skill del template porta, o il
+           file non si legge (#741, vedi RESIDUO); con nessuna skill sul disco, ogni `SKILL.md` escluso la
+           riceve (#725).
            Se ci si arriva attraverso un link che c'e' solo sul disco, il rimedio non e' il `git add`
            del file, che git rifiuta, ma la forma di quel link (#720). Non guarda un pezzo della
            strada fuori dall'istanza, dietro un link: lo consegna (o no) il repo in cui vive. I link
@@ -99,8 +101,9 @@ Cosa verifica:
            letto, e lo dice la Nota su quella causa (#647). Non esce nemmeno se il blocco sta in un
            markdown di skill che il disco non ha e l'indice si' (escluso dalla sparse checkout, marcato
            skip-worktree, o uno `SKILL.md` al cui posto c'e' una cartella): lo dice la Nota della cartella
-           del file escluso, che nomina il solo file in cui il blocco sta, letto dall'indice, o la riga
-           dello `SKILL.md` cartella (#725, #727, #739). Una figlia di `.claude/skills/` e' una
+           del file escluso, che nomina il file in cui il blocco sta, letto dall'indice, o la riga
+           dello `SKILL.md` cartella (#725, #727, #739). Se uno dei markdown esclusi dall'indice non si
+           legge, il blocco puo' stare li', e la Nota li nomina tutti (#747). Una figlia di `.claude/skills/` e' una
            skill, e se ne leggono i markdown, solo se ha un `SKILL.md` file regolare, come per
            Claude Code: un file al primo livello, o una cartella senza `SKILL.md`, non si legge
            (#654). Un link diretto sotto le skill si
@@ -122,9 +125,22 @@ Cosa verifica:
            (il `CLAUDE.md`, le regole sotto `.claude/rules/`, `access-matrix.md`, ...) che il
            file omonimo del template non porta, o in un markdown di una skill dell'istanza che
            nessuna skill del template porta: un blocco spostato altrove dal kit, o una sua
-           versione vecchia. Si toglie: resta caricato, e nessuno lo aggiorna
+           versione vecchia. Si toglie: resta caricato, e nessuno lo aggiorna. Si cercano anche
+           i markdown sul disco di una skill il cui `SKILL.md` l'indice porta col bit skip-worktree e
+           il disco no, se un'altra skill c'e' sul disco (senza nessuna la ricerca sul disco non
+           parte, e lo dice la Nota sugli `SKILL.md` esclusi); un markdown di skill che il disco non
+           ha e l'indice porta col bit skip-worktree (sparse checkout, o il bit messo a mano) si legge
+           dall'indice, e se porta un blocco `kit:normativo` che nessuna skill del template porta, o
+           non si legge, lo dice la Nota della cartella del file escluso, che conta (#741)
   DIVERGE  (anche) una regola sotto `.claude/rules/` il cui `paths:` non copre piu' tutto
-           quello che copre nel template, o in una forma che questo controllo non sa leggere
+           quello che copre nel template, o in una forma che questo controllo non sa leggere;
+           oppure un repo annidato dell'indice che e' una cartella che il template spedisce, o sta
+           sotto una di loro (per esempio `.claude/hooks`, o una skill), il cui url il `.gitmodules`
+           dell'indice non porta, o porta in un `.gitmodules` che git non legge come configurazione:
+           su un clone nuovo `git submodule update --init` fallisce. Non se
+           al suo posto sul disco c'e' un link e la riga sul link e' uscita (il suo rimedio porta lo
+           stesso passo), non con `.gitmodules` in conflitto, e non se nessun `.gitmodules` ne
+           dichiara il path e quello dell'indice git lo legge (#746)
 
 Cosa NON verifica: il contenuto sostituito. Un template e' fatto di placeholder, quindi
 un confronto byte a byte direbbe sempre "diverso". Questo controlla la presenza e le
@@ -216,7 +232,7 @@ un file con l'intestazione di git-crypt non si
 legge come testo, perche' non si sa se sia cifrato: una `Nota` che conta lo dice (#652), e lo stesso
 quando non risponde il repo fuori dall'istanza che contiene il file (#662).
 """
-import codecs, errno, os, re, shlex, stat, subprocess, sys
+import codecs, errno, io, os, re, shlex, stat, subprocess, sys
 
 # I dotfile in cui OGNI riga e' del kit, quindi confrontati per intero. Le tre liste di
 # `refs-audit` (.refs-allow, .refs-external, .refs-ignore) sono per-repo per costruzione -
@@ -690,17 +706,23 @@ def blocchi_normativi(path, display):
     return blocchi
 
 
-def blocchi_istanza(path):
+def blocchi_istanza(path, dati=None):
     """I blocchi `kit:normativo` di un markdown dell'ISTANZA: (testo, prima riga, ultima riga).
 
     Non `blocchi_normativi`, che su una forma malformata esce 2 incolpando il template: qui il
     file e' dell'istanza. Torna None se i marcatori non sono bilanciati, o se un fence mai chiuso ne
     contiene uno (#609), e chi chiama dichiara di non aver guardato. Un file che non si apre o non
     decodifica solleva l'errore, e chi chiama lo dice con la causa (#670): tornava None come i
-    marcatori sbilanciati, e la Nota elencava tre cause senza nominare quella vera.
+    marcatori sbilanciati, e la Nota elencava tre cause senza nominare quella vera. `dati`, se
+    ci sono, sono i byte gia' letti (dall'indice, #741), e `path` non si apre: si leggono come un
+    file, perche' `str.splitlines` spezza anche su U+2028, NEL e form feed, e una riga che li porta
+    apriva un fence che sul disco non c'e' (rilievo di una lente).
     """
-    with open(path, encoding="utf-8") as fh:
-        righe = fh.readlines()
+    if dati is None:
+        with open(path, encoding="utf-8") as fh:
+            righe = fh.readlines()
+    else:
+        righe = io.TextIOWrapper(io.BytesIO(dati), encoding="utf-8").readlines()
     blocchi, apert, fence, marcatore_nel_fence = [], None, None, False
     citato = lambda r, m: m and (r[m.start() - 1:m.start()] == "`" or r[m.end():m.end() + 1] == "`")
     for n, r in enumerate(righe, 1):
@@ -2134,15 +2156,23 @@ def main():
             in_head = git("-C", repo, "ls-tree", "HEAD", "--", rel).stdout.split()
             # anche un link aggiunto in staging, che HEAD non ha (gate, giro 10)
             modificato = len(in_head) < 3 or os.fsdecode(in_head[2]) != link_ist[rel]
-            prima += ("togli il link anche dall'indice con `git rm --cached -f -q %s`, che su un clone senza link il"
+            # `--sparse` (#743): su un path che i pattern della sparse checkout escludono, o su una voce col bit
+            # skip-worktree anche messo a mano, git lo rifiuta senza («outside of your sparse-checkout definition»), e
+            # senza l'uno e l'altro non cambia niente (misurati, git 2.43; rilievo di tre lenti sul bit a mano)
+            prima += ("togli il link anche dall'indice con `git rm --cached -f -q %s%s`, che su un clone senza link il"
                       " git add del file ricopiato non toglie%s, e " % (
-                          q, " e che butta anche il bersaglio nuovo che hai messo in staging" if modificato else ""))
+                          "--sparse " if sparse_attiva or rel in skip_ist else "", q,
+                          " e che butta anche il bersaglio nuovo che hai messo in staging" if modificato else ""))
         return prima
 
     # #737: i path del template su cui una riga ha gia' detto che il file non si legge come tale (una cartella, un altro
     # non-file, un contenuto che non si decodifica). Il controllo in coda alle sezioni dice la cartella dei file che
     # nessuna sezione apre, e solo di quelli
     forma_detta = set()
+    # #746: le cartelle su cui una riga sul link e' stata stampata: col link al posto di un repo annidato il suo
+    # rimedio porta gia' il passo sull'url, e il controllo in coda non lo ripete. Si riempie dove la riga si stampa, non
+    # dove la nota si calcola: `forma_link` la calcola anche per chi la scarta
+    righe_link = set()
 
     def cartella_al_posto(rel):
         """#727: il rimedio, senza parentesi, per un file spedito al cui posto sul disco c'e' una cartella vera, o
@@ -2196,9 +2226,10 @@ def main():
                    " se ti serve, salvalo prima" % q)
         else:
             # «come file»: un repo annidato al suo posto git lo ha, nell'indice o nell'ultimo commit (gate, giro 6)
+            # `--sparse` (#743): su un path escluso dai pattern della sparse checkout `git add -f` esce 1 senza
             poi = ("rimettici il tuo %s, che git non ha come file ne' nell'indice ne' nell'ultimo commit (il modello e'"
-                   " templates/%s/%s del kit), e mettilo in staging con `git add -f -- %s`" % (
-                       una_riga(rel), tpl_name, una_riga(rel), q))
+                   " templates/%s/%s del kit), e mettilo in staging con `git add -f %s-- %s`" % (
+                       una_riga(rel), tpl_name, una_riga(rel), "--sparse " if sparse_attiva else "", q))
         # la sola cartella, non `togli_il_posto`: con `core.symlinks` spento quello toglie anche il link dall'indice,
         # da cui qui il file si rimette, e il `git checkout --` dopo non trovava niente (gate, giro 2)
         return "e' una cartella, non un file: %s%s" % (togli_la_cartella(rel), poi)
@@ -2210,14 +2241,17 @@ def main():
         # `-f`: fuori dall'indice, un `.gitignore` che lo esclude farebbe rifiutare il `git add` (gate, giro 5)
         if not (symlinks_spenti and rel in link_ist):
             return ""
+        # `--sparse` (#743): fuori dall'indice, un path che i pattern della sparse checkout escludono git lo rifiuta
+        # senza, come il `git rm --cached` che lo precede, e cosi' con il bit messo a mano (misurati)
+        sp = "--sparse " if sparse_attiva or rel in skip_ist else ""
         if rel == "hooks/" + HOOK_SLOT:
             # #732: git salta uno slot non eseguibile, e `cp` sopra il file del link conserva il suo modo
             # `644`, che `git add` registra (anche con `core.fileMode` spento): il commit consegnava ai clone
             # uno slot che non gira. Il modo si mette sul disco e nell'indice. Solo lo slot: gli altri file di
             # hooks/ `kit-precommit.sh` li invoca con `bash`
-            return (", poi rendilo eseguibile e rimettilo nell'indice con `chmod +x %s` e `git add --chmod=+x -f %s`"
-                    % (shlex.quote(rel), shlex.quote(rel)))
-        return ", poi rimettilo nell'indice con `git add -f %s`" % shlex.quote(rel)
+            return (", poi rendilo eseguibile e rimettilo nell'indice con `chmod +x %s` e `git add --chmod=+x -f %s%s`"
+                    % (shlex.quote(rel), sp, shlex.quote(rel)))
+        return ", poi rimettilo nell'indice con `git add -f %s%s`" % (sp, shlex.quote(rel))
 
     esclusi_sparse, esclusi_detti = {}, set()   # #716: cartella di primo livello -> i file spediti esclusi
     sparse_attiva = os.fsdecode(git("-C", repo, "config", "--bool", "core.sparseCheckout").stdout).strip() == "true"
@@ -2236,9 +2270,18 @@ def main():
         l'indice porta col bit skip-worktree e il disco no, annotati per la Nota della loro cartella se `annota`. Ogni markdown
         di una skill puo' portare un blocco del kit (`leggi_skills`), e cercarlo nelle sole skill sul disco dava un
         MANCA BLOCCO falso: il blocco sta nel file escluso, che l'indice porta e un clone riceve"""
-        return [v for v in sorted(skip_ist) if v.startswith(".claude/skills/") and v.endswith(".md")
+        # `e_markdown` e non `.md`: la ricerca sul disco legge anche `.MD` e `.markdown` (#609), e qui un blocco in un
+        # file cosi', escluso, usciva 0 (rilievo di due lenti sulla #741; vale anche per la sezione 3, che riusa l'elenco)
+        return [v for v in sorted(skip_ist) if v.startswith(".claude/skills/") and e_markdown(v)
                 and v.count("/") >= 3 and "/".join(v.split("/")[:3]) + "/SKILL.md" in versionati_set
                 and not os.path.lexists(os.path.join(repo, v)) and (not annota or escluso_dalla_sparse(v))]
+
+    def skill_md_esclusa(nome):
+        """#741: True se lo `SKILL.md` della figlia `nome` di `.claude/skills/` l'indice lo porta col bit skip-worktree e
+        il disco no. Per il disco quella cartella non e' una skill (`e_una_skill`), e la ricerca dei residui non entrava:
+        un blocco vecchio in un suo markdown che il disco ha usciva 0, mentre ogni clone riceve la skill intera"""
+        v = ".claude/skills/%s/SKILL.md" % nome
+        return v in skip_ist and v in versionati_set and not os.path.lexists(os.path.join(repo, v))
 
     def skill_md_cartelle():
         """#727: gli `SKILL.md` delle skill che l'indice porta come file e che sul disco sono una cartella vera. Con la
@@ -2253,7 +2296,8 @@ def main():
     def testo_fuori_disco():
         """#725: [(path, testo normalizzato, apostrofi normalizzati)] dei markdown di skill che il disco non ha e l'indice
         si', letti dall'indice; None se uno non si legge (git non risponde, non decodifica, o e' cifrato). Non annota
-        niente: la Nota la merita solo il file in cui il blocco sta (rilievo di una lente)"""
+        niente: la Nota la riceve chi la chiama, che sa in quale file il blocco sta (rilievo di una lente), e se questo
+        torna None li annota tutti, perche' il blocco puo' stare in quello che non si legge (#747)"""
         if not fuori_disco_cache:
             testi = []
             for v in skill_escluse(annota=False) + skill_md_cartelle():
@@ -2352,8 +2396,10 @@ def main():
         # e cosi' il bit assume-unchanged, che `ls-files -v` marca minuscolo (rilievo di una lente)
         cmd, bit = togli_i_bit(forma)
         if cmd:
-            add = "%s e %s (%s farebbe ignorare il disco a git add)" % (
-                " e ".join(cmd), add, " e ".join("il bit " + b for b in bit))
+            # il verbo concorda coi bit: due soggetti, «farebbero» (#747)
+            add = "%s e %s (%s %s ignorare il disco a git add)" % (
+                " e ".join(cmd), add, " e ".join("il bit " + b for b in bit),
+                "farebbe" if len(bit) == 1 else "farebbero")
         return ("; nell'indice %s %s che sul disco (un link al posto di un file o di una cartella, il"
                 " contrario, o un link a un altro bersaglio), e un clone riceve quella dell'indice: %s"
                 % (", ".join(map(una_riga, forma)),
@@ -2367,17 +2413,26 @@ def main():
                    "se e' giusta quella del disco, mettila in staging con %s; se e' giusta"
                    " quella dell'indice, rimettila sul disco" % add))
 
-    def rimedio_annidato(rel):
+    def rimedio_annidato(rel, solo_url=False):
         """#705: come si rimette sul disco `rel`, che nell'indice e' un repo annidato. `git checkout`
         ricrea una cartella vuota, e il giro dopo usciva un MANCA per ogni file: con `.gitmodules` che lo
         dichiara lo rimette `git submodule update`, con `--checkout`, che vale anche con `update = none` nel
         `.gitmodules` (gate, giro 10), senza il suo contenuto non arriva da questo repo. Se al
         suo posto c'e' un link, prima si toglie: `git submodule update` su un link a una copia esce 0
-        lasciando il link (gate, giro 1). Dalla #731 la chiama solo la nota sulla forma, che c'e' quando al
+        lasciando il link (gate, giro 1). Dalla #731 la chiama la nota sulla forma, che c'e' quando al
         posto del repo annidato c'e' un link: le Nota su `hooks` tolta dal disco, al cui posto poteva esserci
-        un file, non lo rimettono piu'"""
+        un file, non lo rimettono piu'.
+
+        `solo_url` (#746): None se il `.gitmodules` dell'indice porta l'url di `rel`, o se nessun `.gitmodules` ne
+        dichiara il path e quello dell'indice si legge (un repo annidato che nessuno dichiara e' la #733); se no il rimedio che lo mette nell'indice,
+        cioe' gli stessi passi su `.gitmodules` e sull'url, chiusi da un commit invece che da `git submodule update`:
+        il rimedio non rimette il repo annidato sul disco (se al suo posto c'e' un link, lo dice un'altra riga, o una Nota
+        sotto le skill). Se il `.gitmodules` dell'indice c'e' e git non lo legge come configurazione, il rimedio e'
+        correggerlo, anche dove nessuna fonte ne legge la dichiarazione: un clone nuovo fallisce lo stesso"""
         p = os.path.join(repo, rel)
-        prima = "togli il link con `rm %s`, poi " % shlex.quote(rel) if os.path.islink(p) else ""
+        # con `solo_url` il rimedio tocca solo `.gitmodules` e chiude con un commit: togliere il link senza rimettere il
+        # repo annidato lascerebbe la sua cartella vuota (#746)
+        prima = "togli il link con `rm %s`, poi " % shlex.quote(rel) if os.path.islink(p) and not solo_url else ""
         if rel in non_risolti_ist:
             # #717 (commento): con un conflitto sul gitlink `git submodule update` risponde «Skipping unmerged
             # submodule» ed esce 0, e il giro dopo stampava la stessa riga. Come per un conflitto sotto `hooks/`,
@@ -2412,6 +2467,24 @@ def main():
         def dichiara(fonte):
             return bool(nomi(fonte))
         fonte = next((f for f in fonti if dichiara(f)), None)
+        if solo_url:
+            # un `.gitmodules` dell'indice che git non legge come configurazione fa fallire un clone nuovo in ogni caso
+            # («bad config line N»), e si guarda per primo: dalla prima riga (i marcatori di un conflitto committati) non
+            # dichiarava niente per `nomi`, e il repo annidato sembrava non dichiarato, con uscita 0 (lente del secondo
+            # giro); con un disco valido la fonte era il disco, e il rimedio diceva di aggiungere l'url «senza toccare il
+            # resto», lasciando l'errore (giro 7 del gate). `--list` esce 128 anche con l'errore a meta' file, mentre
+            # `--get-regexp` restituisce le voci lette prima dell'errore con uscita 0 (misurato, git 2.43)
+            if (git("-C", repo, "cat-file", "-e", ":.gitmodules").returncode == 0
+                    and git("-C", repo, "config", "--blob", ":.gitmodules", "--list").returncode != 0):
+                return ("correggi il .gitmodules dell'indice, che git non legge come configurazione, perche' dichiari %s"
+                        " col suo url senza togliere le altre sezioni, mettilo in staging e committa" % una_riga(rel))
+            # l'url dell'ultima sezione dell'indice che dichiara il path, come `url_del_path` qui sotto: e' quella che git
+            # usa su un clone nuovo
+            n_ind = nomi(("--blob", ":.gitmodules"))
+            u_ind = git("-C", repo, "config", "--blob", ":.gitmodules", "--get",
+                        "submodule.%s.url" % n_ind[-1]) if n_ind else None
+            if fonte is None or (u_ind is not None and u_ind.returncode == 0 and u_ind.stdout.strip()):
+                return None
         # #726: `git submodule update --init` prende l'url dalla fonte che legge, o da `.git/config` se il submodule
         # e' gia' stato inizializzato su questo clone. Con la fonte che dichiara il path e non l'url usciva 128 («No
         # url found for submodule path»), e il giro dopo stampava la stessa riga: la riga dice che l'url manca, e il
@@ -2508,6 +2581,7 @@ def main():
             # `.gitmodules` tolto dal disco, o che li' non lo dichiara, si rimette prima: senza, il submodule
             # torna e il prossimo commit toglie `.gitmodules` ai clone, dove `git submodule update` esce «No
             # url found» (lente del secondo giro)
+            da_head_intero = False   # #746: il passo rimette `.gitmodules` intero da HEAD, indice compreso
             if fonte[0] == "-f":
                 gm = ""
             else:
@@ -2563,7 +2637,8 @@ def main():
                 if dove and cmd_bit:
                     in_staging = "mettilo in staging con %s`git add -f --sparse -- .gitmodules`%s, " % (
                         "".join(c + " e " for c in cmd_bit),
-                        " (%s farebbe ignorare il disco a git add)" % " e ".join("il bit " + n for n in nomi_bit)
+                        " (%s %s ignorare il disco a git add)" % (" e ".join("il bit " + n for n in nomi_bit),
+                                                                 "farebbe" if len(nomi_bit) == 1 else "farebbero")
                         if nomi_bit else "")
                 # un `.gitmodules` che git non legge come configurazione si corregge prima: aggiungerci la sezione
                 # non lo rende leggibile, e `git submodule update` fallisce (gate, giri 6 e 14). HEAD, quando e' la
@@ -2578,6 +2653,7 @@ def main():
                               " .gitmodules un clone non ne trova l'url" % rel
                               if dove and not any(f[1] == ":.gitmodules" for f in fonti if f[0] != "-f") else "")
                     gm = salva + "rimetti .gitmodules con `git checkout %s%s-- .gitmodules`%s, poi " % (ign, dove, perche)
+                    da_head_intero = bool(dove)
                 elif porta(("-f", ".gitmodules")):
                     # un errore di sintassi lo si corregge prima: aggiungere la sezione non rende leggibile il
                     # file, e `git submodule update` fallisce lo stesso (gate, giro 6)
@@ -2602,7 +2678,14 @@ def main():
                                   " la sezione di %s, che mostra git show HEAD:.gitmodules, %spoi " % (
                                       ign, "correggilo, perche' git non lo legge come configurazione, " if ind_rotto
                                       else "", rel, in_staging))
-            return prima + gm + manca_url(gm) + "rimettilo con `git submodule update --init --checkout -- %s`" % shlex.quote(rel)
+            url_passo = manca_url(gm)
+            if solo_url:
+                # rimesso da HEAD intero, con l'url, l'indice torna uguale all'ultimo commit: un `git commit` dopo usciva 1
+                # («nothing to commit»), e la riga lo prescriveva (giro 6 del gate)
+                return prima + gm + url_passo + ("committa" if url_passo or not da_head_intero else
+                                                 "non resta niente da committare: l'indice torna come l'ultimo commit, che"
+                                                 " porta l'url")
+            return prima + gm + url_passo + "rimettilo con `git submodule update --init --checkout -- %s`" % shlex.quote(rel)
         return prima + ("rimetti al suo posto il repo annidato (`git checkout` ne ricrea solo la cartella, vuota,"
                 " perche' il suo contenuto non arriva da questo repo)")
 
@@ -2854,6 +2937,7 @@ def main():
                       " con dentro il link %s a %s (%srimettila come cartella%s)%s"
                       % (collegata, causa, os.path.basename(rel), atteso, togli_il_link(collegata),
                          "" if rimedio_in_coda(collegata, causa) else " e committa", nota))
+                righe_link.add(collegata)
                 problems += 1
                 # #708: la cartella collegata si dice prima di chiedere se il link dentro si raggiunge.
                 # Un `.agents` collegato a una cartella che non si attraversa usciva con la sola Nota, e
@@ -3640,8 +3724,11 @@ def main():
                     # uno senza `SKILL.md` non e' una skill, come per la ricerca dei blocchi del kit
                     # (#653), e la Nota sul link faceva uscire 3 per sempre un repo in cui la stessa
                     # cartella, messa dentro le skill, esce 0. Un link il cui `SKILL.md` non si
-                    # raggiunge (None) resta, e lo dice `link_chiuso`
-                    dirs[:] = [d for d in dirs if e_una_skill(os.path.join(base, d)) is not False]
+                    # raggiunge (None) resta, e lo dice `link_chiuso`. E resta una skill il cui
+                    # `SKILL.md` l'indice porta col bit skip-worktree e il disco no (#741): qui Claude
+                    # Code non la carica, ma ogni clone la riceve, e i suoi markdown sul disco con lei
+                    dirs[:] = [d for d in dirs if e_una_skill(os.path.join(base, d)) is not False
+                               or skill_md_esclusa(d)]
                 for d in dirs:
                     # col separatore anche qui: un link alla radice stessa delle skill, o del repo,
                     # risolve proprio in `dentro` o `nel_repo` senza la barra finale (rilievo del gate)
@@ -3860,6 +3947,31 @@ def main():
                  " skill lette non esce MANCA BLOCCO, perche' puo' stare in uno di quei file"
                  if nelle_skill else "",
                  ", e delle regole sotto .claude/rules/ nemmeno il `paths:`" if nelle_regole else ""))
+    # #741: i markdown di skill che l'indice porta col bit skip-worktree e il disco no (una sparse checkout, o il bit
+    # messo a mano) la camminata qui sopra non li vede, e un blocco vecchio li' dentro usciva 0, mentre ogni clone che
+    # riceve il file lo carica. Si leggono dall'indice, come la sezione 3 per i blocchi che mancano dal disco, e la
+    # Nota della #716 la ricevono quelli che portano un blocco `kit:normativo` che nessuna skill del template porta,
+    # quelli i cui marcatori non si leggono, e quelli che non si leggono affatto (git non risponde, cifrati, non
+    # decodificano): li' c'e' qualcosa che non e' stato confrontato, e la riga col rimedio esce quando il file torna sul
+    # disco. Uno senza blocchi, o coi soli blocchi che il template porta, non ha niente da confrontare, e un'istanza
+    # sana resta a 0 (#739: lo `SKILL.md` del kit escluso, coi suoi blocchi anche in un'altra skill sul disco)
+    nelle_skill_tpl = None
+    for v in skill_escluse(annota=False):
+        letto = git("-C", repo, "show", ":" + v)
+        try:
+            blocchi = (None if letto.returncode != 0 or letto.stdout.startswith(b"\0GITCRYPT")
+                       else blocchi_istanza(None, letto.stdout))
+        except UnicodeDecodeError:
+            blocchi = None
+        if blocchi and nelle_skill_tpl is None:
+            testi_tpl = []
+            for rel in spediti:
+                if rel.startswith(".claude/skills/") and rel.endswith(".md"):
+                    with open(os.path.join(tpl, rel), encoding="utf-8") as fh:
+                        testi_tpl.append(fh.read())
+            nelle_skill_tpl = norm_apostrofi(norm_ws("\n".join(testi_tpl)))
+        if blocchi is None or any(norm_apostrofi(norm_ws(b)) not in nelle_skill_tpl for b, _, _ in blocchi):
+            escluso_dalla_sparse(v)
 
     # #716: le Nota sui file esclusi, dopo la sezione 3 e non dopo la 1. La sezione 3 annota i markdown di skill
     # esclusi quando un blocco del kit non e' sul disco (#739), e una Nota del gruppo `.claude` gia' stampata non si
@@ -4678,6 +4790,7 @@ def main():
     if claude_detta and not hook_cc:
         print("DIVERGE  .claude/: %s, al posto della cartella che l'indice porta (il prossimo `git add"
               " -A` cambierebbe cio' che un clone riceve)%s" % (claude_causa, claude_nota_c))
+        righe_link.add(".claude")
         problems += 1
     elif claude_detta:
         # #665: la regola qui sotto (#661) un livello piu' su. Con `.claude` intera collegata,
@@ -4692,6 +4805,7 @@ def main():
               % (claude_causa, "" if rimedio_in_coda(".claude", claude_causa)
                  else ": %sricopiala" % togli_il_link(".claude"),
                  claude_nota_c))
+        righe_link.add(".claude")
         problems += 1
     if hook_cc and hook_cc_causa and not dentro_tace:
         # #661: la regola della sezione 6 sulla cartella `hooks/` (#656), con la stessa ragione; su un
@@ -4710,6 +4824,7 @@ def main():
               % (hook_cc_causa, "" if rimedio_in_coda(".claude/hooks", hook_cc_causa)
                  else ", %sricopiali" % togli_il_link(".claude/hooks"),
                  hook_cc_nota_c))
+        righe_link.add(".claude/hooks")
         problems += 1
     for rel in hook_cc:
         src, dst = os.path.join(tpl, rel), os.path.join(repo, rel)
@@ -4905,6 +5020,7 @@ def main():
         print("DIVERGE  .claude/rules/: %s, non una cartella (le regole stanno in una cartella"
               " .claude/rules/ versionata: rimettila come cartella, con dentro i file)%s"
               % (rules_causa, rules_nota_c))
+        righe_link.add(".claude/rules")
         problems += 1
     for rel in regole_tpl:
         with open(os.path.join(tpl, rel), encoding="utf-8") as fh:
@@ -4991,6 +5107,31 @@ def main():
         cartella = cartella_al_posto(rel)
         if cartella:
             print("DIVERGE  %s: %s" % (una_riga(rel), cartella))
+            problems += 1
+
+    # #746: l'url di un repo annidato nel `.gitmodules` dell'indice, cioe' in cio' che un clone nuovo riceve, lo guardava
+    # solo il rimedio della riga che esce quando al posto del repo annidato c'e' un link: finito quel rimedio, con l'url
+    # arrivato sul disco e non nell'indice (lo staging fallito per una sparse checkout, o col bit messo a mano), lo
+    # strumento usciva 0, e su un clone nuovo `git submodule update --init` falliva. Qui per ogni repo annidato
+    # dell'indice che e' una cartella che il template spedisce, o sta sotto una di loro (una skill, per esempio),
+    # indipendente dal link. Tre esclusioni: con un link al suo posto sul disco, se una riga sul link e' uscita, perche' il
+    # suo rimedio porta gia' lo stesso passo (dove nessuna riga sul link esce, questa riga esce); con `.gitmodules` in
+    # conflitto, dove l'indice non ha una versione da leggere e quale tenere e' una scelta (#709, #717); e un repo
+    # annidato che nessun `.gitmodules` dichiara, se quello dell'indice si legge, che e' la #733. `hooks` il template non la spedisce (la spedisce il
+    # kit, e un repo annidato li' esce DIVERGE in ogni stato, #731)
+    cartelle_spedite = {r.rsplit("/", k)[0] for r in spediti_1 for k in range(1, r.count("/") + 1)}
+    for g in sorted(gitlink_ist):
+        pezzi = g.split("/")
+        if (".gitmodules" in non_risolti_ist
+                or not any("/".join(pezzi[:k]) in cartelle_spedite for k in range(1, len(pezzi) + 1))
+                or (os.path.islink(os.path.join(repo, g)) and g in righe_link)):
+            continue
+        rimedio = rimedio_annidato(g, solo_url=True)
+        if rimedio is not None:
+            print("DIVERGE  %s/: nell'indice e' un repo annidato, e il .gitmodules dell'indice, che e' cio' che un"
+                  " clone riceve, non ne porta un url che git legga: su un clone nuovo git submodule update --init"
+                  " fallisce (%s)"
+                  % (una_riga(g), rimedio))
             problems += 1
 
     # Prima del riepilogo, perche' conti (#605): il kit che sta girando non porta il proprio

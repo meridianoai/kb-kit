@@ -14,6 +14,46 @@ come si verifica di essere arrivati.
 **Questo file parte dal primo rilascio di questo repository**, e non è una perdita: quello che è
 successo prima è già dentro i file che hai in mano. Le versioni sono quelle di `.kb-kit-source`,
 non le date di lavorazione del kit.
+## 2026-11-22 (centosessantunesimo giro: `template-check` guarda dove una sparse checkout toglie i file dal disco, e i suoi rimedi lì non escono più 1)
+### Che cosa risponde `template-check` su un markdown di skill escluso, su un rimedio in una sparse checkout e sull'url di un repo annidato
+
+**ISTANZE (manuale)**: non c'è niente da ricopiare, cambia che cosa lo strumento risponde. Un repo che
+ieri usciva 0 può uscire 3 o 1, e uno che usciva 1 può uscire 3.
+
+- **Un blocco del kit vecchio in un markdown di una skill escluso dalla sparse checkout**, o marcato
+  skip-worktree a mano, usciva 0: la ricerca dei blocchi residui guardava solo il disco, mentre ogni altro
+  clone riceve il file e lo carica. Adesso il file si legge da ciò che git ha nell'indice, e se porta un
+  blocco `kit:normativo` che nessuna skill del template porta, o non si legge (cifrato, non UTF-8, marcatori
+  sbilanciati), esce la `Nota` sui file esclusi, che conta (uscita 3), col comando che lo rimette sul disco;
+  lì il controllo dei residui stampa la riga col suo rimedio. Un markdown escluso senza blocchi, o con i soli
+  blocchi che il template porta, non fa uscire niente di nuovo. Vale anche per `.MD` e `.markdown`, e in quel
+  caso un blocco del kit che stava solo lì, che usciva `MANCA BLOCCO`, adesso esce con la `Nota`. E con lo
+  `SKILL.md` di una skill escluso dalla sparse checkout, o marcato skip-worktree a mano, la ricerca non
+  entrava nella skill: con un'altra skill sul disco, un blocco residuo in un suo markdown che sul disco c'è
+  usciva 0, adesso esce `RESIDUO`.
+- **Tre rimedi che stampano `git add -f` o `git rm --cached`** uscivano 1 («outside of your sparse-checkout
+  definition») su un path escluso dai pattern della sparse checkout: quello di una cartella al posto di un file
+  che git non ha più, e i due di un file che nell'indice è un link, su un clone con `core.symlinks` spento. I
+  due del link uscivano 1 anche su una voce marcata skip-worktree a mano, senza sparse checkout. Adesso tutti e
+  tre portano `--sparse` ogni volta che una sparse checkout è attiva (anche su un path che i pattern includono,
+  dove il flag non cambia niente), e i due del link anche quando la voce porta il bit; fuori da questi stati i
+  comandi sono quelli di prima.
+- **Un repo annidato che è una cartella che il template spedisce, o sta sotto una di loro (per esempio
+  `.claude/hooks`, o una skill), il cui url il `.gitmodules` dell'indice non porta**, o porta in un `.gitmodules`
+  che git non legge come configurazione, usciva 0 se al suo posto non c'era un link: un clone nuovo riceve quel `.gitmodules`, e lì `git submodule update --init` fallisce.
+  Succedeva anche dopo aver eseguito il rimedio della riga sul link, con lo staging dell'url fallito per la
+  sparse checkout o per un bit messo a mano. Adesso esce `DIVERGE`, uscita 1, col rimedio che mette l'url nel
+  `.gitmodules` dell'indice e chiude con un commit (o, se quello dell'indice git non lo legge, con quello di
+  correggerlo; se il passo lo rimette intero dall'ultimo commit, che porta l'url, non c'è niente da
+  committare, e la riga lo dice). Non esce se nessun `.gitmodules` che git legga dichiara il path del repo annidato e quello
+  dell'indice si legge, né con `.gitmodules` in conflitto; con un link al suo posto, se esce la riga sul link resta solo
+  quella, che lo stesso passo lo porta già.
+- **Tre frasi**: con i due bit insieme il motivo dello staging dice «farebbero», non «farebbe»; e nella voce
+  del centocinquantanovesimo giro, quella su un markdown di skill escluso e su `.gitmodules` escluso, due frasi
+  sono corrette: quella su «sul disco non è un file regolare» (la
+  frase resta, qualificata come lo stato letto prima dei passi) e quella sulla `Nota` che nomina il file in
+  cui il blocco sta (se uno dei markdown esclusi non si legge, li nomina tutti).
+
 ## 2026-11-22 (centosessantesimo giro: su una catena di link `template-check` incolpava il link sbagliato, e diceva dentro un bersaglio che sta fuori)
 ### Che cosa risponde `template-check` su una catena di link che passa per la cartella del tuo repo
 
@@ -49,7 +89,8 @@ ieri usciva 3 può uscire 0 o 1, e uno che usciva 0 può uscire 1.
   una skill tua che escludi apposta, o un markdown in più della skill del kit. Il rimedio della `Nota`
   obbligava a rimettere sul disco file che avevi escluso. Adesso esce di nuovo 0. La `Nota` esce ancora
   quando un blocco del kit non è sul disco e sta nel file escluso, letto da ciò che git ha nell'indice, e
-  con un'altra skill sul disco nomina quel file; se un blocco manca anche lì esce il `MANCA BLOCCO`, senza
+  con un'altra skill sul disco nomina quel file, o tutti i markdown esclusi se uno di loro non si legge da
+  ciò che git ha nell'indice, perché il blocco può stare lì; se un blocco manca anche lì esce il `MANCA BLOCCO`, senza
   più una `Nota` sui file esclusi che sono stati letti e non lo portano.
 - **`.gitmodules` escluso dalla sparse checkout, o marcato skip-worktree a mano e tolto dal disco**, con
   un repo annidato da rimettere: il rimedio cominciava con `git checkout -- .gitmodules`, che lì esce 1;
@@ -62,9 +103,11 @@ ieri usciva 3 può uscire 0 o 1, e uno che usciva 0 può uscire 1.
   `git update-index --no-skip-worktree -- .gitmodules` o `--no-assume-unchanged --` se il file porta un bit:
   `git add .gitmodules` in quello stato esce 1, e anche senza bit se la sparse checkout lo esclude o un
   `.gitignore` lo ignora. Se l'url va messo in staging a mano dopo che il rimedio ha toccato `.gitmodules`, la
-  riga non dice più «sul disco non è un file regolare» di un file che il passo prima ha appena rimesso:
-  nomina la causa nello stato che lo strumento ha letto, i bit per primi e tutti e due se ci sono, e dice che
-  lo stato che esce dai passi prima non è verificato.
+  riga nomina la causa nello stato che lo strumento ha letto, i bit per primi e tutti e due se ci sono, e dice
+  che lo stato che esce dai passi prima non è verificato. Così anche quando la causa letta è «sul disco non è un
+  file regolare», di un file che il passo prima rimette: la frase resta, qualificata come lo stato letto prima
+  di quel passo (questa voce diceva che la frase non esce più, e l'uscita la stampa ancora: corretta nel
+  centosessantunesimo giro).
 - **Una cartella al posto di `.deixis-rules` del function repo**, cioè di un file spedito che nessun
   controllo apre perché non porta righe del kit, usciva 0, anche dopo un commit che la consegnava ai
   clone. Adesso esce `DIVERGE`, uscita 1, con la riga e il rimedio che gli altri file spediti hanno da
