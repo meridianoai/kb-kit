@@ -25,12 +25,16 @@ Cosa verifica:
            riceve cio' che sta in un repo annidato); i file spediti al path del template, che
            siano file e non cartelle; la skill e il profilo, che l'istanza puo' rinominare, per
            nome qualunque (#673): ogni markdown di ogni skill dell'istanza, le stesse in cui si
-           cercano i blocchi del kit, quindi anche una che non viene dal template, e il profilo se
+           cercano i blocchi del kit, quindi anche una che non viene dal template (non una il cui
+           `SKILL.md` l'indice porta e il disco no: li' i blocchi del kit si cercano dall'indice, e qui
+           Claude Code non la carica, #749), e il profilo se
            nessun `<x>-profile.md` della radice arriva ai clone (un avanzo ignorato accanto a
            quello versionato non e' un MANCA); non i `.refs-*` ne' la variante del `.gitattributes`, la cui assenza e'
            esentata, non un link che un'altra riga rifiuta gia' come «symlink, non una copia» o «non una cartella»,
            non un file che l'indice porta col bit skip-worktree e il disco non ha (una sparse checkout,
-           o il bit messo a mano): un clone lo riceve, e lo dice una `Nota` per cartella, che conta (#716);
+           o il bit messo a mano), o col bit assume-unchanged (#750): un clone lo riceve, e lo dice una `Nota`
+           per cartella, che conta, col rimedio che toglie il bit messo a mano prima di rimettere il file (#716,
+           #752);
            per un markdown di una skill, solo se un blocco del kit sta li' e non sul disco (#739, vedi
            MANCA BLOCCO), o se li' c'e' un blocco `kit:normativo` che nessuna skill del template porta, o il
            file non si legge (#741, vedi RESIDUO); con nessuna skill sul disco, ogni `SKILL.md` escluso la
@@ -100,13 +104,15 @@ Cosa verifica:
            cifrato, un link che non si raggiunge): il blocco puo' stare in cio' che non ha
            letto, e lo dice la Nota su quella causa (#647). Non esce nemmeno se il blocco sta in un
            markdown di skill che il disco non ha e l'indice si' (escluso dalla sparse checkout, marcato
-           skip-worktree, o uno `SKILL.md` al cui posto c'e' una cartella): lo dice la Nota della cartella
+           skip-worktree o assume-unchanged, o uno `SKILL.md` al cui posto c'e' una cartella), dove un link
+           dell'indice si segue fino a un file che l'indice porta in questo repo (#751): lo dice la Nota della cartella
            del file escluso, che nomina il file in cui il blocco sta, letto dall'indice, o la riga
            dello `SKILL.md` cartella (#725, #727, #739). Se uno dei markdown esclusi dall'indice non si
            legge, il blocco puo' stare li', e la Nota li nomina tutti (#747). Una figlia di `.claude/skills/` e' una
            skill, e se ne leggono i markdown, solo se ha un `SKILL.md` file regolare, come per
            Claude Code: un file al primo livello, o una cartella senza `SKILL.md`, non si legge
-           (#654). Un link diretto sotto le skill si
+           (#654); di una il cui `SKILL.md` l'indice porta e il disco no, con uno dei due bit, si leggono
+           dall'indice i markdown che porta, perche' sono cio' che ogni clone riceve (#749). Un link diretto sotto le skill si
            segue, anche fuori dal repo, se il bersaglio ha un `SKILL.md`, come fa Claude Code, o
            se non si sa perche' non si raggiunge; uno a una cartella che contiene le skill, o la
            radice del filesystem, non si segue mai (#653); un link rotto o in ciclo e' un'assenza
@@ -126,11 +132,12 @@ Cosa verifica:
            file omonimo del template non porta, o in un markdown di una skill dell'istanza che
            nessuna skill del template porta: un blocco spostato altrove dal kit, o una sua
            versione vecchia. Si toglie: resta caricato, e nessuno lo aggiorna. Si cercano anche
-           i markdown sul disco di una skill il cui `SKILL.md` l'indice porta col bit skip-worktree e
-           il disco no, se un'altra skill c'e' sul disco (senza nessuna la ricerca sul disco non
-           parte, e lo dice la Nota sugli `SKILL.md` esclusi); un markdown di skill che il disco non
-           ha e l'indice porta col bit skip-worktree (sparse checkout, o il bit messo a mano) si legge
-           dall'indice, e se porta un blocco `kit:normativo` che nessuna skill del template porta, o
+           i markdown sul disco di una skill il cui `SKILL.md` l'indice porta col bit skip-worktree o
+           assume-unchanged e il disco no, se un'altra skill c'e' sul disco (senza nessuna la ricerca sul
+           disco non parte, e lo dice la Nota sugli `SKILL.md` esclusi); un markdown di skill che il disco
+           non ha e l'indice porta con uno dei due bit (sparse checkout, o il bit messo a mano) si legge
+           dall'indice, seguendo un link dell'indice fino a un file che l'indice porta in questo repo
+           (#751), e se porta un blocco `kit:normativo` che nessuna skill del template porta, o
            non si legge, lo dice la Nota della cartella del file escluso, che conta (#741)
   DIVERGE  (anche) una regola sotto `.claude/rules/` il cui `paths:` non copre piu' tutto
            quello che copre nel template, o in una forma che questo controllo non sa leggere;
@@ -1378,6 +1385,9 @@ def non_si_raggiunge(repo, rel):
 def leggi_skills(repo):
     """Concatena il testo di tutti i markdown delle skill dell'istanza (`e_una_skill`, #654).
 
+    Una figlia il cui `SKILL.md` l'indice porta e il disco no qui non e' una skill, e non si cammina: i suoi markdown,
+    che ogni clone riceve, li legge dall'indice chi lo vede (`testo_fuori_disco`, #749).
+
     La cartella di una skill viene rinominata all'istanziazione (`org-function-ops`
     diventa `<org>-<function>-ops`), quindi il path letterale del template non esiste mai
     nell'istanza: cercare un blocco normativo li' produce silenzio anche quando il blocco
@@ -2025,6 +2035,15 @@ def main():
         _t = git("-C", repo, "ls-files", "-t", "-z")
         if _t.returncode == 0:
             skip_ist = {os.fsdecode(x[2:]) for x in _t.stdout.split(b"\0") if x.startswith(b"S ")}
+    # #750: e quelle col bit assume-unchanged, che `ls-files -v` marca con la lettera minuscola. Tolto dal disco, un file
+    # cosi' git non lo vede cancellato (`status` pulito, il prossimo commit non lo toglie), quindi un clone lo riceve come
+    # uno escluso dalla sparse checkout; ma lo guardava solo il bit skip-worktree, e un residuo li' usciva 0
+    assunti_ist = set()
+    if versionati_ist is not None:
+        _t = git("-C", repo, "ls-files", "-v", "-z")
+        if _t.returncode == 0:
+            assunti_ist = {os.fsdecode(x[2:]) for x in _t.stdout.split(b"\0") if x[:1].islower()}
+    con_bit_ist = skip_ist | assunti_ist
     # #682: su un clone con `core.symlinks` spento git tiene un link come file regolare col bersaglio
     symlinks_spenti = os.fsdecode(git("-C", repo, "config", "--bool", "core.symlinks").stdout).strip() == "false"
     cartelle_ist = {r.rsplit("/", 1)[0] for r in versionati_set if "/" in r}
@@ -2259,29 +2278,43 @@ def main():
 
     def escluso_dalla_sparse(rel):
         """#716: True, e lo annota per la Nota della sua cartella, se `rel` sul disco non c'e' e l'indice lo
-        porta col bit skip-worktree: non e' un MANCA ma un confronto non eseguito"""
-        if rel not in skip_ist or os.path.lexists(os.path.join(repo, rel)):
+        porta col bit skip-worktree, o assume-unchanged (#750): non e' un MANCA ma un confronto non eseguito"""
+        if rel not in con_bit_ist or os.path.lexists(os.path.join(repo, rel)):
             return False
         esclusi_sparse.setdefault(rel.split("/")[0] if "/" in rel else ".", []).append(rel)
         return True
 
     def skill_escluse(annota=True):
         """#725: i markdown delle skill (le cartelle di `.claude/skills/` il cui `SKILL.md` e' nell'indice) che
-        l'indice porta col bit skip-worktree e il disco no, annotati per la Nota della loro cartella se `annota`. Ogni markdown
+        l'indice porta col bit skip-worktree, o assume-unchanged (#750), e il disco no, annotati per la Nota della loro
+        cartella se `annota`. Ogni markdown
         di una skill puo' portare un blocco del kit (`leggi_skills`), e cercarlo nelle sole skill sul disco dava un
         MANCA BLOCCO falso: il blocco sta nel file escluso, che l'indice porta e un clone riceve"""
         # `e_markdown` e non `.md`: la ricerca sul disco legge anche `.MD` e `.markdown` (#609), e qui un blocco in un
         # file cosi', escluso, usciva 0 (rilievo di due lenti sulla #741; vale anche per la sezione 3, che riusa l'elenco)
-        return [v for v in sorted(skip_ist) if v.startswith(".claude/skills/") and e_markdown(v)
+        # col bit assume-unchanged anche (#750): tolto dal disco, un clone lo riceve allo stesso modo
+        return [v for v in sorted(con_bit_ist) if v.startswith(".claude/skills/") and e_markdown(v)
                 and v.count("/") >= 3 and "/".join(v.split("/")[:3]) + "/SKILL.md" in versionati_set
                 and not os.path.lexists(os.path.join(repo, v)) and (not annota or escluso_dalla_sparse(v))]
 
     def skill_md_esclusa(nome):
         """#741: True se lo `SKILL.md` della figlia `nome` di `.claude/skills/` l'indice lo porta col bit skip-worktree e
         il disco no. Per il disco quella cartella non e' una skill (`e_una_skill`), e la ricerca dei residui non entrava:
-        un blocco vecchio in un suo markdown che il disco ha usciva 0, mentre ogni clone riceve la skill intera"""
+        un blocco vecchio in un suo markdown che il disco ha usciva 0, mentre ogni clone riceve la skill intera. Col bit
+        assume-unchanged lo stesso (#750)"""
         v = ".claude/skills/%s/SKILL.md" % nome
-        return v in skip_ist and v in versionati_set and not os.path.lexists(os.path.join(repo, v))
+        return v in con_bit_ist and v in versionati_set and not os.path.lexists(os.path.join(repo, v))
+
+    def markdown_delle_skill_escluse():
+        """#749: i markdown che l'indice porta in una figlia di `.claude/skills/` il cui `SKILL.md` e' escluso
+        (`skill_md_esclusa`), e che il disco ha. Per il disco quella cartella non e' una skill e la ricerca dei blocchi del
+        kit non ci entrava: un blocco in un suo altro markdown usciva MANCA BLOCCO, col rimedio di ricopiarlo, mentre ogni
+        clone lo riceve. Si leggono dall'indice, che e' cio' che i clone ricevono, e non dal disco: dal disco contavano
+        anche un appunto non versionato, o il bersaglio non versionato di un link versionato, che nessun clone riceve
+        (rilievi di una lente e del gate). Quelli che il disco non ha li porta gia' `skill_escluse`"""
+        return sorted(v for v in versionati_set
+                      if v.startswith(".claude/skills/") and v.count("/") >= 3 and e_markdown(v)
+                      and skill_md_esclusa(v.split("/")[2]) and os.path.lexists(os.path.join(repo, v)))
 
     def skill_md_cartelle():
         """#727: gli `SKILL.md` delle skill che l'indice porta come file e che sul disco sono una cartella vera. Con la
@@ -2293,20 +2326,58 @@ def main():
 
     fuori_disco_cache = []
 
+    def blob_indice(v):
+        """#751: i byte che un clone riceve per `v`, letti dall'indice, o None se non si leggono. Un `v` che nell'indice e'
+        un link (modo `120000`) e' un link, e `git show :<v>` lo restituisce come il percorso del bersaglio, in cui blocchi
+        non ce ne sono: un residuo raggiunto per quel link usciva 0, mentre sul disco il link si segue. Si segue anche qui,
+        anche in catena, finche' il bersaglio e' un file che l'indice porta in questo repo. Torna None, e chi chiama lo dice
+        come un file che non si legge: un bersaglio assoluto; uno che esce dal repo; uno a cui si arriva attraverso un
+        pezzo che nell'indice non e' una cartella (un altro link, un repo annidato); uno che non finisce con un nome (`/`,
+        `/.`, `..`); uno che e' un repo annidato o che l'indice non porta; un link il cui blob git non legge; una catena
+        piu' lunga di `MAX_LINK`, o in ciclo.
+        La strada si cammina un pezzo alla volta e non con `normpath`, che toglie `<link>/..` sul testo mentre il sistema
+        risolve prima il link: si leggeva un file diverso da quello che il disco raggiunge (rilievo di due lenti)"""
+        for _ in range(MAX_LINK + 1):
+            if v in gitlink_ist or v not in versionati_set:
+                return None
+            if v not in link_ist:
+                # `:0:` esplicito: `:<path>` con un path come `0:x.md` git lo legge come lo stadio 0 di `x.md`, cioe' un
+                # altro file, e seguendo un link si arriva a ogni path della radice (rilievo di una lente)
+                r = git("-C", repo, "show", ":0:" + v)
+                return r.stdout if r.returncode == 0 else None
+            b = bersaglio_nell_indice(repo, link_ist[v])
+            # l'ultimo pezzo dev'essere un nome: con `/`, `/.` o `..` in coda il bersaglio e' una cartella, e sul disco il
+            # link a un file cosi' non si apre (ENOTDIR); togliere il `.` faceva leggere il file (rilievo di una lente)
+            if b is None or os.path.isabs(b) or b.split("/")[-1] in ("", ".", ".."):
+                return None
+            parti = v.split("/")[:-1]   # le cartelle di `v`: nell'indice sono cartelle vere
+            pezzi = [p for p in b.split("/") if p not in ("", ".")]
+            for i, p in enumerate(pezzi):
+                if p == "..":
+                    if not parti:
+                        return None   # esce dal repo
+                    parti.pop()
+                    continue
+                parti.append(p)
+                if i < len(pezzi) - 1 and "/".join(parti) not in cartelle_ist:
+                    return None   # un pezzo intermedio che nell'indice non e' una cartella
+            v = "/".join(parti)
+        return None
+
     def testo_fuori_disco():
         """#725: [(path, testo normalizzato, apostrofi normalizzati)] dei markdown di skill che il disco non ha e l'indice
-        si', letti dall'indice; None se uno non si legge (git non risponde, non decodifica, o e' cifrato). Non annota
+        si', e di quelli delle skill col `SKILL.md` escluso (#749), letti dall'indice; None se uno non si legge (git non risponde, non decodifica, o e' cifrato). Non annota
         niente: la Nota la riceve chi la chiama, che sa in quale file il blocco sta (rilievo di una lente), e se questo
         torna None li annota tutti, perche' il blocco puo' stare in quello che non si legge (#747)"""
         if not fuori_disco_cache:
             testi = []
-            for v in skill_escluse(annota=False) + skill_md_cartelle():
-                r = git("-C", repo, "show", ":" + v)
-                if r.returncode != 0 or r.stdout.startswith(b"\0GITCRYPT"):
+            for v in skill_escluse(annota=False) + skill_md_cartelle() + markdown_delle_skill_escluse():
+                r = blob_indice(v)   # un link dell'indice si segue (#751)
+                if r is None or r.startswith(b"\0GITCRYPT"):
                     fuori_disco_cache.append(None)
                     break
                 try:
-                    testo = norm_ws(r.stdout.decode("utf-8"))
+                    testo = norm_ws(r.decode("utf-8"))
                 except UnicodeDecodeError:
                     fuori_disco_cache.append(None)
                     break
@@ -2321,30 +2392,49 @@ def main():
         (git 2.43): in modalita' cone `sparse-checkout add` vuole cartelle (un file esce 128), e reinclude
         anche un file marcato a mano; in no-cone `add <cartella>` non vince su un pattern che esclude un file
         solo, e `add /<path>` vince su tutti; senza sparse checkout il bit e' a mano, e `sparse-checkout add`
-        non c'e' da usare, mentre `checkout --ignore-skip-worktree-bits` rimette i soli file nominati (sulla
-        cartella sovrascriverebbe anche i file cambiati)"""
+        non c'e' da usare: si toglie il bit e poi `checkout --` rimette i soli file nominati. Non `checkout
+        --ignore-skip-worktree-bits`, che li rimette e lascia il bit: `git add` poi ignora il disco, e chi toglieva un
+        residuo, seguendo la riga, arrivava a un'uscita 0 col residuo ancora nell'indice (#752). Il bit assume-unchanged
+        (#750) lo stesso, e `sparse-checkout add` non lo toglie (misurato: un file escluso che lo porta torna sul disco
+        col bit ancora li', uno incluso non torna affatto), quindi si toglie sempre per primo, con un comando suo: con le due
+        opzioni in un `update-index` solo git applica soltanto quella su assume-unchanged, in tutti e due gli ordini
+        (misurato su git 2.43)"""
         nonlocal non_eseguiti
         for gruppo in sorted(set(esclusi_sparse) - esclusi_detti):
             esclusi_detti.add(gruppo)
             paths = sorted(set(esclusi_sparse[gruppo]))
-            if not sparse_attiva:
-                come = "`git checkout --ignore-skip-worktree-bits -- %s`" % " ".join(map(shlex.quote, paths))
-            elif sparse_cone:
-                cartelle = sorted({os.path.dirname(p) or "." for p in paths})
+            skip = [p for p in paths if p in skip_ist]
+            assunti = [p for p in paths if p in assunti_ist]
+            passi = ["`git update-index --no-assume-unchanged -- %s`" % " ".join(map(shlex.quote, assunti))] if assunti else []
+            if skip and not sparse_attiva:
+                passi.append("`git update-index --no-skip-worktree -- %s`" % " ".join(map(shlex.quote, skip)))
+            elif skip and sparse_cone:
+                cartelle = sorted({os.path.dirname(p) or "." for p in skip})
                 cartelle = [c for c in cartelle if not any(c.startswith(d + "/") for d in cartelle)]
-                come = "`git sparse-checkout add %s`" % " ".join(map(shlex.quote, cartelle))
-            else:
+                passi.append("`git sparse-checkout add %s`" % " ".join(map(shlex.quote, cartelle)))
+            elif skip:
                 # in no-cone un path e' un pattern: `\ [ * ?` si proteggono, o un nome che li porta non corrisponde
                 # a se stesso e il file resta escluso (gate, giro 15; misurato su git 2.43)
-                come = "`git sparse-checkout add %s`" % " ".join(
-                    shlex.quote("/" + re.sub(r"([\\\[*?])", r"\\\1", p)) for p in paths)
+                passi.append("`git sparse-checkout add %s`" % " ".join(
+                    shlex.quote("/" + re.sub(r"([\\\[*?])", r"\\\1", p)) for p in skip))
+            # sul disco li rimette `checkout --`: tutti senza sparse checkout, coi bit gia' tolti; con la sparse checkout
+            # quelli che non porta il bit skip-worktree, che `sparse-checkout add` non tocca
+            fuori = [p for p in paths if not sparse_attiva or p not in skip_ist]
+            if fuori:
+                passi.append("`git checkout -- %s`" % " ".join(map(shlex.quote, fuori)))
+            come = ", poi ".join(passi)
+            causa = []
+            if skip:
+                causa.append("questo clone esclude dalla sparse checkout, o marca skip-worktree a mano" if sparse_attiva
+                             else "l'indice di questo clone marca skip-worktree")
+            if assunti:
+                causa.append("l'indice di questo clone marca assume-unchanged")
             uno = len(paths) == 1
             print("Nota: %s %s da confrontare che %s (%s): l'indice %s porta, quindi un clone %s"
                   " riceve, ma qui sul disco non %s e non %s confrontat%s. Per %s: %s."
                   % ("nella radice" if gruppo == "." else "sotto %s/" % una_riga(gruppo),
                      "c'e' un file" if uno else "ci sono %d file" % len(paths),
-                     "questo clone esclude dalla sparse checkout, o marca skip-worktree a mano" if sparse_attiva else
-                     "l'indice di questo clone marca skip-worktree",
+                     ", o che ".join(causa),
                      ", ".join(map(una_riga, paths)), "lo" if uno else "li", "lo" if uno else "li",
                      "c'e'" if uno else "ci sono", "e' stato" if uno else "sono stati", "o" if uno else "i",
                      "confrontarlo" if uno else "confrontarli", come))
@@ -3064,7 +3154,7 @@ def main():
             if sul_disco:
                 continue   # un profilo con un altro nome: il nome del template qui non c'e'
             # #716 (rilievo di una lente): un profilo, anche rinominato, che l'indice porta col bit e il disco no
-            if [v for v in sorted(skip_ist) if "/" not in v and v.endswith("-profile.md") and escluso_dalla_sparse(v)]:
+            if [v for v in sorted(con_bit_ist) if "/" not in v and v.endswith("-profile.md") and escluso_dalla_sparse(v)]:
                 continue
             if elenco is not None:
                 # #646: una radice che si attraversa e non si elenca (111) da' `exists` giusto e
@@ -3553,8 +3643,8 @@ def main():
                 # regola: un MANCA BLOCCO qui dava uscita 1 col rimedio di ricopiare un blocco che c'e'
                 continue
             if e_skill:
-                # #725: il blocco puo' stare in un markdown di skill che l'indice porta col bit skip-worktree e il
-                # disco no, o in uno `SKILL.md` al cui posto c'e' una cartella (#727): lo dice la riga di quel file,
+                # #725: il blocco puo' stare in un markdown di skill che l'indice porta col bit skip-worktree (o
+                # assume-unchanged, #750) e il disco no, o in uno `SKILL.md` al cui posto c'e' una cartella (#727): lo dice la riga di quel file,
                 # e qui un MANCA BLOCCO dava uscita 1 su un blocco che un clone riceve. Tace solo se il blocco sta
                 # davvero li', letto dall'indice: tacere per qualunque skill esclusa nascondeva il blocco tolto da
                 # un'altra skill (rilievo di una lente). Se quel testo non si legge, non si sa, e tace
@@ -3725,7 +3815,8 @@ def main():
                     # (#653), e la Nota sul link faceva uscire 3 per sempre un repo in cui la stessa
                     # cartella, messa dentro le skill, esce 0. Un link il cui `SKILL.md` non si
                     # raggiunge (None) resta, e lo dice `link_chiuso`. E resta una skill il cui
-                    # `SKILL.md` l'indice porta col bit skip-worktree e il disco no (#741): qui Claude
+                    # `SKILL.md` l'indice porta col bit skip-worktree, o assume-unchanged, e il disco no (#741,
+                    # #750): qui Claude
                     # Code non la carica, ma ogni clone la riceve, e i suoi markdown sul disco con lei
                     dirs[:] = [d for d in dirs if e_una_skill(os.path.join(base, d)) is not False
                                or skill_md_esclusa(d)]
@@ -3948,7 +4039,7 @@ def main():
                  if nelle_skill else "",
                  ", e delle regole sotto .claude/rules/ nemmeno il `paths:`" if nelle_regole else ""))
     # #741: i markdown di skill che l'indice porta col bit skip-worktree e il disco no (una sparse checkout, o il bit
-    # messo a mano) la camminata qui sopra non li vede, e un blocco vecchio li' dentro usciva 0, mentre ogni clone che
+    # messo a mano), o col bit assume-unchanged (#750), la camminata qui sopra non li vede, e un blocco vecchio li' dentro usciva 0, mentre ogni clone che
     # riceve il file lo carica. Si leggono dall'indice, come la sezione 3 per i blocchi che mancano dal disco, e la
     # Nota della #716 la ricevono quelli che portano un blocco `kit:normativo` che nessuna skill del template porta,
     # quelli i cui marcatori non si leggono, e quelli che non si leggono affatto (git non risponde, cifrati, non
@@ -3957,10 +4048,10 @@ def main():
     # sana resta a 0 (#739: lo `SKILL.md` del kit escluso, coi suoi blocchi anche in un'altra skill sul disco)
     nelle_skill_tpl = None
     for v in skill_escluse(annota=False):
-        letto = git("-C", repo, "show", ":" + v)
+        letto = blob_indice(v)   # un link dell'indice si segue fino al suo bersaglio (#751)
         try:
-            blocchi = (None if letto.returncode != 0 or letto.stdout.startswith(b"\0GITCRYPT")
-                       else blocchi_istanza(None, letto.stdout))
+            blocchi = (None if letto is None or letto.startswith(b"\0GITCRYPT")
+                       else blocchi_istanza(None, letto))
         except UnicodeDecodeError:
             blocchi = None
         if blocchi and nelle_skill_tpl is None:
@@ -4660,10 +4751,13 @@ def main():
                                 ignoti += 1
                     if ignoti:
                         continue
-                    if not presenti and escluso_dalla_sparse("hooks/" + rel):
-                        continue   # #716: lo slot che l'indice porta e la sparse checkout esclude
+                    # prima la riga sul modo e poi la Nota della #716: la riga porta gia' il rimedio, che rimette il bit
+                    # (#735), e la Nota accanto diceva di toglierlo, da quando il suo rimedio toglie i bit (#752, #750:
+                    # rilievo di una lente). Lo slot escluso torna alla Nota al giro dopo, col modo gia' giusto
                     if not presenti and modo_detto:
                         continue   # #732: la riga sul modo nell'indice dice gia' di rimetterlo sul disco
+                    if not presenti and escluso_dalla_sparse("hooks/" + rel):
+                        continue   # #716: lo slot che l'indice porta e la sparse checkout esclude
                     if not presenti:
                         print("MANCA    hooks/%s" % rel)
                         problems += 1

@@ -14,6 +14,45 @@ come si verifica di essere arrivati.
 **Questo file parte dal primo rilascio di questo repository**, e non è una perdita: quello che è
 successo prima è già dentro i file che hai in mano. Le versioni sono quelle di `.kb-kit-source`,
 non le date di lavorazione del kit.
+## 2026-11-22 (centosessantaduesimo giro: `template-check` sui file che l'indice porta e il disco no, e il rimedio che lasciava il bit)
+### Che cosa risponde `template-check` su un file che l'indice porta e il disco no
+
+**ISTANZE (manuale)**: non c'è niente da ricopiare, cambia che cosa lo strumento risponde, e che cosa dice di
+fare. Un repo che ieri usciva 0 può uscire 3 o 1, e uno che usciva 1 può uscire 0 o 3.
+
+- **Una skill il cui `SKILL.md` è escluso dalla sparse checkout**, o marcato a mano, con un blocco del kit in un
+  suo altro markdown che git versiona, usciva `MANCA BLOCCO`, col rimedio di ricopiare un blocco che ogni clone
+  riceve già. Adesso i markdown di una skill così si leggono da ciò che git ha nell'indice, cioè da ciò che i clone
+  ricevono: il blocco si trova lì, e la riga non esce. In un markdown che git non versiona il blocco non conta, e
+  la riga esce come prima; se il markdown è un link a un file che git non versiona, esce la `Nota` sui file
+  esclusi, perché lì non si sa che cosa riceva un clone.
+- **Un markdown di una skill escluso dal disco che nell'indice è un link** si leggeva come il percorso del suo
+  bersaglio: un blocco vecchio raggiunto per quel link usciva 0, e un blocco del kit che stava lì usciva
+  `MANCA BLOCCO`. Adesso il link si segue nell'indice fino al file che porta; se porta un blocco vecchio esce la
+  `Nota` sui file esclusi, che conta (uscita 3), e se porta il blocco del kit la riga `MANCA BLOCCO` non esce.
+  Una catena di link si segue. Dove il link non si segue (un bersaglio con un percorso assoluto, fuori dal repo,
+  che git non versiona, che non finisce con il nome di un file, o il cui percorso passa per una cartella che git
+  versiona come link) esce la `Nota`, perché lì non si sa che cosa porti.
+- **Un file marcato assume-unchanged e tolto dal disco**: git non lo vede cancellato, quindi ogni clone lo
+  riceve, ma lo strumento non lo guardava. Un blocco vecchio in un markdown di skill così usciva 0, e un file
+  spedito così usciva `MANCA`: adesso hanno tutti e due la `Nota` sui file esclusi, come uno escluso dalla sparse
+  checkout. E con lo `SKILL.md` così di una skill dell'istanza che non porta blocchi del kit, accanto a un'altra
+  skill sul disco, un blocco vecchio in un suo markdown sul disco usciva 0: adesso esce `RESIDUO`.
+- **Il rimedio della `Nota` sui file esclusi, senza sparse checkout**, era `git checkout
+  --ignore-skip-worktree-bits -- <file>`, che rimette il file e lascia il bit: poi `git add` ignora il disco, e
+  chi toglieva un blocco vecchio seguendo le righe arrivava a un'uscita 0 col blocco ancora in ciò che i clone
+  ricevono. Adesso è `git update-index --no-skip-worktree -- <file>`, poi `git checkout -- <file>`. Un file col
+  bit assume-unchanged riceve per primo `git update-index --no-assume-unchanged -- <file>`, anche in una sparse
+  checkout, dove `git sparse-checkout add` quel bit non lo toglie. **Se hai già seguito il rimedio vecchio** su
+  un file che hai poi cambiato, guarda quali bit porta ancora (`git ls-files -v -- <file>`) e toglili tutti, un
+  comando per bit: `git update-index --no-assume-unchanged -- <file>` se la lettera è minuscola, e `git
+  update-index --no-skip-worktree -- <file>` se è `S` o `s` (con `s` servono tutti e due). **Senza** il `git
+  checkout`, che riscriverebbe il file con la versione dell'indice e cancellerebbe la tua modifica; poi rimetti in
+  staging la modifica.
+- **Lo slot `hooks/pre-commit` registrato non eseguibile, col bit skip-worktree e tolto dal disco**, riceveva
+  accanto alla riga sul modo, che rimette il bit, anche la `Nota` sui file esclusi, che adesso dice di toglierlo.
+  Adesso esce la sola riga sul modo; se lo slot resta escluso, la `Nota` esce al giro dopo.
+
 ## 2026-11-22 (centosessantunesimo giro: `template-check` guarda dove una sparse checkout toglie i file dal disco, e i suoi rimedi lì non escono più 1)
 ### Che cosa risponde `template-check` su un markdown di skill escluso, su un rimedio in una sparse checkout e sull'url di un repo annidato
 
