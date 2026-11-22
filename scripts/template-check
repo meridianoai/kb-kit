@@ -379,10 +379,27 @@ def letterale(paths):
     return "--literal-pathspecs " if any(p.startswith(":") or re.search(r"[*?\[\\]", p) for p in paths) else ""
 
 
-def una_riga(testo):
-    """Un path reso stampabile su una riga sola. Gemella di quella di `refs-audit`."""
-    return CTRL.sub(lambda m: ("\\x%02x" % ord(m.group())) if ord(m.group()) <= 0xFF
+def una_riga(testo, nome=True):
+    """Un path reso stampabile su una riga sola. Gemella di quella di `refs-audit`, piu' il backtick, che qui si scrive
+    `\\x60` (#771): le righe di questo strumento portano i comandi fra backtick, e un backtick crudo in un nome si
+    accoppiava con quello di un comando, o con un altro del nome, e chi estrae i comandi riceveva un pezzo di frase.
+    `refs-audit` non stampa comandi, e la sua resta senza. `nome=False` per un estratto del testo di un blocco, che sta in
+    una riga senza comandi e porta i backtick del markdown: li' `\\x60` lo rendeva diverso dal file (lente del secondo
+    giro)"""
+    riga = CTRL.sub(lambda m: ("\\x%02x" % ord(m.group())) if ord(m.group()) <= 0xFF
                     else ("\\u%04x" % ord(m.group())), testo.replace("\\", "\\\\"))
+    return riga.replace("`", "\\x60") if nome else riga
+
+def citabile(*nomi):
+    """#753, #771: True se ogni nome entra intatto in un comando su una riga, fra backtick. `shlex.quote` protegge il nome
+    per la shell, non per la riga ne' per il delimitatore: un carattere di `CTRL` resta crudo dentro gli apici e spezza la
+    riga, e un backtick chiude il comando prima del tempo, e chi lo estrae ne riceve un pezzo. Dove un rimedio passa un nome
+    che sceglie l'istanza e questa risponde False, il comando non si stampa e la riga dice perche' (`NON_CITABILE`)"""
+    return not any(CTRL.search(n) or "`" in n for n in nomi)
+
+
+NON_CITABILE = "un carattere che un comando su una riga, fra backtick, non porta intatto"
+
 
 # `hooks/pre-commit` e' uno SLOT, non un file del kit: git ne tiene uno per evento e il repo
 # che riceve gli hook puo' averne gia' uno suo per un altro scopo. Il kit ci mette dentro una
@@ -2160,7 +2177,11 @@ def main():
     def togli_il_link(rel):
         """#711 (rilievo di una lente): «ricopialo» detto di un path che sul disco e' un link, fatto alla
         lettera con `cp`, segue il link e scrive nel bersaglio: prima si toglie il link"""
-        return "togli il link con `rm %s` e " % shlex.quote(rel) if os.path.islink(os.path.join(repo, rel)) else ""
+        if not os.path.islink(os.path.join(repo, rel)):
+            return ""
+        if not citabile(rel):   # #771
+            return "togli il link %s (qui il comando non si stampa: il nome porta %s) e " % (una_riga(rel), NON_CITABILE)
+        return "togli il link con `rm %s` e " % shlex.quote(rel)
 
     def togli_la_cartella(rel):
         """La parte di `togli_il_posto` che toglie una cartella vera al posto di `rel`"""
@@ -2171,6 +2192,9 @@ def main():
             vuota = not os.listdir(p)
         except OSError:
             vuota = False
+        if vuota and not citabile(rel):   # #771
+            return "togli la cartella vuota %s (qui il comando non si stampa: il nome porta %s) e " % (
+                una_riga(rel), NON_CITABILE)
         return ("togli la cartella vuota con `rmdir %s` e " % shlex.quote(rel) if vuota else
                 "sposta fuori dal repo la cartella %s, che contiene dei file, e " % una_riga(rel))
 
@@ -2230,6 +2254,30 @@ def main():
         if sopra_link:
             return ("e' una cartella, non un file, e si legge attraverso il link %s/, che un'altra riga rifiuta: il"
                     " rimedio passa da quella" % una_riga(sopra_link))
+        if not citabile(rel) and rel not in non_risolti_ist and rel in versionati_set and rel not in gitlink_ist:
+            # #771 (lente del primo giro): lo `SKILL.md` di una skill dell'istanza ha il nome che lei sceglie, e `rmdir` e
+            # `git checkout` con un a capo spezzavano la riga, con un backtick il comando. Non sul conflitto aperto ne'
+            # sull'indice illeggibile, che hanno la loro frase e nessun comando col nome oltre a quello di
+            # `togli_la_cartella`, che lo sa da se' (lente del secondo giro: la riserva li scavalcava, e seguita alla
+            # lettera `git checkout HEAD --` chiudeva il conflitto in silenzio)
+            # i bit della voce si tolgono prima, come fa `rimetti_dall_indice` nel ramo con i comandi (lente del secondo
+            # giro: seguita alla lettera, la frase rimetteva il file col bit assume-unchanged)
+            bit = [b for b, c in (("assume-unchanged", rel in assunti_ist), ("skip-worktree", rel in skip_ist)) if c]
+            try:
+                vuota = not os.listdir(p)
+            except OSError:
+                vuota = False   # non si elenca: si sposta, come fa `togli_la_cartella`
+            # una cartella piena si sposta fuori dal repo invece che togliere, come in `togli_la_cartella` (gate, giro 1:
+            # «toglila» faceva perdere i file che conteneva)
+            # solo nel ramo in cui l'indice porta il file: negli altri due la frase cambia, e ciascuno ha la sua riserva qui
+            # sotto (gate, giro 2: «da dove git lo ha ancora» era falso dove git non lo ha, e perdeva l'avviso sullo staging)
+            return ("e' una cartella, non un file: %srimetti il file com'e' nell'indice%s (qui i comandi non si stampano: il"
+                    " nome porta %s)" % (
+                        "togli la cartella vuota e " if vuota else
+                        "sposta fuori dal repo la cartella, che contiene dei file, e ",
+                        ", togliendo prima %s che la voce porta" % (
+                            "il bit " + bit[0] if len(bit) == 1 else "i bit " + " e ".join(bit)) if bit else "",
+                        NON_CITABILE))
         # anche un link: git lo rimette com'e', e dire che git non ha il file era falso (rilievo di una lente). Su una
         # voce marcata skip-worktree `git checkout --` risponde «did not match any file(s) known to git», e il file lo
         # rimette `--ignore-skip-worktree-bits` (misurato), che pero' lascia il bit: senza sparse checkout il bit si
@@ -2263,9 +2311,11 @@ def main():
             # qui l'indice non porta il file, e per costruzione e' diverso dall'ultimo commit: quel comando butta
             # sempre cio' che vi era preparato al suo posto, che siano i file della cartella (gate, giro 3), un repo
             # annidato (giro 15) o la cancellazione. L'avviso esce sempre
-            poi = ("rimettilo com'e' nell'ultimo commit, indice compreso, con `git %scheckout HEAD -- %s`, che butta cio'"
+            poi = ("rimettilo com'e' nell'ultimo commit, indice compreso, con %s, che butta cio'"
                    " che hai in staging al suo posto (i file della cartella, un repo annidato, la sua cancellazione):"
-                   " se ti serve, salvalo prima" % (letterale([rel]), q))
+                   " se ti serve, salvalo prima%s" % (
+                       "`git %scheckout HEAD -- %s`" % (letterale([rel]), q) if citabile(rel) else "un checkout da HEAD",
+                       "" if citabile(rel) else " (qui il comando non si stampa: il nome porta %s)" % NON_CITABILE))
         else:
             # «come file»: un repo annidato al suo posto git lo ha, nell'indice o nell'ultimo commit (gate, giro 6)
             # `--sparse` (#743): su un path escluso dai pattern della sparse checkout `git add -f` esce 1 senza
@@ -2274,7 +2324,13 @@ def main():
             # primo `git add -f` esce 1 e con `--sparse` esce 0 lasciando la voce `160000` col bit; col secondo esce 0 e
             # lascia la voce com'e' (misurati, git 2.43): i bit si tolgono prima, come per la nota sulla forma (#730)
             cmd, bit = togli_i_bit([rel])
-            if cmd:
+            if not citabile(rel):   # #771: niente comandi col nome, la riga dice i passi a parole
+                add = "git add -f%s, togliendo prima %s (qui i comandi non si stampano: il nome porta %s)" % (
+                    " --sparse" if sparse_attiva else "",
+                    " e ".join("il bit " + b for b in bit) if bit else "niente", NON_CITABILE) if bit else (
+                    "git add -f%s (qui il comando non si stampa: il nome porta %s)" % (
+                        " --sparse" if sparse_attiva else "", NON_CITABILE))
+            elif cmd:
                 # non «farebbe ignorare il disco»: senza `--sparse` il bit skip-worktree fa uscire 1 (lente del primo giro)
                 add = "%s e %s, perche' con %s git add lascerebbe nell'indice il repo annidato" % (
                     " e ".join(cmd), add, " e ".join("il bit " + b for b in bit))
@@ -2312,17 +2368,22 @@ def main():
         nomi che git leggerebbe come pattern (#760), e `-f`, che su un file o un link non ignorato non cambia niente. Non
         c'e' una voce dell'indice, quindi nemmeno un bit da togliere.
 
-        Se quel comando prenda davvero un path lo dice git, con lo stesso comando e `--dry-run`: dentro un repo annidato
-        `git add` dall'istanza esce 0 senza fare niente, o 128 su un gitlink, mentre dentro una cartella che l'indice porta
-        prende il file anche se li' qualcuno ha fatto `git init`, e cosi' con una `.git` vuota (misurati: le euristiche sul
-        `.git` sbagliavano in due direzioni, lenti del primo e del secondo giro). Un path che non prende non riceve il
+        Se quel comando prenda davvero un path lo dice git: dentro un repo annidato `git add` dall'istanza esce 0 senza fare
+        niente, o 128 su un gitlink, mentre dentro una cartella che l'indice porta prende il file anche se li' qualcuno ha
+        fatto `git init`, e cosi' con una `.git` vuota (misurati: le euristiche sul `.git` sbagliavano in due direzioni, lenti
+        del primo e del secondo giro). Lo chiede a `git ls-files -o`, che elenca i file che `git add -f` prenderebbe senza
+        scrivere l'indice: `git add --dry-run` prende il lucchetto dell'indice, e con un altro git in corso o `.git` in sola
+        lettura usciva 128, letto come «non lo prende» (#773). Sui dodici stati misurati le due rispondono uguale (git 2.43:
+        un file solo non versionato, `.gitignore` sul file e sulla cartella, repo annidato, gitlink, `git init` dentro una cartella versionata, `.git`
+        vuota, oltre un link, sparse checkout no-cone, cone e con l'indice sparse, un nome letto come pattern). Un path che non prende non riceve il
         comando: la riga nomina il repo annidato in cui sta, il piu' interno, e dice la condizione perche' un clone lo
         riceva, senza prescrivere i passi, che dipendono da come quel repo arriva ai clone (la #733 ne tratta il controllo).
         Senza comando anche un nome con un carattere di `CTRL`, che una riga sola non contiene, o con un backtick"""
         def prende(p):
-            r = git("-C", repo, *(["--literal-pathspecs"] if letterale([p]) else []), "add", "--dry-run", "-f",
-                    *(["--sparse"] if sparse_attiva else []), "--", p)
-            return r.returncode == 0 and bool(r.stdout.strip())
+            # se git non risponde, il comando resta: e' quello giusto appena git risponde, e dire che non lo prende sarebbe
+            # affermare cio' che nessuno ha guardato (#773)
+            r = git("-C", repo, *(["--literal-pathspecs"] if letterale([p]) else []), "ls-files", "-z", "-o", "--", p)
+            return r.returncode != 0 or os.fsencode(p) in r.stdout.split(b"\0")
 
         def repo_di(p):
             """il repo annidato in cui sta `p`, il piu' interno: quello che git trova salendo dalla sua cartella, se non e'
@@ -2353,14 +2414,15 @@ def main():
         uno = len(normali) == 1
         if not normali:
             pezzo = ""
-        elif any(CTRL.search(p) or "`" in p for p in normali):
+        elif not citabile(*normali):
             # `shlex.quote` lascia crudo un a capo, e la riga usciva spezzata in due, la seconda meta' senza `MANCA`
             # (lente del primo giro); e un backtick nel nome chiude il comando fra backtick prima del tempo, e chi lo
             # estrae ne riceve un pezzo (gate, giro 7): il comando non si stampa, e il resto della riga resta quello di
             # `una_riga`
-            pezzo = (" e committa, con -f se un .gitignore %s esclude%s (qui il comando non si stampa: il nome porta un"
-                     " carattere che un comando su una riga, fra backtick, non porta intatto)" % (
-                         "lo" if uno else "li", " e --sparse, perche' la sparse checkout e' attiva" if sparse_attiva else ""))
+            pezzo = (" e committa, con -f se un .gitignore %s esclude%s (qui il comando non si stampa: il nome porta"
+                     " %s)" % (
+                         "lo" if uno else "li", " e --sparse, perche' la sparse checkout e' attiva" if sparse_attiva else "",
+                         NON_CITABILE))
         else:
             pezzo = " con `git %sadd -f %s-- %s`, che %s prende anche se un .gitignore %s esclude, e committa" % (
                 letterale(normali), "--sparse " if sparse_attiva else "", " ".join(map(shlex.quote, normali)),
@@ -2382,7 +2444,7 @@ def main():
                          % (chi, "sta" if len(dentro) == 1 else "stanno", una_riga(sopra), lo, lo, lo))
         if altri:
             chi = "" if len(paths) == 1 else ", ".join(map(una_riga, altri)) + " "
-            frasi.append("%sun git add da qui non %s prenderebbe (lo dice git add con --dry-run), e il perche' non e' stato"
+            frasi.append("%sun git add da qui non %s prenderebbe (git ls-files -o non lo elenca), e il perche' non e' stato"
                          " cercato" % (
                          chi, "lo" if len(altri) == 1 else "li"))
         if not frasi:
@@ -2392,6 +2454,10 @@ def main():
     esclusi_sparse, esclusi_detti = {}, set()   # #716: cartella di primo livello -> i file spediti esclusi
     sparse_attiva = os.fsdecode(git("-C", repo, "config", "--bool", "core.sparseCheckout").stdout).strip() == "true"
     sparse_cone = os.fsdecode(git("-C", repo, "config", "--bool", "core.sparseCheckoutCone").stdout).strip() == "true"
+    # #766: con questa opzione git non toglie piu' il bit skip-worktree a un file che torna sul disco, e i rimedi che lo
+    # rimettono con `--ignore-skip-worktree-bits` lo lasciavano: `git add` poi ignora il disco
+    fuori_attesi = sparse_attiva and os.fsdecode(git("-C", repo, "config", "--bool",
+                                                     "sparse.expectFilesOutsideOfPatterns").stdout).strip() == "true"
 
     def gitignore_senza_regole(rel):
         """#763: True se `rel` e' un `.gitignore` che il disco non ha e l'indice porta col solo bit assume-unchanged. Li'
@@ -2555,8 +2621,10 @@ def main():
             skip = [p for p in paths if p in skip_ist]
             assunti = [p for p in paths if p in assunti_ist]
             passi = ["`git update-index --no-assume-unchanged -- %s`" % " ".join(map(shlex.quote, assunti))] if assunti else []
+            nomi = list(assunti)   # #771: i nomi che i comandi passano davvero, su cui si decide se si stampano
             if skip and not sparse_attiva:
                 passi.append("`git update-index --no-skip-worktree -- %s`" % " ".join(map(shlex.quote, skip)))
+                nomi += skip
             elif skip and sparse_cone:
                 cartelle = sorted({os.path.dirname(p) or "." for p in skip})
                 cartelle = [c for c in cartelle if not any(c.startswith(d + "/") for d in cartelle)]
@@ -2566,17 +2634,44 @@ def main():
                 passi.append("`git sparse-checkout add %s%s`" % (
                     "--skip-checks " if any(re.search(r"[*?\[\]]", c) for c in cartelle) else "",
                     " ".join(map(shlex.quote, cartelle))))
+                nomi += cartelle
             elif skip:
                 # in no-cone un path e' un pattern: `\ [ * ?` si proteggono, o un nome che li porta non corrisponde
                 # a se stesso e il file resta escluso (gate, giro 15; misurato su git 2.43)
                 passi.append("`git sparse-checkout add %s`" % " ".join(
                     shlex.quote("/" + re.sub(r"([\\\[*?])", r"\\\1", p)) for p in skip))
+                nomi += skip
             # sul disco li rimette `checkout --`: tutti senza sparse checkout, coi bit gia' tolti; con la sparse checkout
             # quelli che non porta il bit skip-worktree, che `sparse-checkout add` non tocca
             fuori = [p for p in paths if not sparse_attiva or p not in skip_ist]
             if fuori:
                 passi.append("`git %scheckout -- %s`" % (letterale(fuori), " ".join(map(shlex.quote, fuori))))
+                nomi += fuori
             come = ", poi ".join(passi)
+            if not citabile(*nomi):
+                # #771: i markdown delle skill li nomina l'istanza, e un a capo nel nome spezzava la riga, un backtick il
+                # comando: i comandi non si stampano. Si decide sui nomi che i comandi passano, non su `paths`: in cone
+                # il comando porta le sole cartelle, e un nome di file non citabile sopprimeva un comando intatto (lente
+                # del primo giro). E con la sparse checkout l'esclusione puo' venire dai pattern, dove togliere il bit
+                # dura fino al prossimo `git sparse-checkout reapply`: la frase lo dice
+                # il bit assume-unchanged si toglie sempre per primo, in tutte e tre le forme: ne' `sparse-checkout add` ne'
+                # il checkout lo toccano (lente del secondo giro: la terza forma lo diceva solo nella seconda alternativa)
+                # la frase ha un pezzo per ciascun comando che la riga avrebbe stampato, nello stesso ordine: in un gruppo
+                # con la sparse checkout i file senza skip-worktree li rimette il checkout, non la reinclusione (gate,
+                # giro 1: con un gruppo misto restavano assenti)
+                pezzi = ["togli il bit assume-unchanged"] if assunti else []
+                if skip and not sparse_attiva:
+                    pezzi.append("togli il bit skip-worktree")
+                elif skip:
+                    lo = "lo" if len(skip) == 1 else "li"
+                    pezzi.append("reincludi%s nella sparse checkout%s, o, se il bit skip-worktree e' messo a mano, toglilo e"
+                                 " rimetti%s sul disco" % (lo, " (quelli che portano il bit skip-worktree)" if fuori else "",
+                                                          lo))
+                if fuori:
+                    pezzi.append("rimetti%s sul disco con un checkout" % ("lo" if len(fuori) == 1 else "li")
+                                 if not (skip and sparse_attiva) else
+                                 "rimetti sul disco con un checkout gli altri, che il bit skip-worktree non lo portano")
+                come = ", poi ".join(pezzi) + " (qui i comandi non si stampano: un nome porta %s)" % NON_CITABILE
             causa = []
             if skip:
                 causa.append("questo clone esclude dalla sparse checkout, o marca skip-worktree a mano" if sparse_attiva
@@ -2610,8 +2705,8 @@ def main():
         lente; gate, giro 7; #740). Ci passano la nota sulla forma (#730), lo staging della sezione di `.gitmodules` rimessa
         da HEAD (#740), il `git add -f --` della cartella al posto di un file (#727), che l'indice puo' avere su un repo
         annidato col bit messo a mano (#754), e lo staging di un `.gitmodules` dell'indice che git non legge, quando il file e'
-        sul disco uguale a quello dell'indice (#758: quando manca, lo rimette `rimetti_dall_indice`, e il bit skip-worktree
-        che con la sparse checkout resta lo toglie un passo scritto li'). Non e'
+        sul disco uguale a quello dell'indice (#758: quando manca, lo rimette `rimetti_dall_indice`, che toglie anche il bit
+        skip-worktree che con `sparse.expectFilesOutsideOfPatterns` il checkout lascia, #766). Non e'
         una regola per ogni `git add` dello strumento (#738): quello di `.gitmodules` della #726 esce per lista bianca, che
         i bit li esclude, e quello di un file che git non versiona (#753) non ha una voce dell'indice che li porti; gli
         altri non sono stati misurati contro una voce con un bit"""
@@ -2630,12 +2725,19 @@ def main():
         legge il disco, poteva uscire 0 con l'indice diverso da cio' che aveva confrontato. Con la sparse checkout il flag
         resta: li' il bit git lo nasconde finche' il path c'e' sul disco, e lo toglie da se' quando il checkout lo rimette
         (#743). Il bit assume-unchanged si toglie sempre, per primo: ne' il flag ne' il checkout lo toccano (misurato:
-        dopo, `ls-files -v` resta `h`)"""
+        dopo, `ls-files -v` resta `h`). Con `sparse.expectFilesOutsideOfPatterns` git il bit skip-worktree non lo toglie, e
+        resta `S` (#766): si toglie dopo il checkout, su tutti i path, perche' con la cartella ancora sul disco il bit puo'
+        non esserci adesso e tornare quando il rimedio la toglie (#743). Misurato su git 2.43, cone e no-cone, bit dai
+        pattern e a mano: il flag e poi `--no-skip-worktree` lasciano `H` con l'opzione accesa e spenta, il solo flag
+        lascia `S` con l'opzione accesa"""
         passi = ["`git update-index --no-%s -- %s`" % (b, " ".join(map(shlex.quote, fs))) for b, fs in (
             ("assume-unchanged", [p for p in paths if p in assunti_ist]),
             ("skip-worktree", [p for p in paths if p in skip_ist and not sparse_attiva])) if fs]
-        return passi + ["`git %scheckout %s-- %s`" % (letterale(paths), "--ignore-skip-worktree-bits " if sparse_attiva
-                                                     else "", " ".join(map(shlex.quote, paths)))]
+        passi.append("`git %scheckout %s-- %s`" % (letterale(paths), "--ignore-skip-worktree-bits " if sparse_attiva
+                                                  else "", " ".join(map(shlex.quote, paths))))
+        if fuori_attesi:
+            passi.append("`git update-index --no-skip-worktree -- %s`" % " ".join(map(shlex.quote, paths)))
+        return passi
 
     def nota_forma(forma, giusta=None, annidato=None):
         """#680: la strada e' quella dell'indice, e sul disco un pezzo ha un'altra forma: il rimedio
@@ -2743,8 +2845,9 @@ def main():
                 # #758: lo staging era detto a parole, e con `.gitmodules` escluso dalla sparse checkout `git add` esce 1;
                 # col bit skip-worktree o assume-unchanged messo a mano esce 0 senza guardare il disco. Il comando esce
                 # dove il disco ha un file regolare uguale, per git, a quello dell'indice, che e' cio' che si corregge, o
-                # non ha niente, e allora il file si rimette prima com'e' nell'indice (`rimetti_dall_indice`, piu' il
-                # passo sul bit skip-worktree con la sparse checkout), e dopo disco e indice coincidono. Un link o una
+                # non ha niente, e allora il file si rimette prima com'e' nell'indice (`rimetti_dall_indice`, che toglie
+                # anche il bit skip-worktree che `sparse.expectFilesOutsideOfPatterns` lascia, #766), e dopo disco e
+                # indice coincidono. Un link o una
                 # cartella al suo posto restano a parole, perche' `git add` metterebbe in staging quelli (la lista bianca
                 # della #726), e cosi' un file diverso da quello dell'indice o che git non legge
                 p_gm = os.path.join(repo, ".gitmodules")
@@ -2777,11 +2880,10 @@ def main():
                 else:
                     rimetti = "rimettilo sul disco com'e' nell'indice con %s, " % ", poi ".join(
                         rimetti_dall_indice([".gitmodules"]))
-                    # con la sparse checkout il checkout tiene il flag e il bit skip-worktree git lo toglie da se', ma non
-                    # con `sparse.expectFilesOutsideOfPatterns` (#766): come per lo staging dopo il checkout dall'indice
-                    # qui sotto, il passo si scrive. Senza sparse checkout, e per assume-unchanged, li ha tolti il rimedio
-                    bit = ["skip-worktree"] if sparse_attiva and ".gitmodules" in skip_ist else []
-                    prima = ["`git update-index --no-skip-worktree -- .gitmodules`"] if bit else []
+                    # i bit li toglie `rimetti_dall_indice`, anche quello che con `sparse.expectFilesOutsideOfPatterns`
+                    # resta dopo il checkout (#766): un passo qui, prima dello staging, era ridondante con la
+                    # configurazione di default, dove il bit git lo toglie da se', e diceva un perche' falso
+                    bit, prima = [], []
                 if prima:
                     add = "%s e %s (%s %s ignorare il disco a git add)" % (
                         " e ".join(prima), add, " e ".join("il bit " + b for b in bit),
@@ -2897,7 +2999,12 @@ def main():
                         if locale else "", "nella chiave %s, col valore %s (a mano: .gitmodules e' un link, e git config"
                         " scriverebbe nel suo bersaglio)" % (una_riga(chiave), una_riga(altrove))
                         if altrove and collegato else "con `git config -f .gitmodules %s %s`" % (
-                            shlex.quote(chiave), shlex.quote(altrove)) if altrove else
+                            shlex.quote(chiave), shlex.quote(altrove)) if altrove and citabile(chiave, altrove) else
+                        # #771: il nome della sezione e l'url li sceglie l'istanza, e un backtick o un a capo spezzavano il
+                        # comando o la riga
+                        "nella chiave %s, col valore %s (qui il comando non si stampa: la chiave o il valore porta %s)" % (
+                            una_riga(chiave), una_riga(altrove),
+                            NON_CITABILE) if altrove else
                         "nella chiave %s (%s)" % (una_riga(chiave), nessuna), staging))
         if fonte is not None:
             # `.gitmodules` tolto dal disco, o che li' non lo dichiara, si rimette prima: senza, il submodule
@@ -2957,16 +3064,9 @@ def main():
                 # senza sparse checkout non cambia niente, e i bit tolti prima, perche' con un bit `git add --sparse` esce
                 # 0 senza guardare il disco; e `-f`, perche' un `.gitmodules` ignorato git lo rifiuterebbe (lente)
                 in_staging = "mettilo in staging con `git add -f --sparse -- .gitmodules`, " if dove else ""
-                # dopo il checkout dall'indice i bit li hanno gia' tolti i comandi di `rimetti_dall_indice` (#759). Con la
-                # sparse checkout il checkout tiene il flag, e con la configurazione di default git toglie il bit da se':
-                # il passo qui sotto li' e' ridondante, ma con `sparse.expectFilesOutsideOfPatterns` il bit resta, e senza
-                # quel passo `git add` uscirebbe 0 senza guardare il disco (#766). Prima di quel checkout l'indice non porta
-                # `.gitmodules` (la forma di sopra, da HEAD), e un bit non c'e'
-                in_staging_dopo = in_staging
-                if dove and sparse_attiva and ".gitmodules" in skip_ist:
-                    in_staging_dopo = ("mettilo in staging con `git update-index --no-skip-worktree -- .gitmodules` e"
-                                       " `git add -f --sparse -- .gitmodules` (il bit skip-worktree farebbe ignorare il"
-                                       " disco a git add), ")
+                # dopo il checkout dall'indice i bit li hanno gia' tolti i comandi di `rimetti_dall_indice` (#759), anche
+                # quello che con `sparse.expectFilesOutsideOfPatterns` il checkout lascia (#766): il passo che li toglieva
+                # qui, prima dello staging, con la configurazione di default era ridondante
                 # un `.gitmodules` che git non legge come configurazione si corregge prima: aggiungerci la sezione
                 # non lo rende leggibile, e `git submodule update` fallisce (gate, giri 6 e 14). Che una copia dichiari il
                 # path non vuol dire che git la legga: `--get-regexp` restituisce le voci lette prima dell'errore (#755)
@@ -3013,7 +3113,7 @@ def main():
                                   " la sezione di %s, che mostra git show HEAD:.gitmodules, %spoi " % (
                                       ", poi ".join(rimetti_dall_indice([".gitmodules"])),
                                       "correggilo, perche' git non lo legge come configurazione, " if ind_rotto
-                                      else "", rel, in_staging_dopo))
+                                      else "", rel, in_staging))
             url_passo = manca_url(gm)
             if solo_url:
                 # rimesso da HEAD intero, con l'url, l'indice torna uguale all'ultimo commit: un `git commit` dopo usciva 1
@@ -4306,7 +4406,7 @@ def main():
             first = norm_ws(NORM_CLOSE.sub("", NORM_OPEN.sub("", b)))[:70]
             sopra_link = attraverso_un_link(rel)   # #711: togliere il blocco scriverebbe nel bersaglio
             print("RESIDUO  %s:%d-%d: %s... (%s%s)"
-                  % (una_riga(rel), prima, ultima, una_riga(first), perche,
+                  % (una_riga(rel), prima, ultima, una_riga(first, nome=False), perche,
                      "; si legge attraverso il link %s, che un'altra riga rifiuta: il rimedio passa da quella"
                      % (sopra_link if sopra_link == rel else sopra_link + "/") if sopra_link else
                      ": se viene dal kit e' stato spostato o riscritto, e si toglie; se e' testo tuo, togli"
@@ -4743,7 +4843,10 @@ def main():
             # bit skip-worktree si toglie prima del checkout: `--ignore-skip-worktree-bits` rimetteva i file e lo lasciava
             assunte = sorted(v for v in sotto if v in assunti_ist)
             via_assunto = ("`git update-index --no-assume-unchanged -- %s`, poi "
-                           % " ".join(map(shlex.quote, assunte)) if assunte else "")
+                           % " ".join(map(shlex.quote, assunte)) if assunte and citabile(*assunte) else
+                           # #771: sotto hooks/ l'indice porta anche i file che aggiunge l'istanza, coi nomi che sceglie
+                           "git update-index --no-assume-unchanged sulle voci che portano quel bit (qui il comando non si"
+                           " stampa: un nome porta %s), poi " % NON_CITABILE if assunte else "")
             con_skip = sorted(os.fsdecode(x[2:]) for x in voci_t if x.startswith(b"S "))
             sparse = os.fsdecode(git("-C", repo, "config", "--bool", "core.sparseCheckout").stdout).strip() == "true"
             if any(not {b"2", b"3"} <= non_risolti_ist.get(v, {b"2", b"3"}) for v in sotto):
@@ -4774,22 +4877,31 @@ def main():
                          "togli il bit assume-unchanged con " + via_assunto if via_assunto else ""))
                 non_eseguiti += 1
             elif not sparse and any(marcate):
+                # #768: fra backtick solo i comandi del rimedio, come in `togli_il_posto`: chi li estrae li esegue tutti
                 print("Nota: nell'indice c'e' la cartella hooks/ e sul disco no, quindi gli hook del kit non"
-                      " sono stati confrontati; sotto hooks/ ci sono voci marcate skip-worktree, e `git checkout --"
-                      " hooks` non le vede: ripristinala togliendo il bit, con %s`git update-index"
-                      " --no-skip-worktree -- %s`, poi `git checkout -- hooks`."
-                      % (via_assunto, " ".join(map(shlex.quote, con_skip))))
+                      " sono stati confrontati; sotto hooks/ ci sono voci marcate skip-worktree, e un checkout della"
+                      " cartella da solo non le vede: ripristinala togliendo il bit, con %s%s, poi `git checkout --"
+                      " hooks`." % (via_assunto, "`git update-index --no-skip-worktree -- %s`" % " ".join(
+                          map(shlex.quote, con_skip)) if citabile(*con_skip) else
+                          "git update-index --no-skip-worktree sulle voci marcate (qui il comando non si stampa: un nome"
+                          " porta %s)" % NON_CITABILE))
                 non_eseguiti += 1
             elif any(marcate):
                 # sparse checkout attiva e solo alcune voci marcate: un pattern che esclude un file o un
                 # bit messo a mano, e quale dei due la Nota non lo sa senza valutare i pattern. `git
                 # checkout -- hooks` rimette le altre, e la Nota dice che quelle restano fuori e come si
-                # rimettono se il bit e' a mano (gate, giro 9: prometteva il ripristino intero)
+                # rimettono se il bit e' a mano (gate, giro 9: prometteva il ripristino intero). #768: il comando
+                # condizionale stava fra backtick prima del rimedio, e chi estrae i comandi lo eseguiva per primo, anche
+                # dove il bit viene dai pattern, rimettendo file che escludono; e #766: con
+                # `sparse.expectFilesOutsideOfPatterns` quel `--ignore-skip-worktree-bits` lasciava il bit. Adesso dice a
+                # parole di togliere il bit prima del ripristino, con `update-index`: poi il ripristino rimette il file
+                # senza bit, con l'opzione accesa e spenta (misurato su git 2.43, cone e no-cone)
                 print("Nota: nell'indice c'e' la cartella hooks/ e sul disco no, quindi gli hook del kit non"
-                      " sono stati confrontati; sotto hooks/ alcune voci sono marcate skip-worktree, e restano"
-                      " fuori anche dopo il ripristino (se il bit non viene dalla sparse checkout le rimette"
-                      " `git checkout --ignore-skip-worktree-bits -- hooks`): ripristinala con %s`git checkout"
-                      " -- hooks`." % via_assunto)
+                      " sono stati confrontati; sotto hooks/ alcune voci sono marcate skip-worktree (%s), e restano"
+                      " fuori anche dopo il ripristino (se il bit lo hai messo a mano e non viene dalla sparse"
+                      " checkout, prima del ripristino toglilo da quelle voci con git update-index"
+                      " --no-skip-worktree): ripristinala con %s`git checkout -- hooks`."
+                      % (", ".join(map(una_riga, con_skip)), via_assunto))
                 non_eseguiti += 1
             else:
                 print("Nota: nell'indice c'e' la cartella hooks/ e sul disco no, quindi gli hook del kit non"
@@ -4926,6 +5038,15 @@ def main():
                         _v = git("-C", repo, "ls-files", "-v", "-z", "--", "hooks/" + rel).stdout[:1]
                         bit = [b for b, c in (("skip-worktree", "hooks/" + rel in skip_ist),
                                               ("assume-unchanged", _v.islower())) if c]
+                        if slot_assente and "hooks/" + rel not in skip_ist and bit:
+                            # #765: col solo assume-unchanged e lo slot tolto dal disco il rimedio lo rimette sul disco,
+                            # e non c'e' nessuna modifica locale da nascondere: rimesso il bit, una correzione successiva
+                            # allo slot `git add` non la metteva in staging, e lo strumento usciva 0 (misurato: `h 100755`).
+                            # Lo skip-worktree invece resta, perche' li' lo slot non torna sul disco e la Nota della #716
+                            # lo dice al giro dopo (misurato, da solo e con l'assume-unchanged)
+                            ci += (", che toglie anche il bit assume-unchanged: con lo slot tolto dal disco non nasconde"
+                                   " nessuna modifica")
+                            bit = []
                         if bit:
                             ci += (", poi rimetti %s che quel comando toglie, con %s" % (
                                 "il bit " + bit[0] if len(bit) == 1 else "i bit " + " e ".join(bit),
@@ -4992,7 +5113,11 @@ def main():
                                      HOOK_ENTRY, "rendilo eseguibile con chmod +x" if fuori else
                                      "e' un link a un file fuori dall'istanza: rendi eseguibile quel file, o metti al"
                                      " posto del link una copia eseguibile" if link_fuori else
-                                     "rendilo eseguibile con `chmod +x %s`" % shlex.quote(dove.replace(os.sep, "/"))))
+                                     "rendilo eseguibile con `chmod +x %s`" % shlex.quote(dove.replace(os.sep, "/"))
+                                     if citabile(dove) else
+                                     # #771: la cartella degli hook la sceglie l'istanza (`core.hooksPath`)
+                                     "rendilo eseguibile con chmod +x (qui il comando non si stampa: il nome porta %s)"
+                                     % NON_CITABILE))
                             problems += 1
                         continue
                     if any(x is True for x in esiti):

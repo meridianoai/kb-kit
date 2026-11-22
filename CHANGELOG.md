@@ -14,6 +14,34 @@ come si verifica di essere arrivati.
 **Questo file parte dal primo rilascio di questo repository**, e non è una perdita: quello che è
 successo prima è già dentro i file che hai in mano. Le versioni sono quelle di `.kb-kit-source`,
 non le date di lavorazione del kit.
+## 2026-11-22 (centosessantacinquesimo giro: `template-check`, i comandi che stampa come rimedio: il lucchetto dell'indice, i bit che restavano e i nomi che spezzavano la riga)
+### Che cosa dicono i rimedi di `template-check` con un altro git in corso, con i bit e con un nome che porta un a capo o un backtick
+
+**ISTANZE (manuale)**: non c'è niente da ricopiare, cambia che cosa lo strumento dice di fare. Le uscite non cambiano.
+
+- **La riga `MANCA` su un file che c'è sul disco e git non versiona**, con un altro git in corso sullo stesso clone o
+  con `.git` in sola lettura, perdeva il comando e diceva che un `git add` da qui non lo prenderebbe, che era falso. Per
+  saperlo lo strumento lanciava `git add --dry-run`, che prende il lucchetto dell'indice (`.git/index.lock`): adesso lo
+  chiede a `git ls-files -o`, che non lo prende, e uno strumento di sola lettura non può più far fallire un `git commit`
+  lanciato nello stesso istante.
+- **Lo slot `hooks/pre-commit` registrato non eseguibile, col bit assume-unchanged e tolto dal disco**: il rimedio
+  rimetteva il bit e poi lo slot sul disco, e una correzione successiva allo slot non arrivava al commit, senza che
+  niente lo dicesse. Adesso il bit non si rimette, e la riga dice che il primo comando lo toglie.
+- **Con `sparse.expectFilesOutsideOfPatterns` acceso** i rimedi che rimettono un file com'è nell'indice con `git
+  checkout --ignore-skip-worktree-bits` lasciavano il bit skip-worktree, e `git add` su quel file usciva 1. Adesso, con
+  l'opzione accesa, il rimedio aggiunge `git update-index --no-skip-worktree -- <file>` dopo il checkout. Senza
+  l'opzione, prima dello staging di un `.gitmodules` rimesso dall'indice non compare più quel passo, che lì era
+  ridondante.
+- **La `Nota` su `hooks/` assente dal disco** portava fra backtick comandi che non erano il rimedio: chi estrae i
+  comandi li esegue tutti, e uno, con la sparse checkout, rimetteva file che i pattern escludono. Fra backtick restano i
+  soli comandi del rimedio; con voci marcate in parte la `Nota` le nomina, e dice a parole di togliere il bit da quelle
+  marcate a mano.
+- **Un nome scelto dall'istanza con un a capo o un backtick** spezzava la riga in due, o il comando fra backtick, in
+  cinque rimedi: la `Nota` su un markdown di skill escluso, l'url o il nome di una sezione in `.gitmodules`, la
+  cartella degli hook, un file sotto `hooks/`, lo `SKILL.md` di una skill al cui posto c'è una cartella. Lì il comando non si stampa e la riga lo dice. E in ogni riga un nome scritto in prosa porta il
+  backtick come `\x60`: crudo, si accoppiava con quello di un comando, e chi estrae i comandi riceveva un pezzo di
+  frase.
+
 ## 2026-11-22 (centosessantaquattresimo giro: `template-check`, i rimedi che escono con un errore su un file escluso dalla sparse checkout o col bit, e un `.gitmodules` che git legge in parte)
 ### Che cosa dicono i rimedi di `template-check` su un file escluso dalla sparse checkout o col bit, e su un `.gitmodules` letto in parte
 

@@ -8,6 +8,7 @@
 .git/config                                    # riferimento che il kit di sviluppo dichiara accettato: non e' un file di questo repository
 .git/git-crypt/                                # riferimento che il kit di sviluppo dichiara accettato: non e' un file di questo repository
 .git/hooks                                     # riferimento che il kit di sviluppo dichiara accettato: non e' un file di questo repository
+.git/index.lock                                # riferimento che il kit di sviluppo dichiara accettato: non e' un file di questo repository
 .git/info/exclude                              # riferimento che il kit di sviluppo dichiara accettato: non e' un file di questo repository
 .git/modules/hooks                             # riferimento che il kit di sviluppo dichiara accettato: non e' un file di questo repository
 .git/review-gate.lock                          # riferimento che il kit di sviluppo dichiara accettato: non e' un file di questo repository
