@@ -43,9 +43,18 @@ Cosa verifica:
            relativo dentro l'istanza, perche' su un clone in un'altra cartella punta a questa
            macchina (#674); uno verso fuori resta com'e', anche con un percorso assoluto che passa per
            l'istanza e ne esce con `..`: passarci non e' rientrarci (#714), mentre uno relativo che passa
-           per la cartella dell'istanza col suo nome ci rientra, perche' dipende da quel nome. Lo e' anche una cartella dell'istanza da
-           cui la strada risale con `..` e sotto cui git non versiona niente (il repo annidato che
-           la contiene, se c'e'; se non risponde, la sua Nota): su un clone non c'e'.
+           per la cartella dell'istanza col suo nome ci rientra, perche' dipende da quel nome, e uno
+           assoluto che segue un link dell'istanza anche. Se il bersaglio di un link rientrato sta
+           fuori la riga lo dice, e per uno relativo il rimedio e' togliere il passaggio per il nome
+           (#723). Su una catena, se un link punta a questa macchina lo decide la sua catena intera,
+           e si nomina il link marcato piu' interno, non quello esterno che lo contiene (#690); se a
+           rientrare e' un link che sta fuori, la riga lo dice e chiede di correggere la catena, e
+           quale link incolpare resta aperto (#748, che aspetta la #718). Per i passi propri un link
+           rientra solo per un suo passo che attraversa il confine verso dentro, ed e' uscito anche
+           se un suo passo comincia fuori. E' un MANCA anche una
+           cartella dell'istanza da cui la strada risale con `..` e sotto cui git non versiona niente
+           (il repo annidato che la contiene, se c'e'; se non risponde, la sua Nota): su un clone non
+           c'e'.
            Un pezzo che git non versiona si dice prima di un link che punta a questa macchina. La forma di ogni pezzo che l'indice dell'istanza
            porta la dice l'indice, e il bersaglio di un suo link il blob, e una cartella che le sue
            voci attraversano e' una cartella, perche' un clone riceve cio' che il prossimo commit
@@ -1569,6 +1578,13 @@ def leggi_skills(repo):
 # MAXSYMLINKS di Linux, cioe' il tetto oltre il quale un clone risponderebbe ELOOP (#674)
 MAX_LINK = 40
 
+# le specie di un link sulla strada che punta a questa macchina (#674): con un percorso assoluto, o
+# relativo che esce dalla cartella dell'istanza e ci rientra per nome; «-fuori» se il suo bersaglio
+# finisce fuori dall'istanza, perche' la riga non dica che sta dentro (#723); «catena» per uno uscito e
+# rientrato per la sua catena ma non per un suo passo che attraversa il confine verso dentro, cioe' che
+# rientra per un link che sta fuori (#690, #748)
+RADICATI = ("assoluto", "esce", "catena", "assoluto-fuori", "esce-fuori", "catena-fuori")
+
 _BERSAGLI_INDICE = {}
 
 
@@ -1590,8 +1606,8 @@ def bersaglio_nell_indice(repo, sha):
 def non_versionato(repo, rel, versionati, link_indice, cartelle_indice, cartella=False, disco=False):
     """#668: il primo pezzo della strada verso `rel` che nessun repo traccia, come (path relativo
     all'istanza, specie, False, [], forma), o (..., None, [repo che non risponde], forma) se non si sa,
-    o None se arriva ai clone. Tre ritorni non dicono un file non versionato: (link, «assoluto» o
-    «esce», True, [], forma), un link versionato che punta a questa macchina, (cartella, «cartella»,
+    o None se arriva ai clone. Tre ritorni non dicono un file non versionato: (link, una delle
+    `RADICATI`, True, [], forma), un link versionato che punta a questa macchina, (cartella, «cartella»,
     False, [], forma), una cartella da cui la strada risale con `..` e che nessun clone riceve, e
     (rel, «ciclo», False, [], forma); per chi chiama vogliono dire tutti che `rel` non arriva. `versionati` sono i path che `git ls-files` elenca nell'istanza,
     `link_indice` quelli che l'indice porta come link (modo `120000`), col loro blob, e
@@ -1615,7 +1631,16 @@ def non_versionato(repo, rel, versionati, link_indice, cartelle_indice, cartella
     strada con un percorso assoluto il cui bersaglio sta dentro l'istanza ha la specie «assoluto»
     (#674), e «esce» uno relativo che per arrivarci esce dalla cartella dell'istanza e ci rientra per
     nome (rilievo della rilettura): su un clone in un'altra cartella puntano tutti e due alla
-    macchina di chi li ha creati. Dove arriva un link lo dice il cammino stesso, con la forma
+    macchina di chi li ha creati. Se il bersaglio finisce fuori dall'istanza la specie porta «-fuori»
+    in coda (#723, l'elenco e' `RADICATI`). Ogni link ha due conti (#690): con i passi di tutta la sua
+    catena si decide se punta a questa macchina, e con i soli suoi, quelli fatti mentre e' il piu'
+    interno ancora aperto, la specie. Per quel secondo conto un link e' uscito se un suo passo finisce
+    o comincia fuori, e rientrato solo se un suo passo attraversa il confine verso dentro (o, dopo, segue
+    un link dell'istanza): uno marcato per la sola catena e' rientrato per un link che sta fuori, e ha la
+    specie «catena», col rimedio di correggere la catena e non il link (gate, giri 3 e 4).
+    Si restituisce il marcato piu' interno. Quale link incolpare quando la catena esce e rientra per i
+    passi di un link che sta fuori e' la #748.
+    Dove arriva un link lo dice il cammino stesso, con la forma
     dell'indice, non `realpath`, che seguirebbe il disco. Vengono dopo un pezzo che git non versiona: quello si dice per
     primo. Con `cartella`, `rel` e' un link a una cartella che il template spedisce (#683): il link si
     guarda e non si segue, perche' il suo bersaglio lo confronta chi chiama e cio' che la cartella
@@ -1636,7 +1661,7 @@ def non_versionato(repo, rel, versionati, link_indice, cartelle_indice, cartella
     dell'indice contro il disco, perche' il rimedio la nomini."""
     radice = os.path.realpath(repo)
     dentro = lambda r: not (r == os.pardir or r.startswith(os.pardir + "/"))
-    voci, forma = [], []   # voci: [path reale del pezzo, specie, None, «assoluto» o «esce»]
+    voci, forma = [], []   # voci: [path reale del pezzo, specie, None o una delle `RADICATI`]
     parti = rel.split("/")
     coda = [(parte, i == len(parti) - 1) for i, parte in enumerate(parti)]
     cur, salti, collegato = radice, 0, False
@@ -1655,13 +1680,28 @@ def non_versionato(repo, rel, versionati, link_indice, cartelle_indice, cartella
         if parte is None:   # finito il bersaglio del link `ultimo`
             aperti.remove(ultimo)
             voce, assoluto, stato = ultimo
-            if stato[0] and dentro(os.path.relpath(cur, radice).replace(os.sep, "/")):
-                stato[1] = True   # uscito, e il suo bersaglio finisce dentro l'istanza
-            if stato[1]:   # uscito e rientrato
-                voci[voce][2] = "assoluto" if assoluto else "esce"
+            finisce_dentro = dentro(os.path.relpath(cur, radice).replace(os.sep, "/"))
+            # uscito, e il suo bersaglio finisce dentro l'istanza; per i passi propri, solo se l'ultimo
+            # confine che un suo passo ha attraversato era verso dentro, e non lo ha riportato dentro il
+            # cammino di un link annidato (gate, giro 4: `a -> ../fuori/x`, con `x` fuori che porta dentro,
+            # usciva «ci rientra per nome»)
+            if stato[0] and finisce_dentro:
+                stato[1] = True
+            if stato[2] and finisce_dentro and stato[4]:
+                stato[3] = True
+            if stato[1]:   # uscito e rientrato, contando ogni passo della sua catena
+                # #723: dove finisce il bersaglio lo dice il cammino, e la riga lo dice: «-fuori» e' un
+                # link rientrato per strada il cui bersaglio sta fuori, e il rimedio non e' portarlo dentro.
+                # «catena» e' un link uscito e rientrato per la sola catena e non per i suoi passi: allora
+                # i passi che rientrano sono di un link che sta fuori, perche' uno dell'istanza sarebbe
+                # uscito e rientrato per i suoi (gate, giro 3: il rimedio di un link che rientra per nome
+                # non toglieva quella deviazione)
+                voci[voce][2] = (("assoluto" if assoluto else "esce") if stato[3] else "catena") + (
+                    "" if finisce_dentro else "-fuori")
             continue
         if parte in ("", os.curdir):
             continue
+        prima_fuori = not dentro(os.path.relpath(cur, radice).replace(os.sep, "/"))
         if parte == os.pardir:
             r = os.path.relpath(cur, radice).replace(os.sep, "/")
             if (dentro(r) and r != os.curdir and r not in cartelle_indice
@@ -1712,14 +1752,23 @@ def non_versionato(repo, rel, versionati, link_indice, cartelle_indice, cartella
                 voci.append([p, "file" if ultimo else "link", None])
                 collegato = collegato or ultimo
                 # #714: un link che uscito dall'istanza ne segue un altro dentro di lei ci e' rientrato,
-                # anche se poi la catena prosegue fuori: dove arriva dipende da questa istanza
+                # anche se poi la catena prosegue fuori: dove arriva dipende da questa istanza. Per i suoi
+                # passi ci e' rientrato solo il piu' interno ancora aperto, di cui il link seguito e' un
+                # passo (#690), e solo se dentro lo ha riportato un suo passo e non un link annidato che
+                # sta fuori (seconda rilettura: `../D/x/lnk2/...`, con `D/x` verso l'istanza, usciva «ci
+                # rientra per nome»)
                 if dentro(r):
-                    for aperto in aperti:
-                        if aperto[2][0]:
-                            aperto[2][1] = True
+                    for i, aperto in enumerate(aperti):
+                        for u in ((0, 2) if i == len(aperti) - 1 else (0,)):
+                            if aperto[2][u] and (u == 0 or aperto[2][4]):
+                                aperto[2][u + 1] = True
+                # stato: uscito e rientrato per la catena, uscito e rientrato per i passi propri, e se
+                # l'ultimo confine che un suo passo ha attraversato lo ha portato dentro l'istanza (si legge
+                # solo dopo un'uscita, che lo scrive)
+                stato = [False] * 5
                 if os.path.isabs(bersaglio):
                     cur = os.path.abspath(os.sep)
-                aperto = (len(voci) - 1, os.path.isabs(bersaglio), [False, False])
+                aperto = (len(voci) - 1, os.path.isabs(bersaglio), stato)
                 aperti.append(aperto)
                 coda = [(x, False) for x in bersaglio.split("/")] + [(None, aperto)] + coda
         # #714: per un link con un percorso assoluto passare per l'istanza non e' rientrarci. `<istanza>/../x`
@@ -1729,16 +1778,38 @@ def non_versionato(repo, rel, versionati, link_indice, cartelle_indice, cartella
         # fuori. Un link relativo che passa per la cartella dell'istanza col suo nome invece rientra: su un
         # clone in una cartella con un altro nome quel passo non c'e', e il link e' rotto (lente del primo
         # giro: `../inst/../fuori/t` usciva 0)
+        # #690: due conti per ogni link aperto. Il primo (`stato[0:2]`) conta ogni passo della sua catena,
+        # anche quelli dei link che contiene, e decide SE il link punta a questa macchina: una catena che
+        # esce per un link interno e torna dentro per un link che sta fuori punta all'istanza originale,
+        # e contarvi solo i passi propri la faceva uscire 0 (lente del primo giro). Il secondo
+        # (`stato[2:4]`) conta i soli passi del link stesso, cioe' quelli fatti mentre e' il piu' interno
+        # ancora aperto, e decide CHI si incolpa e con che specie: un link interno con un percorso assoluto
+        # faceva incolpare quello esterno, relativo e dentro l'istanza, col rimedio di rendere relativo un
+        # link che lo e'. Li' un passo che finisce o comincia fuori e' un'uscita, e un rientro e' solo un
+        # passo che attraversa il confine verso dentro (gate, giro 4, e seconda rilettura)
         fuori = not dentro(os.path.relpath(cur, radice).replace(os.sep, "/"))
-        for aperto in aperti:
-            if fuori:
-                aperto[2][0] = True
-            elif aperto[2][0] and not aperto[1]:
-                aperto[2][1] = True
+        if aperti and (fuori or prima_fuori):
+            aperti[-1][2][4] = not fuori   # l'ultimo confine attraversato da un suo passo: verso dentro?
+        if aperti and prima_fuori:
+            # per i passi propri e' uscito anche un link il cui passo comincia fuori, perche' ce lo ha portato
+            # un link annidato: se quel passo rientra, rientra per nome (seconda rilettura: `l1 -> <sopra
+            # l'istanza>`, `a -> l1/<istanza>/...` usciva «rientra attraverso un link che sta fuori»)
+            aperti[-1][2][2] = True
+        for i, aperto in enumerate(aperti):
+            for u in ((0, 2) if i == len(aperti) - 1 else (0,)):
+                if fuori:
+                    aperto[2][u] = True
+                elif aperto[2][u] and not aperto[1] and (u == 0 or prima_fuori):
+                    # per i passi propri rientra il passo che attraversa il confine: uno che atterra dentro
+                    # perche' ce lo ha portato un link annidato non rientra per nome (gate, giro 4)
+                    aperto[2][u + 1] = True
     ciclo = salti > MAX_LINK
     if collegato and not ciclo:
         voci.append([cur, "bersaglio", None])
-    radicato = None   # il primo link che punta a questa macchina: si dice se tutto il resto arriva
+    # il link che punta a questa macchina: si dice se tutto il resto arriva. E' l'ultimo marcato sulla
+    # strada, cioe' il piu' interno (#690): l'esterno che lo e' per i passi di un link che contiene non e'
+    # quello da correggere
+    radicato = None
     for reale, specie, esce in voci:
         r = os.path.relpath(reale, radice).replace(os.sep, "/")
         if not dentro(r):
@@ -1746,14 +1817,14 @@ def non_versionato(repo, rel, versionati, link_indice, cartelle_indice, cartella
         if disco and (r in versionati or r in cartelle_indice):
             # il commit che prende il disco lo consegna, con la forma del disco (#713): non si chiede chi lo
             # traccia, ma un link sul disco che punta a questa macchina resta tale (gate, giro 1)
-            if esce and radicato is None:
+            if esce:
                 radicato = (r, esce, True, [], forma)
             continue
         muti = []
         traccia = repo_che_traccia(repo, reale, versionati, muti)
         if not traccia:
             return r, specie, traccia, muti, forma
-        if esce and radicato is None:
+        if esce:
             radicato = (r, esce, True, [], forma)
     if vuote:
         # una cartella certamente vuota prima di una di cui non si sa (#684): la prima incerta
@@ -2649,7 +2720,7 @@ def main():
         # sezioni 7 e 8: la forma giusta e' quella dell'indice (rilievo della rilettura)
         giusta = "indice" if any(link_rifiutato(f) for f in forma) else None
         diversa = nota_forma(forma, giusta)
-        if specie in ("assoluto", "esce", "cartella") and traccia is not None:
+        if (specie in RADICATI or specie == "cartella") and traccia is not None:
             link_assoluti.setdefault((r, specie), []).append(rel)
             forme_aggregate.setdefault(("assoluto", r, specie), []).extend(forma)
             return
@@ -2695,7 +2766,7 @@ def main():
             # o in ciclo. Un bersaglio che git non versiona si versiona, e il giro dopo lo dice (rilievo di una
             # lente: con `tt/` non versionata la riga diceva sbagliata anche la forma giusta)
             nvd_o = non_versionato(repo, rel, versionati_set, link_ist, cartelle_ist, cartella, disco=True)
-            dal_disco = nvd_o is None or nvd_o[1] not in ("assoluto", "esce", "ciclo", "cartella")
+            dal_disco = nvd_o is None or nvd_o[1] not in RADICATI + ("ciclo", "cartella")
             # un link che arriva fuori dall'istanza e' la domanda aperta della #718: la riga non sceglie, come
             # prima del blocco (rilievo di una lente: lo diceva giusto, e un clone non riceveva niente)
             radice_r = os.path.realpath(repo)
@@ -3012,8 +3083,7 @@ def main():
                 # un link che punta a questa macchina, o un ciclo, non fanno della skill un avanzo:
                 # «non si sa», e il rimedio di toglierla non esce (rilievo della rilettura)
                 arrivo[rel.split("/")[2]] = (True if nv is None else None
-                                             if nv[2] is None or nv[1] in ("assoluto", "esce", "ciclo",
-                                                                            "cartella")
+                                             if nv[2] is None or nv[1] in RADICATI + ("ciclo", "cartella")
                                              else False)
         # per ogni alias, un suo markdown col path del link: basta uno, perche' se il link non e'
         # versionato e' una riga sola sul link, e se lo e' il file reale l'ha gia' guardato il ciclo
@@ -3065,14 +3135,36 @@ def main():
                      nota_forma(forme_aggregate.get(("assoluto", r, specie), []))))
             problems += 1
             continue
-        print("MANCA    %s: e' un link %s sulla strada di %s, %s, e il bersaglio sta dentro l'istanza:"
-              " su un clone in un'altra cartella punta a un path di questa macchina, non al clone:"
-              " %s e committa%s."
-              % (una_riga(r), "con un percorso assoluto" if specie == "assoluto" else
+        # #723: dove sta il bersaglio lo dice la specie, cioe' il cammino. Uno assoluto che finisce fuori e'
+        # rientrato seguendo un link dell'istanza, e renderlo relativo lo stacca da questa macchina (misurato:
+        # uscita 0); uno relativo che finisce fuori non si porta dentro, si toglie il passaggio per il nome
+        assoluto = specie in ("assoluto", "assoluto-fuori")
+        if specie.startswith("catena"):
+            # gate, giro 3: il rientro e' di un link che sta fuori, e un rimedio sul link nominato non lo
+            # toglie; quale link correggere e' la #748
+            print("MANCA    %s: e' un link sulla strada di %s, %s, che per arrivarci esce dall'istanza e ci"
+                  " rientra attraverso un link che sta fuori, e il bersaglio sta %s: su un clone in un'altra cartella"
+                  " passa per un path di questa macchina, non per il clone: correggi la catena perche' non"
+                  " esca dall'istanza per tornarci, e committa%s."
+                  % (una_riga(r), ", ".join(map(una_riga, rels)), da_dove(rels),
+                     "fuori dall'istanza" if specie.endswith("-fuori") else "dentro l'istanza",
+                     nota_forma(forme_aggregate.get(("assoluto", r, specie), []))))
+            problems += 1
+            continue
+        if not specie.endswith("-fuori"):
+            dove = ("dentro l'istanza: su un clone in un'altra cartella punta a un path di questa macchina,"
+                    " non al clone: %s" % ("rendilo relativo" if assoluto else
+                                           "rendilo relativo senza uscire dall'istanza"))
+        elif assoluto:
+            dove = ("fuori dall'istanza, ma la strada passa per un link dell'istanza: su un clone in un'altra"
+                    " cartella passa per un path di questa macchina, non per il clone: rendilo relativo")
+        else:
+            dove = ("fuori dall'istanza: su un clone in una cartella con un altro nome quel passaggio non c'e',"
+                    " e la strada e' rotta: togli dal link il passaggio per la cartella dell'istanza")
+        print("MANCA    %s: e' un link %s sulla strada di %s, %s, e il bersaglio sta %s e committa%s."
+              % (una_riga(r), "con un percorso assoluto" if assoluto else
                  "relativo che esce dalla cartella dell'istanza e ci rientra per nome,",
-                 ", ".join(map(una_riga, rels)), da_dove(rels),
-                 "rendilo relativo" if specie == "assoluto" else
-                 "rendilo relativo senza uscire dall'istanza",
+                 ", ".join(map(una_riga, rels)), da_dove(rels), dove,
                  nota_forma(forme_aggregate.get(("assoluto", r, specie), []))))
         problems += 1
     for r, rels in link_non_versionati.items():
@@ -3089,8 +3181,10 @@ def main():
         for _, r, specie in voci_d:
             cause.append("git non versiona %s" % una_riga(r) if specie in ("file", "bersaglio", "link") else
                          "%s e' un link con un percorso assoluto, che su un clone in un'altra cartella punta a"
-                         " questa macchina" % una_riga(r) if specie == "assoluto" else
-                         "%s e' un link che esce dall'istanza e ci rientra per nome" % una_riga(r) if specie == "esce"
+                         " questa macchina" % una_riga(r) if specie in ("assoluto", "assoluto-fuori") else
+                         "%s e' un link che esce dall'istanza e ci rientra per nome" % una_riga(r) if specie in ("esce", "esce-fuori")
+                         else "%s e' un link la cui strada esce dall'istanza e ci rientra attraverso un link che sta"
+                         " fuori" % una_riga(r) if specie in ("catena", "catena-fuori")
                          else "la strada risale con `..` da %s/, sotto cui git non versiona niente" % una_riga(r)
                          if specie == "cartella" else "per arrivarci si seguono piu' di %d link" % MAX_LINK)
         da_aggiungere = list(dict.fromkeys(r for _, r, sp in voci_d if sp in ("file", "bersaglio", "link")))

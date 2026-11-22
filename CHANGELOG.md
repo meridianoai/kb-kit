@@ -14,6 +14,29 @@ come si verifica di essere arrivati.
 **Questo file parte dal primo rilascio di questo repository**, e non è una perdita: quello che è
 successo prima è già dentro i file che hai in mano. Le versioni sono quelle di `.kb-kit-source`,
 non le date di lavorazione del kit.
+## 2026-11-22 (centosessantesimo giro: su una catena di link `template-check` incolpava il link sbagliato, e diceva dentro un bersaglio che sta fuori)
+### Che cosa risponde `template-check` su una catena di link che passa per la cartella del tuo repo
+
+**ISTANZE (manuale)**: non c'è niente da ricopiare, e l'uscita non cambia: cambia quale link nomina una riga
+`MANCA` e che cosa dice del bersaglio.
+
+- **Su una catena di link, un link interno con un percorso assoluto**, o relativo che esce dalla cartella
+  del tuo repo e ci rientra per nome, faceva nominare nel `MANCA` il link esterno che lo contiene, col
+  rimedio di rendere relativo un link che lo era già. Per esempio, con `access-matrix.md -> lnk/access-matrix.md`
+  e `lnk` assoluto, la riga incolpava `access-matrix.md`. Adesso nomina `lnk`.
+- **Una catena che esce dal tuo repo e ci rientra attraverso un link che sta fuori** usciva `MANCA` con
+  una causa e un rimedio del link nominato («ci rientra per nome», o «con un percorso assoluto» e «rendilo
+  relativo»), e il rimedio eseguito non toglieva la deviazione. Adesso la
+  riga dice che la strada rientra attraverso un link che sta fuori, dove sta il bersaglio, e chiede di
+  correggere la catena perché non esca dal tuo repo per tornarci. Quale link sia da correggere lì è una
+  domanda ancora aperta sui link che portano fuori, e la riga non lo sceglie.
+- **Un link che rientra nella cartella del tuo repo e poi ne esce di nuovo** usciva `MANCA` con «il
+  bersaglio sta dentro l'istanza». Adesso la riga dice che il bersaglio sta fuori. Per uno con un percorso
+  assoluto che passa per un link del tuo repo il rimedio resta «rendilo relativo»; per uno relativo che passa
+  per la cartella del tuo repo col suo nome (`../<nome della cartella>/../<cartella fuori>/t`) il rimedio è
+  togliere quel passaggio (`../<cartella fuori>/t`), perché su un clone in una cartella con un altro nome quel
+  passaggio non c'è e la strada è rotta.
+
 ## 2026-11-22 (centocinquantanovesimo giro: quattro residui di `template-check` dal giro precedente, fra cui una regressione)
 ### Che cosa risponde `template-check` su un markdown di skill escluso, su `.gitmodules` escluso e su una cartella al posto di un file che nessun controllo apre
 
