@@ -14,6 +14,54 @@ come si verifica di essere arrivati.
 **Questo file parte dal primo rilascio di questo repository**, e non è una perdita: quello che è
 successo prima è già dentro i file che hai in mano. Le versioni sono quelle di `.kb-kit-source`,
 non le date di lavorazione del kit.
+## 2026-11-22 (centocinquantasettesimo giro: `hooks/` come repo annidato non è più accettata, e lo slot che git salta non esce più pulito)
+### Che cosa risponde `template-check` su `hooks/` versionata come repo annidato e su uno slot che non è eseguibile
+
+**ISTANZE (manuale)**: non c'è niente da ricopiare, cambia che cosa lo strumento risponde. Un repo che
+ieri usciva 0 o 3 può uscire 1.
+
+- **`hooks` versionata come repo annidato** (un submodule, o un repo con un suo `.git` dentro la
+  cartella) usciva 0 con la cartella piena, ma chi clona senza `--recurse-submodules` riceve una
+  cartella vuota, e gli hook del kit non girano senza che nessuno lo veda. Non è la forma in cui il kit
+  spedisce gli hook, che si copiano come file in una cartella versionata: adesso esce `DIVERGE
+  hooks/` in ogni stato (piena, vuota, tolta dal disco, sostituita da un link o da un file, in
+  conflitto dopo un merge), con una riga sola e senza un `MANCA` per ogni hook, e il rimedio lo
+  converte in file: togli il repo annidato dall'indice con `git rm --cached -f -q --sparse hooks`, sposta fuori
+  dal repo la cartella `hooks`, che contiene il repo annidato col suo `.git`, ricopia i file del kit in
+  una cartella `hooks/` nuova, rendi eseguibile lo slot con `chmod +x hooks/pre-commit` e mettili
+  nell'indice con `git add -f --sparse --chmod=+x --` seguito dai loro nomi, che la riga elenca
+  (`--chmod=+x` perché con `core.fileMode=false` git li registrerebbe non eseguibili, `-f` perché un
+  `.gitignore` che li esclude farebbe rifiutare il comando, come sul personal-tier, `--sparse` perché
+  una sparse checkout che esclude `hooks`, o il bit skip-worktree messo a mano sul repo annidato,
+  farebbero rifiutare il `git add` o il `git rm`). Dalla cartella spostata, o da
+  quella a cui puntava il link che ha preso il posto di `hooks`, rimetti a mano ciò che è tuo: lo slot `pre-commit`, se era un file con le righe che invocano
+  `kit-precommit.sh`, e i file del tuo clone che il `.gitignore` tiene fuori dall'indice, come
+  `hooks/pre-push`; il resto resta lì, e se versionarlo lo decidi tu. Con il `.git` del repo annidato
+  dentro la cartella `git add` lo rimetterebbe nell'indice com'era. Se al posto di `hooks` c'è un link
+  il rimedio lo toglie con `rm hooks`; se c'è un file, che git non ha, dice di spostarlo. `.gitmodules` non lo tocca: una sezione
+  rimasta per `hooks` un clone la ignora, anche con `--recurse-submodules`. Dopo il push, su un altro
+  clone col submodule inizializzato `git pull` si ferma sui file non tracciati: lì lo strumento stampa la
+  stessa riga, e dopo il rimedio il pull passa. Ieri lo strumento diceva di
+  rimettere il repo annidato con `git submodule update`: era il rimedio verso la forma che adesso
+  rifiuta.
+- **Lo slot `hooks/pre-commit` registrato non eseguibile** (nell'indice `100644`) usciva pulito,
+  mentre git lo salta a ogni commit («ignored because it's not set as executable») e nessun controllo
+  del kit gira, privacy guard compreso; ogni clone lo riceve così. Adesso esce `DIVERGE`, col rimedio
+  `chmod +x hooks/pre-commit` e, nell'indice, `git update-index --cacheinfo` col modo `100755` e il
+  blob che l'indice ha già, poi il commit: cambia il solo modo, e una modifica che hai solo sul disco
+  non finisce in staging. Se lo slot non è sul disco il rimedio lo rimette dopo, con `git checkout --
+  hooks/pre-commit`, salvo che l'indice lo marchi skip-worktree. Esce anche se lo slot che git
+  usa davvero, presente e con le righe che invocano il kit, non è eseguibile sul disco (per esempio
+  con `core.fileMode=false` e l'indice che lo registra eseguibile), e così lo slot in `.git/hooks`
+  quando il tuo clone non ha `core.hooksPath`, anche se lo slot committato in `hooks/` invoca il kit:
+  lì il rimedio è il solo `chmod +x`. Se lo slot si legge attraverso una `hooks/` collegata, che
+  un'altra riga rifiuta, il rimedio passa da quella, perché `chmod` cambierebbe il bersaglio del link.
+- **Su un clone con `core.symlinks=false`**, il rimedio per lo slot che nell'indice è un link finiva
+  con `git add -f hooks/pre-commit`, che registrava lo slot ricopiato `100644`: `cp` sopra il file del
+  link ne conserva il modo. Adesso finisce con `chmod +x hooks/pre-commit` e `git add --chmod=+x -f
+  hooks/pre-commit`. Se hai seguito il rimedio di ieri su quello slot, rilancia lo strumento: la riga
+  sullo slot non eseguibile te lo dice.
+
 ## 2026-11-21 (centocinquantaseiesimo giro: i rimedi che `template-check` stampava in uno stato di git di bordo, sbagliati, rifiutati o in tondo)
 ### Che cosa risponde `template-check` su una cartella esclusa dalla sparse checkout, su un repo annidato non inizializzato e su un file il cui posto è occupato
 

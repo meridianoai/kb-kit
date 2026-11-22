@@ -7,7 +7,7 @@
 .git-crypt/keys/                               # riferimento che il kit di sviluppo dichiara accettato: non e' un file di questo repository
 .git/config                                    # riferimento che il kit di sviluppo dichiara accettato: non e' un file di questo repository
 .git/git-crypt/                                # riferimento che il kit di sviluppo dichiara accettato: non e' un file di questo repository
-.git/hooks/                                    # riferimento che il kit di sviluppo dichiara accettato: non e' un file di questo repository
+.git/hooks                                     # riferimento che il kit di sviluppo dichiara accettato: non e' un file di questo repository
 .git/info/exclude                              # riferimento che il kit di sviluppo dichiara accettato: non e' un file di questo repository
 .git/review-gate.lock                          # riferimento che il kit di sviluppo dichiara accettato: non e' un file di questo repository
 .local/privacy-denylist.txt                    # prerequisito per-clone del guard (gitignored): non e' mai un file tracciato

@@ -131,15 +131,15 @@ istanziazione), quindi li' il confronto e' l'uguaglianza esatta del file. Non va
 suo, quindi li' si verifica che i controlli del kit vengano **invocati**, non che il file
 sia identico; ma lo slot in `hooks/` che e' un link, nell'indice o sul solo disco, e' un DIVERGE come
 gli altri file della cartella, qualunque cosa invochi il bersaglio: a un clone arriva il solo path
-(#712). Un'istanza senza `hooks/`, ne' sul disco ne' nell'indice di git, non ha eseguito il
+(#712). E lo e' lo slot che git salta: registrato non eseguibile nell'indice, che ogni clone riceve
+cosi', o non eseguibile sul disco nella cartella in cui git cerca gli hook (#732). Un'istanza senza `hooks/`, ne' sul disco ne' nell'indice di git, non ha eseguito il
 passo 5 del README, che e' raccomandato e non obbligatorio: una riga, non un elenco, e non conta
 come divergenza. Con la cartella nell'indice e non sul disco il passo 5 e' stato eseguito, e a non
-esserci e' il confronto: lo dice una `Nota` che conta (#698), anche per una `hooks` versionata come
-repo annidato (#705), col rimedio che la rimette: `git checkout -- hooks`, o un altro dove quello non
-basta, cioe' per un repo annidato, di cui ricrea la sola cartella, vuota, e dove git lo rifiuta, in una
-sparse checkout, sulle voci skip-worktree e con un conflitto sotto `hooks/` (#705, #709). Lo stesso per
-la cartella vuota di un repo annidato non inizializzato (#717); con un conflitto sul repo annidato il
-rimedio chiede prima di risolverlo, e `.gitmodules` si legge dalla prima fonte che lo dichiara (#721).
+esserci e' il confronto: lo dice una `Nota` che conta (#698), col rimedio che la rimette: `git checkout
+-- hooks`, o un altro dove git lo rifiuta, in una sparse checkout, sulle voci skip-worktree e con un
+conflitto sotto `hooks/` (#709). Una `hooks` versionata come repo annidato non e' la forma del contratto,
+perche' un clone fatto senza `--recurse-submodules` la riceve vuota: esce DIVERGE in ogni stato, senza
+confrontare i file sotto, col rimedio che la converte in file (#731, decisione sulla #717; #729).
 Le righe su un file che dicono di ricopiarlo tolgono prima cio' che ne occupa il posto: una cartella, e
 su un clone con `core.symlinks` spento il link dell'indice, che git conserva anche dopo il `git add`
 (#722, #724).
@@ -1895,6 +1895,7 @@ def main():
     ls_ist = git("-C", repo, "ls-files", "-s", "-z")
     versionati_ist, link_ist, gitlink_ist = None, {}, set()
     non_risolti_ist = {}   # #709: i path con uno stadio di conflitto (1, 2 o 3) nell'indice, coi loro stadi
+    non_eseguibili_ist = {}   # #732: i file regolari che l'indice registra non eseguibili (modo `100644`), col blob
     if ls_ist.returncode == 0:
         versionati_ist = []
         for x in ls_ist.stdout.split(b"\0"):
@@ -1906,6 +1907,8 @@ def main():
                 link_ist[path] = os.fsdecode(meta.split()[1])
             elif meta.startswith(b"160000 "):
                 gitlink_ist.add(path)   # un repo annidato: `ls-files` lo elenca come un file
+            elif meta.startswith(b"100644 ") and meta.split()[2:3] == [b"0"]:
+                non_eseguibili_ist[path] = os.fsdecode(meta.split()[1])
             if meta.split()[2:3] != [b"0"]:
                 non_risolti_ist.setdefault(path, set()).add(meta.split()[2])
             versionati_ist.append(path)
@@ -2056,8 +2059,16 @@ def main():
         strumento usciva 0 mentre il commit successivo lo toglieva ai clone (la sezione 6 non guarda se un file
         di hooks/ e' versionato, #671): il rimedio dice anche di rimetterlo nell'indice"""
         # `-f`: fuori dall'indice, un `.gitignore` che lo esclude farebbe rifiutare il `git add` (gate, giro 5)
-        return (", poi rimettilo nell'indice con `git add -f %s`" % shlex.quote(rel)
-                if symlinks_spenti and rel in link_ist else "")
+        if not (symlinks_spenti and rel in link_ist):
+            return ""
+        if rel == "hooks/" + HOOK_SLOT:
+            # #732: git salta uno slot non eseguibile, e `cp` sopra il file del link conserva il suo modo
+            # `644`, che `git add` registra (anche con `core.fileMode` spento): il commit consegnava ai clone
+            # uno slot che non gira. Il modo si mette sul disco e nell'indice. Solo lo slot: gli altri file di
+            # hooks/ `kit-precommit.sh` li invoca con `bash`
+            return (", poi rendilo eseguibile e rimettilo nell'indice con `chmod +x %s` e `git add --chmod=+x -f %s`"
+                    % (shlex.quote(rel), shlex.quote(rel)))
+        return ", poi rimettilo nell'indice con `git add -f %s`" % shlex.quote(rel)
 
     esclusi_sparse, esclusi_detti = {}, set()   # #716: cartella di primo livello -> i file spediti esclusi
     sparse_attiva = os.fsdecode(git("-C", repo, "config", "--bool", "core.sparseCheckout").stdout).strip() == "true"
@@ -2144,11 +2155,12 @@ def main():
         ricrea una cartella vuota, e il giro dopo usciva un MANCA per ogni file: con `.gitmodules` che lo
         dichiara lo rimette `git submodule update`, con `--checkout`, che vale anche con `update = none` nel
         `.gitmodules` (gate, giro 10), senza il suo contenuto non arriva da questo repo. Se al
-        suo posto c'e' un link o un file, prima si toglie: `git submodule update` su un file esce 1, e su
-        un link a una copia esce 0 lasciando il link (gate, giro 1)"""
+        suo posto c'e' un link, prima si toglie: `git submodule update` su un link a una copia esce 0
+        lasciando il link (gate, giro 1). Dalla #731 la chiama solo la nota sulla forma, che c'e' quando al
+        posto del repo annidato c'e' un link: le Nota su `hooks` tolta dal disco, al cui posto poteva esserci
+        un file, non lo rimettono piu'"""
         p = os.path.join(repo, rel)
-        prima = ("togli %s con `rm %s`, poi " % ("il link" if os.path.islink(p) else "il file", shlex.quote(rel))
-                 if os.path.islink(p) or (os.path.lexists(p) and not os.path.isdir(p)) else "")
+        prima = "togli il link con `rm %s`, poi " % shlex.quote(rel) if os.path.islink(p) else ""
         if rel in non_risolti_ist:
             # #717 (commento): con un conflitto sul gitlink `git submodule update` risponde «Skipping unmerged
             # submodule» ed esce 0, e il giro dopo stampava la stessa riga. Come per un conflitto sotto `hooks/`,
@@ -3634,13 +3646,6 @@ def main():
         return "" if perche == SUL_DISCO else rimedio_sul_contenuto(rel, testo % togli_il_posto(rel) + poi_aggiungi(rel),
                                                                      anche_rel=False)
 
-    def _vuota(path):
-        """#717: True se `path` e' una cartella vera (non un link) che si elenca ed e' vuota."""
-        try:
-            return not os.path.islink(path) and os.path.isdir(path) and not os.listdir(path)
-        except OSError:
-            return False   # non si elenca: lo dice la Nota della cartella che non si attraversa (#641)
-
     def _leggi(path, rel):
         e_link, nota = forma_link(rel)
         try:
@@ -3665,7 +3670,64 @@ def main():
     hooks_link = forma_link("hooks", cartella=True)[0]   # per l'indice (#682)
     # per l'indice, o sul solo disco con la cartella nell'indice (#700), anche rotto o tolto dal disco
     hooks_causa, hooks_nota = cartella_collegata("hooks")
-    if hooks_causa:
+    if "hooks" in gitlink_ist:
+        # #731 (decisione sulla #717): un repo annidato in `hooks/` non e' la forma del contratto, come
+        # `hooks/` collegata (#656). Il passo 5 del README dice di copiare gli hook in una cartella `hooks/`
+        # versionata «perche' e' cosi' che arrivano a chi clona», e un clone fatto senza
+        # `--recurse-submodules`, o senza un `.gitmodules` che lo dichiari, riceve una cartella vuota: gli
+        # hook non girano e nessuno lo vede. Usciva 0 con la cartella piena, e le Nota della #705 e della
+        # #717 rimettevano il repo annidato. Esce in ogni stato, e i file sotto non si confrontano: un MANCA
+        # mandava a ricopiarli dentro il repo annidato (#729). `git rm --cached` toglie il gitlink anche in
+        # conflitto, e lascia `.gitmodules`, dove una sezione rimasta un clone la ignora (misurati: un clone
+        # con `--recurse-submodules` e `git submodule update` escono 0), quindi il rimedio non lo riscrive:
+        # chiederlo apriva la domanda di quale fonte toccare e come metterla in staging, che sul rimedio del
+        # repo annidato e' costata otto giri (gate, giro 2). La cartella del repo annidato si sposta intera, e gli hook
+        # si ricopiano in una cartella nuova: col suo `.git` dentro `git add` rimette il repo annidato nell'indice, e
+        # tenerla togliendo solo `hooks/.git` (rilievo di una lente, per non portare via i file per-clone) ha aperto
+        # un giro di gate per ogni oggetto che li' dentro la ricopia urtava: file in piu' messi nell'indice, lo slot
+        # personalizzato sovrascritto o non eseguibile, uno slot che e' un link, un hook che e' un link o una
+        # cartella (gate, giri 4-8). Una cartella nuova non ha niente da urtare; i file per-clone e lo slot proprio
+        # la riga dice di rimetterli, a mano, perche' quali siano lo sa chi li ha. Un file al posto di `hooks` git non
+        # lo ha, e si sposta anche lui (rilievo di una lente: `rm` ne perdeva il contenuto)
+        # `-f`: con un commit del repo annidato in staging diverso da HEAD e da quello che il repo annidato ha
+        # sul disco, senza `-f` git rifiuta («staged content different from both the file and the HEAD»), e il
+        # rimedio si fermava al primo comando (gate, giro 3). Quello che `-f` butta e' quale commit del repo
+        # annidato tenere, e la conversione in file non ne usa nessuno. `--sparse`, qui e nel `git add`: con `hooks`
+        # esclusa da una sparse checkout, o marcata skip-worktree a mano, senza git rifiuta tutti e due («outside of
+        # your sparse-checkout definition»), e senza sparse checkout non cambia niente (gate, giro 10; misurati)
+        p = os.path.join(repo, "hooks")
+        try:
+            piena = os.path.isdir(p) and not os.path.islink(p) and bool(os.listdir(p))
+        except OSError:
+            piena = True
+        prima = ("togli il link con `rm hooks`, " if os.path.islink(p) else
+                 "sposta fuori dal repo il file hooks, che ne ha preso il posto, "
+                 if os.path.lexists(p) and not os.path.isdir(p) else
+                 "sposta fuori dal repo la cartella hooks, che contiene il repo annidato, " if piena else "")
+        # anche per un link a una cartella: tolto il link, quello che li' era tuo non arriva nella cartella nuova
+        # (gate, giro 9)
+        rimetti = (" (poi, se lo slot %s era tuo, un file con le righe che invocano %s, puoi rimettere il tuo, e"
+                   " rimetti i file del tuo clone che il .gitignore tiene fuori dall'indice, come pre-push)"
+                   % (HOOK_SLOT, HOOK_ENTRY) if piena or (os.path.islink(p) and os.path.isdir(p)) else "")
+        # nell'indice i soli file che il kit spedisce, per nome (gate, giro 4: `git add hooks` metteva anche cio' che
+        # restava nella cartella). `--chmod=+x`: su un clone con `core.fileMode` spento `git add` registra i file nuovi
+        # `100644`, e lo slot arrivava ai clone non eseguibile (rilievo di una lente; la #732 sulla strada della
+        # #724). E lo slot anche sul disco, con `chmod`: quello rimesso puo' essere `644`, e git lo salta (gate, giro
+        # 6). `-f`: un `.gitignore` che li esclude (il personal-tier ignora tutto) fa rifiutare il `git add`, e per
+        # nome non prende i file per-clone, che nessuno nomina (gate, giro 6; rilievo di una lente)
+        spediti = shipped_hooks()
+        aggiungi = ("rendi eseguibile lo slot con `chmod +x %s` e mettili nell'indice con `git add -f --sparse --chmod=+x"
+                    " -- %s`"
+                    % (shlex.quote("hooks/" + HOOK_SLOT), " ".join(shlex.quote("hooks/" + f) for f in spediti))
+                    if spediti else
+                    "rendi eseguibile lo slot e mettili nell'indice con git add, uno per uno (non si sa quali file il kit"
+                    " spedisce in hooks/)")
+        print("DIVERGE  hooks/: e' un repo annidato, non una copia (i controlli si copiano identici in una"
+              " cartella hooks/ versionata, e un clone fatto senza --recurse-submodules la riceve vuota: togli il"
+              " repo annidato dall'indice con `git rm --cached -f -q --sparse hooks`, %spoi ricopia i file del kit in una"
+              " cartella hooks/%s, %s)" % (prima, rimetti, aggiungi))
+        problems += 1
+    elif hooks_causa:
         # #656: la regola per cui un file di `hooks/` che e' un link esce DIVERGE vale per la
         # cartella intera. Il passo 5 del README dell'org-annex dice di copiare i file in `hooks/` e
         # committarli (personal-tier quel passo non ce l'ha, e la regola sul file singolo valeva gia'),
@@ -3684,7 +3746,9 @@ def main():
               % (hooks_causa, "" if rimedio_in_coda("hooks", hooks_causa)
                  else ", %sricopiali" % togli_il_link("hooks"), hooks_nota))
         problems += 1
-    if not os.path.exists(inst_hooks) and presente(inst_hooks):
+    if "hooks" in gitlink_ist:
+        pass   # #731: l'ha detto il DIVERGE qui sopra, in ogni stato del disco
+    elif not os.path.exists(inst_hooks) and presente(inst_hooks):
         # #650 (rilievo della rilettura): `isdir` segue il link, e una `hooks/` che e' un link a una
         # cartella che c'e' e non si raggiunge usciva «nessuna cartella hooks/», che non conta:
         # uscita 0, e gli hook non confrontati senza che niente lo dicesse
@@ -3700,12 +3764,6 @@ def main():
         if hooks_causa:
             pass   # un link a un file, rotto o tolto dal disco: l'ha detto il DIVERGE qui sopra, e
                    # non e' un passo 5 saltato
-        elif "hooks" in gitlink_ist and si_raggiunge("hooks"):
-            # #705: la #698 per un repo annidato, che e' una voce sola e fra le cartelle che le voci
-            # attraversano non c'e': usciva la riga del passo 5 non eseguito, che non conta
-            print("Nota: nell'indice hooks e' un repo annidato e sul disco non c'e', quindi gli hook del"
-                  " kit non sono stati confrontati: %s." % rimedio_annidato("hooks"))
-            non_eseguiti += 1
         elif "hooks" in cartelle_ist and si_raggiunge("hooks"):
             # #698: l'indice porta la cartella, quindi un clone riceve gli hook (sull'org-annex il
             # passo 5 e' stato eseguito; sul personal-tier, che quel passo non ce l'ha, li ha versionati
@@ -3783,23 +3841,15 @@ def main():
         elif tpl_name.startswith("org-annex/") and si_raggiunge("hooks"):
             print("Nota: nessuna cartella hooks/: passo 5 del README non eseguito, gli hook"
                   " del kit non sono attivi su questo clone (raccomandato, non obbligatorio).")
-    elif (versionati_ist is not None and "hooks" in versionati_set and not hooks_causa
-          and "hooks" not in gitlink_ist):
+    elif versionati_ist is not None and "hooks" in versionati_set and not hooks_causa:
         # #682: nell'indice `hooks` e' un file, e sul disco una cartella: un clone riceve il file, e
         # confrontare gli hook sul disco usciva 0 senza dire niente (rilievo della rilettura).
         # `ls-files` elenca anche un link come un file: un link nell'indice, o uno sul solo disco al
         # posto del file (#700), l'ha gia' detto il DIVERGE qui sopra, e qui la Nota sarebbe una
         # seconda riga per la stessa causa (rilievo di una lente), o una causa falsa che conta; un repo
-        # annidato (gitlink) i suoi file li consegna lui, come altrove (rilievo della rilettura)
+        # annidato (gitlink) lo dice il DIVERGE della #731
         print("Nota: nell'indice hooks e' un file, quindi un clone non riceve la cartella hooks/: gli hook"
               " del kit non sono stati confrontati%s." % hooks_nota)
-        non_eseguiti += 1
-    elif "hooks" in gitlink_ist and not hooks_causa and _vuota(inst_hooks):
-        # #717: un repo annidato non inizializzato, cioe' la cartella vuota che lascia un clone fatto senza
-        # `--recurse-submodules`, o `git checkout -- hooks`. Usciva un MANCA per hook, col rimedio implicito di
-        # ricopiarli dentro il posto del repo annidato: e' la Nota della #705 sulla cartella tolta dal disco
-        print("Nota: nell'indice hooks e' un repo annidato e sul disco la sua cartella e' vuota (non"
-              " inizializzato), quindi gli hook del kit non sono stati confrontati: %s." % rimedio_annidato("hooks"))
         non_eseguiti += 1
     else:
         hook_files = shipped_hooks()
@@ -3890,7 +3940,33 @@ def main():
                         problems += 1
                         escluso = True
                         slot = [p for p in slot if p != slot_ist]
-                    presenti, esiti = [p for p in slot if presente(p)], []
+                    # #732: git salta uno slot non eseguibile («ignored because it's not set as executable») ed
+                    # esce 0 senza nessun controllo del kit. Lo strumento non guardava il modo, e uno slot
+                    # registrato `100644` usciva pulito: ogni clone lo riceve cosi'. Il modo si legge dall'indice,
+                    # che e' cio' che un clone riceve, e lo slot che git usa davvero anche sul disco, qui sotto
+                    # Anche con lo slot tolto dal disco (gate, giro 1: con lo slot di `.git/hooks` che invoca il kit
+                    # usciva 0). Un link o una cartella al suo posto li dice la riga qui sopra, col suo rimedio
+                    slot_file = os.path.isfile(slot_ist) and not os.path.islink(slot_ist)
+                    slot_assente = not os.path.lexists(slot_ist)
+                    modo_detto = (not escluso and "hooks/" + rel in non_eseguibili_ist and (slot_file or slot_assente))
+                    if modo_detto:
+                        q = shlex.quote("hooks/" + rel)
+                        # `--cacheinfo` col blob dell'indice cambia il solo modo: `git update-index --chmod` rilegge il
+                        # file dal disco, e una modifica non in staging sostituiva quella gia' preparata (gate, giro 11);
+                        # su una voce che manca dal disco esce 128 («does not exist»). Con lo slot tolto, dopo, `git
+                        # checkout` lo rimette eseguibile; marcato skip-worktree no, e git lo lascia fuori (misurati)
+                        ci = "`git update-index --cacheinfo 100755,%s,%s`" % (non_eseguibili_ist["hooks/" + rel], q)
+                        testo = ("rendilo eseguibile nell'indice con %s, e committa" % ci
+                                 if slot_assente and "hooks/" + rel in skip_ist else
+                                 "rendilo eseguibile nell'indice con %s, poi rimettilo sul disco con `git checkout -- %s`,"
+                                 " e committa" % (ci, q) if slot_assente else
+                                 "rendilo eseguibile con `chmod +x %s` e, nell'indice senza toccare il contenuto in staging,"
+                                 " con %s, e committa" % (q, ci))
+                        print("DIVERGE  hooks/%s: nell'indice non e' eseguibile (modo 100644), quindi ogni clone lo"
+                              " riceve cosi' e git lo salta, senza far girare nessun controllo del kit%s"
+                              % (rel, rimedio_sul_contenuto("hooks/" + rel, testo, anche_rel=False)))
+                        problems += 1
+                    presenti, esiti, fermi = [p for p in slot if presente(p)], [], []
                     for p in presenti:
                         # una cartella al posto dello slot git non la esegue: non invoca, e resta
                         # un DIVERGE. Un file che non si apre invece non si sa (#646), e nemmeno un
@@ -3899,6 +3975,52 @@ def main():
                             esiti.append(stat.S_ISREG(os.stat(p).st_mode) and invoca(p, HOOK_ENTRY))
                         except OSError as e:
                             esiti.append(e)
+                        # #732: lo slot della cartella in cui git cerca gli hook, se non e' eseguibile, git lo
+                        # salta: non invoca il kit, qualunque cosa contenga. Gli altri si giudicano per il
+                        # contenuto, come prima (un clone appena fatto ha lo slot committato e non ha ancora
+                        # eseguito il passo 5)
+                        # per il file a cui git arriva, non per la cartella: uno slot di `.git/hooks` che e' un link a
+                        # quello di hooks/ la deduplica lo rappresenta col path di hooks/ (rilievo di una lente: usciva 0)
+                        if (esiti[-1] is True and dir_git
+                                and os.path.realpath(p) == os.path.realpath(os.path.join(dir_git, rel))
+                                and not os.access(p, os.X_OK)):
+                            fermi.append(p)   # esce qui sotto prima di guardare gli esiti
+                    # prima di guardare se un altro slot invoca il kit (gate, giro 1): senza `core.hooksPath` lo
+                    # slot di hooks/ conta per il contenuto, ma uno slot di `.git/hooks` che invoca il kit e non e'
+                    # eseguibile dice che il passo 5 e' stato fatto in quella cartella, e li' git lo salta. Un clone
+                    # appena fatto quello slot non ce l'ha
+                    if fermi:
+                        for p in fermi:
+                            if modo_detto and os.path.realpath(p) == os.path.realpath(slot_ist):
+                                continue   # il rimedio della riga sull'indice lo rende eseguibile anche sul disco
+                            sopra_link = attraverso_un_link("hooks/" + rel, anche_rel=False)
+                            if sopra_link and os.path.dirname(p) == inst_hooks:
+                                # #711 per questa riga (rilievo di una lente): `chmod` attraverso il link `hooks/`, che
+                                # un'altra riga rifiuta, cambiava il modo del suo bersaglio fuori dall'istanza
+                                print("DIVERGE  hooks/%s: invoca %s ma non e' eseguibile, e git lo salta senza far"
+                                      " girare nessun controllo del kit (si legge attraverso il link %s/, che un'altra"
+                                      " riga rifiuta: il rimedio passa da quella)" % (rel, HOOK_ENTRY, sopra_link))
+                                problems += 1
+                                continue
+                            reale = os.path.join(os.path.realpath(os.path.dirname(p)), os.path.basename(p))
+                            dove = os.path.relpath(reale, os.path.realpath(repo))
+                            fuori = dove == os.pardir or dove.startswith(os.pardir + os.sep)
+                            bersaglio = os.path.relpath(os.path.realpath(p), os.path.realpath(repo))
+                            # uno slot che e' un link a un file fuori dall'istanza: `chmod` cambia quel file, e la riga
+                            # lo dice invece di stampare un comando che lo fa senza dirlo (rilievo di una lente)
+                            link_fuori = (not fuori and os.path.islink(p)
+                                          and (bersaglio == os.pardir or bersaglio.startswith(os.pardir + os.sep)))
+                            # senza il path fuori dall'istanza: e' un path del nodo (#320)
+                            print("DIVERGE  %s: invoca %s ma non e' eseguibile, e git lo salta senza far girare"
+                                  " nessun controllo del kit (%s)"
+                                  % ("%s nella cartella in cui git cerca gli hook di questo clone, fuori"
+                                     " dall'istanza" % rel if fuori else una_riga(dove.replace(os.sep, "/")),
+                                     HOOK_ENTRY, "rendilo eseguibile con chmod +x" if fuori else
+                                     "e' un link a un file fuori dall'istanza: rendi eseguibile quel file, o metti al"
+                                     " posto del link una copia eseguibile" if link_fuori else
+                                     "rendilo eseguibile con `chmod +x %s`" % shlex.quote(dove.replace(os.sep, "/"))))
+                            problems += 1
+                        continue
                     if any(x is True for x in esiti):
                         continue
                     if not presenti and escluso:
@@ -3957,6 +4079,8 @@ def main():
                         continue
                     if not presenti and escluso_dalla_sparse("hooks/" + rel):
                         continue   # #716: lo slot che l'indice porta e la sparse checkout esclude
+                    if not presenti and modo_detto:
+                        continue   # #732: la riga sul modo nell'indice dice gia' di rimetterlo sul disco
                     if not presenti:
                         print("MANCA    hooks/%s" % rel)
                         problems += 1
