@@ -14,6 +14,31 @@ come si verifica di essere arrivati.
 **Questo file parte dal primo rilascio di questo repository**, e non è una perdita: quello che è
 successo prima è già dentro i file che hai in mano. Le versioni sono quelle di `.kb-kit-source`,
 non le date di lavorazione del kit.
+## 2026-11-22 (centosessantaseiesimo giro: `template-check`, i nomi nei comandi che stampa come rimedio, l'indice sparse e i path che git rifiuta)
+### Che cosa dicono i rimedi di `template-check` con un nome scelto dall'istanza, con l'indice sparse e con un path che git rifiuta
+
+**ISTANZE (manuale)**: non c'è niente da ricopiare, cambia che cosa lo strumento dice di fare. Le uscite non cambiano.
+
+- **Una skill dell'istanza collegata con un link** che nell'indice punta a un bersaglio e sul disco a un altro: se il nome
+  della skill porta un a capo la riga usciva spezzata in due, la seconda metà senza `MANCA`, e con un backtick il comando
+  usciva a pezzi. Adesso con quei nomi il comando non si stampa e la riga dice gli stessi passi a parole, come già fanno
+  gli altri rimedi che ricevono un nome dell'istanza.
+- **Lo `SKILL.md` di una skill dell'istanza al cui posto c'è una cartella**, con un nome che il comando non porta intatto
+  e la sparse checkout attiva: la frase diceva di rimettere il file com'è nell'indice, e il checkout naturale usciva con
+  un errore. Adesso dice anche di farlo con un checkout che ignora il bit skip-worktree, e con
+  `sparse.expectFilesOutsideOfPatterns` acceso di togliere quel bit dopo, non prima: gli stessi passi, nello stesso
+  ordine, del rimedio con i comandi.
+- **Con l'indice sparse** (`git sparse-checkout set --sparse-index`) e `sparse.expectFilesOutsideOfPatterns` acceso, il
+  rimedio per una cartella al posto di un file spedito in una cartella esclusa stampava un checkout che usciva con un
+  errore, e il passo dopo lasciava il file cancellato. Adesso il checkout porta `-c index.sparse=false`, che espande
+  l'indice per quel solo comando e non cambia la configurazione del clone.
+- **Un file che c'è sul disco e git non versiona, con un nome che git rifiuta** (per esempio un componente `.Git` o
+  `.GIT`, un link chiamato `.gitmodules`, o `git~1` con `core.protectNTFS` al default): il rimedio stampava un `git add
+  -f` che usciva con «invalid path». Adesso la riga dice che git rifiuta quel nome e che va rinominato, o sostituito da un
+  file regolare se git lo rifiuta solo come link. Per saperlo lo strumento chiede a git su un indice temporaneo, senza
+  toccare l'indice del clone né lanciare gli hook che git esegue quando scrive un indice. Un componente `.git` tutto
+  minuscolo non cambia: lì la riga diceva già che un `git add` non lo prende.
+
 ## 2026-11-22 (centosessantacinquesimo giro: `template-check`, i comandi che stampa come rimedio: il lucchetto dell'indice, i bit che restavano e i nomi che spezzavano la riga)
 ### Che cosa dicono i rimedi di `template-check` con un altro git in corso, con i bit e con un nome che porta un a capo o un backtick
 
