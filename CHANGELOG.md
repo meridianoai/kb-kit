@@ -14,6 +14,71 @@ come si verifica di essere arrivati.
 **Questo file parte dal primo rilascio di questo repository**, e non è una perdita: quello che è
 successo prima è già dentro i file che hai in mano. Le versioni sono quelle di `.kb-kit-source`,
 non le date di lavorazione del kit.
+## 2026-11-22 (centocinquantottesimo giro: sei rimedi di `template-check` che, eseguiti alla lettera, non portavano dove dicevano)
+### Che cosa stampa `template-check` in sei stati in cui il suo rimedio non funzionava
+
+**ISTANZE (manuale)**: non c'è niente da ricopiare, cambia che cosa lo strumento risponde. Un repo che
+ieri usciva 3 può uscire 1, e uno che usciva 1 può uscire 3.
+
+- **Lo slot `hooks/pre-commit` registrato non eseguibile e marcato skip-worktree.** Il rimedio di
+  ieri, `git update-index --cacheinfo`, toglieva il bit senza dirlo: una modifica allo slot che avevi
+  nascosto a git tornava visibile, e un `git commit -a` l'avrebbe consegnata a tutti i clone; con lo
+  slot tolto dal disco, dopo il rimedio usciva un `MANCA hooks/pre-commit` senza rimedio e il commit
+  di prova non faceva girare nessun controllo. Adesso il rimedio rimette il bit subito dopo, con `git
+  update-index --skip-worktree hooks/pre-commit`; lo stesso per il bit assume-unchanged, che quel
+  comando toglie allo stesso modo, con `git update-index --assume-unchanged hooks/pre-commit`. Se hai
+  eseguito il rimedio di ieri su uno slot marcato, guarda `git ls-files -v hooks/pre-commit`: una `H`
+  maiuscola al posto della `S`, della `h` o della `s` minuscola (i due bit insieme) vuol dire che il bit
+  è caduto, e lo rimetti con lo stesso comando.
+- **`hooks` versionata come submodule vero.** Il rimedio diceva di spostare «la cartella hooks, che
+  contiene il repo annidato»; in un submodule il `.git` della cartella è un file che rimanda a
+  `.git/modules/hooks`, e i dati stanno lì. Adesso la riga lo dice, col path che il rimando nomina (o che
+  nomina un `.git` che è un link), e se quel path non c'è dice che su quel clone i dati non ci sono:
+  i commit che non avevi spinto non sono nella cartella spostata, e `.git/modules/hooks` non è un
+  residuo da cancellare. Se la cartella non contiene nessun repo (un clone fatto senza
+  `--recurse-submodules`), la riga non dice più che lo contiene.
+- **La nota sulla forma di una strada** diceva «mettila in staging con `git add`» senza il path, e
+  `git add` da solo non fa niente. Adesso nomina i pezzi: `git add --sparse -- <pezzo>` (`--sparse`
+  perché su un pezzo escluso da una sparse checkout git lo rifiuterebbe); se il pezzo porta il bit
+  skip-worktree messo a mano, o il bit assume-unchanged, prima lo toglie con `git update-index
+  --no-skip-worktree --` o `--no-assume-unchanged --`, perché con il bit `git add` esce 0 senza guardare
+  il disco.
+- **Una skill esclusa dalla sparse checkout, o marcata skip-worktree a mano, accanto a un'altra skill
+  presente** dava un `MANCA BLOCCO` per ogni blocco della skill esclusa, uscita 1, mentre i blocchi
+  stanno nel file escluso che l'indice porta e un clone riceve. Adesso esce la `Nota` sulla cartella
+  esclusa, uscita 3, come quando la skill esclusa era l'unica. Un blocco che non sta nemmeno nel file
+  escluso, letto da ciò che git ha nell'indice, esce ancora `MANCA BLOCCO`.
+- **Un file spedito al cui posto sul disco c'è una cartella** (per esempio `CLAUDE.md`, `README.md`,
+  `access-matrix.md`, `.gitattributes`, `.gitignore`, i file di regole che lo strumento confronta come
+  `.deixis-rules` e `.frontmatter-rules` dell'umbrella, `.claude/settings.json`, lo `SKILL.md` di una
+  skill, e nel function repo `index.md`, `log.md` e il README di tools) usciva come `Nota` «non si legge (IsADirectoryError)», uscita 3, o con una
+  riga senza rimedio; lo `SKILL.md` di una skill rinominata, o accanto a un'altra skill, usciva solo
+  con un `MANCA BLOCCO` per ogni blocco, che mandava a ricopiarli altrove. Adesso esce `DIVERGE` (`MANCA` per lo `SKILL.md`), uscita 1, che dice che è una
+  cartella e la toglie (`rmdir` se è vuota, se no la riga dice di spostarla fuori dal repo), poi rimette
+  il file com'è nell'indice con `git checkout --`, o, se l'indice non lo porta più, com'è nell'ultimo
+  commit con `git checkout HEAD --`, che butta ciò che hai in staging al suo posto (i file della
+  cartella, un repo annidato, la sua cancellazione: la riga lo dice, e va salvato prima); se nemmeno
+  l'ultimo commit lo ha, la riga dice di
+  rimetterlo a mano e di metterlo in staging con `git add -f --` (`-f` perché un `.gitignore` che lo
+  esclude farebbe rifiutare il comando). Se il file è in conflitto nell'indice, la riga dice di risolvere
+  prima il conflitto, senza comando, perché quale versione tenere è una scelta. Se il file è marcato skip-worktree il
+  comando è `git checkout --ignore-skip-worktree-bits --`, e se nell'indice è un link lo rimette com'è
+  (su un clone con `core.symlinks=false` come git lo tiene lì, un file col nome del bersaglio: come lo
+  strumento giudica poi quel file non cambia con questo giro).
+  Il profilo (`company-profile.md`), che l'istanza può rinominare, resta con la riga che aveva.
+- **Un repo annidato che `.gitmodules` dichiara per path e non per url**, su un clone che non lo ha
+  mai inizializzato, con un link al suo posto: il rimedio `git submodule update --init` usciva 128
+  («No url found») e la riga tornava. Adesso la riga dice che l'url manca e dove va, nella sezione di
+  quel submodule in `.gitmodules`, con il comando `git config -f .gitmodules` se il valore lo porta
+  un'altra copia di `.gitmodules` (l'indice o l'ultimo commit) o la configurazione del tuo clone, e a
+  parole se non lo porta nessuno, perché allora il valore lo sai solo tu. L'url deve stare anche nel
+  `.gitmodules` dell'indice, che è ciò che un clone nuovo riceve: lo dice anche quando sta solo nella
+  configurazione del tuo clone, o solo sul disco, dove il rimedio funziona lo stesso. Il comando per
+  metterlo in staging, `git add -f --sparse -- .gitmodules`, esce solo nello stato in cui non fa danni:
+  `.gitmodules` è un file vero e non un link, non è in conflitto, non porta i bit skip-worktree o
+  assume-unchanged, e nell'indice è uguale all'ultimo commit o al disco. In ogni altro stato la riga dice
+  a parole di metterlo nell'indice senza toccare il resto, e perché lì un comando non è sicuro.
+
 ## 2026-11-22 (centocinquantasettesimo giro: `hooks/` come repo annidato non è più accettata, e lo slot che git salta non esce più pulito)
 ### Che cosa risponde `template-check` su `hooks/` versionata come repo annidato e su uno slot che non è eseguibile
 
@@ -27,7 +92,9 @@ ieri usciva 0 o 3 può uscire 1.
   hooks/` in ogni stato (piena, vuota, tolta dal disco, sostituita da un link o da un file, in
   conflitto dopo un merge), con una riga sola e senza un `MANCA` per ogni hook, e il rimedio lo
   converte in file: togli il repo annidato dall'indice con `git rm --cached -f -q --sparse hooks`, sposta fuori
-  dal repo la cartella `hooks`, che contiene il repo annidato col suo `.git`, ricopia i file del kit in
+  dal repo la cartella `hooks`, che contiene il repo annidato col suo `.git` (in un submodule vero no: lì
+  il `.git` rimanda a `.git/modules/hooks`, dove stanno i dati; corretto nel giro successivo, lo stesso
+  giorno), ricopia i file del kit in
   una cartella `hooks/` nuova, rendi eseguibile lo slot con `chmod +x hooks/pre-commit` e mettili
   nell'indice con `git add -f --sparse --chmod=+x --` seguito dai loro nomi, che la riga elenca
   (`--chmod=+x` perché con `core.fileMode=false` git li registrerebbe non eseguibili, `-f` perché un
@@ -50,7 +117,8 @@ ieri usciva 0 o 3 può uscire 1.
   `chmod +x hooks/pre-commit` e, nell'indice, `git update-index --cacheinfo` col modo `100755` e il
   blob che l'indice ha già, poi il commit: cambia il solo modo, e una modifica che hai solo sul disco
   non finisce in staging. Se lo slot non è sul disco il rimedio lo rimette dopo, con `git checkout --
-  hooks/pre-commit`, salvo che l'indice lo marchi skip-worktree. Esce anche se lo slot che git
+  hooks/pre-commit`, salvo che l'indice lo marchi skip-worktree (ma `--cacheinfo` toglie quel bit, e il
+  rimedio non lo rimetteva: corretto nel giro successivo, lo stesso giorno). Esce anche se lo slot che git
   usa davvero, presente e con le righe che invocano il kit, non è eseguibile sul disco (per esempio
   con `core.fileMode=false` e l'indice che lo registra eseguibile), e così lo slot in `.git/hooks`
   quando il tuo clone non ha `core.hooksPath`, anche se lo slot committato in `hooks/` invoca il kit:
