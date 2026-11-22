@@ -14,6 +14,44 @@ come si verifica di essere arrivati.
 **Questo file parte dal primo rilascio di questo repository**, e non è una perdita: quello che è
 successo prima è già dentro i file che hai in mano. Le versioni sono quelle di `.kb-kit-source`,
 non le date di lavorazione del kit.
+## 2026-11-22 (centosessantaquattresimo giro: `template-check`, i rimedi che escono con un errore su un file escluso dalla sparse checkout o col bit, e un `.gitmodules` che git legge in parte)
+### Che cosa dicono i rimedi di `template-check` su un file escluso dalla sparse checkout o col bit, e su un `.gitmodules` letto in parte
+
+**ISTANZE (manuale)**: non c'è niente da ricopiare, cambia che cosa lo strumento dice di fare. Le uscite non
+cambiano: le righe sono le stesse, con un rimedio che adesso arriva in fondo.
+
+- **La riga `MANCA` su un file che c'è sul disco e git non versiona** chiudeva con «aggiungilo e committa, con `git
+  add -f` se un `.gitignore` lo esclude»: un comando a metà, e su un file escluso dai pattern della sparse checkout
+  `git add -f -- <file>` esce 1 («outside of your sparse-checkout definition»). Adesso stampa il comando intero,
+  `git add -f -- <file>`, con `--sparse` quando la sparse checkout è attiva; `-f` su un file che nessun
+  `.gitignore` esclude non cambia niente. Lo stesso nelle due righe sorelle: il link sulla strada che git non
+  versiona, e la forma del disco diversa dall'indice. Se il comando prende davvero il file lo chiede a git, con
+  `--dry-run`. Dentro un repo annidato `git add` dall'istanza non lo prende, e il comando non si stampa: la riga
+  nomina il repo annidato, e dice che un clone riceve il file solo se quel repo lo versiona e arriva ai clone di
+  questo, cioè col suo commit nell'indice del repo che lo contiene, il suo url nel `.gitmodules` di quel repo e quel
+  commit pubblicato a quell'url, e così ogni repo fra lui e questo. Anche con un nome che porta un a capo, un altro
+  carattere di controllo o un backtick il comando non si stampa, perché un comando su una riga, fra backtick, non lo
+  porta intatto.
+- **La riga su una cartella al posto di un file spedito**, quando nell'indice c'è un repo annidato marcato a mano
+  skip-worktree o assume-unchanged, diceva `git add -f -- <file>`, che col primo bit esce 1 e col secondo esce 0
+  lasciando il repo annidato nell'indice. Adesso toglie prima il bit (`git update-index --no-skip-worktree --
+  <file>`, o `--no-assume-unchanged`), e dice perché.
+- **La riga su un repo annidato il cui `.gitmodules` dell'indice git non legge come configurazione** diceva
+  «correggilo, mettilo in staging e committa» a parole: con `.gitmodules` escluso dalla sparse checkout `git add`
+  esce 1, e col bit messo a mano e il file tolto dal disco esce 0 senza toccare l'indice. Adesso, se il file non è
+  sul disco, il rimedio lo rimette com'è nell'indice togliendo i bit che servono, e stampa lo staging, `git add -f
+  --sparse -- .gitmodules`, preceduto da `git update-index --no-skip-worktree -- .gitmodules` dove il bit resta; e
+  lo stampa anche col file sul disco uguale, per git, a quello dell'indice, togliendo prima un bit messo a mano;
+  diverso, resta a parole, perché lo staging del disco butterebbe ciò che sta solo nell'indice, e così se git il file
+  non lo legge. Con un link o una cartella al posto di
+  `.gitmodules` resta a parole, perché `git add` metterebbe in staging quelli, e la riga lo dice, insieme al fatto che
+  al loro posto va un file.
+- **Un `.gitmodules` che git legge solo fino a una certa riga** (per esempio i marcatori di un conflitto committati
+  attorno alle righe `url`): il rimedio del repo annidato diceva che nessuna copia di `.gitmodules` porta l'url,
+  mentre il file lo porta fra i marcatori, e con `.gitmodules` escluso dalla sparse checkout lo rimetteva senza dire
+  di correggerlo. Adesso nomina le copie che git non legge per intero, dove cercare l'url, e dopo averlo rimesso,
+  dall'indice o dall'ultimo commit, dice di correggerlo prima di aggiungere l'url.
+
 ## 2026-11-22 (centosessantatreesimo giro: `template-check`, il `.gitignore` col bit assume-unchanged, i residui delle skill escluse, i rimedi che lasciavano il bit e i nomi letti come pattern)
 ### Che cosa risponde `template-check` su un `.gitignore` tolto dal disco, sulle skill escluse, e che cosa dicono i suoi rimedi
 

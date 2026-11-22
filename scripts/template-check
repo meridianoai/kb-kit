@@ -2269,9 +2269,18 @@ def main():
         else:
             # «come file»: un repo annidato al suo posto git lo ha, nell'indice o nell'ultimo commit (gate, giro 6)
             # `--sparse` (#743): su un path escluso dai pattern della sparse checkout `git add -f` esce 1 senza
+            add = "`git %sadd -f %s-- %s`" % (letterale([rel]), "--sparse " if sparse_attiva else "", q)
+            # #754: l'indice puo' portare li' un repo annidato col bit skip-worktree o assume-unchanged messo a mano. Col
+            # primo `git add -f` esce 1 e con `--sparse` esce 0 lasciando la voce `160000` col bit; col secondo esce 0 e
+            # lascia la voce com'e' (misurati, git 2.43): i bit si tolgono prima, come per la nota sulla forma (#730)
+            cmd, bit = togli_i_bit([rel])
+            if cmd:
+                # non «farebbe ignorare il disco»: senza `--sparse` il bit skip-worktree fa uscire 1 (lente del primo giro)
+                add = "%s e %s, perche' con %s git add lascerebbe nell'indice il repo annidato" % (
+                    " e ".join(cmd), add, " e ".join("il bit " + b for b in bit))
             poi = ("rimettici il tuo %s, che git non ha come file ne' nell'indice ne' nell'ultimo commit (il modello e'"
-                   " templates/%s/%s del kit), e mettilo in staging con `git %sadd -f %s-- %s`" % (
-                       una_riga(rel), tpl_name, una_riga(rel), letterale([rel]), "--sparse " if sparse_attiva else "", q))
+                   " templates/%s/%s del kit), e mettilo in staging con %s" % (
+                       una_riga(rel), tpl_name, una_riga(rel), add))
         # la sola cartella, non `togli_il_posto`: con `core.symlinks` spento quello toglie anche il link dall'indice,
         # da cui qui il file si rimette, e il `git checkout --` dopo non trovava niente (gate, giro 2)
         return "e' una cartella, non un file: %s%s" % (togli_la_cartella(rel), poi)
@@ -2294,6 +2303,91 @@ def main():
             return (", poi rendilo eseguibile e rimettilo nell'indice con `chmod +x %s` e `git add --chmod=+x -f %s%s`"
                     % (shlex.quote(rel), sp, shlex.quote(rel)))
         return ", poi rimettilo nell'indice con `git %sadd -f %s%s`" % (letterale([rel]), sp, shlex.quote(rel))
+
+    def come_aggiungere(paths):
+        """#753: il seguito di «aggiungilo» (o «aggiungi <paths>») nelle righe su file e link che ci sono sul disco e git
+        non versiona. Diceva «e committa, con `git add -f` se un `.gitignore` lo esclude», cioe' un comando a meta' (e un nome
+        di file fra backtick, che chi estrae i comandi esegue), e su un path escluso dai pattern della sparse checkout `git
+        add -f --` esce 1 senza `--sparse` (misurato, git 2.43). Il comando nomina i path (#730), con la protezione dei
+        nomi che git leggerebbe come pattern (#760), e `-f`, che su un file o un link non ignorato non cambia niente. Non
+        c'e' una voce dell'indice, quindi nemmeno un bit da togliere.
+
+        Se quel comando prenda davvero un path lo dice git, con lo stesso comando e `--dry-run`: dentro un repo annidato
+        `git add` dall'istanza esce 0 senza fare niente, o 128 su un gitlink, mentre dentro una cartella che l'indice porta
+        prende il file anche se li' qualcuno ha fatto `git init`, e cosi' con una `.git` vuota (misurati: le euristiche sul
+        `.git` sbagliavano in due direzioni, lenti del primo e del secondo giro). Un path che non prende non riceve il
+        comando: la riga nomina il repo annidato in cui sta, il piu' interno, e dice la condizione perche' un clone lo
+        riceva, senza prescrivere i passi, che dipendono da come quel repo arriva ai clone (la #733 ne tratta il controllo).
+        Senza comando anche un nome con un carattere di `CTRL`, che una riga sola non contiene, o con un backtick"""
+        def prende(p):
+            r = git("-C", repo, *(["--literal-pathspecs"] if letterale([p]) else []), "add", "--dry-run", "-f",
+                    *(["--sparse"] if sparse_attiva else []), "--", p)
+            return r.returncode == 0 and bool(r.stdout.strip())
+
+        def repo_di(p):
+            """il repo annidato in cui sta `p`, il piu' interno: quello che git trova salendo dalla sua cartella, se non e'
+            l'istanza; se no il gitlink piu' interno dell'indice sopra di lui (un repo annidato che sul disco non c'e')"""
+            pezzi = p.split("/")
+            for k in range(len(pezzi) - 1, 0, -1):
+                d = os.path.join(repo, *pezzi[:k])
+                if os.path.isdir(d) and not os.path.islink(d):
+                    top = git("-C", d, "rev-parse", "--show-toplevel")
+                    if top.returncode == 0:
+                        t = os.path.realpath(os.fsdecode(top.stdout.strip()))
+                        if t != os.path.realpath(repo) and t.startswith(os.path.join(os.path.realpath(repo), "")):
+                            return os.path.relpath(t, os.path.realpath(repo)).replace(os.sep, "/")
+                    break
+            return next(("/".join(pezzi[:k]) for k in range(len(pezzi) - 1, 0, -1) if "/".join(pezzi[:k]) in gitlink_ist),
+                        None)
+
+        normali, annidati, altri = [], {}, []
+        for p in paths:
+            if prende(p):
+                normali.append(p)
+                continue
+            sopra = repo_di(p)
+            if sopra:
+                annidati.setdefault(sopra, []).append(p)
+            else:
+                altri.append(p)
+        uno = len(normali) == 1
+        if not normali:
+            pezzo = ""
+        elif any(CTRL.search(p) or "`" in p for p in normali):
+            # `shlex.quote` lascia crudo un a capo, e la riga usciva spezzata in due, la seconda meta' senza `MANCA`
+            # (lente del primo giro); e un backtick nel nome chiude il comando fra backtick prima del tempo, e chi lo
+            # estrae ne riceve un pezzo (gate, giro 7): il comando non si stampa, e il resto della riga resta quello di
+            # `una_riga`
+            pezzo = (" e committa, con -f se un .gitignore %s esclude%s (qui il comando non si stampa: il nome porta un"
+                     " carattere che un comando su una riga, fra backtick, non porta intatto)" % (
+                         "lo" if uno else "li", " e --sparse, perche' la sparse checkout e' attiva" if sparse_attiva else ""))
+        else:
+            pezzo = " con `git %sadd -f %s-- %s`, che %s prende anche se un .gitignore %s esclude, e committa" % (
+                letterale(normali), "--sparse " if sparse_attiva else "", " ".join(map(shlex.quote, normali)),
+                "lo" if uno else "li", "lo" if uno else "li")
+        frasi = []
+        for sopra, dentro in annidati.items():
+            # il soggetto si nomina, tranne quando la riga parla di un path solo, gia' nominato
+            chi = "" if len(paths) == 1 else ", ".join(map(una_riga, dentro)) + " "
+            lo = "lo" if len(dentro) == 1 else "li"
+            # la condizione intera, non i passi: aggiungerlo nel repo annidato non lo consegna se l'indice di questo repo
+            # non porta il suo commit (gate, giri 1 e 3), se manca l'url, o se il commit non e' pubblicato li' (lente del
+            # secondo giro: `git clone --recurse-submodules` usciva 128, «not our ref»)
+            # il repo che lo contiene, non «questo»: in una catena di repo annidati il commit del piu' interno sta
+            # nell'indice di quello intermedio (gate, giro 6)
+            frasi.append("%s%s dentro il repo annidato %s, e un git add da qui non %s prende: un clone %s riceve solo se"
+                         " quel repo %s versiona e arriva ai clone di questo, cioe' col suo commit nell'indice del repo che"
+                         " lo contiene, il suo url nel .gitmodules di quel repo e quel commit pubblicato a quell'url, e"
+                         " cosi' ogni repo fra lui e questo"
+                         % (chi, "sta" if len(dentro) == 1 else "stanno", una_riga(sopra), lo, lo, lo))
+        if altri:
+            chi = "" if len(paths) == 1 else ", ".join(map(una_riga, altri)) + " "
+            frasi.append("%sun git add da qui non %s prenderebbe (lo dice git add con --dry-run), e il perche' non e' stato"
+                         " cercato" % (
+                         chi, "lo" if len(altri) == 1 else "li"))
+        if not frasi:
+            return pezzo
+        return pezzo + ("; " if pezzo else " e committa: ") + "; ".join(frasi)
 
     esclusi_sparse, esclusi_detti = {}, set()   # #716: cartella di primo livello -> i file spediti esclusi
     sparse_attiva = os.fsdecode(git("-C", repo, "config", "--bool", "core.sparseCheckout").stdout).strip() == "true"
@@ -2513,10 +2607,14 @@ def main():
         """(comandi fra backtick che tolgono i bit skip-worktree e assume-unchanged dai `paths` che li portano, nomi dei
         bit). Su una voce che ne porta uno `git add` non aggiorna l'indice: col bit skip-worktree senza `--sparse` esce 1,
         con `--sparse`, e col bit assume-unchanged, esce 0 senza guardare il disco, e la riga restava (rilievo di una
-        lente; gate, giro 7; #740). Ci passano la nota sulla forma (#730) e lo staging della sezione di `.gitmodules` rimessa
-        da HEAD (#740). Non e' una regola per ogni `git add` dello strumento (#738): il `git add -f --` della #727 esce
-        solo se l'indice non ha il file, quindi non incontra un bit, e quello di `.gitmodules` della #726 esce per lista
-        bianca, che i bit li esclude; gli altri non sono stati misurati contro una voce con un bit"""
+        lente; gate, giro 7; #740). Ci passano la nota sulla forma (#730), lo staging della sezione di `.gitmodules` rimessa
+        da HEAD (#740), il `git add -f --` della cartella al posto di un file (#727), che l'indice puo' avere su un repo
+        annidato col bit messo a mano (#754), e lo staging di un `.gitmodules` dell'indice che git non legge, quando il file e'
+        sul disco uguale a quello dell'indice (#758: quando manca, lo rimette `rimetti_dall_indice`, e il bit skip-worktree
+        che con la sparse checkout resta lo toglie un passo scritto li'). Non e'
+        una regola per ogni `git add` dello strumento (#738): quello di `.gitmodules` della #726 esce per lista bianca, che
+        i bit li esclude, e quello di un file che git non versiona (#753) non ha una voce dell'indice che li porti; gli
+        altri non sono stati misurati contro una voce con un bit"""
         _v = git("-C", repo, "ls-files", "-v", "-z", "--", *paths).stdout.split(b"\0")
         assunti = {os.fsdecode(r[2:]) for r in _v if r[:1].islower()}
         bit = [(b, [f for f in paths if c(f)]) for b, c in (("skip-worktree", lambda f: f in skip_ist),
@@ -2640,8 +2738,56 @@ def main():
             # `--get-regexp` restituisce le voci lette prima dell'errore con uscita 0 (misurato, git 2.43)
             if (git("-C", repo, "cat-file", "-e", ":.gitmodules").returncode == 0
                     and git("-C", repo, "config", "--blob", ":.gitmodules", "--list").returncode != 0):
-                return ("correggi il .gitmodules dell'indice, che git non legge come configurazione, perche' dichiari %s"
-                        " col suo url senza togliere le altre sezioni, mettilo in staging e committa" % una_riga(rel))
+                correggi = ("perche' git lo legga e dichiari %s col suo url senza togliere le altre sezioni"
+                            % una_riga(rel))
+                # #758: lo staging era detto a parole, e con `.gitmodules` escluso dalla sparse checkout `git add` esce 1;
+                # col bit skip-worktree o assume-unchanged messo a mano esce 0 senza guardare il disco. Il comando esce
+                # dove il disco ha un file regolare uguale, per git, a quello dell'indice, che e' cio' che si corregge, o
+                # non ha niente, e allora il file si rimette prima com'e' nell'indice (`rimetti_dall_indice`, piu' il
+                # passo sul bit skip-worktree con la sparse checkout), e dopo disco e indice coincidono. Un link o una
+                # cartella al suo posto restano a parole, perche' `git add` metterebbe in staging quelli (la lista bianca
+                # della #726), e cosi' un file diverso da quello dell'indice o che git non legge
+                p_gm = os.path.join(repo, ".gitmodules")
+                if os.path.lexists(p_gm) and (os.path.islink(p_gm) or not os.path.isfile(p_gm)):
+                    # perche' il comando manca, e che cosa va tolto prima, lo dice la riga (lente del primo giro)
+                    return ("correggi il .gitmodules dell'indice, che git non legge come configurazione, %s, mettilo in"
+                            " staging e committa (qui un comando non e' sicuro: sul disco .gitmodules e' %s, e git add"
+                            " metterebbe in staging quell%s; al suo posto va un file)" % (
+                                correggi, "un link" if os.path.islink(p_gm) else "una cartella",
+                                "o" if os.path.islink(p_gm) else "a"))
+                add = "`git add -f --sparse -- .gitmodules`"
+                if os.path.lexists(p_gm):
+                    # diverso dall'indice, lo staging del disco butta cio' che sta solo nell'indice (gate, giro 2; la
+                    # trappola del giro 1 della #726): l'unione e' a mano
+                    # il confronto e' quello di git: il blob che `git add` ne farebbe, coi filtri del path (fine riga), e
+                    # non i byte, che con un CRLF davano «diverso» di un file che git legge uguale (lenti del secondo giro)
+                    sul_disco = git("-C", repo, "hash-object", "--", ".gitmodules")
+                    if sul_disco.returncode != 0:
+                        # un file che non si apre non e' «diverso»: non e' stato confrontato
+                        return ("correggi il .gitmodules dell'indice, che git non legge come configurazione, %s, mettilo"
+                                " in staging e committa (qui un comando non e' sicuro: .gitmodules sul disco git non lo"
+                                " legge, e non e' stato confrontato con quello dell'indice)" % correggi)
+                    if sul_disco.stdout.strip() != git("-C", repo, "rev-parse", ":.gitmodules").stdout.strip():
+                        return ("correggi il .gitmodules dell'indice, che git non legge come configurazione, %s, mettilo"
+                                " in staging e committa (qui un comando non e' sicuro: .gitmodules sul disco e' diverso"
+                                " da quello dell'indice, e git add sostituirebbe l'indice col disco, buttando cio' che sta"
+                                " solo nell'indice: uniscili prima, a mano)" % correggi)
+                    prima, bit = togli_i_bit([".gitmodules"])
+                    rimetti = ""
+                else:
+                    rimetti = "rimettilo sul disco com'e' nell'indice con %s, " % ", poi ".join(
+                        rimetti_dall_indice([".gitmodules"]))
+                    # con la sparse checkout il checkout tiene il flag e il bit skip-worktree git lo toglie da se', ma non
+                    # con `sparse.expectFilesOutsideOfPatterns` (#766): come per lo staging dopo il checkout dall'indice
+                    # qui sotto, il passo si scrive. Senza sparse checkout, e per assume-unchanged, li ha tolti il rimedio
+                    bit = ["skip-worktree"] if sparse_attiva and ".gitmodules" in skip_ist else []
+                    prima = ["`git update-index --no-skip-worktree -- .gitmodules`"] if bit else []
+                if prima:
+                    add = "%s e %s (%s %s ignorare il disco a git add)" % (
+                        " e ".join(prima), add, " e ".join("il bit " + b for b in bit),
+                        "farebbe" if len(bit) == 1 else "farebbero")
+                return ("correggi il .gitmodules dell'indice, che git non legge come configurazione: %scorreggi%s %s, mettilo"
+                        " in staging con %s e committa" % (rimetti, "lo" if rimetti else " quello sul disco", correggi, add))
             # l'url dell'ultima sezione dell'indice che dichiara il path, come `url_del_path` qui sotto: e' quella che git
             # usa su un clone nuovo
             n_ind = nomi(("--blob", ":.gitmodules"))
@@ -2732,6 +2878,19 @@ def main():
             # un `.gitmodules` che e' un link: `git config -f` scriveva nel suo bersaglio, anche fuori dal repo (rilievo
             # di una lente, la specie della #711). Li' il valore si dice, e il comando no
             collegato = os.path.islink(os.path.join(repo, ".gitmodules"))
+            # #755: una copia che git legge solo fino a una certa riga (i marcatori di un conflitto committati attorno alle
+            # righe `url`) puo' portare l'url dopo quella riga, dove `git config` non arriva: dire che nessuna copia lo
+            # porta era falso. Si nominano le copie che git non legge per intero (`--list` esce 128 anche con l'errore a
+            # meta' file, misurato su git 2.43). Sul disco solo un file: una cartella o un link rotto `git config` non li
+            # legge, ma un url non lo portano
+            monche = [".gitmodules sul disco" if f[0] == "-f" else "quello dell'indice" if f[1] == ":.gitmodules"
+                      else "quello dell'ultimo commit"
+                      for f in fonti if (f[0] != "-f" or os.path.isfile(os.path.join(repo, ".gitmodules")))
+                      and git("-C", repo, "config", *f, "--list").returncode != 0]
+            nessuna = ("nessuna copia di .gitmodules lo porta in una riga che git legga: guardalo nelle righe che git non"
+                       " legge di %s, o lo sai tu" % " e di ".join([", di ".join(monche[:-1])] * (len(monche) > 1)
+                                                                   + monche[-1:]) if monche else
+                       "il valore lo sai tu: nessuna copia di .gitmodules lo porta")
             return ("aggiungi a .gitmodules l'url del repo annidato, che la sezione di %s non dichiara (senza,"
                     " git submodule update esce «No url found»%s), %s, %spoi " % (
                         una_riga(rel), " su un clone nuovo: questo lo ha solo nella propria configurazione"
@@ -2739,8 +2898,7 @@ def main():
                         " scriverebbe nel suo bersaglio)" % (una_riga(chiave), una_riga(altrove))
                         if altrove and collegato else "con `git config -f .gitmodules %s %s`" % (
                             shlex.quote(chiave), shlex.quote(altrove)) if altrove else
-                        "nella chiave %s (il valore lo sai tu: nessuna copia di .gitmodules lo porta)"
-                        % una_riga(chiave), staging))
+                        "nella chiave %s (%s)" % (una_riga(chiave), nessuna), staging))
         if fonte is not None:
             # `.gitmodules` tolto dal disco, o che li' non lo dichiara, si rimette prima: senza, il submodule
             # torna e il prossimo commit toglie `.gitmodules` ai clone, dove `git submodule update` esce «No
@@ -2810,10 +2968,11 @@ def main():
                                        " `git add -f --sparse -- .gitmodules` (il bit skip-worktree farebbe ignorare il"
                                        " disco a git add), ")
                 # un `.gitmodules` che git non legge come configurazione si corregge prima: aggiungerci la sezione
-                # non lo rende leggibile, e `git submodule update` fallisce (gate, giri 6 e 14). HEAD, quando e' la
-                # fonte, si legge per costruzione: dichiara il path
+                # non lo rende leggibile, e `git submodule update` fallisce (gate, giri 6 e 14). Che una copia dichiari il
+                # path non vuol dire che git la legga: `--get-regexp` restituisce le voci lette prima dell'errore (#755)
                 ind_rotto = (":.gitmodules" in (f[1] for f in fonti if f[0] != "-f")
                              and git("-C", repo, "config", "--blob", ":.gitmodules", "--list").returncode != 0)
+                fonte_rotta = git("-C", repo, "config", *fonte, "--list").returncode != 0
                 if not altri:
                     # tolto anche dall'indice, si rimette da HEAD intero, e la riga lo dice: e' una cancellazione in
                     # staging che si annulla, ma con il repo annidato ancora nell'indice un commit senza
@@ -2822,9 +2981,13 @@ def main():
                               " .gitmodules un clone non ne trova l'url" % rel
                               if dove and not any(f[1] == ":.gitmodules" for f in fonti if f[0] != "-f") else "")
                     # dall'indice i bit si tolgono prima (#759); da HEAD l'indice non porta il file, e bit non ce n'e'
-                    gm = salva + "rimetti .gitmodules con %s%s, poi " % (
+                    # #755: rimesso intero, un `.gitmodules` che git non legge come configurazione resta tale, e il passo
+                    # sull'url dopo non lo rende leggibile: si corregge prima, come nei due rami qui sotto. Vale anche da
+                    # HEAD, che puo' dichiarare il path e restare illeggibile dopo (review del secondo giro)
+                    gm = salva + "rimetti .gitmodules con %s%s, poi %s" % (
                         ", poi ".join(rimetti_dall_indice([".gitmodules"])) if not dove
-                        else "`git checkout %s%s-- .gitmodules`" % (ign, dove), perche)
+                        else "`git checkout %s%s-- .gitmodules`" % (ign, dove), perche,
+                        "correggilo, perche' git non lo legge come configurazione, poi " if fonte_rotta else "")
                     da_head_intero = bool(dove)
                 elif porta(("-f", ".gitmodules")):
                     # un errore di sintassi lo si corregge prima: aggiungere la sezione non rende leggibile il
@@ -3039,8 +3202,8 @@ def main():
             problems += 1
             return
         print("MANCA    %s: c'e' sul disco, ma git non versiona %s, quindi nessun clone lo riceve%s:"
-              " aggiungi%s e committa, con `git add -f` se un `.gitignore` lo esclude%s%s."
-              % (una_riga(rel), cosa, " (%s)" % di if di else "", aggiungi,
+              " aggiungi%s%s%s%s."
+              % (una_riga(rel), cosa, " (%s)" % di if di else "", aggiungi, come_aggiungere([r]),
                  ", o %s se e' un avanzo" % avanzo if avanzo else "", diversa))
         problems += 1
 
@@ -3430,10 +3593,9 @@ def main():
         problems += 1
     for r, rels in link_non_versionati.items():
         print("MANCA    %s: e' un link sulla strada di %s, %s, ma git non lo"
-              " versiona, quindi nessun clone %s riceve: aggiungilo e committa, con `git add -f` se"
-              " un `.gitignore` lo esclude%s." % (una_riga(r), ", ".join(map(una_riga, rels)),
-                                                  da_dove(rels), "lo" if len(rels) == 1 else "li",
-                                                  nota_forma(forme_aggregate.get(("link", r), []))))
+              " versiona, quindi nessun clone %s riceve: aggiungilo%s%s." % (
+                  una_riga(r), ", ".join(map(una_riga, rels)), da_dove(rels), "lo" if len(rels) == 1 else "li",
+                  come_aggiungere([r]), nota_forma(forme_aggregate.get(("link", r), []))))
         problems += 1
     for pezzi, voci_d in dal_solo_indice.values():
         # #713: una riga per i pezzi che cambiano forma, come per un link non versionato: una causa sola
@@ -3457,8 +3619,7 @@ def main():
               % (", ".join(map(una_riga, pezzi)), "ha" if len(pezzi) == 1 else "hanno",
                  ", ".join(map(una_riga, rels)), da_dove(rels), "arriva" if uno else "arrivano",
                  "; ".join(dict.fromkeys(cause)), "lo" if uno else "li",
-                 ", o aggiungi %s e committa, con `git add -f` se un `.gitignore` lo esclude"
-                 % ", ".join(map(una_riga, da_aggiungere))
+                 ", o aggiungi %s%s" % (", ".join(map(una_riga, da_aggiungere)), come_aggiungere(da_aggiungere))
                  if len(da_aggiungere) == len(voci_d) or all(sp in ("file", "bersaglio", "link") for _, _, sp in voci_d)
                  else ""))
         problems += 1
