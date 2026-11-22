@@ -14,6 +14,47 @@ come si verifica di essere arrivati.
 **Questo file parte dal primo rilascio di questo repository**, e non è una perdita: quello che è
 successo prima è già dentro i file che hai in mano. Le versioni sono quelle di `.kb-kit-source`,
 non le date di lavorazione del kit.
+## 2026-11-22 (centosessantatreesimo giro: `template-check`, il `.gitignore` col bit assume-unchanged, i residui delle skill escluse, i rimedi che lasciavano il bit e i nomi letti come pattern)
+### Che cosa risponde `template-check` su un `.gitignore` tolto dal disco, sulle skill escluse, e che cosa dicono i suoi rimedi
+
+**ISTANZE (manuale)**: non c'è niente da ricopiare, cambia che cosa lo strumento risponde, e che cosa dice di
+fare. Un repo che ieri usciva 3 può uscire 1, e uno che usciva 1 può uscire 0.
+
+- **Un `.gitignore` marcato assume-unchanged e tolto dal disco** usciva dal giro precedente con la `Nota` sui file
+  esclusi, «non confrontato», che conta come controllo non eseguito. Ma git, senza il file sul disco, ne rilegge
+  le regole dall'indice solo se la voce porta il bit skip-worktree: con il solo assume-unchanged `.local/` e
+  `CLAUDE.local.md` non sono più ignorati, e un `git add -A` li consegna a tutti i clone. Adesso esce `MANCA`, che
+  conta come divergenza, col rimedio: `git update-index --no-assume-unchanged -- .gitignore`, poi `git checkout --
+  .gitignore`. Il giro precedente diceva che un file così «ha la stessa `Nota` di uno escluso dalla sparse
+  checkout»: per `.gitignore` era falso. Con il bit skip-worktree la `Nota` resta, perché lì git le regole le
+  applica; e resta per `.gitattributes`, che git rilegge dall'indice con tutti e due i bit, e per lo slot
+  `hooks/pre-commit`, che tolto dal disco git non lancia con nessuno dei due.
+- **Una skill il cui `SKILL.md` è escluso dalla sparse checkout**, o marcato a mano con uno dei due bit: i suoi
+  blocchi vecchi si cercavano sul disco, e un appunto mai committato, o il bersaglio non versionato di un link
+  versionato verso un file del repo, uscivano `RESIDUO` (uscita 1), mentre nessun clone li riceve finché non li
+  aggiungi a git, e qui Claude Code la skill non la carica. Adesso la ricerca li salta, e quei due casi escono 0
+  (aggiunti a git, escono di nuovo `RESIDUO`); ogni altro markdown di quella
+  skill si legge sul disco come prima, quindi un blocco vecchio in un file versionato, anche se non ancora
+  committato, o in un link versionato verso un file fuori dal repo, esce `RESIDUO`.
+- **Tre rimedi lasciavano il bit messo a mano**: la `Nota` su `hooks/` assente dal disco con voci marcate
+  skip-worktree, la riga su una cartella al posto di un file spedito, e il rimedio che rimette `.gitmodules` intero
+  com'è nell'indice. Senza
+  sparse checkout dicevano `git checkout --ignore-skip-worktree-bits`, o `git checkout --` col bit assume-unchanged,
+  che rimettono i file e lasciano il bit: poi `git add` ignora il disco, e una modifica a quei file non arriva al
+  commit. Adesso il rimedio toglie prima il bit
+  (`git update-index --no-skip-worktree -- <file>`, e `--no-assume-unchanged` con un comando suo, per primo), poi
+  rimette il file con `git checkout --`. La `Nota` su `hooks/` intera adesso vede anche le voci col bit
+  assume-unchanged, che prima rimetteva lasciandole marcate. **Se hai già seguito uno di quei rimedi**, guarda
+  quali bit portano ancora i file (`git ls-files -v -- <file>`) e toglili come dice la voce del giro precedente,
+  senza il `git checkout`, che riscriverebbe il file con la versione dell'indice.
+- **Un rimedio che passa a git il nome di un file** lo passava come pattern: con una parentesi quadra nel nome,
+  `git checkout -- 'x[1].md'` rimetteva anche `x1.md`, e buttava le sue modifiche non committate; lo
+  stesso con `\` e con i due punti in testa al nome, e con `*`, `?` e `[!` un `git add` metteva in staging altri
+  file. Adesso, dove il nome porta uno di quei caratteri, il comando porta `--literal-pathspecs` (`git
+  --literal-pathspecs checkout -- 'x[1].md'`), e tocca quel file solo; un nome senza quei caratteri riceve il
+  comando di prima. In una sparse checkout cone una cartella col nome che porta `*?[]` riceveva `git
+  sparse-checkout add <cartella>`, che git rifiuta: adesso riceve `--skip-checks`, che la reinclude lei sola.
+
 ## 2026-11-22 (centosessantaduesimo giro: `template-check` sui file che l'indice porta e il disco no, e il rimedio che lasciava il bit)
 ### Che cosa risponde `template-check` su un file che l'indice porta e il disco no
 

@@ -34,7 +34,8 @@ Cosa verifica:
            non un file che l'indice porta col bit skip-worktree e il disco non ha (una sparse checkout,
            o il bit messo a mano), o col bit assume-unchanged (#750): un clone lo riceve, e lo dice una `Nota`
            per cartella, che conta, col rimedio che toglie il bit messo a mano prima di rimettere il file (#716,
-           #752);
+           #752). Salvo un `.gitignore` col solo bit assume-unchanged: git lo rilegge dall'indice solo col bit
+           skip-worktree, e senza il file non applica le sue regole, quindi esce MANCA, col rimedio (#763);
            per un markdown di una skill, solo se un blocco del kit sta li' e non sul disco (#739, vedi
            MANCA BLOCCO), o se li' c'e' un blocco `kit:normativo` che nessuna skill del template porta, o il
            file non si legge (#741, vedi RESIDUO); con nessuna skill sul disco, ogni `SKILL.md` escluso la
@@ -133,8 +134,12 @@ Cosa verifica:
            nessuna skill del template porta: un blocco spostato altrove dal kit, o una sua
            versione vecchia. Si toglie: resta caricato, e nessuno lo aggiorna. Si cercano anche
            i markdown sul disco di una skill il cui `SKILL.md` l'indice porta col bit skip-worktree o
-           assume-unchanged e il disco no, se un'altra skill c'e' sul disco (senza nessuna la ricerca sul
-           disco non parte, e lo dice la Nota sugli `SKILL.md` esclusi); un markdown di skill che il disco
+           assume-unchanged e il disco no, salvo quelli che nessun clone riceve con cio' che git porta
+           oggi (aggiunti a git, la ricerca li trova): un file che git non
+           versiona, o un link il cui bersaglio sta in questo repo e git non lo versiona, sia per l'indice
+           sia sul disco (#764),
+           se un'altra skill c'e' sul disco (senza nessuna la ricerca sul disco non parte, e lo dice la Nota
+           sugli `SKILL.md` esclusi); un markdown di skill che il disco
            non ha e l'indice porta con uno dei due bit (sparse checkout, o il bit messo a mano) si legge
            dall'indice, seguendo un link dell'indice fino a un file che l'indice porta in questo repo
            (#751), e se porta un blocco `kit:normativo` che nessuna skill del template porta, o
@@ -175,7 +180,8 @@ passo 5 del README, che e' raccomandato e non obbligatorio: una riga, non un ele
 come divergenza. Con la cartella nell'indice e non sul disco il passo 5 e' stato eseguito, e a non
 esserci e' il confronto: lo dice una `Nota` che conta (#698), col rimedio che la rimette: `git checkout
 -- hooks`, o un altro dove git lo rifiuta, in una sparse checkout, sulle voci skip-worktree e con un
-conflitto sotto `hooks/` (#709). Una `hooks` versionata come repo annidato non e' la forma del contratto,
+conflitto sotto `hooks/` (#709); un bit messo a mano, skip-worktree o assume-unchanged, il rimedio lo toglie
+prima di rimettere la cartella (#759). Una `hooks` versionata come repo annidato non e' la forma del contratto,
 perche' un clone fatto senza `--recurse-submodules` la riceve vuota: esce DIVERGE in ogni stato, senza
 confrontare i file sotto, col rimedio che la converte in file (#731, decisione sulla #717; #729).
 Le righe su un file che dicono di ricopiarlo tolgono prima cio' che ne occupa il posto: una cartella, e
@@ -187,6 +193,10 @@ rimedio che la toglie e rimette il file da dove git lo ha ancora (#727).
 Una riga sul contenuto di un file letto attraverso un link che un'altra riga rifiuta (il file stesso,
 o una cartella sopra di lui) resta, perche' dice che cosa c'e' su questo clone, ma il suo rimedio passa
 da quella riga: eseguito alla lettera scriveva nel bersaglio del link (#711).
+Un rimedio che passa a git un nome in cui git leggerebbe un pattern (`*?[\\`, o i due punti in testa) porta
+`--literal-pathspecs`: senza, `git checkout -- 'x[1].md'` rimetteva anche `x1.md` e ne buttava il lavoro non
+committato; e in una sparse checkout cone una cartella col nome che porta `*?[]` riceve `sparse-checkout add
+--skip-checks`, senza il quale git la rifiuta (#760).
 
 Seconda classe byte per byte: gli hook di Claude Code che un template spedisce sotto
 `.claude/hooks/`, confrontati esatti come quelli di `hooks/` (stesso contratto: nessun
@@ -355,6 +365,18 @@ FIRST_SPECIES = ("<org>", "<github-org>", "<primary-node>", "<path-umbrella>",
 # che confronta ENTRAMBE le copie: prima ne guardava una sola, e questa poteva regredire
 # senza rompere niente - la stessa specie chiusa altrove tre volte nel blocco della #153.
 CTRL = re.compile(r"[\x00-\x1f\x7f\u0085\u2028\u2029]")
+
+
+def letterale(paths):
+    """#760: «--literal-pathspecs » se git leggerebbe come pattern uno dei `paths` che un rimedio stampato gli passa, se
+    no "". `checkout`, `add`, `rm` e `submodule update` prendono un pathspec, non un nome: `x[1].md` prende anche `x1.md`,
+    `x\\1.md` anche `x1.md`, `:x.md` (la magia dei due punti in testa) prende `x.md`, e `*`, `?` e `[!` mettono in staging
+    altri file con `git add`. Misurato su git 2.43: `checkout --` e `checkout HEAD --` buttavano il lavoro non committato
+    dell'altro file, `rm --cached` lo toglieva dall'indice, `submodule update` inizializzava anche l'altro repo annidato;
+    con `--literal-pathspecs` ciascuno tocca il solo nome. I caratteri sono quelli che git tratta come glob
+    (`is_glob_special`: `*?[\\`) piu' i due punti in testa; un nome senza quei caratteri git lo legge uguale nei due modi,
+    e il comando resta com'era. `update-index` prende nomi e non pathspec, e non lo riceve (misurato)"""
+    return "--literal-pathspecs " if any(p.startswith(":") or re.search(r"[*?\[\\]", p) for p in paths) else ""
 
 
 def una_riga(testo):
@@ -2178,9 +2200,9 @@ def main():
             # `--sparse` (#743): su un path che i pattern della sparse checkout escludono, o su una voce col bit
             # skip-worktree anche messo a mano, git lo rifiuta senza («outside of your sparse-checkout definition»), e
             # senza l'uno e l'altro non cambia niente (misurati, git 2.43; rilievo di tre lenti sul bit a mano)
-            prima += ("togli il link anche dall'indice con `git rm --cached -f -q %s%s`, che su un clone senza link il"
+            prima += ("togli il link anche dall'indice con `git %srm --cached -f -q %s%s`, che su un clone senza link il"
                       " git add del file ricopiato non toglie%s, e " % (
-                          "--sparse " if sparse_attiva or rel in skip_ist else "", q,
+                          letterale([rel]), "--sparse " if sparse_attiva or rel in skip_ist else "", q,
                           " e che butta anche il bersaglio nuovo che hai messo in staging" if modificato else ""))
         return prima
 
@@ -2210,7 +2232,8 @@ def main():
                     " rimedio passa da quella" % una_riga(sopra_link))
         # anche un link: git lo rimette com'e', e dire che git non ha il file era falso (rilievo di una lente). Su una
         # voce marcata skip-worktree `git checkout --` risponde «did not match any file(s) known to git», e il file lo
-        # rimette `--ignore-skip-worktree-bits` (misurato)
+        # rimette `--ignore-skip-worktree-bits` (misurato), che pero' lascia il bit: senza sparse checkout il bit si
+        # toglie prima (#759, `rimetti_dall_indice`)
         if rel in non_risolti_ist:
             # in conflitto `git checkout --` risponde «is unmerged» (rilievo di una lente): quale versione tenere e'
             # una scelta, e il comando non si stampa, come per il conflitto sotto hooks/
@@ -2218,9 +2241,9 @@ def main():
                    " quale versione tenere" % una_riga(rel))
         elif rel in versionati_set and rel not in gitlink_ist:
             # con una sparse checkout il bit git lo nasconde finche' la cartella c'e' sul disco, e lo rimette appena il
-            # rimedio la toglie: il flag si decide anche da `core.sparseCheckout` (rilievo di una lente, #743)
-            poi = "rimettilo com'e' nell'indice con `git checkout %s-- %s`" % (
-                "--ignore-skip-worktree-bits " if rel in skip_ist or sparse_attiva else "", q)
+            # rimedio la toglie: il flag si decide anche da `core.sparseCheckout` (rilievo di una lente, #743). Senza,
+            # i bit si tolgono prima (#759)
+            poi = "rimettilo com'e' nell'indice con %s" % ", poi ".join(rimetti_dall_indice([rel]))
         elif versionati_ist is None:
             # #738: l'indice non e' stato letto, quindi dire che non lo porta, e stampare `git add`, affermava uno stato
             # che nessuno ha guardato. E con l'indice illeggibile anche `git checkout HEAD --` esce 128 (misurato), quindi
@@ -2240,15 +2263,15 @@ def main():
             # qui l'indice non porta il file, e per costruzione e' diverso dall'ultimo commit: quel comando butta
             # sempre cio' che vi era preparato al suo posto, che siano i file della cartella (gate, giro 3), un repo
             # annidato (giro 15) o la cancellazione. L'avviso esce sempre
-            poi = ("rimettilo com'e' nell'ultimo commit, indice compreso, con `git checkout HEAD -- %s`, che butta cio'"
+            poi = ("rimettilo com'e' nell'ultimo commit, indice compreso, con `git %scheckout HEAD -- %s`, che butta cio'"
                    " che hai in staging al suo posto (i file della cartella, un repo annidato, la sua cancellazione):"
-                   " se ti serve, salvalo prima" % q)
+                   " se ti serve, salvalo prima" % (letterale([rel]), q))
         else:
             # «come file»: un repo annidato al suo posto git lo ha, nell'indice o nell'ultimo commit (gate, giro 6)
             # `--sparse` (#743): su un path escluso dai pattern della sparse checkout `git add -f` esce 1 senza
             poi = ("rimettici il tuo %s, che git non ha come file ne' nell'indice ne' nell'ultimo commit (il modello e'"
-                   " templates/%s/%s del kit), e mettilo in staging con `git add -f %s-- %s`" % (
-                       una_riga(rel), tpl_name, una_riga(rel), "--sparse " if sparse_attiva else "", q))
+                   " templates/%s/%s del kit), e mettilo in staging con `git %sadd -f %s-- %s`" % (
+                       una_riga(rel), tpl_name, una_riga(rel), letterale([rel]), "--sparse " if sparse_attiva else "", q))
         # la sola cartella, non `togli_il_posto`: con `core.symlinks` spento quello toglie anche il link dall'indice,
         # da cui qui il file si rimette, e il `git checkout --` dopo non trovava niente (gate, giro 2)
         return "e' una cartella, non un file: %s%s" % (togli_la_cartella(rel), poi)
@@ -2270,17 +2293,30 @@ def main():
             # hooks/ `kit-precommit.sh` li invoca con `bash`
             return (", poi rendilo eseguibile e rimettilo nell'indice con `chmod +x %s` e `git add --chmod=+x -f %s%s`"
                     % (shlex.quote(rel), sp, shlex.quote(rel)))
-        return ", poi rimettilo nell'indice con `git add -f %s%s`" % (sp, shlex.quote(rel))
+        return ", poi rimettilo nell'indice con `git %sadd -f %s%s`" % (letterale([rel]), sp, shlex.quote(rel))
 
     esclusi_sparse, esclusi_detti = {}, set()   # #716: cartella di primo livello -> i file spediti esclusi
     sparse_attiva = os.fsdecode(git("-C", repo, "config", "--bool", "core.sparseCheckout").stdout).strip() == "true"
     sparse_cone = os.fsdecode(git("-C", repo, "config", "--bool", "core.sparseCheckoutCone").stdout).strip() == "true"
+
+    def gitignore_senza_regole(rel):
+        """#763: True se `rel` e' un `.gitignore` che il disco non ha e l'indice porta col solo bit assume-unchanged. Li'
+        git non applica le sue regole: un `.gitignore` tolto dal disco git lo rilegge dall'indice solo se la voce porta il
+        bit skip-worktree (misurato su git 2.43: con quel bit `git status` resta pulito, col solo assume-unchanged
+        compaiono `.local/` e `CLAUDE.local.md`, e un `git add -A` li consegna a ogni clone). Non e' un confronto non
+        eseguito ma un file che manca, e usciva la Nota della #716, che non conta come divergenza. `.gitattributes` git lo
+        rilegge dall'indice con tutti e due i bit, e lo slot `hooks/pre-commit` non lo lancia con nessuno dei due: li' i
+        due bit si equivalgono, e resta la Nota (misurati)"""
+        return (os.path.basename(rel) == ".gitignore" and rel in assunti_ist and rel not in skip_ist
+                and not os.path.lexists(os.path.join(repo, rel)))
 
     def escluso_dalla_sparse(rel):
         """#716: True, e lo annota per la Nota della sua cartella, se `rel` sul disco non c'e' e l'indice lo
         porta col bit skip-worktree, o assume-unchanged (#750): non e' un MANCA ma un confronto non eseguito"""
         if rel not in con_bit_ist or os.path.lexists(os.path.join(repo, rel)):
             return False
+        if gitignore_senza_regole(rel):
+            return False   # #763: lo dice il MANCA, col rimedio
         esclusi_sparse.setdefault(rel.split("/")[0] if "/" in rel else ".", []).append(rel)
         return True
 
@@ -2336,33 +2372,52 @@ def main():
         `/.`, `..`); uno che e' un repo annidato o che l'indice non porta; un link il cui blob git non legge; una catena
         piu' lunga di `MAX_LINK`, o in ciclo.
         La strada si cammina un pezzo alla volta e non con `normpath`, che toglie `<link>/..` sul testo mentre il sistema
-        risolve prima il link: si leggeva un file diverso da quello che il disco raggiunge (rilievo di due lenti)"""
+        risolve prima il link: si leggeva un file diverso da quello che il disco raggiunge (rilievo di due lenti). Il
+        cammino e' `fine_della_catena`"""
+        esito, v = fine_della_catena(v)
+        if esito != "file":
+            return None
+        # `:0:` esplicito: `:<path>` con un path come `0:x.md` git lo legge come lo stadio 0 di `x.md`, cioe' un altro file,
+        # e seguendo un link si arriva a ogni path della radice (rilievo di una lente)
+        r = git("-C", repo, "show", ":0:" + v)
+        return r.stdout if r.returncode == 0 else None
+
+    def fine_della_catena(v):
+        """Dove arriva `v` nell'indice, seguendo i suoi link un pezzo alla volta (#751): ("file", path) se a un file che
+        l'indice porta; ("assente", path) se, attraverso cartelle che l'indice porta, a un path di questo repo che l'indice
+        non porta ne' come file ne' come cartella (#764: un clone riceve un link che li' non porta a niente); (None, None)
+        in ogni altro caso, che non si sa dire: un bersaglio assoluto, uno che esce dal repo, un pezzo intermedio che
+        nell'indice non e' una cartella (un altro link, un repo annidato), un nome finale che non e' un nome, un repo
+        annidato, un link il cui blob git non legge, una catena piu' lunga di `MAX_LINK` o in ciclo"""
         for _ in range(MAX_LINK + 1):
-            if v in gitlink_ist or v not in versionati_set:
-                return None
+            if v in gitlink_ist:
+                return None, None
+            if v not in versionati_set:
+                return ("assente", v) if v not in cartelle_ist else (None, None)
             if v not in link_ist:
-                # `:0:` esplicito: `:<path>` con un path come `0:x.md` git lo legge come lo stadio 0 di `x.md`, cioe' un
-                # altro file, e seguendo un link si arriva a ogni path della radice (rilievo di una lente)
-                r = git("-C", repo, "show", ":0:" + v)
-                return r.stdout if r.returncode == 0 else None
+                return "file", v
             b = bersaglio_nell_indice(repo, link_ist[v])
             # l'ultimo pezzo dev'essere un nome: con `/`, `/.` o `..` in coda il bersaglio e' una cartella, e sul disco il
             # link a un file cosi' non si apre (ENOTDIR); togliere il `.` faceva leggere il file (rilievo di una lente)
             if b is None or os.path.isabs(b) or b.split("/")[-1] in ("", ".", ".."):
-                return None
+                return None, None
             parti = v.split("/")[:-1]   # le cartelle di `v`: nell'indice sono cartelle vere
             pezzi = [p for p in b.split("/") if p not in ("", ".")]
             for i, p in enumerate(pezzi):
                 if p == "..":
                     if not parti:
-                        return None   # esce dal repo
+                        return None, None   # esce dal repo
                     parti.pop()
                     continue
                 parti.append(p)
                 if i < len(pezzi) - 1 and "/".join(parti) not in cartelle_ist:
-                    return None   # un pezzo intermedio che nell'indice non e' una cartella
+                    # un pezzo intermedio che nell'indice non e' una cartella: se e' un file, un link o un repo annidato non
+                    # si sa dove porti; se l'indice non lo porta affatto, sotto non c'e' niente (secondo giro di review)
+                    if "/".join(parti) in versionati_set:
+                        return None, None
+                    return "assente", "/".join(parti)
             v = "/".join(parti)
-        return None
+        return None, None
 
     def testo_fuori_disco():
         """#725: [(path, testo normalizzato, apostrofi normalizzati)] dei markdown di skill che il disco non ha e l'indice
@@ -2411,7 +2466,12 @@ def main():
             elif skip and sparse_cone:
                 cartelle = sorted({os.path.dirname(p) or "." for p in skip})
                 cartelle = [c for c in cartelle if not any(c.startswith(d + "/") for d in cartelle)]
-                passi.append("`git sparse-checkout add %s`" % " ".join(map(shlex.quote, cartelle)))
+                # #760: in cone una cartella col nome che porta `*?[]` git la rifiuta come pattern («specify
+                # directories rather than patterns», uscita 128) se non con `--skip-checks`, che la scrive protetta
+                # e reinclude lei sola; una barra rovescia la accetta anche senza (misurati su git 2.43)
+                passi.append("`git sparse-checkout add %s%s`" % (
+                    "--skip-checks " if any(re.search(r"[*?\[\]]", c) for c in cartelle) else "",
+                    " ".join(map(shlex.quote, cartelle))))
             elif skip:
                 # in no-cone un path e' un pattern: `\ [ * ?` si proteggono, o un nome che li porta non corrisponde
                 # a se stesso e il file resta escluso (gate, giro 15; misurato su git 2.43)
@@ -2421,7 +2481,7 @@ def main():
             # quelli che non porta il bit skip-worktree, che `sparse-checkout add` non tocca
             fuori = [p for p in paths if not sparse_attiva or p not in skip_ist]
             if fuori:
-                passi.append("`git checkout -- %s`" % " ".join(map(shlex.quote, fuori)))
+                passi.append("`git %scheckout -- %s`" % (letterale(fuori), " ".join(map(shlex.quote, fuori))))
             come = ", poi ".join(passi)
             causa = []
             if skip:
@@ -2465,6 +2525,20 @@ def main():
         return (["`git update-index --no-%s -- %s`" % (b, " ".join(shlex.quote(f) for f in fs)) for b, fs in bit],
                 [b for b, _ in bit])
 
+    def rimetti_dall_indice(paths):
+        """#759: i comandi fra backtick che rimettono sul disco `paths` com'e' nell'indice. Senza sparse checkout il bit
+        skip-worktree si toglie prima, con un comando suo, come nella Nota della #716 (#752): `checkout
+        --ignore-skip-worktree-bits` rimette il file e lascia il bit, `git add` poi ignora il disco, e lo strumento, che
+        legge il disco, poteva uscire 0 con l'indice diverso da cio' che aveva confrontato. Con la sparse checkout il flag
+        resta: li' il bit git lo nasconde finche' il path c'e' sul disco, e lo toglie da se' quando il checkout lo rimette
+        (#743). Il bit assume-unchanged si toglie sempre, per primo: ne' il flag ne' il checkout lo toccano (misurato:
+        dopo, `ls-files -v` resta `h`)"""
+        passi = ["`git update-index --no-%s -- %s`" % (b, " ".join(map(shlex.quote, fs))) for b, fs in (
+            ("assume-unchanged", [p for p in paths if p in assunti_ist]),
+            ("skip-worktree", [p for p in paths if p in skip_ist and not sparse_attiva])) if fs]
+        return passi + ["`git %scheckout %s-- %s`" % (letterale(paths), "--ignore-skip-worktree-bits " if sparse_attiva
+                                                     else "", " ".join(map(shlex.quote, paths)))]
+
     def nota_forma(forma, giusta=None, annidato=None):
         """#680: la strada e' quella dell'indice, e sul disco un pezzo ha un'altra forma: il rimedio
         della riga puo' essere metterlo in staging. Ogni riga che giudica una strada lo dice (rilievo
@@ -2482,7 +2556,7 @@ def main():
         # (rilievo di una lente), e senza sparse checkout non cambia niente. Ma su una voce che porta ancora il bit
         # `git add --sparse` esce 0 senza guardare il disco, e la riga restava: il bit si toglie prima (misurato:
         # con una sparse checkout git lo toglie da se' appena il path c'e' sul disco, col bit a mano no)
-        add = "`git add --sparse -- %s`" % " ".join(shlex.quote(f) for f in forma)
+        add = "`git %sadd --sparse -- %s`" % (letterale(forma), " ".join(shlex.quote(f) for f in forma))
         # e cosi' il bit assume-unchanged, che `ls-files -v` marca minuscolo (rilievo di una lente)
         cmd, bit = togli_i_bit(forma)
         if cmd:
@@ -2713,7 +2787,9 @@ def main():
                 # HEAD esce solo se l'indice non ha `.gitmodules`, quindi senza bit: il flag lo prende quella dell'indice
                 # e con una sparse checkout il bit git lo nasconde finche' il path c'e' sul disco (`H`), e lo rimette
                 # appena il rimedio sposta via la cartella: il flag si decide anche da `core.sparseCheckout`, e senza
-                # sparse checkout rimette il file dall'indice come senza flag (misurati; rilievo di una lente)
+                # sparse checkout rimette il file dall'indice come senza flag (misurati; rilievo di una lente). Ma senza
+                # sparse checkout il flag lasciava il bit (#759): la forma dall'indice e' `rimetti_dall_indice`, che li
+                # toglie prima, e questo resta per quella da HEAD
                 ign = "--ignore-skip-worktree-bits " if ".gitmodules" in skip_ist or sparse_attiva else ""
                 # con la fonte in HEAD l'indice non dichiara il path: la sezione aggiunta sul disco va anche in
                 # staging, o un commit di cio' che e' in staging lascia i clone senza url (gate, giro 10)
@@ -2723,13 +2799,16 @@ def main():
                 # senza sparse checkout non cambia niente, e i bit tolti prima, perche' con un bit `git add --sparse` esce
                 # 0 senza guardare il disco; e `-f`, perche' un `.gitmodules` ignorato git lo rifiuterebbe (lente)
                 in_staging = "mettilo in staging con `git add -f --sparse -- .gitmodules`, " if dove else ""
-                cmd_bit, nomi_bit = togli_i_bit([".gitmodules"])
-                if dove and cmd_bit:
-                    in_staging = "mettilo in staging con %s`git add -f --sparse -- .gitmodules`%s, " % (
-                        "".join(c + " e " for c in cmd_bit),
-                        " (%s %s ignorare il disco a git add)" % (" e ".join("il bit " + n for n in nomi_bit),
-                                                                 "farebbe" if len(nomi_bit) == 1 else "farebbero")
-                        if nomi_bit else "")
+                # dopo il checkout dall'indice i bit li hanno gia' tolti i comandi di `rimetti_dall_indice` (#759). Con la
+                # sparse checkout il checkout tiene il flag, e con la configurazione di default git toglie il bit da se':
+                # il passo qui sotto li' e' ridondante, ma con `sparse.expectFilesOutsideOfPatterns` il bit resta, e senza
+                # quel passo `git add` uscirebbe 0 senza guardare il disco (#766). Prima di quel checkout l'indice non porta
+                # `.gitmodules` (la forma di sopra, da HEAD), e un bit non c'e'
+                in_staging_dopo = in_staging
+                if dove and sparse_attiva and ".gitmodules" in skip_ist:
+                    in_staging_dopo = ("mettilo in staging con `git update-index --no-skip-worktree -- .gitmodules` e"
+                                       " `git add -f --sparse -- .gitmodules` (il bit skip-worktree farebbe ignorare il"
+                                       " disco a git add), ")
                 # un `.gitmodules` che git non legge come configurazione si corregge prima: aggiungerci la sezione
                 # non lo rende leggibile, e `git submodule update` fallisce (gate, giri 6 e 14). HEAD, quando e' la
                 # fonte, si legge per costruzione: dichiara il path
@@ -2742,7 +2821,10 @@ def main():
                     perche = (", perche' l'indice non lo porta piu' ma porta ancora il repo annidato %s, e senza"
                               " .gitmodules un clone non ne trova l'url" % rel
                               if dove and not any(f[1] == ":.gitmodules" for f in fonti if f[0] != "-f") else "")
-                    gm = salva + "rimetti .gitmodules con `git checkout %s%s-- .gitmodules`%s, poi " % (ign, dove, perche)
+                    # dall'indice i bit si tolgono prima (#759); da HEAD l'indice non porta il file, e bit non ce n'e'
+                    gm = salva + "rimetti .gitmodules con %s%s, poi " % (
+                        ", poi ".join(rimetti_dall_indice([".gitmodules"])) if not dove
+                        else "`git checkout %s%s-- .gitmodules`" % (ign, dove), perche)
                     da_head_intero = bool(dove)
                 elif porta(("-f", ".gitmodules")):
                     # un errore di sintassi lo si corregge prima: aggiungere la sezione non rende leggibile il
@@ -2764,10 +2846,11 @@ def main():
                     # il resto sta nel solo indice (il disco manca o e' rotto): prima si rimette lui, poi si
                     # aggiunge la sezione (rilievo di una lente: il file nasceva con la sola sezione, e il commit
                     # dopo toglieva le altre)
-                    gm = salva + ("rimetti .gitmodules com'e' nell'indice con `git checkout %s-- .gitmodules`, %saggiungici"
+                    gm = salva + ("rimetti .gitmodules com'e' nell'indice con %s, %saggiungici"
                                   " la sezione di %s, che mostra git show HEAD:.gitmodules, %spoi " % (
-                                      ign, "correggilo, perche' git non lo legge come configurazione, " if ind_rotto
-                                      else "", rel, in_staging))
+                                      ", poi ".join(rimetti_dall_indice([".gitmodules"])),
+                                      "correggilo, perche' git non lo legge come configurazione, " if ind_rotto
+                                      else "", rel, in_staging_dopo))
             url_passo = manca_url(gm)
             if solo_url:
                 # rimesso da HEAD intero, con l'url, l'indice torna uguale all'ultimo commit: un `git commit` dopo usciva 1
@@ -2775,7 +2858,8 @@ def main():
                 return prima + gm + url_passo + ("committa" if url_passo or not da_head_intero else
                                                  "non resta niente da committare: l'indice torna come l'ultimo commit, che"
                                                  " porta l'url")
-            return prima + gm + url_passo + "rimettilo con `git submodule update --init --checkout -- %s`" % shlex.quote(rel)
+            return prima + gm + url_passo + "rimettilo con `git %ssubmodule update --init --checkout -- %s`" % (
+                letterale([rel]), shlex.quote(rel))
         return prima + ("rimetti al suo posto il repo annidato (`git checkout` ne ricrea solo la cartella, vuota,"
                 " perche' il suo contenuto non arriva da questo repo)")
 
@@ -3049,7 +3133,7 @@ def main():
                     # committare (rilievo della rilettura). Solo col bersaglio giusto: uno sbagliato,
                     # o che git non legge, `git checkout` lo rimetteva com'era, e la riga dopo era un
                     # DIVERGE (rilievo di una lente dell'orchestratore). Li' si ricrea e si committa
-                    rimedio = "ripristinalo con `git checkout -- %s`" % shlex.quote(rel)
+                    rimedio = "ripristinalo con `git %scheckout -- %s`" % (letterale([rel]), shlex.quote(rel))
                 elif not sopra or os.path.isdir(os.path.join(repo, sopra)):
                     rimedio = "ricrealo con `ln -s %s %s` e committa" % (shlex.quote(atteso), shlex.quote(rel))
                 elif not os.path.lexists(os.path.join(repo, sopra)):
@@ -3199,6 +3283,9 @@ def main():
         print("MANCA    %s%s" % (rel, " (c'e' ma e' una cartella, non un profilo)" if profilo_cartella
                                  else " (c'e' ma %s; Claude Code intanto non carica la skill)" % cartella
                                  if cartella else
+                                 " (l'indice di questo clone lo marca assume-unchanged, e senza il file sul disco git"
+                                 " non ne applica le regole: rimettilo con %s)" % ", poi ".join(rimetti_dall_indice([rel]))
+                                 if gitignore_senza_regole(rel) else
                                  " (c'e' ma non e' un file regolare: Claude Code non carica la"
                                       " skill)" if presente(target) else ""))
         problems += 1
@@ -3788,6 +3875,41 @@ def main():
         skills_dir = os.path.join(repo, ".claude", "skills")
         dentro = os.path.realpath(skills_dir) + os.sep
         nel_repo = os.path.realpath(repo) + os.sep
+        escluse_qui = set()
+
+        def ricevuto_da_un_clone(base, path):
+            """#764: False se `path` sta in una skill il cui `SKILL.md` e' escluso (`skill_md_esclusa`) e nessun clone lo
+            riceve con cio' che git porta oggi, che e' la misura dello strumento (#668): git non lo versiona, o e' un link il cui bersaglio sta in questo repo e git non lo versiona, sia per
+            l'indice sia sul disco.
+            Qui quella skill Claude Code non la carica, e un blocco vecchio li' usciva RESIDUO, col rimedio di toccare un
+            file che non fa danno. Il resto si legge dal disco, come in ogni altra skill: le righe e il rimedio della riga
+            sono quelli del file che si corregge (lente sul #764: letto dall'indice, il numero di riga e il rimedio non
+            tornavano col disco). Un bersaglio fuori dal repo si legge come prima: un clone con la stessa disposizione lo
+            raggiunge"""
+            pezzi = os.path.relpath(base, skills_dir).split(os.sep)
+            if pezzi[0] in (os.curdir, os.pardir) or pezzi[0] not in escluse_qui:
+                return True
+            rel = os.path.relpath(path, repo).replace(os.sep, "/")
+            sopra = rel.split("/")
+            if any("/".join(sopra[:i]) in gitlink_ist for i in range(1, len(sopra))):
+                return True   # sta in un repo annidato, che lo consegna lui, come in ogni altra skill (secondo giro)
+            if rel not in versionati_set:
+                return False
+            # un link: si salta solo dove l'indice e il disco dicono la stessa cosa, cioe' che oggi un clone non ci trova
+            # niente (aggiunto il bersaglio a git, la ricerca lo trova): nell'indice una catena, camminata un pezzo alla volta
+            # (`fine_della_catena`), che arriva a un path di questo repo che l'indice non porta, e sul disco un link a un
+            # path di questo repo che git non versiona. Dove le due forme non coincidono (un file da una parte e un link
+            # dall'altra, due bersagli diversi, una catena che non si sa dire) si legge il disco come prima (gate, giri 1,
+            # 2 e 3; secondo giro di review)
+            esito, assente = fine_della_catena(rel) if rel in link_ist else (None, None)
+            if esito != "assente":
+                return True
+            # e lo stesso bersaglio: il path assente a cui arriva la catena dell'indice, o un path sotto di lui. Un file sul
+            # disco al posto del link, o un link verso un altro bersaglio, si leggono (gate, giro 6)
+            reale = os.path.realpath(path)
+            sul_disco = os.path.relpath(reale, nel_repo).replace(os.sep, "/") if reale.startswith(nel_repo) else None
+            return not (sul_disco is not None and sul_disco not in versionati_set
+                        and (sul_disco == assente or sul_disco.startswith(assente + "/")))
         # #654: le radici della camminata sono `.claude/skills/` e le cartelle sotto una figlia che
         # non e' una skill che le skill raggiungono per un link: le stesse che segue la ricerca dei
         # blocchi del kit, chieste a lei perche' le due ricerche non divergano. Una radice dentro
@@ -3817,9 +3939,14 @@ def main():
                     # raggiunge (None) resta, e lo dice `link_chiuso`. E resta una skill il cui
                     # `SKILL.md` l'indice porta col bit skip-worktree, o assume-unchanged, e il disco no (#741,
                     # #750): qui Claude
-                    # Code non la carica, ma ogni clone la riceve, e i suoi markdown sul disco con lei
-                    dirs[:] = [d for d in dirs if e_una_skill(os.path.join(base, d)) is not False
-                               or skill_md_esclusa(d)]
+                    # Code non la carica, ma ogni clone la riceve, e i suoi markdown con lei. Li' pero' conta solo cio'
+                    # che un clone riceve: un appunto mai committato, o il bersaglio non versionato di un link versionato,
+                    # uscivano RESIDUO, e nessun clone li riceve (#764, `ricevuto_da_un_clone`). La camminata ci entra
+                    # lo stesso, perche' dice i link a cartelle e le cartelle che non si aprono (lente sul #764: senza,
+                    # quelle Nota sparivano e l'uscita passava da 3 a 0)
+                    escluse_qui.update(d for d in dirs if e_una_skill(os.path.join(base, d)) is False
+                                       and skill_md_esclusa(d))
+                    dirs[:] = [d for d in dirs if e_una_skill(os.path.join(base, d)) is not False or d in escluse_qui]
                 for d in dirs:
                     # col separatore anche qui: un link alla radice stessa delle skill, o del repo,
                     # risolve proprio in `dentro` o `nel_repo` senza la barra finale (rilievo del gate)
@@ -3850,6 +3977,8 @@ def main():
                             # link: un file in una cartella che non si attraversa lo nomina la Nota su
                             # quella cartella, qui sotto (#641)
                             continue
+                        if not ricevuto_da_un_clone(base, path):
+                            continue   # #764
                         residui_da_cercare.append((os.path.relpath(path, repo), path, "\n".join(testi),
                                                    "nessuna skill del template lo porta"))
         incerte = ", e non si sa se l'istanza porti le skill del template" if presenza_skills is None else ""
@@ -4442,11 +4571,19 @@ def main():
             # Esclusa dalla sparse checkout vuol dire TUTTE le voci: con una parte marcata da un pattern
             # (`!/hooks/<file>`), `sparse-checkout add hooks` non vince su quel pattern e gira a vuoto,
             # mentre `git checkout -- hooks` rimette le altre, e il file escluso resta fuori per scelta
-            # (rilievo di una lente: regressione rispetto alla Nota della #698). Senza sparse checkout le
-            # voci marcate a mano le rimette `--ignore-skip-worktree-bits` anche se sono solo alcune, e
-            # `git checkout -- hooks` le lascerebbe assenti (gate, giro 4)
+            # (rilievo di una lente: regressione rispetto alla Nota della #698). Senza sparse checkout
+            # `git checkout -- hooks` lascerebbe assenti le voci marcate a mano, anche se sono solo alcune
+            # (gate, giro 4): il loro bit si toglie prima (#759, qui sotto)
             voci_t = [x for x in tagliate.stdout.split(b"\0") if x] if tagliate.returncode == 0 else []
             marcate = [x.startswith(b"S ") for x in voci_t]
+            # #759: e le voci col bit assume-unchanged, che `ls-files -t` non mostra: `checkout` e `sparse-checkout add`
+            # le rimettono sul disco col bit ancora li' (`ls-files -v` resta `h`), e `git add` poi ignora il disco. Il bit
+            # si toglie per primo, con un comando suo, come per i singoli file dalla #750. E senza sparse checkout il
+            # bit skip-worktree si toglie prima del checkout: `--ignore-skip-worktree-bits` rimetteva i file e lo lasciava
+            assunte = sorted(v for v in sotto if v in assunti_ist)
+            via_assunto = ("`git update-index --no-assume-unchanged -- %s`, poi "
+                           % " ".join(map(shlex.quote, assunte)) if assunte else "")
+            con_skip = sorted(os.fsdecode(x[2:]) for x in voci_t if x.startswith(b"S "))
             sparse = os.fsdecode(git("-C", repo, "config", "--bool", "core.sparseCheckout").stdout).strip() == "true"
             if any(not {b"2", b"3"} <= non_risolti_ist.get(v, {b"2", b"3"}) for v in sotto):
                 # un lato ha cancellato il file (modify/delete): `checkout -m` risponde «does not have
@@ -4469,16 +4606,18 @@ def main():
                 # con un file al posto della cartella `sparse-checkout add` toglie il bit e non scrive
                 # niente: esce 0 e la cartella non torna (gate, giro 1)
                 print("Nota: la cartella hooks/ e' esclusa dalla sparse checkout di questo clone, quindi gli"
-                      " hook del kit non sono stati confrontati: per confrontarli %sreincludila con"
+                      " hook del kit non sono stati confrontati: per confrontarli %s%sreincludila con"
                       " `git sparse-checkout add hooks`."
                       % ("togli con `rm hooks` il file che ne ha preso il posto, poi "
-                         if os.path.lexists(inst_hooks) else ""))
+                         if os.path.lexists(inst_hooks) else "",
+                         "togli il bit assume-unchanged con " + via_assunto if via_assunto else ""))
                 non_eseguiti += 1
             elif not sparse and any(marcate):
                 print("Nota: nell'indice c'e' la cartella hooks/ e sul disco no, quindi gli hook del kit non"
                       " sono stati confrontati; sotto hooks/ ci sono voci marcate skip-worktree, e `git checkout --"
-                      " hooks` non le vede: ripristinala con `git checkout --ignore-skip-worktree-bits --"
-                      " hooks`.")
+                      " hooks` non le vede: ripristinala togliendo il bit, con %s`git update-index"
+                      " --no-skip-worktree -- %s`, poi `git checkout -- hooks`."
+                      % (via_assunto, " ".join(map(shlex.quote, con_skip))))
                 non_eseguiti += 1
             elif any(marcate):
                 # sparse checkout attiva e solo alcune voci marcate: un pattern che esclude un file o un
@@ -4488,12 +4627,12 @@ def main():
                 print("Nota: nell'indice c'e' la cartella hooks/ e sul disco no, quindi gli hook del kit non"
                       " sono stati confrontati; sotto hooks/ alcune voci sono marcate skip-worktree, e restano"
                       " fuori anche dopo il ripristino (se il bit non viene dalla sparse checkout le rimette"
-                      " `git checkout --ignore-skip-worktree-bits -- hooks`): ripristinala con `git checkout"
-                      " -- hooks`.")
+                      " `git checkout --ignore-skip-worktree-bits -- hooks`): ripristinala con %s`git checkout"
+                      " -- hooks`." % via_assunto)
                 non_eseguiti += 1
             else:
                 print("Nota: nell'indice c'e' la cartella hooks/ e sul disco no, quindi gli hook del kit non"
-                      " sono stati confrontati: ripristinala con `git checkout -- hooks`.")
+                      " sono stati confrontati: ripristinala con %s`git checkout -- hooks`." % via_assunto)
                 non_eseguiti += 1
         # una riga, non un elenco di MANCA: il passo 5 e' raccomandato, non obbligatorio,
         # e un elenco su ogni esecuzione sarebbe rumore permanente per chi ha scelto di
