@@ -14,6 +14,46 @@ come si verifica di essere arrivati.
 **Questo file parte dal primo rilascio di questo repository**, e non è una perdita: quello che è
 successo prima è già dentro i file che hai in mano. Le versioni sono quelle di `.kb-kit-source`,
 non le date di lavorazione del kit.
+## 2026-11-22 (centocinquantanovesimo giro: quattro residui di `template-check` dal giro precedente, fra cui una regressione)
+### Che cosa risponde `template-check` su un markdown di skill escluso, su `.gitmodules` escluso e su una cartella al posto di un file che nessun controllo apre
+
+**ISTANZE (manuale)**: non c'è niente da ricopiare, cambia che cosa lo strumento risponde. Un repo che
+ieri usciva 3 può uscire 0 o 1, e uno che usciva 0 può uscire 1.
+
+- **Un markdown di una skill escluso dalla sparse checkout, o marcato skip-worktree a mano**, su
+  un'istanza sana usciva 3 da ieri, con una `Nota` che diceva il file «non confrontato», anche quando i
+  blocchi del kit erano già tutti sul disco e non c'era niente da confrontare: per esempio un file di
+  una skill tua che escludi apposta, o un markdown in più della skill del kit. Il rimedio della `Nota`
+  obbligava a rimettere sul disco file che avevi escluso. Adesso esce di nuovo 0. La `Nota` esce ancora
+  quando un blocco del kit non è sul disco e sta nel file escluso, letto da ciò che git ha nell'indice, e
+  con un'altra skill sul disco nomina quel file; se un blocco manca anche lì esce il `MANCA BLOCCO`, senza
+  più una `Nota` sui file esclusi che sono stati letti e non lo portano.
+- **`.gitmodules` escluso dalla sparse checkout, o marcato skip-worktree a mano e tolto dal disco**, con
+  un repo annidato da rimettere: il rimedio cominciava con `git checkout -- .gitmodules`, che lì esce 1;
+  il passo dopo, eseguito lo stesso, creava un `.gitmodules` col solo url, e `git submodule update`
+  usciva 128. Adesso il comando è `git checkout --ignore-skip-worktree-bits -- .gitmodules`, ogni volta che
+  il file porta il bit o che una sparse checkout è attiva (git nasconde il bit finché al suo posto c'è
+  qualcosa sul disco, per esempio una cartella, e lo rimette appena la sposti). Lo stesso flag, per la stessa
+  ragione, prende il rimedio di un file spedito al cui posto c'è una cartella. Dove il rimedio aggiunge anche
+  la sezione del repo annidato, la mette in staging con `git add -f --sparse -- .gitmodules`, preceduto da
+  `git update-index --no-skip-worktree -- .gitmodules` o `--no-assume-unchanged --` se il file porta un bit:
+  `git add .gitmodules` in quello stato esce 1, e anche senza bit se la sparse checkout lo esclude o un
+  `.gitignore` lo ignora. Se l'url va messo in staging a mano dopo che il rimedio ha toccato `.gitmodules`, la
+  riga non dice più «sul disco non è un file regolare» di un file che il passo prima ha appena rimesso:
+  nomina la causa nello stato che lo strumento ha letto, i bit per primi e tutti e due se ci sono, e dice che
+  lo stato che esce dai passi prima non è verificato.
+- **Una cartella al posto di `.deixis-rules` del function repo**, cioè di un file spedito che nessun
+  controllo apre perché non porta righe del kit, usciva 0, anche dopo un commit che la consegnava ai
+  clone. Adesso esce `DIVERGE`, uscita 1, con la riga e il rimedio che gli altri file spediti hanno da
+  ieri: togli la cartella, poi rimetti il file com'è nell'indice o nell'ultimo commit, o a mano se git
+  non lo ha più. `.refs-allow` e `.gitattributes-encrypted-overlay` restano fuori, come per la loro
+  assenza, e così il path della skill del template quando l'istanza l'ha rinominata.
+- **Una cartella al posto di un file spedito, su una cartella che git non versiona o con un indice che
+  git non legge**: fuori da git la riga diceva che git non aveva il file «né nell'indice né nell'ultimo
+  commit» e stampava `git add -f --`, mentre l'indice non era stato letto; con l'indice illeggibile
+  stampava `git checkout HEAD --`, che lì esce 128. Adesso dice che git non risponde, o che l'indice non
+  si legge e se l'ultimo commit ha il file, e nessuno dei due comandi esce.
+
 ## 2026-11-22 (centocinquantottesimo giro: sei rimedi di `template-check` che, eseguiti alla lettera, non portavano dove dicevano)
 ### Che cosa stampa `template-check` in sei stati in cui il suo rimedio non funzionava
 
@@ -26,7 +66,11 @@ ieri usciva 3 può uscire 1, e uno che usciva 1 può uscire 3.
   slot tolto dal disco, dopo il rimedio usciva un `MANCA hooks/pre-commit` senza rimedio e il commit
   di prova non faceva girare nessun controllo. Adesso il rimedio rimette il bit subito dopo, con `git
   update-index --skip-worktree hooks/pre-commit`; lo stesso per il bit assume-unchanged, che quel
-  comando toglie allo stesso modo, con `git update-index --assume-unchanged hooks/pre-commit`. Se hai
+  comando toglie allo stesso modo, con `git update-index --assume-unchanged hooks/pre-commit`. Con lo
+  slot tolto dal disco si arriva a 0 in due passi: dopo il rimedio della riga resta la `Nota` sullo slot
+  escluso, e il pre-commit su quel clone non gira finché non esegui anche il suo comando, `git checkout
+  --ignore-skip-worktree-bits -- hooks/pre-commit`, che lo rimette sul disco eseguibile e lascia il bit
+  dov'è. Se hai
   eseguito il rimedio di ieri su uno slot marcato, guarda `git ls-files -v hooks/pre-commit`: una `H`
   maiuscola al posto della `S`, della `h` o della `s` minuscola (i due bit insieme) vuol dire che il bit
   è caduto, e lo rimetti con lo stesso comando.
@@ -65,7 +109,9 @@ ieri usciva 3 può uscire 1, e uno che usciva 1 può uscire 3.
   comando è `git checkout --ignore-skip-worktree-bits --`, e se nell'indice è un link lo rimette com'è
   (su un clone con `core.symlinks=false` come git lo tiene lì, un file col nome del bersaglio: come lo
   strumento giudica poi quel file non cambia con questo giro).
-  Il profilo (`company-profile.md`), che l'istanza può rinominare, resta con la riga che aveva.
+  Il profilo (`company-profile.md`), che l'istanza può rinominare, tiene il `MANCA` che aveva («c'è ma è
+  una cartella, non un profilo») e riceve in più la riga `DIVERGE` col rimedio: due divergenze per una
+  causa sola, e il rimedio della seconda le toglie tutte e due.
 - **Un repo annidato che `.gitmodules` dichiara per path e non per url**, su un clone che non lo ha
   mai inizializzato, con un link al suo posto: il rimedio `git submodule update --init` usciva 128
   («No url found») e la riga tornava. Adesso la riga dice che l'url manca e dove va, nella sezione di
