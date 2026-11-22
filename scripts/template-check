@@ -137,7 +137,7 @@ Cosa verifica:
            assume-unchanged e il disco no, salvo quelli che nessun clone riceve con cio' che git porta
            oggi (aggiunti a git, la ricerca li trova): un file che git non
            versiona, o un link il cui bersaglio sta in questo repo e git non lo versiona, sia per l'indice
-           sia sul disco (#764),
+           sia sul disco (#764), e che nessuna skill sul disco raggiunge per un link, che li' li carica (#769),
            se un'altra skill c'e' sul disco (senza nessuna la ricerca sul disco non parte, e lo dice la Nota
            sugli `SKILL.md` esclusi); un markdown di skill che il disco
            non ha e l'indice porta con uno dei due bit (sparse checkout, o il bit messo a mano) si legge
@@ -2897,7 +2897,7 @@ def main():
             # senza un comando: quale commit tenere e' una scelta, e `git add` con la cartella tolta dal disco
             # risolve il conflitto togliendo il repo annidato dall'indice (misurato)
             prima = ("risolvi prima il conflitto su %s nell'indice, scegliendo quale commit del repo annidato"
-                     " tenere, poi " % rel) + prima
+                     " tenere, poi " % una_riga(rel)) + prima
         # `-z`: chiave e valore separati da un a capo, voci da un NUL. Separarli sullo spazio leggeva male
         # un submodule col nome che ne contiene uno (`submodule.kit hooks.path`), e il rimedio diceva che
         # il contenuto non arriva da questo repo (rilievo di una lente)
@@ -3179,7 +3179,7 @@ def main():
                     # staging che si annulla, ma con il repo annidato ancora nell'indice un commit senza
                     # `.gitmodules` lascerebbe i clone senza il suo url (#719; gate, giro 8: lo faceva senza dirlo)
                     perche = (", perche' l'indice non lo porta piu' ma porta ancora il repo annidato %s, e senza"
-                              " .gitmodules un clone non ne trova l'url" % rel
+                              " .gitmodules un clone non ne trova l'url" % una_riga(rel)
                               if dove and not any(f[1] == ":.gitmodules" for f in fonti if f[0] != "-f") else "")
                     # dall'indice i bit si tolgono prima (#759); da HEAD l'indice non porta il file, e bit non ce n'e'
                     # #755: rimesso intero, un `.gitmodules` che git non legge come configurazione resta tale, e il passo
@@ -3201,11 +3201,12 @@ def main():
                         # perche' non li confronta (gate, giro 13)
                         gm = ("%sla sezione di %s, che mostra git show HEAD:.gitmodules, manca sia in .gitmodules sul"
                               " disco sia nell'indice: rimettila in tutti e due senza toccare il resto, poi " % (
-                                  "correggi .gitmodules, che git non legge come configurazione; " if rotto else "", rel))
+                                  "correggi .gitmodules, che git non legge come configurazione; " if rotto else "",
+                                  una_riga(rel)))
                     else:
                         gm = ("%s la sezione di %s, che mostra git show %s:.gitmodules, senza togliere le altre, %spoi "
                               % ("correggi .gitmodules, che git non legge come configurazione, e rimettici" if rotto
-                                 else "rimetti in .gitmodules", rel, dove.strip(), in_staging))
+                                 else "rimetti in .gitmodules", una_riga(rel), dove.strip(), in_staging))
                 else:
                     # il resto sta nel solo indice (il disco manca o e' rotto): prima si rimette lui, poi si
                     # aggiunge la sezione (rilievo di una lente: il file nasceva con la sola sezione, e il commit
@@ -3214,7 +3215,7 @@ def main():
                                   " la sezione di %s, che mostra git show HEAD:.gitmodules, %spoi " % (
                                       ", poi ".join(rimetti_dall_indice([".gitmodules"])),
                                       "correggilo, perche' git non lo legge come configurazione, " if ind_rotto
-                                      else "", rel, in_staging))
+                                      else "", una_riga(rel), in_staging))
             url_passo = manca_url(gm)
             if solo_url:
                 # rimesso da HEAD intero, con l'url, l'indice torna uguale all'ultimo commit: un `git commit` dopo usciva 1
@@ -4242,7 +4243,8 @@ def main():
         def ricevuto_da_un_clone(base, path):
             """#764: False se `path` sta in una skill il cui `SKILL.md` e' escluso (`skill_md_esclusa`) e nessun clone lo
             riceve con cio' che git porta oggi, che e' la misura dello strumento (#668): git non lo versiona, o e' un link il cui bersaglio sta in questo repo e git non lo versiona, sia per
-            l'indice sia sul disco.
+            l'indice sia sul disco; e nessuna skill sul disco raggiunge la sua cartella per un link, che li' la carica
+            (#769).
             Qui quella skill Claude Code non la carica, e un blocco vecchio li' usciva RESIDUO, col rimedio di toccare un
             file che non fa danno. Il resto si legge dal disco, come in ogni altra skill: le righe e il rimedio della riga
             sono quelli del file che si corregge (lente sul #764: letto dall'indice, il numero di riga e il rimedio non
@@ -4250,6 +4252,12 @@ def main():
             raggiunge"""
             pezzi = os.path.relpath(base, skills_dir).split(os.sep)
             if pezzi[0] in (os.curdir, os.pardir) or pezzi[0] not in escluse_qui:
+                return True
+            # #769: una skill caricata che raggiunge la cartella per un link la carica, e la ragione del salto, che qui la
+            # skill non si carichi, li' e' falsa: l'appunto perdeva la riga RESIDUO che la stessa cartella, fuori da una
+            # skill, porta. Le cartelle raggiunte cosi' sono quelle che `leggi_skills` segue dalle skill sul disco
+            reale = os.path.realpath(base) + os.sep
+            if any(reale.startswith(os.path.join(k, "")) for k in skill_haystack[5]):
                 return True
             rel = os.path.relpath(path, repo).replace(os.sep, "/")
             sopra = rel.split("/")
@@ -4286,6 +4294,11 @@ def main():
         for r in sorted(skill_haystack[5]):
             if not any((r + os.sep).startswith(os.path.join(k, "")) for k in reali):
                 reali.append(r)
+                # #769: dentro una skill col `SKILL.md` escluso la cammina gia' la prima radice (#741, #750), e un residuo
+                # usciva due volte, contato due volte. E' la stessa condizione di `escluse_qui`, qui sotto
+                d = os.path.relpath(r, dentro[:-1]).split(os.sep)[0]
+                if e_una_skill(os.path.join(skills_dir, d)) is False and skill_md_esclusa(d):
+                    continue
                 radici.append(os.path.join(skills_dir, os.path.relpath(r, dentro[:-1])))
         for radice in radici:
             for base, dirs, files in os.walk(radice, onerror=illeggibili.append):
@@ -4303,7 +4316,8 @@ def main():
                     # #750): qui Claude
                     # Code non la carica, ma ogni clone la riceve, e i suoi markdown con lei. Li' pero' conta solo cio'
                     # che un clone riceve: un appunto mai committato, o il bersaglio non versionato di un link versionato,
-                    # uscivano RESIDUO, e nessun clone li riceve (#764, `ricevuto_da_un_clone`). La camminata ci entra
+                    # uscivano RESIDUO, e nessun clone li riceve (#764, `ricevuto_da_un_clone`), salvo in una cartella che
+                    # una skill sul disco raggiunge per un link, dove si carica (#769). La camminata ci entra
                     # lo stesso, perche' dice i link a cartelle e le cartelle che non si aprono (lente sul #764: senza,
                     # quelle Nota sparivano e l'uscita passava da 3 a 0)
                     escluse_qui.update(d for d in dirs if e_una_skill(os.path.join(base, d)) is False

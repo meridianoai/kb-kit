@@ -14,6 +14,22 @@ come si verifica di essere arrivati.
 **Questo file parte dal primo rilascio di questo repository**, e non è una perdita: quello che è
 successo prima è già dentro i file che hai in mano. Le versioni sono quelle di `.kb-kit-source`,
 non le date di lavorazione del kit.
+## 2026-11-22 (centosessantasettesimo giro: `template-check`, i nomi dell'istanza nelle frasi dei rimedi e le skill escluse raggiunte per un link)
+### Che cosa dicono i rimedi di `template-check` con un nome dell'istanza che porta un a capo, e una cartella di una skill esclusa che un'altra skill carica per un link
+
+**ISTANZE (manuale)**: non c'è niente da ricopiare, cambia che cosa lo strumento dice.
+
+- **Un repo annidato dell'istanza con un a capo nel nome**, nelle frasi del rimedio sul suo url e su `.gitmodules`
+  («porta ancora il repo annidato», «la sezione di», «risolvi prima il conflitto su»): la riga andava a capo a metà del
+  nome, e la seconda metà usciva senza prefisso, quindi chi legge l'uscita riga per riga riceveva una riga che non sapeva
+  attribuire. Adesso il nome esce come nel resto della riga, con l'a capo scritto `\x0a`, e la riga è una.
+- **Una skill col `SKILL.md` escluso** (bit skip-worktree o assume-unchanged, file tolto dal disco) la cui cartella
+  un'altra skill, che si carica, raggiunge per un link: un blocco del kit che il kit non porta più, in un file versionato
+  lì, usciva `RESIDUO` due volte ed era contato due volte; e in un appunto non versionato lì non usciva, mentre l'altra
+  skill lo carica. Adesso esce una volta in tutti e due i casi, come per la stessa cartella fuori da una skill. L'uscita
+  resta 1. Lo stesso per una `Nota` su un link o su una cartella che non si apre, lì dentro: usciva due volte e contava
+  due controlli non eseguiti, adesso una.
+
 ## 2026-11-22 (centosessantaseiesimo giro: `template-check`, i nomi nei comandi che stampa come rimedio, l'indice sparse e i path che git rifiuta)
 ### Che cosa dicono i rimedi di `template-check` con un nome scelto dall'istanza, con l'indice sparse e con un path che git rifiuta
 
