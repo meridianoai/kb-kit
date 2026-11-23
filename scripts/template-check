@@ -2690,8 +2690,13 @@ def main():
         annidato, un link il cui blob git non legge, una catena piu' lunga di `MAX_LINK` o in ciclo. Con `cartella`,
         ("cartella", path) se arriva a una cartella che l'indice porta (#789: dove arriva, per un clone, un link a una
         cartella). Un link fra `cancellati` (#795: tolto dal disco senza che un clone lo riceva, cioe' una cancellazione
-        che il prossimo `git add -A` consegna) non si attraversa: (None, None), a qualunque passo della catena"""
+        che il prossimo `git add -A` consegna) non si attraversa: (None, None), a qualunque passo della catena. La radice
+        del repo e' una cartella che l'indice porta, `""`: con `cartella` ("cartella", ""), senza (None, None), che non si
+        raggiunge, perche' una catena che finisce li' ha l'ultimo pezzo `..` o `.`, rifiutato sopra senza `cartella` (#804:
+        `cartelle_ist` non la nomina, e un link a `../../..` usciva «assente»)"""
         for _ in range(MAX_LINK + 1):
+            if v == "":
+                return ("cartella", "") if cartella else (None, None)
             if v in gitlink_ist or v in cancellati:
                 return None, None
             if v not in versionati_set:
@@ -2746,7 +2751,10 @@ def main():
         skill esclusa, il link escluso o il file escluso, un clone che riceve la skill, il link e il file caricava un
         blocco che nessuna riga nominava (#795, #791), e un blocco del kit spostato li' usciva MANCA BLOCCO (#792). Cio' che
         un clone riceve lo dice l'indice, quindi le cartelle si chiedono all'indice; il disco dice solo che cosa le ricerche
-        sul disco hanno gia' letto"""
+        sul disco hanno gia' letto.
+        Riempie anche il secondo insieme della cache, quello che legge `link_fuori_dalle_skill_dall_indice`: i link per la
+        Nota sul link a una cartella del repo fuori dalle skill. Un filtro cambiato qui per le cartelle lo cambia anche per
+        quei link (gate del blocco #804, giro 7)"""
         if cartelle_per_link_cache:
             return cartelle_per_link_cache[0][0]
         skills = ".claude/skills/"
@@ -2772,18 +2780,25 @@ def main():
                 if not da_una_skill(v):
                     continue
                 esito, fine = fine_della_catena(v, cartella=True, cancellati=cancellati)
-                if esito != "cartella" or skills.startswith(fine + "/"):
-                    continue   # non una cartella, o la radice delle skill, o una che la contiene (`da_non_seguire`)
-                # `link_assenti_nel_repo`: il disco non ha il link, o sul disco porta dentro `.claude/skills/`, dove la
-                # camminata non gli da' la Nota (lente del primo giro). Uno che sul disco porta a un'altra cartella del
-                # repo fuori dalle skill la Nota la riceve dalla camminata, e qui usciva due volte, contata due volte
-                # (gate, giro 2); uno che sul disco porta fuori dal repo o a niente non la riceve da nessuno (#804).
-                # Per ogni link, prima del salto su una cartella gia' trovata: sul disco ogni link ha la sua Nota, e il
-                # secondo verso la stessa cartella la perdeva (gate, giro 1)
-                if (not fine.startswith(skills) and v.startswith(skills)
-                        and (v in mancanti or (os.path.realpath(os.path.join(repo, v)) + os.sep).startswith(
-                            os.path.join(os.path.realpath(os.path.join(repo, ".claude", "skills")), "")))):
+                if esito != "cartella":
+                    continue
+                # `link_fuori_dalle_skill_dall_indice`: ogni link sotto `.claude/skills/` la cui catena nell'indice arriva
+                # a una cartella del repo fuori dalle skill, comprese quelle che le contengono (`.claude`, la radice), come sul
+                # disco; non la radice delle skill, che la camminata cammina gia'. Qualunque cosa il disco abbia al suo
+                # posto: il link fuori dal disco, o che sul disco porta dentro le skill (lente del primo giro), fuori dal
+                # repo, a niente o a un file, o con una cartella o un file al suo posto (#804), o a una cartella che il
+                # disco non ha (#798). Dove la camminata la Nota gliela
+                # da', non si ripete (gate, giro 2): lo decide la camminata, che sa che cosa ha detto. Per ogni link,
+                # prima del salto su una cartella gia' trovata: sul disco ogni link ha la sua Nota, e il secondo verso la
+                # stessa cartella la perdeva (gate, giro 1)
+                if v.startswith(skills) and not (fine + "/").startswith(skills):
                     nel_repo_fuori.add(v)
+                if fine == "" or skills.startswith(fine + "/"):
+                    # la radice delle skill, o una che la contiene (`da_non_seguire`). La radice del repo nessun lettore
+                    # di `trovate` la userebbe (il confronto e' col prefisso `c + "/"`, e nessun path comincia con `/`; le
+                    # radici della camminata prendono solo quelle sotto `.claude/skills/`):
+                    # la si tiene fuori perche' l'insieme e' quello che la docstring dice
+                    continue
                 if fine in trovate:
                     continue
                 if fine.startswith(skills) and (
@@ -2795,11 +2810,13 @@ def main():
         cartelle_per_link_cache.append((trovate, nel_repo_fuori))
         return trovate
 
-    def link_assenti_nel_repo():
-        """#795: i link di una skill, o di una cartella trovata sotto `.claude/skills/`, che il disco non ha, o che sul
-        disco porta dentro `.claude/skills/`, e che un clone riceve, la cui catena nell'indice arriva a una cartella di questo repo fuori da `.claude/skills/`. Sul disco lo stesso link ha la
-        Nota della camminata dei residui, che conta («li' non li cerca nessuno»), e fuori dal disco non la diceva
-        nessuno: uscita 0, mentre un clone riceve il link"""
+    def link_fuori_dalle_skill_dall_indice():
+        """#795, #804, #798: i link di una skill, o di una cartella trovata sotto `.claude/skills/`, che un clone riceve,
+        la cui catena nell'indice arriva a una cartella di questo repo fuori da `.claude/skills/`, o a una che la contiene
+        (`.claude`, la radice). Sul disco, col link e il bersaglio come nell'indice, lo stesso link ha la Nota della
+        camminata dei residui, che conta («li' non li cerca nessuno»); col link fuori dal disco, o che sul disco porta
+        fuori dal repo, a niente o a un file, o col bersaglio che il disco non ha, non la diceva nessuno: uscita 0, mentre un clone riceve il
+        link. Tutti, qualunque cosa abbia il disco: chi stampa toglie quelli a cui la camminata la Nota l'ha gia' data"""
         cartelle_per_link()
         return sorted(cartelle_per_link_cache[0][1])
 
@@ -4607,9 +4624,6 @@ def main():
                                 for k in reali + radici_da_escluse)):
                 radici_da_escluse.append(os.path.realpath(p))
                 radici.append(os.path.join(skills_dir, *c.split("/")[2:]))
-        # e un link che il disco non ha verso una cartella del repo fuori da `.claude/skills/` ha la Nota che lo stesso
-        # link ha sul disco (`link_assenti_nel_repo`)
-        link_nel_repo.extend(os.path.join(repo, *v.split("/")) for v in link_assenti_nel_repo())
         for radice in radici:
             aggiunta = radice != skills_dir and os.path.realpath(radice) in radici_da_escluse
             for base, dirs, files in os.walk(radice, onerror=illeggibili.append):
@@ -4679,6 +4693,31 @@ def main():
                             continue   # #764
                         residui_da_cercare.append((os.path.relpath(path, repo), path, "\n".join(testi),
                                                    "nessuna skill del template lo porta"))
+        # e un link la cui catena nell'indice arriva a una cartella del repo fuori da `.claude/skills/` ha la Nota che lo
+        # stesso link ha sul disco (`link_fuori_dalle_skill_dall_indice`), se la camminata non gliel'ha data: fuori dal
+        # disco, o che sul disco porta dentro le skill, fuori dal repo, a niente o a un file, con una cartella o un file al
+        # suo posto, o col bersaglio che il disco non ha (#795, #804, #798).
+        # Una Nota sul link chiuso dice gia' che li' non si e' cercato, e conta; quella sul link fuori da questo repo
+        # dice il disco, mentre un clone riceve il link dell'indice, e il suo rimedio (lanciare lo strumento sull'altro
+        # repo) qui e' sbagliato: si toglie (#804). Quale link dell'indice una voce della camminata nomini: quello col suo
+        # nome, se l'indice lo porta; altrimenti quello col suo posto sul disco, perche' la camminata nomina dal path reale
+        # della radice, e con una cartella collegata altrove il nome e' un altro (lente di review). Mai due link
+        # dell'indice fra loro: sono due link che un clone riceve, anche dove sul disco i loro genitori risolvono alla
+        # stessa cartella (lente di review; gate del blocco #804, giro 1: col posto anche per un nome dell'indice, `e/ref`
+        # spariva dietro `f/ref` con `e` collegata a `f`)
+        def posto(p):
+            return os.path.join(os.path.realpath(os.path.dirname(p)), os.path.basename(p))
+
+        def nomina(q, v, p):
+            r = os.path.relpath(q, repo).replace(os.sep, "/")
+            return r == v if r in link_ist else posto(q) == posto(p)
+        dette = link_nel_repo + [q for q, _ in link_chiusi]
+        for v in link_fuori_dalle_skill_dall_indice():
+            p = os.path.join(repo, *v.split("/"))
+            if any(nomina(q, v, p) for q in dette):
+                continue
+            link[:] = [q for q in link if not nomina(q, v, p)]
+            link_nel_repo.append(p)
         incerte = ", e non si sa se l'istanza porti le skill del template" if presenza_skills is None else ""
         prima = len(chiuse)
         for err in illeggibili:

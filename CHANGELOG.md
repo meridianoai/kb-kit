@@ -14,6 +14,35 @@ come si verifica di essere arrivati.
 **Questo file parte dal primo rilascio di questo repository**, e non è una perdita: quello che è
 successo prima è già dentro i file che hai in mano. Le versioni sono quelle di `.kb-kit-source`,
 non le date di lavorazione del kit.
+## 2026-11-23 (centosettantesimo giro: `template-check`, la `Nota` sul link di una skill verso una cartella del repo fuori dalle skill)
+### Che cosa dice `template-check` del link di una skill verso una cartella del repo fuori da `.claude/skills/`, quando il disco non lo mostra come nell'indice
+
+**ISTANZE (manuale)**: non c'è niente da ricopiare, cambia che cosa lo strumento dice.
+
+- **Il link che sul disco porta fuori dal repo, a niente o a un file, mentre nell'indice porta a una cartella del repo
+  fuori da `.claude/skills/`**: usciva 0, e per un link fuori dal repo la sola `Nota` che non conta, col rimedio di
+  lanciare lo strumento sull'altro repo. Adesso esce la `Nota` che lo stesso link ha quando il disco è come l'indice,
+  che conta: lì i blocchi residui non li cerca nessuno, ed è quella cartella che un clone riceve. La voce del giro
+  precedente diceva che due di questi stati restavano senza: non è più vero.
+- **Il link verso `.claude` o verso la radice del repo, fuori dal disco, o che sul disco porta fuori dal repo, a niente,
+  a un file o dentro `.claude/skills/`, o al cui posto il disco ha una cartella o un file**: la `Nota` non usciva, mentre
+  col disco come l'indice esce, e conta. Adesso esce in tutti questi stati. Anche questo la voce del giro precedente lo
+  dava fra gli stati che restavano senza. Il link verso `.claude/skills/` stessa continua a tacere, col disco come
+  l'indice e fuori dal disco.
+- **Il link sul disco, col bersaglio che il disco non ha** (una sparse checkout lo esclude, i suoi file hanno il bit
+  skip-worktree o assume-unchanged e sono tolti, la cartella è tolta senza bit, o al suo posto c'è un file o un link
+  che non si apre): usciva 0. Adesso esce la stessa
+  `Nota`, con la skill caricata o esclusa, come quando la cartella c'è ma è vuota.
+- La `Nota` esce una volta per link: dove la ricerca sul disco gliela dà già, o dà quella sul link il cui bersaglio non
+  si raggiunge, non si ripete. Un link che nell'indice porta a una cartella del repo fuori da `.claude/skills/`, cambiato
+  sul disco e non ancora in staging, conta per quello che porta l'indice, che è ciò che un clone riceve finché il cambio
+  non va in staging; il rovescio, un link che nell'indice porta dentro le skill e sul disco altrove, riceve ancora la
+  `Nota` del disco, come prima. Un link tolto dal disco senza bit, che il prossimo `git add -A` consegna come
+  cancellazione, continua a tacere. Resta fuori, come prima, un link il cui percorso nell'indice lo strumento non sa
+  dire (un bersaglio assoluto, uno che esce dal repo, uno che passa per un altro link o entra in un repo annidato), sul
+  disco col bersaglio che il disco non ha, o fuori dal disco; e una skill che è essa stessa un link a una cartella del
+  repo fuori da `.claude/skills/`, quando il link non è sul disco.
+
 ## 2026-11-23 (centosessantanovesimo giro: `template-check`, le cartelle che una skill raggiunge per un link, chieste all'indice)
 ### Che cosa dice `template-check` di una cartella che una skill raggiunge per un link, quando la skill, il link o il file non sono sul disco
 
