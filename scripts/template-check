@@ -1093,7 +1093,7 @@ def sostituito_altrove(ph, righe_tpl, righe):
 _AMBIENTE_GIT = None
 
 
-def git(*args, env=None):
+def git(*args, env=None, input=None):
     """`git` su un repo nominato per PATH, con `-C`, senza le variabili che lo sostituiscono.
 
     `git -C <dir>` rispetta `GIT_DIR` e le sue sorelle, quindi sotto un hook di git - in un
@@ -1111,7 +1111,8 @@ def git(*args, env=None):
         locali = set(subprocess.run(["git", "rev-parse", "--local-env-vars"],
                                     capture_output=True, text=True).stdout.split())
         _AMBIENTE_GIT = {k: v for k, v in os.environ.items() if k not in locali}
-    return subprocess.run(["git"] + list(args), capture_output=True, env=dict(_AMBIENTE_GIT, **env) if env else _AMBIENTE_GIT)
+    return subprocess.run(["git"] + list(args), capture_output=True, input=input,
+                          env=dict(_AMBIENTE_GIT, **env) if env else _AMBIENTE_GIT)
 
 
 def kit_root():
@@ -1487,7 +1488,10 @@ def leggi_skills(repo):
 
     `scartate` sono i path reali delle cartelle sotto una figlia che non e' una skill che le skill
     raggiungono per un link (`bersaglio_scartato`, #654): la ricerca dei residui cammina quelle, e le
-    chiede qui perche' le due ricerche non divergano.
+    chiede qui perche' le due ricerche non divergano. Non quelle che raggiunge una skill col `SKILL.md` escluso, che
+    qui non si cammina: la ricerca dei residui le aggiunge da se' per un link versionato (#789), e quella dei blocchi
+    del kit non le segue
+    (#792).
     """
     skills = os.path.join(repo, ".claude", "skills")
     dentro = os.path.realpath(skills) + os.sep
@@ -2545,6 +2549,48 @@ def main():
     indice_sparse = sparse_attiva and sparse_cone and os.fsdecode(git("-C", repo, "config", "--bool",
                                                                       "index.sparse").stdout).strip() == "true"
 
+    def _fuori_dai_pattern():
+        """#788: i markdown delle skill (stesso perimetro di `skill_escluse`) che l'indice porta SENZA bit, che il disco
+        non ha, e che i pattern della sparse checkout escludono. Ci si arriva rimettendo sul disco un file escluso, a cui
+        al refresh git toglie il bit, e togliendolo di nuovo, o con `update-index --no-skip-worktree` su un file assente.
+        Fuori da una sparse checkout un file cosi' e' una cancellazione in corso, che il prossimo `git add -A` consegna, e
+        lo strumento tace (#767); qui no: `git add -A` un path fuori dai pattern non lo prende (misurato su git 2.43, no-cone,
+        cone e indice sparse: esce 0 e non mette in staging niente), quindi l'indice continua a portare il file, e un clone
+        lo riceve come uno col bit. Se un path sia fuori dai pattern lo dice `git sparse-checkout check-rules`, che applica
+        i pattern e la modalita' di questo clone senza scrivere niente. Con la sparse checkout accesa e il file dei
+        pattern assente git non esclude niente (`git add -A` la cancellazione la consegna, e `check-rules` esce 128:
+        misurato su git 2.43), e non c'e' nessun candidato. Dove il comando non risponde per un'altra ragione (git prima
+        della 2.41 non lo conosce) non si sa, e i candidati si leggono tutti come esclusi, annotati in `pattern_incerti`:
+        la Nota lo dice «forse», con il modo di capirlo, e il suo rimedio non li reinclude, perche' non si sa se servano
+        (lenti del primo e del secondo giro: la Nota affermava che i pattern lo escludono, e il rimedio prescriveva un
+        `sparse-checkout add` che col file dei pattern assente esce 128 e in cone poteva reincludere una cartella intera).
+        Tacere su un file fuori dai pattern sarebbe un'uscita 0 senza aver guardato"""
+        if not sparse_attiva:
+            return set()
+        candidati = sorted(v for v in versionati_set
+                           if v.startswith(".claude/skills/") and v.count("/") >= 3 and e_markdown(v)
+                           and "/".join(v.split("/")[:3]) + "/SKILL.md" in versionati_set
+                           and v not in con_bit_ist and not os.path.lexists(os.path.join(repo, v)))
+        return fuori_dai_pattern(candidati)
+
+    pattern_incerti = set()
+
+    def fuori_dai_pattern(paths):
+        """#788: quelli fra `paths` che i pattern della sparse checkout di questo clone escludono, chiesti a `git
+        sparse-checkout check-rules`; tutti, se quel comando non risponde, e annotati in `pattern_incerti` (vedi
+        `_fuori_dai_pattern`). Solo con la sparse checkout attiva: senza, nessun pattern esclude niente"""
+        if not sparse_attiva or not paths:
+            return set()
+        dove = git("-C", repo, "rev-parse", "--git-path", "info/sparse-checkout")
+        if dove.returncode == 0 and not os.path.lexists(os.path.join(repo, os.fsdecode(dove.stdout).strip())):
+            return set()   # nessun pattern: git non esclude niente (vedi `_fuori_dai_pattern`)
+        r = git("-C", repo, "sparse-checkout", "check-rules", "-z", input=b"".join(os.fsencode(v) + b"\0" for v in paths))
+        if r.returncode != 0:
+            pattern_incerti.update(paths)
+            return set(paths)
+        return set(paths) - {os.fsdecode(x) for x in r.stdout.split(b"\0") if x}
+    fuori_pattern_ist = _fuori_dai_pattern()
+
     def gitignore_senza_regole(rel):
         """#763: True se `rel` e' un `.gitignore` che il disco non ha e l'indice porta col solo bit assume-unchanged. Li'
         git non applica le sue regole: un `.gitignore` tolto dal disco git lo rilegge dall'indice solo se la voce porta il
@@ -2558,8 +2604,9 @@ def main():
 
     def escluso_dalla_sparse(rel):
         """#716: True, e lo annota per la Nota della sua cartella, se `rel` sul disco non c'e' e l'indice lo
-        porta col bit skip-worktree, o assume-unchanged (#750): non e' un MANCA ma un confronto non eseguito"""
-        if rel not in con_bit_ist or os.path.lexists(os.path.join(repo, rel)):
+        porta col bit skip-worktree, o assume-unchanged (#750), o senza bit fuori dai pattern della sparse checkout, se e'
+        un markdown di skill (#788, `fuori_pattern_ist`): non e' un MANCA ma un confronto non eseguito"""
+        if (rel not in con_bit_ist and rel not in fuori_pattern_ist) or os.path.lexists(os.path.join(repo, rel)):
             return False
         if gitignore_senza_regole(rel):
             return False   # #763: lo dice il MANCA, col rimedio
@@ -2568,14 +2615,16 @@ def main():
 
     def skill_escluse(annota=True):
         """#725: i markdown delle skill (le cartelle di `.claude/skills/` il cui `SKILL.md` e' nell'indice) che
-        l'indice porta col bit skip-worktree, o assume-unchanged (#750), e il disco no, annotati per la Nota della loro
+        l'indice porta col bit skip-worktree, o assume-unchanged (#750), o senza bit fuori dai pattern della sparse
+        checkout (#788, `fuori_pattern_ist`), e il disco no, annotati per la Nota della loro
         cartella se `annota`. Ogni markdown
         di una skill puo' portare un blocco del kit (`leggi_skills`), e cercarlo nelle sole skill sul disco dava un
         MANCA BLOCCO falso: il blocco sta nel file escluso, che l'indice porta e un clone riceve"""
         # `e_markdown` e non `.md`: la ricerca sul disco legge anche `.MD` e `.markdown` (#609), e qui un blocco in un
         # file cosi', escluso, usciva 0 (rilievo di due lenti sulla #741; vale anche per la sezione 3, che riusa l'elenco)
-        # col bit assume-unchanged anche (#750): tolto dal disco, un clone lo riceve allo stesso modo
-        return [v for v in sorted(con_bit_ist) if v.startswith(".claude/skills/") and e_markdown(v)
+        # col bit assume-unchanged anche (#750): tolto dal disco, un clone lo riceve allo stesso modo; e senza bit fuori dai
+        # pattern della sparse checkout (#788), dove il prossimo `git add -A` non ne consegna la cancellazione
+        return [v for v in sorted(con_bit_ist | fuori_pattern_ist) if v.startswith(".claude/skills/") and e_markdown(v)
                 and v.count("/") >= 3 and "/".join(v.split("/")[:3]) + "/SKILL.md" in versionati_set
                 and not os.path.lexists(os.path.join(repo, v)) and (not annota or escluso_dalla_sparse(v))]
 
@@ -2583,9 +2632,10 @@ def main():
         """#741: True se lo `SKILL.md` della figlia `nome` di `.claude/skills/` l'indice lo porta col bit skip-worktree e
         il disco no. Per il disco quella cartella non e' una skill (`e_una_skill`), e la ricerca dei residui non entrava:
         un blocco vecchio in un suo markdown che il disco ha usciva 0, mentre ogni clone riceve la skill intera. Col bit
-        assume-unchanged lo stesso (#750)"""
+        assume-unchanged lo stesso (#750), e senza bit fuori dai pattern della sparse checkout (#788)"""
         v = ".claude/skills/%s/SKILL.md" % nome
-        return v in con_bit_ist and v in versionati_set and not os.path.lexists(os.path.join(repo, v))
+        return ((v in con_bit_ist or v in fuori_pattern_ist) and v in versionati_set
+                and not os.path.lexists(os.path.join(repo, v)))
 
     def markdown_delle_skill_escluse():
         """#749: i markdown che l'indice porta in una figlia di `.claude/skills/` il cui `SKILL.md` e' escluso
@@ -2628,24 +2678,28 @@ def main():
         r = git("-C", repo, "show", ":0:" + v)
         return r.stdout if r.returncode == 0 else None
 
-    def fine_della_catena(v):
+    def fine_della_catena(v, cartella=False):
         """Dove arriva `v` nell'indice, seguendo i suoi link un pezzo alla volta (#751): ("file", path) se a un file che
         l'indice porta; ("assente", path) se, attraverso cartelle che l'indice porta, a un path di questo repo che l'indice
         non porta ne' come file ne' come cartella (#764: un clone riceve un link che li' non porta a niente); (None, None)
         in ogni altro caso, che non si sa dire: un bersaglio assoluto, uno che esce dal repo, un pezzo intermedio che
         nell'indice non e' una cartella (un altro link, un repo annidato), un nome finale che non e' un nome, un repo
-        annidato, un link il cui blob git non legge, una catena piu' lunga di `MAX_LINK` o in ciclo"""
+        annidato, un link il cui blob git non legge, una catena piu' lunga di `MAX_LINK` o in ciclo. Con `cartella`,
+        ("cartella", path) se arriva a una cartella che l'indice porta (#789: dove arriva, per un clone, un link a una
+        cartella)"""
         for _ in range(MAX_LINK + 1):
             if v in gitlink_ist:
                 return None, None
             if v not in versionati_set:
-                return ("assente", v) if v not in cartelle_ist else (None, None)
+                return ("assente", v) if v not in cartelle_ist else ("cartella", v) if cartella else (None, None)
             if v not in link_ist:
                 return "file", v
             b = bersaglio_nell_indice(repo, link_ist[v])
             # l'ultimo pezzo dev'essere un nome: con `/`, `/.` o `..` in coda il bersaglio e' una cartella, e sul disco il
             # link a un file cosi' non si apre (ENOTDIR); togliere il `.` faceva leggere il file (rilievo di una lente)
-            if b is None or os.path.isabs(b) or b.split("/")[-1] in ("", ".", ".."):
+            # per una cartella no: `../ref/`, `../ref/.` e `../ref/..` sul disco si aprono, e il cammino qui sotto li
+            # risolve (gate, giro 10: un link con la barra finale non diventava una radice, e il residuo usciva 0)
+            if b is None or os.path.isabs(b) or (not cartella and b.split("/")[-1] in ("", ".", "..")):
                 return None, None
             parti = v.split("/")[:-1]   # le cartelle di `v`: nell'indice sono cartelle vere
             pezzi = [p for p in b.split("/") if p not in ("", ".")]
@@ -2718,26 +2772,48 @@ def main():
             # il checkout lo toccano (lente del secondo giro della #771)
             passi = [("`git update-index --no-assume-unchanged -- %s`", assunti, "togli il bit assume-unchanged")] if assunti else []
             fuori = [p for p in paths if not sparse_attiva or p not in skip_ist]
-            lo = "lo" if len(skip) == 1 else "li"
-            reincludi = ("reincludi%s nella sparse checkout%s, o, se il bit skip-worktree e' messo a mano, toglilo e rimetti%s"
-                         " sul disco" % (lo, " (quelli che portano il bit skip-worktree)" if fuori else "", lo))
+            # #788: un file senza il bit skip-worktree che i pattern escludono si reinclude nella sparse checkout, come uno
+            # col bit, e poi lo rimette `checkout --`. Due ragioni misurate su git 2.43. Col solo `checkout --` il file torna
+            # sul disco ma resta fuori dai pattern: chi poi corregge il residuo fa `git add -A`, che non lo prende, e lo
+            # strumento, che legge il disco, esce 0 con il blocco ancora nell'indice (lente del primo giro). E accanto a un
+            # file skip-worktree `sparse-checkout add` riapplica i pattern e a quel file rimette il bit: il `checkout --` di
+            # dopo usciva 1 («did not match any file(s) known to git»). Cosi' anche un file assume-unchanged fuori dai
+            # pattern (#750), dove valevano gia' tutte e due
+            # Quelli che `check-rules` dice fuori. Dove non risponde non si sa se servano: un file assume-unchanged
+            # come `.claude/settings.json` in cone faceva reincludere tutta `.claude` (lenti del secondo giro), e resta
+            # fuori. Un file incerto dentro una skill invece si reinclude se c'e' un file skip-worktree da reincludere, il
+            # cui `sparse-checkout add` rimetterebbe il bit anche a lui, se e' fuori, e il checkout uscirebbe 1 (gate,
+            # giri 5 e 6: senza bit e assume-unchanged): la sua cartella sta dentro la skill, e reincluderlo se non
+            # serviva costa al piu' quella
+            senza_bit_fuori = sorted(p for p in (fuori_dai_pattern([p for p in fuori if p in assunti_ist
+                                                                      or p in fuori_pattern_ist])
+                                                 if sparse_attiva else ())
+                                     if p not in pattern_incerti
+                                     or (skip and p.startswith(".claude/skills/") and p.count("/") >= 3))
+            reinclusi = (skip if sparse_attiva else []) + senza_bit_fuori
+            lo, lo_skip = ("lo" if len(reinclusi) == 1 else "li"), ("lo" if len(skip) == 1 else "li")
+            forse = " forse" if pattern_incerti & set(senza_bit_fuori) else ""
+            reincludi = "reincludi%s nella sparse checkout%s%s" % (
+                lo, " (quelli che portano il bit skip-worktree, e quelli che i pattern%s escludono senza)" % forse
+                if skip and senza_bit_fuori else " (quelli che portano il bit skip-worktree)" if skip and fuori else "",
+                ", o, se il bit skip-worktree e' messo a mano, toglilo e rimetti%s sul disco" % lo_skip if skip else "")
             if skip and not sparse_attiva:
                 passi.append(("`git update-index --no-skip-worktree -- %s`", skip, "togli il bit skip-worktree"))
-            elif skip and sparse_cone:
-                cartelle = sorted({os.path.dirname(p) or "." for p in skip})
+            elif reinclusi and sparse_cone:
+                cartelle = sorted({os.path.dirname(p) or "." for p in reinclusi})
                 cartelle = [c for c in cartelle if not any(c.startswith(d + "/") for d in cartelle)]
                 # #760: in cone una cartella col nome che porta `*?[]` git la rifiuta come pattern («specify
                 # directories rather than patterns», uscita 128) se non con `--skip-checks`, che la scrive protetta
                 # e reinclude lei sola; una barra rovescia la accetta anche senza (misurati su git 2.43)
                 passi.append(("`git sparse-checkout add %s%%s`" % (
                     "--skip-checks " if any(re.search(r"[*?\[\]]", c) for c in cartelle) else ""), cartelle, reincludi))
-            elif skip:
+            elif reinclusi:
                 # in no-cone un path e' un pattern: `\ [ * ?` si proteggono, o un nome che li porta non corrisponde
                 # a se stesso e il file resta escluso (gate, giro 15; misurato su git 2.43)
-                passi.append(("`git sparse-checkout add %s`", ["/" + re.sub(r"([\\\[*?])", r"\\\1", p) for p in skip],
-                              reincludi))
+                passi.append(("`git sparse-checkout add %s`", ["/" + re.sub(r"([\\\[*?])", r"\\\1", p)
+                                                                for p in sorted(reinclusi)], reincludi))
             # sul disco li rimette `checkout --`: tutti senza sparse checkout, coi bit gia' tolti; con la sparse checkout
-            # quelli che non porta il bit skip-worktree, che `sparse-checkout add` non tocca
+            # quelli che non porta il bit skip-worktree, che `sparse-checkout add` non rimette sul disco (`senza_bit_fuori`)
             if fuori:
                 passi.append(("`git %scheckout -- %%s`" % letterale(fuori), fuori,
                               "rimetti%s sul disco con un checkout" % ("lo" if len(fuori) == 1 else "li")
@@ -2751,6 +2827,14 @@ def main():
                              else "l'indice di questo clone marca skip-worktree")
             if assunti:
                 causa.append("l'indice di questo clone marca assume-unchanged")
+            if [p for p in paths if p in fuori_pattern_ist and p not in pattern_incerti]:
+                causa.append("i pattern della sparse checkout di questo clone escludono senza il bit skip-worktree")
+            if [p for p in paths if p in fuori_pattern_ist and p in pattern_incerti]:
+                # #788: dove `check-rules` non risponde non si sa, e la riga lo dice (lenti del primo giro: affermava che i
+                # pattern lo escludono, e su una cancellazione legittima dentro i pattern era falso)
+                causa.append("i pattern della sparse checkout di questo clone forse escludono senza il bit skip-worktree,"
+                             " perche' git non ha saputo dire quali file escludono: se git add -A non ne prende una"
+                             " modifica o la cancellazione, li escludono, e va reincluso nella sparse checkout")
             uno = len(paths) == 1
             print("Nota: %s %s da confrontare che %s (%s): l'indice %s porta, quindi un clone %s"
                   " riceve, ma qui sul disco non %s e non %s confrontat%s. Per %s: %s."
@@ -3219,10 +3303,22 @@ def main():
             url_passo = manca_url(gm)
             if solo_url:
                 # rimesso da HEAD intero, con l'url, l'indice torna uguale all'ultimo commit: un `git commit` dopo usciva 1
-                # («nothing to commit»), e la riga lo prescriveva (giro 6 del gate)
-                return prima + gm + url_passo + ("committa" if url_passo or not da_head_intero else
-                                                 "non resta niente da committare: l'indice torna come l'ultimo commit, che"
-                                                 " porta l'url")
+                # («nothing to commit»), e la riga lo prescriveva (giro 6 del gate). Ma col repo annidato in conflitto
+                # l'indice non torna come l'ultimo commit: un conflitto viene da un merge, un rebase o un cherry-pick, che
+                # portano anche il resto dei loro cambiamenti, e si conclude l'operazione, qualunque commit si tenga
+                # (#790; lente del primo giro: con un merge vero e il commit di HEAD tenuto, `git status` diceva «you are
+                # still merging» e c'era in staging un file dell'altro ramo)
+                # E lo stesso dove la coda era «committa» (l'url da aggiungere, o `.gitmodules` non rimesso intero da
+                # HEAD). Quale operazione sia in corso, e come si conclude, non si prevede: un conflitto viene anche da
+                # uno stash, dove non c'e' niente da concludere, e un cherry-pick rimasto vuoto non si conclude col
+                # --continue. Lo dice `git status` (gate, giro 1; lenti del secondo giro)
+                committa = url_passo or not da_head_intero
+                if rel in non_risolti_ist:
+                    return prima + gm + url_passo + (
+                        "se git status dice che un'operazione e' in corso (un merge, un rebase, un cherry-pick), concludila"
+                        " come dice git status; se no, committa cio' che resta in staging, se resta qualcosa")
+                return prima + gm + url_passo + ("committa" if committa else "non resta niente da committare: l'indice"
+                                                 " torna come l'ultimo commit, che porta l'url")
             return prima + gm + url_passo + "rimettilo con `git %ssubmodule update --init --checkout -- %s`" % (
                 letterale([rel]), shlex.quote(rel))
         return prima + ("rimetti al suo posto il repo annidato (`git checkout` ne ricrea solo la cartella, vuota,"
@@ -4239,6 +4335,18 @@ def main():
         dentro = os.path.realpath(skills_dir) + os.sep
         nel_repo = os.path.realpath(repo) + os.sep
         escluse_qui = set()
+        # #789: i path reali delle cartelle sotto una figlia che non e' una skill che una skill col `SKILL.md` escluso
+        # raggiunge per un link, e che nessun'altra radice cammina: radici aggiunte durante la camminata
+        radici_da_escluse = []
+
+        def da_una_esclusa(base):
+            """#789: True se `base` sta in una skill col `SKILL.md` escluso (`escluse_qui`) o in una cartella che una di
+            quelle raggiunge per un link (`radici_da_escluse`)"""
+            pezzi = os.path.relpath(base, skills_dir).split(os.sep)
+            if pezzi[0] not in (os.curdir, os.pardir) and pezzi[0] in escluse_qui:
+                return True
+            reale = os.path.realpath(base) + os.sep
+            return any(reale.startswith(os.path.join(k, "")) for k in radici_da_escluse)
 
         def ricevuto_da_un_clone(base, path):
             """#764: False se `path` sta in una skill il cui `SKILL.md` e' escluso (`skill_md_esclusa`) e nessun clone lo
@@ -4249,9 +4357,9 @@ def main():
             file che non fa danno. Il resto si legge dal disco, come in ogni altra skill: le righe e il rimedio della riga
             sono quelli del file che si corregge (lente sul #764: letto dall'indice, il numero di riga e il rimedio non
             tornavano col disco). Un bersaglio fuori dal repo si legge come prima: un clone con la stessa disposizione lo
-            raggiunge"""
-            pezzi = os.path.relpath(base, skills_dir).split(os.sep)
-            if pezzi[0] in (os.curdir, os.pardir) or pezzi[0] not in escluse_qui:
+            raggiunge. Lo stesso in una cartella che una di quelle skill raggiunge per un link (#789, `da_una_esclusa`): un
+            clone la riceve con la skill, e qui non la carica nessuno"""
+            if not da_una_esclusa(base):
                 return True
             # #769: una skill caricata che raggiunge la cartella per un link la carica, e la ragione del salto, che qui la
             # skill non si carichi, li' e' falsa: l'appunto perdeva la riga RESIDUO che la stessa cartella, fuori da una
@@ -4282,7 +4390,8 @@ def main():
                         and (sul_disco == assente or sul_disco.startswith(assente + "/")))
         # #654: le radici della camminata sono `.claude/skills/` e le cartelle sotto una figlia che
         # non e' una skill che le skill raggiungono per un link: le stesse che segue la ricerca dei
-        # blocchi del kit, chieste a lei perche' le due ricerche non divergano. Una radice dentro
+        # blocchi del kit, chieste a lei perche' le due ricerche non divergano; piu' quelle che raggiunge una skill col
+        # `SKILL.md` escluso, che `leggi_skills` non cammina, aggiunte durante la camminata (#789). Una radice dentro
         # un'altra si toglie: `os.walk` la visita gia', e un residuo usciva due volte sotto due nomi
         # (rilievi del secondo giro). Si confrontano sul path reale e si camminano attraverso il path
         # delle skill dell'istanza: sul path reale, con `.claude/skills` collegata fuori dal repo o
@@ -4301,8 +4410,14 @@ def main():
                     continue
                 radici.append(os.path.join(skills_dir, os.path.relpath(r, dentro[:-1])))
         for radice in radici:
+            aggiunta = radice != skills_dir and os.path.realpath(radice) in radici_da_escluse
             for base, dirs, files in os.walk(radice, onerror=illeggibili.append):
                 dirs.sort()
+                if aggiunta:
+                    # #789: una radice aggiunta puo' contenere una radice che c'era gia' (un link a tutta la cartella,
+                    # quando una skill sul disco ne raggiunge una sottocartella): la cammina quella, e qui il residuo
+                    # usciva due volte
+                    dirs[:] = [d for d in dirs if os.path.realpath(os.path.join(base, d)) not in reali + radici_da_escluse]
                 radice_skills = base == skills_dir
                 if radice_skills:
                     # #654: la stessa definizione della ricerca dei blocchi del kit. Un blocco in una
@@ -4313,7 +4428,7 @@ def main():
                     # cartella, messa dentro le skill, esce 0. Un link il cui `SKILL.md` non si
                     # raggiunge (None) resta, e lo dice `link_chiuso`. E resta una skill il cui
                     # `SKILL.md` l'indice porta col bit skip-worktree, o assume-unchanged, e il disco no (#741,
-                    # #750): qui Claude
+                    # #750), o senza bit fuori dai pattern della sparse checkout (#788): qui Claude
                     # Code non la carica, ma ogni clone la riceve, e i suoi markdown con lei. Li' pero' conta solo cio'
                     # che un clone riceve: un appunto mai committato, o il bersaglio non versionato di un link versionato,
                     # uscivano RESIDUO, e nessun clone li riceve (#764, `ricevuto_da_un_clone`), salvo in una cartella che
@@ -4330,7 +4445,28 @@ def main():
                     if not os.path.islink(os.path.join(base, d)):
                         continue
                     if bersaglio.startswith(dentro):
-                        continue   # lo cammina questa ricerca, o e' una radice qui sopra (#654)
+                        # #789: salvo una cartella sotto una figlia che non e' una skill, raggiunta da una skill col
+                        # `SKILL.md` escluso: `leggi_skills` cammina le sole skill sul disco, quindi non era una radice, e
+                        # un residuo li' non lo leggeva nessuno, mentre un clone riceve la skill e il link. Diventa una
+                        # radice, se non sta gia' sotto una; e non se la figlia e' una skill esclusa, che cammina la prima
+                        # radice (la condizione della #769). Da una skill sul disco il bersaglio e' gia' fra le radici di
+                        # `leggi_skills`, quindi qui ci si arriva solo da una skill esclusa o da una radice aggiunta. E
+                        # solo per un link che l'indice porta come link, e se la sua catena nell'indice arriva alla stessa
+                        # cartella a cui arriva sul disco: qui la skill esclusa non la carica nessuno, e un clone riceve i
+                        # link che git versiona (lente del primo giro: un link non versionato faceva uscire RESIDUO un file
+                        # che nessuno carica, il contrario della #764; gate, giri 4 e 9: un link cambiato sul disco, anche
+                        # piu' avanti nella catena, portava la radice dove il clone non arriva)
+                        prima = os.path.relpath(bersaglio[:-1], dentro[:-1]).split(os.sep)[0]
+                        voce = os.path.relpath(os.path.join(base, d), repo).replace(os.sep, "/")
+                        esito, fine = fine_della_catena(voce, cartella=True) if voce in link_ist else (None, None)
+                        if (esito == "cartella" and bersaglio[:-1] == os.path.join(nel_repo, *fine.split("/"))
+                                and bersaglio_scartato(skills_dir, os.path.join(base, d))
+                                and not skill_md_esclusa(prima)
+                                and not any(bersaglio.startswith(os.path.join(k, ""))
+                                            for k in reali + radici_da_escluse)):
+                            radici_da_escluse.append(bersaglio[:-1])
+                            radici.append(os.path.join(skills_dir, os.path.relpath(bersaglio[:-1], dentro[:-1])))
+                        continue   # lo cammina questa ricerca, o e' una radice qui sopra (#654), o un clone non lo riceve (#789)
                     e = link_chiuso(os.path.join(base, d))
                     if e is not None:
                         link_chiusi.append((os.path.join(base, d), e))

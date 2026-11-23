@@ -14,6 +14,40 @@ come si verifica di essere arrivati.
 **Questo file parte dal primo rilascio di questo repository**, e non è una perdita: quello che è
 successo prima è già dentro i file che hai in mano. Le versioni sono quelle di `.kb-kit-source`,
 non le date di lavorazione del kit.
+## 2026-11-22 (centosessantottesimo giro: `template-check`, i residui delle skill escluse fuori dai pattern della sparse checkout e dietro un link, e la coda del rimedio col repo annidato in conflitto)
+### Che cosa dice `template-check` di un file di skill escluso dai pattern senza bit, di una cartella raggiunta da una skill esclusa per un link, e del repo annidato in conflitto
+
+**ISTANZE (manuale)**: non c'è niente da ricopiare, cambia che cosa lo strumento dice.
+
+- **Un markdown di una skill tolto dal disco, che l'indice porta senza il bit skip-worktree e che i pattern della sparse
+  checkout escludono** (ci si arriva rimettendo sul disco un file escluso e togliendolo di nuovo): usciva 0, e il
+  prossimo `git add -A` non ne mette in staging la cancellazione, quindi ogni clone riceveva il blocco vecchio. Adesso il
+  file si legge dall'indice come uno escluso, e se porta un blocco che il kit non porta più esce la `Nota` sui file da
+  confrontare, col rimedio che lo reinclude nella sparse checkout e lo rimette sul disco; al giro dopo esce `RESIDUO`, e
+  la correzione arriva al commit. Vale nella skill esclusa e in quella caricata, e per lo `SKILL.md`: una skill il cui
+  `SKILL.md` è in questo stato si legge come esclusa, e un blocco vecchio in un suo markdown sul disco esce `RESIDUO`.
+  Dove git dice che il file sta dentro i pattern, senza sparse checkout, o con la sparse checkout accesa e il file dei
+  pattern mancante (lì git non esclude niente), la cancellazione tace come prima. Dove git non sa dirlo (prima della
+  2.41) la `Nota` esce lo stesso e dice «forse», con il modo di capirlo: se `git add -A` non prende né una modifica né
+  la cancellazione di quel file, i pattern lo escludono, e va reincluso nella sparse checkout; lì il rimedio lo rimette
+  sul disco e non lo reinclude, perché non sa se serva, salvo accanto a un file skip-worktree da reincludere, che gli
+  rimetterebbe il bit.
+- **Il rimedio della stessa `Nota` per i file senza il bit skip-worktree che git dice esclusi dai pattern, compresi
+  quelli assume-unchanged**: li rimetteva sul disco col solo `git checkout --`. Accanto a un file skip-worktree quel checkout
+  usciva 1, perché reincludere l'altro riapplica i pattern e a questi rimette il bit; da soli tornavano sul disco fuori
+  dai pattern, e la correzione del blocco il prossimo `git add -A` non la prendeva, mentre lo strumento, che legge il
+  disco, usciva 0. Adesso il rimedio li reinclude con `git sparse-checkout add` e poi li rimette col checkout.
+- **Una skill col `SKILL.md` escluso che porta un link versionato a una cartella dentro `.claude/skills/` che non è una
+  skill**: un blocco vecchio in un file versionato lì usciva 0, mentre ogni clone riceve la skill e il link. Adesso esce
+  `RESIDUO`, una volta, come quando quella cartella sta in un'altra skill esclusa. Un appunto non versionato lì continua
+  a tacere, e così un file dietro un link che git non versiona, o che sul disco, anche più avanti in una catena di
+  link, porta altrove che nell'indice: qui non li carica nessuno, e nessun clone li riceve.
+- **Un repo annidato in conflitto nell'indice, senza l'url nel `.gitmodules` dell'indice**: la riga chiudeva con «non
+  resta niente da committare», o con «committa», e nessuna delle due vale sempre: dopo un merge resta da concluderlo,
+  anche tenendo il commit dell'ultimo commit, dopo un rebase o un cherry-pick si conclude in un altro modo, e dopo uno
+  stash può non restare niente. Adesso dice di guardare `git status`: se un'operazione è in corso, la si conclude come
+  dice lui; se no, si committa ciò che resta in staging, se resta qualcosa.
+
 ## 2026-11-22 (centosessantasettesimo giro: `template-check`, i nomi dell'istanza nelle frasi dei rimedi e le skill escluse raggiunte per un link)
 ### Che cosa dicono i rimedi di `template-check` con un nome dell'istanza che porta un a capo, e una cartella di una skill esclusa che un'altra skill carica per un link
 
