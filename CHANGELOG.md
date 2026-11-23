@@ -14,6 +14,42 @@ come si verifica di essere arrivati.
 **Questo file parte dal primo rilascio di questo repository**, e non è una perdita: quello che è
 successo prima è già dentro i file che hai in mano. Le versioni sono quelle di `.kb-kit-source`,
 non le date di lavorazione del kit.
+## 2026-11-23 (centosettantunesimo giro: `template-check`, le `Nota` sui link a cartelle le decide l'indice)
+### Che cosa dice `template-check` di un link di skill che il disco mostra diverso dall'indice
+
+**ISTANZE (manuale)**: non c'è niente da ricopiare, cambia che cosa lo strumento dice.
+
+- **Un link di skill che nell'indice porta dentro `.claude/skills/` (anche alla loro radice), a un file, o a un path
+  che l'indice non porta, e che sul disco è cambiato verso una cartella**: verso una cartella fuori dal repo usciva la
+  `Nota` che non conta, col rimedio di lanciare lo strumento sull'altro repo; verso una cartella del repo fuori dalle
+  skill quella che conta, con uscita 3. Un clone riceve il link dell'indice, e lì non c'è niente da segnalare: adesso
+  nessuna delle due esce, con la skill caricata o esclusa. La voce del giro precedente diceva che questo rovescio
+  riceveva ancora la `Nota` del disco: non è più vero.
+- **Un link di skill verso una cartella del repo che git non versiona** (ignorata, o soltanto non tracciata), che il
+  disco ha: usciva la `Nota` che conta, «lì non li cerca nessuno», mentre un clone riceve un link che non porta a
+  niente. Adesso non esce, come già quando il link non è sul disco. Il `MANCA` sul markdown che il link raggiunge,
+  quando c'è, resta.
+- **Una skill che è essa stessa un link a una cartella del repo fuori da `.claude/skills/`**, con uno `SKILL.md` che un
+  clone riceve: col link sul disco la `Nota` che conta usciva già; col link fuori dal disco (il bit skip-worktree o
+  assume-unchanged, o fuori dai pattern della sparse checkout) usciva 0. Adesso esce anche lì, e col link cambiato sul
+  disco o con una cartella al suo posto. Tace, come deve, se il link è tolto senza bit (una cancellazione che il
+  prossimo `git add -A` consegna), e se la cartella non ha uno `SKILL.md` che un clone riceve. La voce del giro
+  precedente dava questo stato fra quelli che restavano fuori: non è più vero.
+- **Il rovescio, per una skill che è essa stessa un link**: se nell'indice porta dentro `.claude/skills/` (l'alias di
+  un'altra skill), a un file, a un path che l'indice non porta, o a una cartella senza uno `SKILL.md` che un clone
+  riceve, e sul disco è cambiata verso una cartella, le `Nota` che il disco le dava non escono più, come per i link
+  dentro una skill.
+- Resta al disco la `Nota` sul link il cui bersaglio non si raggiunge, che dice che cosa qui non si è letto. Resta
+  fuori, come prima, un link il cui percorso nell'indice lo strumento non sa dire (un bersaglio assoluto, uno che esce
+  dal repo, uno che attraversa un altro link come pezzo intermedio del percorso, o entra in un repo annidato), e una
+  skill che è un link il cui `SKILL.md` è a sua volta un link così: lì le `Nota` le decide il disco. E, come prima,
+  quando sul disco non c'è nessuna skill la ricerca dei residui non parte, e nessuna di queste `Nota` esce.
+- Due limiti noti, che valgono anche per le skill dentro `.claude/skills/` e restano da chiudere: uno `SKILL.md` che è
+  un link a un file che il disco non ha non si segue fino in fondo, quindi lo strumento può tacere su una skill che un
+  clone riceve (il file tolto col bit) o parlare di una che dopo il commit non c'è (lo `SKILL.md` escluso e il file
+  tolto senza bit); e durante un merge non risolto un link in conflitto si legge nella versione del ramo che si sta
+  unendo, non in quella del disco.
+
 ## 2026-11-23 (centosettantesimo giro: `template-check`, la `Nota` sul link di una skill verso una cartella del repo fuori dalle skill)
 ### Che cosa dice `template-check` del link di una skill verso una cartella del repo fuori da `.claude/skills/`, quando il disco non lo mostra come nell'indice
 
