@@ -14,6 +14,45 @@ come si verifica di essere arrivati.
 **Questo file parte dal primo rilascio di questo repository**, e non è una perdita: quello che è
 successo prima è già dentro i file che hai in mano. Le versioni sono quelle di `.kb-kit-source`,
 non le date di lavorazione del kit.
+## 2026-11-23 (centosessantanovesimo giro: `template-check`, le cartelle che una skill raggiunge per un link, chieste all'indice)
+### Che cosa dice `template-check` di una cartella che una skill raggiunge per un link, quando la skill, il link o il file non sono sul disco
+
+**ISTANZE (manuale)**: non c'è niente da ricopiare, cambia che cosa lo strumento dice.
+
+- **Una skill che porta un link versionato a una cartella dentro `.claude/skills/` che non è una skill, con il link fuori
+  dal disco** (una sparse checkout che esclude la skill o il solo link, o il bit skip-worktree o assume-unchanged messo a
+  mano): un blocco vecchio in un file versionato lì usciva 0, mentre ogni clone riceve la skill, il link e il file.
+  Adesso esce `RESIDUO`, una volta, come con tutto sul disco. Così anche quando il link sul disco porta altrove che
+  nell'indice (conta la cartella dell'indice, che è quella che un clone riceve), e quando ci si arriva per una catena di
+  link, anche passando per una cartella del repo fuori da `.claude/skills/`. Resta fuori un link il cui percorso passa
+  per un altro link come pezzo intermedio (un link che punta dentro `ponte`, con `ponte` a sua volta un link): lì lo strumento continua a tacere. Un appunto non versionato lì continua a tacere, salvo
+  dove una skill caricata arriva alla stessa cartella. Tace anche una cancellazione in corso, che il prossimo `git add
+  -A` consegna: un link tolto dal disco senza bit, a qualunque passo della catena, o lo `SKILL.md` della skill tolto
+  così; e una cartella il cui `SKILL.md` è un link rotto o una cartella non è una skill, come per il resto dello
+  strumento. E dove git non sa dire se i pattern della sparse checkout escludano il link (prima della 2.41) il link non si
+  segue, come prima, perché non si sa se un clone lo riceva.
+- **Lo stesso link fuori dal disco, o che sul disco porta dentro `.claude/skills/`, verso una cartella del repo fuori da
+  `.claude/skills/` che l'indice porta**: usciva 0. Adesso esce la `Nota` che lo stesso link ha sul disco, che conta:
+  lì i blocchi residui non li cerca nessuno. Restano senza, come prima, un link verso una cartella che contiene
+  `.claude/skills/` (`.claude` stessa, o la radice del repo) e uno che sul disco porta fuori dal repo o a niente.
+- **Un markdown escluso dal disco in una cartella che una skill raggiunge per un link** (bit skip-worktree o
+  assume-unchanged, o fuori dai pattern della sparse checkout, col bit o senza): un blocco vecchio lì usciva 0. Adesso il
+  file si legge dall'indice e, se porta un blocco che il kit non porta più, esce la `Nota` sui file da confrontare, col
+  rimedio che lo rimette sul disco, come per un markdown escluso di una skill; vale con la skill caricata, esclusa, o col
+  link fuori dal disco. In una cartella fuori da `.claude/skills/` no: lì la ricerca dei residui non cerca nemmeno i file
+  che il disco ha, e lo dice la `Nota` sul link.
+- **I blocchi del kit spostati in una cartella che una skill raggiunge per un link, con la skill esclusa, il link fuori
+  dal disco o che sul disco porta altrove**, anche in una cartella del repo fuori da `.claude/skills/`: uscivano `MANCA
+  BLOCCO`, uscita 1, col rimedio di ricopiarli, mentre ogni clone li riceve. Adesso si leggono dall'indice e tacciono,
+  salvo dietro un percorso che passa per un altro link come pezzo intermedio, come sopra. Dove
+  una skill caricata arriva alla stessa cartella sul disco vale il disco, come prima; un file escluso lì che porta un
+  blocco del kit riceve la `Nota` sui file da confrontare, come in una skill. Un file che dall'indice non si legge (un
+  link a un file fuori dal repo, un conflitto) si legge dal disco; se non si legge nemmeno lì e un blocco del kit non si
+  trova altrove, una `Nota` lo nomina, e conta, e quel blocco non esce `MANCA BLOCCO`, perché può stare lì. Un link rotto o in ciclo è un'assenza, la stessa su
+  ogni clone, e lì il blocco esce `MANCA BLOCCO` come prima; così un link che nell'indice non porta a niente, anche se
+  sul disco lo risolve un file che git non versiona. Uno cifrato con git-crypt su un clone senza la chiave
+  lo nomina invece la `Nota` sui file cifrati, che non conta, come ogni altro file cifrato.
+
 ## 2026-11-22 (centosessantottesimo giro: `template-check`, i residui delle skill escluse fuori dai pattern della sparse checkout e dietro un link, e la coda del rimedio col repo annidato in conflitto)
 ### Che cosa dice `template-check` di un file di skill escluso dai pattern senza bit, di una cartella raggiunta da una skill esclusa per un link, e del repo annidato in conflitto
 
