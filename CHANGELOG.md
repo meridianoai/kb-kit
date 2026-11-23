@@ -14,6 +14,54 @@ come si verifica di essere arrivati.
 **Questo file parte dal primo rilascio di questo repository**, e non è una perdita: quello che è
 successo prima è già dentro i file che hai in mano. Le versioni sono quelle di `.kb-kit-source`,
 non le date di lavorazione del kit.
+## 2026-11-23 (centosettantaquattresimo giro: `template-check`, una skill che il disco carica e nessun clone riceve, e i link a cartelle sulla catena dello `SKILL.md`)
+### Che cosa dice `template-check` di una skill che il disco carica e nessun clone riceve, e di una catena che passa per un link a una cartella
+
+**ISTANZE (manuale)**: non c'è niente da ricopiare, cambia che cosa lo strumento dice.
+
+- **Su un git che non risponde a `git sparse-checkout check-rules`** (prima della 2.41: il git di Apple alla 2.39 è fra
+  questi), con la sparse checkout accesa: una skill dentro `.claude/skills/` il cui `SKILL.md`, escluso dal disco, è
+  un link la cui catena passa per un altro link tolto senza bit usciva 0 senza nessuna riga dal giro precedente, anche dove quel link sta fuori dai pattern e il
+  prossimo `git add -A` non ne consegna la cancellazione, cioè dove un clone riceve la skill. Lì lo strumento non sa
+  dire se il link sia dentro o fuori dai pattern, e adesso torna a dire come prima di quel giro: conta la skill
+  ricevuta, e un blocco residuo esce `RESIDUO`, anche se il link stesse dentro i pattern. Con un git che risponde, dice
+  come nel giro precedente, salvo un link a una cartella sulla catena (detto sotto). Resta fuori una skill che è essa stessa un link a una cartella: lì, sullo stesso git, lo
+  stesso stato esce 0, come prima di quel giro.
+- **Una skill dentro `.claude/skills/` che il disco carica e nessun clone riceve**: lo `SKILL.md` sul disco è un file,
+  ma git lo porta col bit skip-worktree o assume-unchanged, o fuori dai pattern della sparse checkout, come un link la
+  cui catena nessun clone apre come file (un file in fondo tolto senza bit, un link che porta a un path che git non
+  porta, tolto senza bit o in ciclo); oppure lo `SKILL.md` è com'è in git e un link della sua catena, anche un link a
+  una cartella, porta il bit, o è fuori dai pattern, ed è diverso sul disco. Il prossimo `git add -A` non consegna il disco, e su ogni clone lo
+  `SKILL.md` non si apre. Lo strumento la contava skill, e un blocco residuo nei suoi markdown usciva `RESIDUO`, mentre
+  la stessa skill raggiunta per un link taceva. Adesso vale come una cartella che non è una skill: i suoi residui non si
+  cercano, e se era una skill del template i blocchi del kit che portava escono `MANCA BLOCCO`, perché nessun clone li
+  carica. Il `MANCA` che dice di versionare il file a cui lo `SKILL.md` arriva, quando git non lo versiona, esce come
+  prima. Una sua cartella che un'altra skill raggiunge per un link, versionato o no, resta cercata. Dove il prossimo
+  `git add -A` consegna il disco (lo `SKILL.md`, o il link, senza bit e cambiato, o un file in fondo che git non
+  versiona né ignora e che c'è, o che sta in una cartella che il disco non apre), decide il disco, come prima. Resta fuori una skill così a cui si arriva per un altro nome (una
+  skill che è un link a lei, o un link di un'altra skill verso di lei) o con `.claude/skills` stessa collegata: lì
+  vale come prima.
+- **Uno `SKILL.md` escluso dal disco la cui catena passa per un link a una cartella** (`SKILL.md -> d/F.md`, con `d`
+  un link): lo strumento adesso segue anche quel link, come gli altri della catena. Se è tolto senza bit (con un git
+  che risponde a `check-rules`; senza, vale il primo punto), in ciclo, o porta a un path che git non porta, nessun clone carica la skill, e un blocco residuo non esce più `RESIDUO`; se porta
+  a una cartella, la catena continua lì, e dove prima tacevano escono il `RESIDUO` di una skill che un clone riceve, o
+  la `Nota` sul link a una cartella del repo fuori dalle skill, o quella sul link il cui bersaglio non si raggiunge;
+  quest'ultima anche dove prima usciva `RESIDUO` perché il link a cartella sta in una cartella chiusa. Se
+  quel link, o un link della sua catena, è cambiato sul disco senza bit, dove il disco porti la catena non lo dice, e
+  vale la regola di prima; se porta a un file invece che a una cartella, anche. Una catena che arriva a un path
+  che git non porta, se un suo link è cambiato sul disco senza bit verso un file che c'è, la riceve un clone: il
+  prossimo `git add -A` consegna quel link.
+- **Una skill chiusa per i permessi con un suo markdown col bit**, o una sua sottocartella chiusa, o una cartella
+  chiusa che una skill raggiunge per un link, col markdown col bit: usciva anche una seconda `Nota`, che contava di nuovo la stessa causa e diceva che il
+  file sul disco non c'è. Adesso esce la sola `Nota` sulla cartella che non si apre.
+- **Correzione alla voce del giro precedente**. Diceva che dopo il prossimo `git add -A` una catena
+  che passa per un link tolto senza bit non porta a niente: su un git che non risponde a `check-rules` non si sa, come
+  detto sopra. E diceva che passa dal `RESIDUO` alla `Nota` sul link il cui bersaglio non si raggiunge solo la skill
+  la cui catena passa per un link senza bit in una cartella chiusa: vale per **qualunque** pezzo della catena che il
+  disco non raggiunge, anche il file in fondo. Finché quella `Nota` esce, i blocchi del kit non si dicono `MANCA BLOCCO`
+  in nessuna skill, nemmeno in un'altra: un `MANCA BLOCCO` vero di un'altra skill compare quando la cartella torna
+  raggiungibile.
+
 ## 2026-11-23 (centosettantatreesimo giro: `template-check`, i bordi della regola «un clone riceve questa skill»)
 ### Che cosa dice `template-check` di una skill la cui catena si interrompe, gira in tondo o passa per una cartella chiusa
 
