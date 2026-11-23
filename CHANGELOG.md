@@ -14,6 +14,46 @@ come si verifica di essere arrivati.
 **Questo file parte dal primo rilascio di questo repository**, e non è una perdita: quello che è
 successo prima è già dentro i file che hai in mano. Le versioni sono quelle di `.kb-kit-source`,
 non le date di lavorazione del kit.
+## 2026-11-23 (centosettantasettesimo giro: `template-check`, una cartella chiusa che nessuno nominava, e un link a cartella in mezzo al path)
+### Che cosa dice `template-check` di una cartella chiusa dietro una skill, e di un link a una cartella in mezzo al path
+
+**ISTANZE (manuale)**: non c'è niente da ricopiare, cambia che cosa lo strumento dice.
+
+- **Una skill che il disco carica e nessun clone riceve** (a decidere è l'indice di git, e lì la sua catena non porta
+  a niente), con un link a una cartella dentro la quale una sottocartella non si apre: lo strumento usciva 0 senza
+  nessuna riga, mentre lì non aveva guardato se i markdown della skill arrivano ai clone. Adesso esce una `Nota` su
+  quella cartella, che conta (uscita 3). Lo stesso se a non aprirsi è la cartella stessa a cui porta il link, o una
+  cartella sopra di lei, o se ci si arriva per un'altra skill che è un link alla prima. Una cartella che legge anche
+  una skill ricevuta ha la `Nota` di quella, una volta sola. Una cartella chiusa direttamente nella skill ha la sua `Nota`
+  di prima, una volta sola.
+- **Una skill il cui `SKILL.md` sul disco è il link che git porta, e lì non porta a niente**, mentre in git la sua
+  catena arriva a un file in una cartella che il disco non apre: il prossimo `git add -A` può consegnare quel file, e un
+  clone caricare la skill. Lo strumento usciva 0 senza righe. Adesso esce la `Nota` sul link il cui bersaglio non si
+  raggiunge, che conta, come quando lo `SKILL.md` porta il bit ed è tolto dal disco. Se quel file `git add -A` non lo
+  prenderebbe comunque, perché git lo ignora, o perché lui o un link a una cartella sulla strada per arrivarci sta fuori
+  dai pattern della sparse checkout o è ignorato, la skill non è ricevuta, e lo strumento tace, su ogni git per ciò che
+  git ignora. Questo vale anche con lo `SKILL.md` col bit tolto dal disco, dove prima uscivano una `Nota` o un
+  `RESIDUO` su una skill che nessun clone carica: la voce del giro precedente, «uno in una cartella che non si apre non
+  si sa», vale solo per un file che il prossimo `git add -A` prenderebbe.
+- **Una skill che è un link la cui catena passa per un altro link a una cartella in mezzo al path** (per esempio
+  `.claude/skills/g -> ../../lg/g`, con `lg` un link), quando `lg` è tolto dal disco senza bit e sta fuori dai pattern
+  della sparse checkout, quindi un clone lo riceve: lo strumento usciva 0 senza righe, anche con un git recente. Adesso
+  dice ciò che dice con `lg` sul disco: la `Nota` sul link a una cartella del repo fuori dalle skill, o il `RESIDUO` se
+  la cartella sta sotto le skill. Lo stesso per un link dentro una skill la cui catena passa per un link così, salvo
+  su un git che non risponde a `git sparse-checkout check-rules`: lì un link tolto senza bit di cui git non sa dire i
+  pattern un link dentro una skill non lo attraversa, come prima, e lo strumento tace.
+- **Un link della catena di una skill collegata, o di un link dentro una skill, cambiato sul disco senza bit**, in
+  mezzo o in fondo alla catena: il prossimo `git add -A` lo consegna com'è sul disco, e adesso decide il disco. Prima
+  decideva git per un link in fondo alla catena, e uscivano la `Nota` sul link a una cartella del repo o il `RESIDUO`
+  su una skill che nessun clone carica. Non se il link sta fuori dai pattern della sparse checkout, dove `git add -A`
+  non lo consegna, né dove git non sa dire i pattern: lì decide git, come prima.
+- **Correzione al giro precedente, sulla catena di uno `SKILL.md` che arriva a un file non ancora versionato.** Quel
+  file arriva a un clone solo se il prossimo `git add -A` aggiunge anche ogni link a una cartella sulla strada per
+  arrivarci, non solo quelli in fondo: con un link a cartella che git ignora, o che sta fuori dai pattern, nessun clone
+  apre lo `SKILL.md`. Lo strumento contava la skill ricevuta, e usciva un `RESIDUO`, con uscita 1, su una skill che
+  nessun clone carica. Adesso tace. Su un git che non risponde a `git sparse-checkout check-rules` lo strumento non sa
+  dire se quel link stia fuori dai pattern, e lo conta consegnato: sbaglia verso l'allarme, come per il file.
+
 ## 2026-11-23 (centosettantaseiesimo giro: `template-check`, la skill che nessun clone riceve raggiunta per un'altra strada, e due catene lette rotte a torto)
 ### Che cosa dice `template-check` di una skill che nessun clone riceve raggiunta per un altro nome, di una skill collegata la cui catena non si sa dire, e di una catena che arriva a un file non ancora versionato
 
