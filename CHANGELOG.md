@@ -14,6 +14,41 @@ come si verifica di essere arrivati.
 **Questo file parte dal primo rilascio di questo repository**, e non è una perdita: quello che è
 successo prima è già dentro i file che hai in mano. Le versioni sono quelle di `.kb-kit-source`,
 non le date di lavorazione del kit.
+## 2026-11-23 (centosettantacinquesimo giro: `template-check`, tre stati in cui usciva pulito senza aver guardato, e il rimedio di un blocco del kit mancante che non portava da nessuna parte)
+### Che cosa dice `template-check` di una skill collegata la cui catena non si sa dire, e di una skill che il disco carica e nessun clone riceve
+
+**ISTANZE (manuale)**: non c'è niente da ricopiare, cambia che cosa lo strumento dice.
+
+- **Su un git che non risponde a `git sparse-checkout check-rules`** (prima della 2.41), con la sparse checkout
+  accesa: una skill che è un link a una cartella, il cui `SKILL.md` è un link la cui catena passa per un altro link
+  tolto senza bit, usciva 0 senza nessuna riga. Lo stesso per una skill dentro `.claude/skills/` il cui `SKILL.md` sta
+  sul disco senza bit. Lì lo strumento non sa dire se quel link sia fuori dai pattern, dove il prossimo `git add -A`
+  non ne consegna la cancellazione e un clone riceve la skill, o dentro. Adesso conta la skill ricevuta, come già
+  faceva per lo `SKILL.md` escluso dal disco: un blocco residuo esce `RESIDUO`, o la `Nota` sul link a una cartella del
+  repo fuori dalle skill, anche se il link stesse dentro i pattern; salvo dove la catena, attraversando quel link, è
+  rotta comunque (porta per esempio a un file che non c'è, o torna su se stessa): lì nessun clone carica la skill, e
+  tace. E salvo un link della catena cambiato sul disco senza bit, anche oltre quello di cui non si sa: il prossimo `git
+  add -A` lo consegna, e decide il disco. Con un git che risponde, dice come prima.
+- **Una skill che è un link a una cartella, sul disco com'è in git, il cui `SKILL.md` è escluso dal disco e la cui
+  catena passa per una cartella che il disco non apre**: usciva 0 senza nessuna riga, mentre con la skill fuori dal disco usciva la
+  `Nota` sul link il cui bersaglio non si raggiunge. Adesso esce quella `Nota` anche qui, una volta, e conta.
+- **Una skill che il disco carica e nessun clone riceve, con un link a una cartella**: i `MANCA` su ciò che sta dietro
+  il link (il link stesso che git non versiona, un file che git non versiona nella cartella a cui arriva, un altro nome
+  di una sua sottocartella) erano spariti dal giro precedente, con uscita 0. Tornano come prima.
+  La `Nota` e il `RESIDUO` della ricerca dei residui in quella skill restano fuori, come ha deciso il giro precedente.
+- **Il `MANCA BLOCCO` di un blocco che sta in una skill che il disco carica e nessun clone riceve** diceva «mettici il
+  blocco», che eseguito non cambia niente: il blocco c'è già. Adesso dice dove sta, che a decidere è l'indice di git,
+  e quale file porta il bit o sta fuori dai pattern; il rimedio è su quel file: se il disco ha la versione giusta, togli il bit, o
+  reincludilo nella sparse checkout quando è lei a escluderlo, e versionala. Dove il bit non c'entra, perché lo `SKILL.md` sul disco è com'è in
+  git e la sua catena arriva a un file che git non consegna, rimanda alla riga `MANCA` su quel file. Anche per un blocco
+  scritto con gli apostrofi diritti.
+- **Correzione alla voce del giro precedente**. Diceva che una skill dentro `.claude/skills/` il cui `SKILL.md`, o un
+  link della sua catena, git porta fuori dai pattern della sparse checkout vale come una cartella che non è una skill.
+  Su un git che non risponde a `check-rules`, con la sparse checkout accesa, lo strumento non sa dire se un file
+  senza bit e diverso sul disco (tolto o cambiato) sia fuori dai pattern: dove è lo `SKILL.md`, o un pezzo della sua
+  catena, la skill resta una skill, anche se lo `SKILL.md` porta il bit, e il suo blocco residuo esce `RESIDUO`. La direzione è quella
+  dell'allarme, e non si perde niente.
+
 ## 2026-11-23 (centosettantaquattresimo giro: `template-check`, una skill che il disco carica e nessun clone riceve, e i link a cartelle sulla catena dello `SKILL.md`)
 ### Che cosa dice `template-check` di una skill che il disco carica e nessun clone riceve, e di una catena che passa per un link a una cartella
 
