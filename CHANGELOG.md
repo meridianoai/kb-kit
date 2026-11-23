@@ -14,6 +14,71 @@ come si verifica di essere arrivati.
 **Questo file parte dal primo rilascio di questo repository**, e non è una perdita: quello che è
 successo prima è già dentro i file che hai in mano. Le versioni sono quelle di `.kb-kit-source`,
 non le date di lavorazione del kit.
+## 2026-11-23 (centosettantaduesimo giro: `template-check`, una regola sola per «un clone riceve questa skill»)
+### Che cosa dice `template-check` di una skill il cui `SKILL.md` il disco mostra diverso da ciò che un clone riceve
+
+**ISTANZE (manuale)**: non c'è niente da ricopiare, cambia che cosa lo strumento dice.
+
+- **Una skill il cui `SKILL.md` è un link a un file del repo, e quel file, o un link intermedio della sua catena, è fuori
+  dal disco col bit skip-worktree o assume-unchanged, o fuori dai pattern della sparse checkout (anche in cone)**: un
+  clone riceve il link e il file, quindi la skill, ma lo strumento non la contava. Per una skill dentro `.claude/skills/`
+  un blocco residuo negli altri suoi markdown usciva 0, adesso esce `RESIDUO` (un blocco dentro lo `SKILL.md` stesso,
+  che il disco non apre, resta non cercato); per una skill che è essa stessa un link a una cartella del repo fuori dalle
+  skill mancava la `Nota` che conta, adesso esce. Quando il disco non apre lo `SKILL.md` e lo ha senza bit, conta
+  solo se è il link che porta git: uno diverso verso lo stesso file (assoluto invece che relativo) il prossimo `git add
+  -A` lo consegna, e un clone che lo riceve lì la skill non ce l'ha; un link intermedio cambiato senza bit, il prossimo
+  `git add -A` lo consegna e da lì decide il disco (verso un file che non
+  c'è la skill non arriva, verso uno che c'è sì). Un link col bit, o fuori dai pattern della sparse checkout, o fuori dal
+  disco, vale com'è in git, salvo una cartella con dentro qualcosa al suo posto, che `git add -A` prende comunque;
+  uno `SKILL.md` senza bit che il disco apre come file decide il disco, salvo che lo apra attraverso un link col bit,
+  o fuori dai pattern, che sul disco è diverso: lì, per una skill che è essa stessa un link, un clone riceve la catena di git (per una skill
+  dentro `.claude/skills/` decide comunque il disco).
+- **Il rovescio**: uno `SKILL.md` col bit, escluso dal disco o con un file al suo posto, link a un file del repo che è
+  tolto **senza** bit, contava come ricevuto, mentre il prossimo `git add -A` consegna la cancellazione e un clone riceve
+  uno `SKILL.md` che non porta a niente. Adesso non conta: la `Nota` che conta non esce più, e nemmeno i residui di
+  quella skill; lo stesso con una cartella al posto del file. Fa eccezione la skill dentro `.claude/skills/` col file al
+  posto dello `SKILL.md`: per lei lo strumento chiede prima al disco, che apre il file, e i residui escono come prima.
+- **Uno `SKILL.md` escluso dal disco che nell'indice è un link rotto**: si leggeva come la skill esclusa di cui un clone
+  riceve tutto, e un blocco residuo nei suoi markdown usciva `RESIDUO`, mentre nessun clone carica quella skill. Adesso
+  non esce. **E il suo rovescio**: uno `SKILL.md` file regolare nell'indice col bit, e sul disco un link rotto al suo
+  posto, taceva sui residui di tutta la skill, mentre ogni clone riceve il file: col bit decide l'indice, perché `git
+  add -A` il disco non lo guarda, e i residui adesso escono. Con una cartella al suo posto resta com'era: `git add -A`
+  la prende, ed esce il `MANCA` sullo `SKILL.md`.
+- **Una skill che è essa stessa un link a una cartella del repo, fuori dal disco** (il bit, o fuori dai pattern della
+  sparse checkout), **o sul disco con la cartella, o il suo `SKILL.md`, fuori dal disco**: i blocchi del kit nei suoi
+  markdown uscivano `MANCA BLOCCO`, uno per blocco, col rimedio di ricopiarli, mentre ogni clone li riceve. Adesso si
+  leggono da ciò che git porta. Se la cartella a cui arriva sta sotto `.claude/skills/`, in una cartella che non è una
+  skill, un blocco residuo lì usciva 0, adesso esce `RESIDUO`, come col link sul disco; anche col link cambiato sul disco
+  verso la radice del repo, e con lo `SKILL.md` di quella cartella col bit e tolto. E i link dentro quella cartella si
+  seguono come quelli di una skill: un residuo in una cartella delle skill a cui uno di loro arriva usciva 0 o con la sola
+  `Nota`, adesso esce `RESIDUO`, come col link della skill sul disco.
+- **Una skill che è essa stessa un link, fuori dal disco, col suo `SKILL.md` che il disco non raggiunge** (una cartella
+  sulla strada chiusa per i permessi, o il bersaglio del link `SKILL.md` chiuso), verso una cartella fuori dalle skill o
+  dentro: usciva 0 senza nessuna riga, o con un `MANCA BLOCCO` per blocco se la skill portava blocchi del kit. Adesso
+  esce la `Nota` sul link il cui bersaglio non si raggiunge, che conta (uscita 3), la stessa che il link ha sul disco, e
+  un blocco del kit che non si trova nelle skill lette non esce `MANCA BLOCCO`, perché può stare lì. Resta un caso:
+  con lo `SKILL.md` fuori dal disco col bit e la cartella chiusa, i blocchi del kit in un altro suo markdown escono ancora
+  `MANCA BLOCCO`.
+- **Correzione alla voce del giro precedente**: diceva che col link di una skill-link sul disco la `Nota` che conta
+  usciva già. Non era vero quando la cartella a cui il link arriva, o il suo `SKILL.md`, il disco non lo ha (una sparse
+  checkout in cone che esclude la cartella sorgente, o il bit): lì prima usciva 0, e dal giro precedente esce la `Nota`,
+  con uscita 3. La frase è corretta in quella voce. E il primo dei due limiti noti che quella voce elencava, lo
+  `SKILL.md` collegato a un file che il disco non ha, è chiuso da questo giro per il file in fondo alla catena e per un
+  link intermedio col bit o fuori dai pattern; resta il link intermedio tolto senza bit, detto qui sotto.
+- Resta fuori: una skill che è essa stessa un link fuori dal disco, quando sul disco non c'è nessun'altra
+  skill, esce ancora `MANCA` sul suo `SKILL.md`, perché la presenza delle skill la decide il disco; uno `SKILL.md` la cui
+  catena nell'indice lo strumento non sa dire (un link fuori dal repo, o attraverso un altro link) segue la regola di
+  prima; e uno `SKILL.md` fuori dal disco col bit la cui catena passa per un link tolto senza bit conta ancora come
+  ricevuto, e i residui di quella skill escono, mentre dopo il commit un clone non la carica. Un file o un link cambiato
+  sul disco senza bit, in una cartella che una skill raggiunge, si legge com'è nell'indice anche per i blocchi del kit:
+  per la cartella di una skill che è essa stessa un link, fuori dal disco, è nuovo di questo giro, e un `MANCA BLOCCO`
+  che prima usciva, su un file della cartella cambiato senza bit, non esce più.
+- **Una skill che è essa stessa un link, cambiata sul disco senza bit verso un'altra cartella**: questo giro le ha portato
+  la stessa regola. I blocchi del kit si leggono dalla cartella dell'indice, e un `MANCA BLOCCO` che prima usciva non
+  esce più, anche se il prossimo `git add -A` consegna il link del disco, che quei blocchi non li porta. Se una tua
+  skill-link è cambiata sul disco senza bit, il verdetto sui suoi blocchi va rifatto dopo averla committata o rimessa
+  com'era. Quale dei due debba decidere è una scelta ancora aperta.
+
 ## 2026-11-23 (centosettantunesimo giro: `template-check`, le `Nota` sui link a cartelle le decide l'indice)
 ### Che cosa dice `template-check` di un link di skill che il disco mostra diverso dall'indice
 
@@ -30,9 +95,11 @@ non le date di lavorazione del kit.
   niente. Adesso non esce, come già quando il link non è sul disco. Il `MANCA` sul markdown che il link raggiunge,
   quando c'è, resta.
 - **Una skill che è essa stessa un link a una cartella del repo fuori da `.claude/skills/`**, con uno `SKILL.md` che un
-  clone riceve: col link sul disco la `Nota` che conta usciva già; col link fuori dal disco (il bit skip-worktree o
-  assume-unchanged, o fuori dai pattern della sparse checkout) usciva 0. Adesso esce anche lì, e col link cambiato sul
-  disco o con una cartella al suo posto. Tace, come deve, se il link è tolto senza bit (una cancellazione che il
+  clone riceve: col link fuori dal disco (il bit skip-worktree o assume-unchanged, o fuori dai pattern della sparse
+  checkout) usciva 0, e usciva 0 anche col link sul disco quando la cartella a cui arriva, o il suo `SKILL.md`, il disco
+  non lo ha (una sparse checkout in cone che esclude la cartella sorgente, o il bit messo a mano); la `Nota` che conta
+  usciva solo col link e la cartella sul disco. Adesso esce in tutti questi stati, e col link cambiato sul disco o con
+  una cartella al suo posto. Tace, come deve, se il link è tolto senza bit (una cancellazione che il
   prossimo `git add -A` consegna), e se la cartella non ha uno `SKILL.md` che un clone riceve. La voce del giro
   precedente dava questo stato fra quelli che restavano fuori: non è più vero.
 - **Il rovescio, per una skill che è essa stessa un link**: se nell'indice porta dentro `.claude/skills/` (l'alias di
