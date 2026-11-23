@@ -14,6 +14,38 @@ come si verifica di essere arrivati.
 **Questo file parte dal primo rilascio di questo repository**, e non è una perdita: quello che è
 successo prima è già dentro i file che hai in mano. Le versioni sono quelle di `.kb-kit-source`,
 non le date di lavorazione del kit.
+## 2026-11-23 (centosettantaseiesimo giro: `template-check`, la skill che nessun clone riceve raggiunta per un'altra strada, e due catene lette rotte a torto)
+### Che cosa dice `template-check` di una skill che nessun clone riceve raggiunta per un altro nome, di una skill collegata la cui catena non si sa dire, e di una catena che arriva a un file non ancora versionato
+
+**ISTANZE (manuale)**: non c'è niente da ricopiare, cambia che cosa lo strumento dice.
+
+- **Una skill che il disco carica e nessun clone riceve** (a decidere è l'indice di git, perché il suo `SKILL.md`, o un
+  link della sua catena, porta il bit o sta fuori dai pattern, e in git quella catena non porta a niente) vale come una cartella che non è una skill. Non valeva se ci si arrivava per
+  un'altra strada: un'altra skill che è un link alla sua cartella, un link di una skill verso la sua cartella, o
+  `.claude/skills` stessa collegata a una cartella del repo. Lì un blocco del kit che stava solo nel suo `SKILL.md`
+  risultava presente, con uscita 0, e un blocco vecchio usciva `RESIDUO`. Adesso il suo `SKILL.md` non si legge per
+  nessuna di queste strade, perché un clone lo riceve come un link che non si apre: esce `MANCA BLOCCO`, col rimedio
+  sul file che decide, e il residuo tace. Gli altri file della skill raggiunti da un link di un'altra skill un clone li
+  riceve, e lì un residuo esce come prima.
+- **Su un git che non risponde a `git sparse-checkout check-rules`** (prima della 2.41), con la sparse checkout
+  accesa: una skill che è un link la cui catena passa essa stessa per un altro link a una cartella, tolto senza bit,
+  usciva 0 senza nessuna riga. Adesso quel link si attraversa, come già quello sulla catena dello `SKILL.md`: esce la
+  `Nota` sul link a una cartella del repo fuori dalle skill, o il `RESIDUO` se la cartella sta sotto le skill, come con
+  un git che risponde quando il link è fuori dai pattern. Anche se il link stesse dentro i pattern, dove il prossimo `git
+  add -A` ne consegna la cancellazione: senza `check-rules` lo strumento non lo distingue, e sbaglia verso l'allarme.
+- **Una skill il cui `SKILL.md` è un link che, in git, arriva a un file che git non versiona**, mentre quel file sul
+  disco c'è, git non lo ignora e non sta fuori dai pattern della sparse checkout: il prossimo `git add -A` lo aggiunge,
+  e un clone carica la skill. Se quel file è a sua volta un link, deve arrivare anche il file a cui porta; e un file
+  di quella catena che git porta col bit, o fuori dai pattern, un clone lo riceve com'è in git, non come sta sul disco. Lo strumento leggeva
+  quella catena rotta, e un blocco residuo usciva 0, su ogni git. Adesso la skill conta ricevuta, e il residuo esce. Un
+  file che git ignora, che sta fuori dai pattern, che non c'è o che è una cartella resta una catena rotta; uno in una
+  cartella che non si apre non si sa, e il residuo tace. Su un git che non risponde a `check-rules` lo strumento non sa
+  dire se quel file stia fuori dai pattern, e lo conta consegnato: sbaglia verso l'allarme, come nel punto sopra.
+- **Correzione alla voce del giro precedente**. Diceva che una catena «rotta comunque» porta per esempio a un file che
+  non c'è, e che lì la skill tace. Vale per un file che non c'è nemmeno sul disco, che git ignora o che sta fuori dai
+  pattern della sparse checkout: un file che sul disco c'è, e che git non ignora né esclude, il prossimo `git add -A`
+  lo consegna, e la skill è ricevuta.
+
 ## 2026-11-23 (centosettantacinquesimo giro: `template-check`, tre stati in cui usciva pulito senza aver guardato, e il rimedio di un blocco del kit mancante che non portava da nessuna parte)
 ### Che cosa dice `template-check` di una skill collegata la cui catena non si sa dire, e di una skill che il disco carica e nessun clone riceve
 
