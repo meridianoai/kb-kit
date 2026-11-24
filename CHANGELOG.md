@@ -14,6 +14,35 @@ come si verifica di essere arrivati.
 **Questo file parte dal primo rilascio di questo repository**, e non è una perdita: quello che è
 successo prima è già dentro i file che hai in mano. Le versioni sono quelle di `.kb-kit-source`,
 non le date di lavorazione del kit.
+## 2026-11-24 (centosettantottesimo giro: `template-check`, la strada che un clone riceve dove git non sa dire i pattern o il disco non la apre)
+### Che cosa dice `template-check` dove git non sa dire i pattern, e dove il disco non apre la strada che un clone riceve
+
+**ISTANZE (manuale)**: non c'è niente da ricopiare, cambia che cosa lo strumento dice.
+
+- **Su un git che non risponde a `git sparse-checkout check-rules`** (prima della 2.41, come il git di Apple alla
+  2.39), con la sparse checkout accesa, un link della catena di uno `SKILL.md` cambiato sul disco senza bit: fuori dai
+  pattern il prossimo `git add -A` non lo consegna e un clone riceve quello di git, dentro sì, e lì non si distingue.
+  Lo strumento lasciava decidere il disco, e se dal disco la skill non si apriva un residuo vero usciva 0. Adesso la
+  skill è ricevuta se la riceve uno dei due lati, il disco o git; per un link a una cartella si chiede al disco se
+  apre lo `SKILL.md` per la sua strada, salvo dove la catena di git è rotta, che resta «non si sa» come prima; e lo
+  `SKILL.md` stesso cambiato sul disco vale così solo dove la catena passa per un link di cui git non sa dire i
+  pattern. **Dove sbaglia, e verso dove**: con il link dentro i pattern, o con un link a una cartella sulla catena
+  rotta, dove nessun clone carica la skill, esce il `RESIDUO` (o la `Nota`, se dal lato di git una cartella non si
+  apre) dove un git recente tace. È la direzione dell'allarme, come per il file.
+- **Un pezzo della strada tolto dal disco senza bit, di cui git non sa dire i pattern**, dietro un link col bit:
+  lo strumento lo leggeva cancellato, e un residuo vero usciva 0 (la regressione del giro precedente). Adesso conta
+  ricevuto, nella direzione dell'allarme: con il pezzo tolto dentro i pattern, dove nessun clone carica la skill, esce
+  il `RESIDUO` dove un git recente tace. E su ogni git: una catena che arriva, per un link non ancora versionato che il
+  prossimo `git add -A` consegna, a un file tolto dal disco ma fuori dai pattern (che un clone riceve com'è in git)
+  usciva 0; adesso esce il `RESIDUO`. Non ancora se a mancare dal disco è una cartella intera esclusa dai pattern.
+- **Una catena che passa per un link col bit e arriva, dal lato di git, a una cartella che il disco non apre**: lo
+  strumento la contava ricevuta, perché la strada del disco si apriva, e usciva un `RESIDUO` su una skill che forse
+  nessun clone carica. Adesso esce la `Nota` sul bersaglio che non si raggiunge, che conta, salvo che la cartella
+  chiusa stia dietro un link senza bit in mezzo alla strada di git, dove il `RESIDUO` resta. Lo stesso con lo
+  `SKILL.md` sul disco che il disco apre per un'altra strada. Il rovescio: con lo `SKILL.md` col bit tolto dal disco e
+  la cartella chiusa sulla strada del disco, mentre un clone segue git per una strada tutta aperta, usciva la `Nota` al
+  posto del `RESIDUO`; adesso il `RESIDUO`. Con lo `SKILL.md` sul disco resta la `Nota` accanto al `RESIDUO` di prima.
+
 ## 2026-11-23 (centosettantasettesimo giro: `template-check`, una cartella chiusa che nessuno nominava, e un link a cartella in mezzo al path)
 ### Che cosa dice `template-check` di una cartella chiusa dietro una skill, e di un link a una cartella in mezzo al path
 
