@@ -14,6 +14,62 @@ come si verifica di essere arrivati.
 **Questo file parte dal primo rilascio di questo repository**, e non è una perdita: quello che è
 successo prima è già dentro i file che hai in mano. Le versioni sono quelle di `.kb-kit-source`,
 non le date di lavorazione del kit.
+## 2026-11-24 (centottantatreesimo giro: `template-check`, il commit che non parte: le cause che lo fermano, e una `Nota` che lo dice)
+### Che cosa dice `template-check` quando il prossimo commit non può partire
+
+**ISTANZE (manuale)**: non c'è niente da ricopiare, cambia che cosa lo strumento dice, e anche il suo codice d'uscita.
+
+- **Una `Nota` nuova, che conta**: «in questo clone il prossimo git add -A non parte (…)», con la causa e, dove ce n'è
+  uno, il path che la porta. Finché la causa resta, un commit consegna ciò che git ha già registrato: le modifiche sul
+  disco e i file non versionati non arrivano a nessun clone, e la `Nota` dice che ciò che lo strumento legge dal disco non
+  è stato confrontato con ciò che i clone ricevono (dove lo fa, lo dice il punto sul `MANCA BLOCCO` qui sotto). Un'istanza altrimenti in regola, con un repo
+  annidato vuoto in una cartella non ignorata, prima usciva 0 e adesso esce 3: è vero, perché il prossimo `git add -A`
+  si ferma, e la riga dice che cosa togliere.
+- **Le cause che riconosce adesso, oltre al repo annidato senza commit.** Un repo annidato al posto di un file o di un link
+  che git versiona, anche con un bit; uno il cui HEAD `git add` non sa risolvere (in un altro formato degli oggetti, di
+  una versione o con un'estensione che git non conosce, con un tag o un ramo che si chiama `HEAD` e nessun commit); uno
+  con una configurazione che git non sa analizzare; un file non versionato, o versionato e cambiato, che non si apre, o che
+  sul disco non è né un file né un link (un file di un altro utente che da qui non si apre non conta: il `git add` di
+  chi possiede il clone può leggerlo); un file nuovo in una cartella che si elenca e non si attraversa; un nome di file che git rifiuta (`git~1`, `.GIT`); un repo annidato già
+  registrato che git non riesce a leggere; il file dei pattern della sparse checkout che c'è e non si legge, con cui git
+  non esclude niente. E `add.ignoreErrors` passato per l'ambiente (`GIT_CONFIG_COUNT`, `GIT_CONFIG_PARAMETERS`), che il
+  tuo `git add` legge: vero, il commit parte per le cause che sono errori, non per quelle che lo fanno morire (una
+  configurazione che git non sa analizzare, un gitlink che non legge, un file nuovo in una cartella che si elenca e non si
+  attraversa); con un valore che non è vero o falso, no, e nemmeno con una configurazione d'ambiente che git non sa
+  analizzare, che la riga nomina come tale. Tutte le domande che lo strumento fa a git per questo controllo usano la
+  configurazione del tuo ambiente, per esempio un `core.excludesFile` passato così.
+- **E un caso che prima si sbagliava nell'altro verso**: un repo annidato con un commit e la configurazione senza permessi
+  di lettura, che `git add -A` aggiunge, contava come un commit che non parte.
+- **Il `MANCA BLOCCO` di una skill che il disco carica**, in quello stato, si decide sul testo che riceve un clone: un
+  file che per git è cambiato, o tolto dal disco, si legge come lo porta git; uno uguale per git dal disco, anche quando i
+  suoi byte non sono quelli che git registra (un filtro, git-lfs, git-crypt con la chiave); uno che git non versiona non
+  conta. Prima un blocco tolto da una skill solo sul disco usciva mancante, e uno scritto solo sul disco contava trovato.
+  Dove il testo che riceve un clone non si legge da qui (cifrato, non UTF-8, una voce in conflitto, un file cambiato con
+  un filtro), si legge il disco, come prima.
+- **I residui, invece, si leggono ancora dal disco** in quello stato: un blocco vecchio solo sul disco esce da togliere,
+  e uno che git porta e il disco non ha più non esce. È una lettura che resta da fare.
+- **Le righe del `MANCA BLOCCO`** rimandano alla `Nota` che nomina la causa, invece di una causa vuota, o di un rimedio
+  che chiedeva di ricopiare un blocco senza dire che, se sta già in un file sul disco, togliere la causa può bastare: si
+  rilancia lo strumento prima di ricopiarlo (non basta se quel file è ignorato, fuori dai pattern o porta un bit). Dove a
+  decidere è anche un bit, o un pattern della sparse checkout, nominano quello, come prima.
+- **Che cosa lo strumento non vede, e dice qui**: un filtro `required` che fallisce, `core.safecrlf`, un
+  `working-tree-encoding` che non converte (servirebbe eseguire i comandi di chi usa il clone); un valore di
+  configurazione che fa morire `git add` per altro (`color.ui`, `core.sharedRepository`); il lucchetto dell'indice preso
+  da un altro git, o una `.git` in cui chi lancia lo strumento non può scrivere, che dipendono da quando e da chi lo
+  lancia; un commit che non parte anche dopo un `git add -A` riuscito (voci in conflitto, un `HEAD` rotto, un valore di `diff.*`
+  che git non sa leggere); un repo
+  annidato già registrato il cui HEAD non ha più un commit; un `.git/info/exclude` che non è un file; con
+  `core.ignorecase` acceso, due file nuovi che differiscono solo per le maiuscole; dietro un link di una skill (cambiato sul disco, o
+  col bersaglio tolto), e nei documenti fuori dalle skill come il `CLAUDE.md`, in quello stato il `MANCA BLOCCO` si
+  decide ancora sul disco. E
+  la sparse checkout accesa o spenta solo dall'ambiente (`GIT_CONFIG_PARAMETERS`) lo strumento non la vede, come prima. E, come prima, su un git che non risponde a `check-rules` con la
+  sparse checkout accesa, un repo annidato o un file di cui non si sanno dire i pattern non conta.
+- **Correzioni alla voce del giro 182** (il repo annidato senza commit fuori dalla sparse checkout): un repo annidato che `git rev-parse` non sa leggere non è uno che `git add
+  -A` «spesso aggiunge»: con una versione o un'estensione che non conosce si ferma sempre, anche con un commit, e con la
+  configurazione chiusa lo aggiunge solo se ha un commit. Lo strumento non lo chiede più a `rev-parse`. E le correzioni
+  dopo la prima versione di quel giro non toccavano solo chi ha impostato `add.ignoreErrors`: cambiavano anche il verdetto
+  su un HEAD verso un oggetto che manca, su un repo di un altro proprietario e su una reinclusione di sola cartella.
+
 ## 2026-11-24 (centottantaduesimo giro: `template-check`, il repo annidato senza commit fuori dalla sparse checkout)
 ### Che cosa dice `template-check` di un repo annidato senza commit fuori dalla sparse checkout
 

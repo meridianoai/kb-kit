@@ -2541,7 +2541,9 @@ def main():
             senza una cartella temporanea dove scrivere quell'indice (gate, giro 1). Il blob e' quello vuoto nel formato
             degli oggetti di questo repo: con l'id SHA-1 un repo SHA-256 rifiutava anche il controllo (gate, giro 1)"""
             link = os.path.islink(os.path.join(repo, p))
-            vuoto = BLOB_VUOTO.get(os.fsdecode(git("-C", repo, "rev-parse", "--show-object-format").stdout).strip())
+            r_fo = git("-C", repo, "rev-parse", "--show-object-format")
+            # un git che non conosce l'opzione (prima della 2.29) conosce solo sha1 (lente G: il gemello di `_add_causa`)
+            vuoto = BLOB_VUOTO.get(os.fsdecode(r_fo.stdout).strip() if r_fo.returncode == 0 else "sha1")
             if not vuoto:
                 return ""
             try:
@@ -2867,68 +2869,310 @@ def main():
     forse_cache, troncati = {}, [0]
 
     add_cache = []
+    # #874: i path che `git diff-files` (o `ls-files -m`) da' cambiati, cioe' cambiati per git (stat e filtri); li riempie
+    # `_add_causa`, per `testo_del_clone`. Vuoto dove `_add_causa` esce prima di chiederlo
+    cambiati_per_git, testo_del_clone_cache = set(), []
 
     def add_fallisce():
-        """#872: True se in questo clone `git add -A` non parte perche' c'e' un repo annidato senza commit, in qualunque
-        punto non ignorato e dentro i pattern della sparse checkout (misurato su git 2.43: esce 128 e non aggiunge niente,
-        nemmeno i file fuori da lui), salvo con `add.ignoreErrors` vero, dove esce 1 e aggiunge il resto, se il repo annidato
-        git lo legge; e (#875) anche
-        senza repo annidato, se `add.ignoreErrors` ha un valore che non e' un booleano, su cui `git add` muore. Lo dice
-        `git ls-files -o`, che un repo annidato lo elenca come la sua cartella, con la barra in fondo (un `.git` vuoto o
-        rotto no), e `git rev-parse` in quella cartella dice se ha un commit. Non `git add -A --dry-run`, che prende il
-        lucchetto dell'indice: lo strumento non lancia nessun `git add` (#773)"""
-        if not add_cache:
-            # #875: con `add.ignoreErrors` (o la sua forma deprecata `add.ignore-errors`, vince l'ultima che git legge)
-            # `git add -A` esce 1 e aggiunge il resto (misurato su git 2.43): il commit parte
-            cfg = git("-C", repo, "config", "--bool", "--get-regexp", r"^add\.ignore-?errors$")
-            continua = cfg.returncode == 0 and cfg.stdout.strip().splitlines()[-1].split()[-1] == b"true"
-            # un valore che non e' un booleano (`maybe`): `git config --bool` esce 128, e `git add` muore leggendolo
-            # senza aggiungere niente, repo annidato o no (lente B del primo giro; misurato su git 2.43)
-            fallisce = cfg.returncode not in (0, 1)
-            r = git("-C", repo, "ls-files", "-z", "-o", "--exclude-standard")
-            if r.returncode == 0 and not fallisce:
-                for x in r.stdout.split(b"\0"):
-                    rel = os.fsdecode(x).rstrip("/")
-                    # non uno fuori dai pattern della sparse checkout: li' `git add -A` esce 1 e aggiunge il resto
-                    # (sweep a blocco chiuso, lente E: contato, un residuo vero usciva 0). Ne' uno di cui git non sa
-                    # dire i pattern: dentro `git add -A` esce 128, fuori esce 1, e non si sa quale dei due; lo si
-                    # conta partito, come prima del #872, quindi su un git senza `check-rules` con la sparse accesa
-                    # e il file dei pattern presente questo controllo non scatta (scatta per il valore non booleano,
-                    # sopra). Chiesto come cartella, col path e la barra in fondo (#875): senza, `check-rules` lo
-                    # valuta come un file, e un pattern di sola cartella (`!/qq/`) o la cone, che e' il modo
-                    # predefinito, lo davano dentro i pattern mentre git lo tratta fuori, e una reinclusione di sola
-                    # cartella (`!/qq`, `/qq/`) lo dava fuori mentre git lo tratta dentro (misurato su git 2.43,
-                    # tredici forme: con la barra `check-rules` risponde come `git add -A` in tutte)
-                    if (x.endswith(b"/") and rel + "/" not in fuori_dai_pattern([rel + "/"])
-                            and rel + "/" not in pattern_incerti):
-                        # come fa `git add`, che del repo annidato legge HEAD e non l'oggetto: `HEAD^{commit}`, che chiede
-                        # l'oggetto, e se non c'e' (un clone a meta', un altro proprietario) il solo riferimento con
-                        # `safe.directory`, salvo un HEAD a quaranta zeri (lente N a blocco chiuso; misurato su git 2.43)
-                        def rev(*arg):
-                            r_ = git("-C", os.path.join(repo, rel), "-c", "safe.directory=*", "rev-parse", "--verify", "-q", *arg)
-                            return r_.returncode, (r_.stdout or b"").strip()
-                        rc, _ = rev("HEAD^{commit}")
-                        if rc != 0:
-                            rc2, testa = rev("HEAD")
-                            if rc2 == 0 and testa.strip(b"0"):
-                                rc = 0
-                        # Senza commit (1) `add.ignoreErrors` fa uscire `git add -A` con 1, e aggiunge il resto; un repo
-                        # annidato di cui `rev-parse` non risponde (128) `git add -A` spesso lo aggiunge, o esce 1 e aggiunge
-                        # il resto (una versione o un'estensione ignota, una config chiusa o con un valore non booleano), ma
-                        # muore con 128 con la config rotta, e li' anche con `ignoreErrors` (lenti L e N; misurato su git
-                        # 2.43). Non si distingue, e lo si conta fermo, come prima del blocco; salvo dove il path senza la
-                        # barra lo diceva fuori dai pattern (una reinclusione di sola cartella), che prima contava partito,
-                        # e la sua config si legge (una rotta si riconosce: `git config --file --list` fallisce)
-                        # (una config che git non sa analizzare lo ferma comunque: gate, giro 3)
-                        cfg_annidata = os.path.join(repo, rel, ".git", "config")
-                        rotta = (os.path.isfile(cfg_annidata) and os.access(cfg_annidata, os.R_OK)
-                                 and git("config", "--file", cfg_annidata, "--list").returncode != 0)
-                        if (rc != 0 and not (continua and rc == 1)
-                                and not (rc != 1 and not rotta and rel in fuori_dai_pattern([rel]))):
-                            fallisce = True
-                            break
-            add_cache.append(fallisce)
+        """#872: True se in questo clone il prossimo `git add -A` non parte, e allora un clone riceve l'indice com'e'
+        (`add_causa` dice perche')"""
+        return add_causa() is not None
+
+    def add_causa():
+        """#872, #875, #878, #879: perche' il prossimo `git add -A` non parte (esce 128 e non aggiunge niente, misurato su
+        git 2.43), o None se parte. Si chiede a git la stessa cosa che chiede `git add`, senza lanciarlo: lo strumento non
+        lancia nessun `git add`, che prende il lucchetto dell'indice (#773), e niente qui scrive nell'indice o negli oggetti
+        del clone. Le cause:
+
+        - `add.ignoreErrors` (o la forma deprecata `add.ignore-errors`, vince l'ultima che git legge) con un valore che non
+          e' un booleano: `git add` muore leggendolo. Letta con le variabili di configurazione dell'ambiente
+          (`GIT_CONFIG_PARAMETERS`, `GIT_CONFIG_COUNT`), che `git()` toglie e il `git add` di chi lancia lo strumento no
+          (#878, quinta famiglia). Con la chiave vera, una causa che e' un errore e non una morte lascia partire `git add
+          -A`, che esce 1 e aggiunge il resto: il commit parte;
+        - un file che il prossimo `git add -A` riaggiunge (cambiato sul disco, per `git diff-files`, o non versionato e non
+          ignorato) e che non si apre, o che sul disco non e' ne' un file ne' un link ne' una cartella (#874, #878); e un
+          file nuovo in una cartella che si elenca e non si attraversa, che lo fa morire anche con `add.ignoreErrors`;
+        - un nome di un file non versionato che git rifiuta come path di una voce (`git~1`, `.GIT`, un link chiamato
+          `.gitmodules`): lo dice `update-index` su un indice temporaneo, fuori dal repo, come per `rifiutato` (#775);
+        - un repo annidato che `git add -A` prova ad aggiungere come gitlink e il cui HEAD git non sa risolvere: non
+          versionato (`git ls-files -o` lo elenca come la sua cartella), o al posto di una voce dell'indice, col bit o
+          senza (#878, prima famiglia: `ls-files -o` quella cartella non la elenca). Lo decide `git diff-files` su un
+          indice temporaneo che porta quel repo come gitlink: risolve HEAD con la funzione di `git add`, per il ref
+          simbolico esatto e nel formato degli oggetti di chi lo contiene, quindi un repo senza commit, uno sha256 dentro
+          uno sha1, uno di una versione o con un'estensione che git non conosce, uno con un tag o un ramo che si chiama
+          HEAD, restano senza risposta, e uno col commit ma con la config chiusa la ha (#879, #878 terza famiglia; prima
+          lo si chiedeva a `rev-parse`, che risolve un nome abbreviato e legge la config). Una config che git non sa
+          analizzare fa morire anche lui, ed e' una causa che `add.ignoreErrors` non toglie;
+        - un gitlink dell'indice che `git add -A` controlla e non riesce a leggere (#878, seconda famiglia): `git
+          diff-files` sull'indice del clone, senza lucchetto (`GIT_OPTIONAL_LOCKS=0`), muore come lui;
+        - un valore di `core.*` che git non sa leggere, nel clone o nell'ambiente: fa morire `git diff-files` e `git
+          ls-files -m`, che legge l'indice come `git add` (uno di `diff.*` solo il primo, e li' si ferma il commit).
+
+        Un path fuori dai pattern della sparse checkout `git add -A` non lo prende (esce 1 e aggiunge il resto), e non
+        conta; una cartella si chiede col path e la barra in fondo (#875). Dove git non sa dire i pattern
+        (`pattern_incerti`) non si sa, e non conta, come prima (#873); col file dei pattern che c'e' e non si legge, git
+        non esclude niente (misurato su git 2.43) e conta tutto.
+
+        Che cosa resta fuori, dichiarato e non visto: un filtro `required` che fallisce, `core.safecrlf`, un
+        `working-tree-encoding` che non converte (servirebbe eseguire i comandi di chi usa il clone); un valore di
+        configurazione che fa morire `git add` per altro (`color.ui`, `core.sharedRepository`); il lucchetto dell'indice
+        preso da un altro git, o una `.git` in cui chi lancia lo strumento non puo' scrivere, che dipendono da quando e da
+        chi lo lancia; un commit che non parte dopo un `git add -A` riuscito (anche per un valore di `diff.*`); un repo annidato registrato il cui HEAD non ha piu' un commit;
+        un `.git/info/exclude` che non e' un file; con `core.ignorecase` vero, due file nuovi che differiscono per le
+        maiuscole, che `update-index` accetta e `git add` no; la sparse checkout decisa solo dall'ambiente, che lo strumento chiede
+        altrove. Un file di un altro utente che da qui non si apre non conta: il `git add` di chi possiede il clone puo'
+        leggerlo"""
+        if add_cache:
+            return add_cache[0]
+        add_cache.append(_add_causa())
         return add_cache[0]
+
+    def _add_causa():
+        if versionati_ist is None:
+            # git non risponde su questo clone (un altro proprietario, nessun repo): lo dice la sua Nota, e il `git add` di chi
+            # possiede il clone non si puo' prevedere da qui
+            return None
+        # l'ambiente di configurazione di chi lancia lo strumento, che il suo `git add` legge (#878, quinta famiglia)
+        amb = {k: v for k, v in os.environ.items()
+               if k in ("GIT_CONFIG_PARAMETERS", "GIT_CONFIG_COUNT") or re.match(r"GIT_CONFIG_(KEY|VALUE)_\d+$", k)}
+        def gitu(*arg, env=None, input=None):
+            # ogni domanda di questa funzione con la configurazione dell'ambiente di chi lancia lo strumento, che il suo `git
+            # add` legge (lente A: con `core.excludesFile` dall'ambiente un repo annidato ignorato contava fermo). Non i
+            # pattern della sparse checkout, che lo strumento chiede altrove senza quell'ambiente
+            return git(*arg, env=dict(amb, **(env or {})) or None, input=input)
+        cfg = gitu("-C", repo, "config", "--bool", "--get-regexp", r"^add\.ignore-?errors$")
+        if cfg.returncode not in (0, 1):
+            # chi la fa fallire (gate, giro 1: la causa nominata era sbagliata in due versi). Un valore di
+            # `add.ignoreErrors`, letto grezzo, che non e' un booleano per git (vero, falso, si', no, acceso, spento, un
+            # intero, o la chiave senza valore): `git add` muore leggendolo. Se no la configurazione dell'ambiente che git non
+            # sa analizzare (con l'ambiente `--list` fallisce, senza no), o la configurazione del clone che git non sa
+            # analizzare (un errore di sintassi: un valore non valido di un'altra chiave questa lettura non lo tocca, lente G):
+            # `git add` muore lo stesso, per quello
+            grezzi = gitu("-C", repo, "config", "--get-regexp", r"^add\.ignore-?errors$")
+            valori = [riga.split(None, 1)[1] if len(riga.split(None, 1)) > 1 else "true"
+                      for riga in os.fsdecode(grezzi.stdout).splitlines() if riga.strip()]
+            if any(not (v.strip().lower() in ("true", "false", "yes", "no", "on", "off", "")
+                        or re.fullmatch(r"-?\d+[kmgKMG]?", v.strip())) for v in valori):
+                return "add.ignoreErrors ha un valore che non e' vero o falso, e git add muore leggendolo"
+            if amb and gitu("-C", repo, "config", "--list").returncode != 0 and git("-C", repo, "config", "--list").returncode == 0:
+                return ("la configurazione passata per l'ambiente (GIT_CONFIG_PARAMETERS, GIT_CONFIG_COUNT) non si analizza, o"
+                        " ha un valore che git non sa leggere")
+            return "la configurazione di git non si analizza, e git add muore leggendola"
+        continua = cfg.returncode == 0 and cfg.stdout.strip().splitlines()[-1].split()[-1] == b"true"
+        dove = git("-C", repo, "rev-parse", "--git-path", "info/sparse-checkout")
+        pf = os.path.join(repo, os.fsdecode(dove.stdout).strip()) if dove.returncode == 0 else None
+        # il file dei pattern che c'e' e non si legge: git non esclude niente (misurato su git 2.43, #878)
+        chiusi = bool(sparse_attiva and pf and os.path.lexists(pf) and not (os.path.isfile(pf) and os.access(pf, os.R_OK)))
+
+        def dentro(paths):
+            """quelli fra `paths` (una cartella con la barra in fondo) che il prossimo `git add -A` prende per i pattern"""
+            if not sparse_attiva or chiusi:
+                return list(paths)
+            fuori = fuori_dai_pattern(list(paths))
+            return [x for x in paths if x not in fuori and x not in pattern_incerti]
+
+        errori = []
+        r = gitu("-C", repo, "ls-files", "-z", "-o", "--exclude-standard")
+        nuovi = [os.fsdecode(x) for x in r.stdout.split(b"\0") if x] if r.returncode == 0 else []
+        annidati = [x.rstrip("/") for x in dentro([x for x in nuovi if x.endswith("/")])]
+        nuovi_file = dentro([x for x in nuovi if not x.endswith("/")])
+        # un repo annidato al posto di una voce dell'indice, che `ls-files -o` non elenca (#878, prima famiglia). Se e' un
+        # repo, e se non e' ignorato, lo dice `ls-files -o` con un indice vuoto, ristretto a quelle cartelle: la stessa
+        # domanda, e la stessa definizione di repo, di `git add` (un `.git` vuoto, rotto o con un HEAD che non e' un
+        # riferimento non fa un repo, e `git add -A` ne prende i file; matrice del blocco: col solo `.git`, 151 celle
+        # passavano da giuste a sbagliate)
+        al_posto = [v for v in sorted(versionati_set - gitlink_ist)
+                    if os.path.isdir(os.path.join(repo, *v.split("/"))) and not os.path.islink(os.path.join(repo, *v.split("/")))]
+        if al_posto:
+            try:
+                with tempfile.TemporaryDirectory() as d:
+                    r_p = gitu("--literal-pathspecs", "-C", repo, "ls-files", "-z", "-o", "--exclude-standard", "--",
+                              *al_posto, env={"GIT_INDEX_FILE": os.path.join(d, "vuoto")})
+            except OSError:
+                r_p = None
+            if r_p is not None and r_p.returncode == 0:
+                elencati = {os.fsdecode(x) for x in r_p.stdout.split(b"\0") if x}
+                annidati.extend(v for v in al_posto if v + "/" in elencati and dentro([v + "/"]))
+        # i file che il prossimo `git add -A` riaggiunge: cambiati sul disco (senza lucchetto: `GIT_OPTIONAL_LOCKS`) e nuovi
+        df = gitu("-C", repo, "diff-files", "--name-only", "-z", "--ignore-submodules=none", env={"GIT_OPTIONAL_LOCKS": "0"})
+        elenco_df = df.stdout
+        if df.returncode != 0 and gitu("-C", repo, "diff-files", "--name-only", "-z", "--ignore-submodules=all",
+                                       env={"GIT_OPTIONAL_LOCKS": "0"}).returncode != 0:
+            # muore anche senza guardare i repo annidati: una configurazione che git non sa leggere. Se la legge anche `git
+            # ls-files -m`, che fa la lettura dell'indice di `git add` (un valore di `core.*`), `git add -A` muore; se no
+            # (un valore di `diff.*`) `git add -A` parte e si ferma il commit, che e' un limite dichiarato, e i file cambiati
+            # li dice `ls-files -m` (misurato su git 2.43; gate, giro 4: contava fermo un `git add -A` che parte)
+            nulla = gitu("-C", repo, "diff-files", "--name-only", "-z", "--", "__nessun_path_di_template_check__",
+                         env={"GIT_OPTIONAL_LOCKS": "0"})
+            if nulla.returncode == 0:
+                # su un pathspec che non prende niente risponde: a farlo morire e' un path, non la configurazione (un repo
+                # annidato con la config rotta al posto di una voce, anche fuori dai pattern), e `git add -A` muore lo
+                # stesso (matrice del blocco: scambiato per un valore di `diff.*`, contava partito)
+                return ("git diff-files, che fa la stessa lettura dell'indice di git add, non risponde su un path: un repo"
+                        " annidato che git non legge, registrato o al posto di una voce dell'indice")
+            lm = gitu("-C", repo, "ls-files", "-z", "-m")
+            if lm.returncode != 0:
+                if amb and git("-C", repo, "ls-files", "-z", "-m").returncode == 0:
+                    # senza l'ambiente risponde: la causa e' un valore passato per l'ambiente (lente E)
+                    return ("la configurazione passata per l'ambiente (GIT_CONFIG_PARAMETERS, GIT_CONFIG_COUNT) ha un"
+                            " valore che git non sa leggere")
+                return "la configurazione di git ha un valore che git non sa leggere, e git add muore leggendolo"
+            df, elenco_df = None, lm.stdout
+        if df is not None and df.returncode != 0:
+            # un gitlink che git non riesce a leggere, o un repo annidato registrato con la config rotta (#878)
+            # senza lo stderr di git, che porta il path del clone (#320, lente A)
+            return ("git diff-files, che fa la stessa lettura dell'indice di git add, non risponde: un repo annidato"
+                    " registrato che git non legge, o l'indice")
+        # un gitlink si', se sul disco e' diventato un file: `git add -A` lo rilegge (matrice del blocco)
+        cambiati_per_git.update(os.fsdecode(x) for x in elenco_df.split(b"\0") if x)
+        cambiati = dentro([os.fsdecode(x) for x in elenco_df.split(b"\0") if x and (
+            os.fsdecode(x) not in gitlink_ist or not os.path.isdir(os.path.join(repo, os.fsdecode(x))))])
+        nuovi_set = set(nuovi_file)
+        for x in cambiati + nuovi_file:
+            px = os.path.join(repo, *x.split("/"))
+            pezzi_x = x.split("/")
+            if any(os.path.islink(os.path.join(repo, *pezzi_x[:i])) for i in range(1, len(pezzi_x))):
+                # dietro un link sul disco: per git e' una cancellazione, e `git add -A` il file non lo apre (lente A: aperto
+                # nel bersaglio del link, contava un errore che non c'e')
+                continue
+            try:
+                st_x = os.lstat(px)
+            except OSError as e:
+                if x in nuovi_set and e.errno not in ASSENTE:
+                    # un file nuovo in una cartella che si elenca e non si attraversa: `git add -A` muore («unable to
+                    # stat», lente A); un versionato li' git lo lascia com'e'
+                    # e muore anche con `add.ignoreErrors`
+                    return "%s non si raggiunge (%s)" % (una_riga(x), perche_non_si_legge(e))
+                continue   # tolto: una cancellazione, che `git add -A` consegna
+            if stat.S_ISLNK(st_x.st_mode) or stat.S_ISDIR(st_x.st_mode):
+                continue
+            if not stat.S_ISREG(st_x.st_mode):
+                errori.append("%s sul disco non e' ne' un file ne' un link" % una_riga(x))
+                continue
+            if st_x.st_uid != os.geteuid():
+                # di un altro utente: che non si apra da qui non dice niente del `git add` di chi lo possiede
+                continue
+            try:
+                os.close(os.open(px, os.O_RDONLY | getattr(os, "O_NONBLOCK", 0)))
+            except OSError as e:
+                errori.append("%s non si legge (%s)" % (una_riga(x), perche_non_si_legge(e)))
+        r_f = git("-C", repo, "rev-parse", "--show-object-format")
+        # un git che non conosce l'opzione (prima della 2.29) conosce solo sha1 (gate, giro 3, Sonnet: senza, i nomi e i
+        # repo annidati non si chiedevano piu', e il codice di prima li vedeva)
+        formato = os.fsdecode(r_f.stdout).strip() if r_f.returncode == 0 else "sha1"
+        vuoto = BLOB_VUOTO.get(formato)
+        if vuoto and (nuovi_file or annidati):
+            # un indice temporaneo, fuori dal repo: ne' l'indice ne' gli oggetti del clone si toccano (come `rifiutato`)
+            sentinella = "fe" * (len(vuoto) // 2)
+            try:
+                with tempfile.TemporaryDirectory() as d:
+                    def indice(nome, voci):
+                        """i path di `voci` che git accetta in un indice temporaneo, o None se git non risponde: con
+                        `--index-info` un path rifiutato si scarta con un avviso e l'uscita e' 0 (misurato su git 2.43),
+                        quindi si rilegge l'indice"""
+                        env = {"GIT_INDEX_FILE": os.path.join(d, nome)}
+                        u = gitu("-C", repo, "-c", "core.hooksPath=/dev/null", "-c", "core.splitIndex=false",
+                                "update-index", "--add", "-z", "--index-info", env=env,
+                                input=b"".join(os.fsencode("\t".join((" ".join(voce[:2]), voce[2]))) + b"\0"
+                                               for voce in voci))
+                        letti = git("-C", repo, "ls-files", "-z", env=env)
+                        if u.returncode != 0 or letti.returncode != 0:
+                            return None, env
+                        return {os.fsdecode(x) for x in letti.stdout.split(b"\0") if x}, env
+                    voci = [("120000" if os.path.islink(os.path.join(repo, *x.split("/"))) else "100644", vuoto, x)
+                            for x in nuovi_file]
+                    accettati = indice("nomi", voci)[0] if voci else set()
+                    if accettati is not None:
+                        errori.extend("%s ha un nome che git rifiuta" % una_riga(x) for x in nuovi_file if x not in accettati)
+                    if annidati:
+                        accettati, env = indice("repo", [("160000", sentinella, x) for x in annidati])
+                        if accettati is not None:
+                            errori.extend("%s e' un repo annidato con un nome che git rifiuta" % una_riga(x)
+                                          for x in annidati if x not in accettati)
+                            ris = gitu("-C", repo, "diff-files", "--raw", "-z", "--ignore-submodules=dirty",
+                                      env=dict(env, GIT_OPTIONAL_LOCKS="0"))
+                            if ris.returncode != 0:
+                                # una config che git non sa analizzare: muore, anche con `add.ignoreErrors` (lente L del
+                                # blocco #875)
+                                return ("un repo annidato (%s) la cui configurazione git non sa leggere"
+                                        % ", ".join(map(una_riga, annidati)))
+                            risolti = {os.fsdecode(x) for x in ris.stdout.split(b"\0")[1::2] if x}
+                            errori.extend("%s e' un repo annidato senza un commit che git sappia leggere" % una_riga(x)
+                                          for x in annidati if x in accettati and x not in risolti)
+            except OSError:
+                pass   # nessuna cartella temporanea: non si sa, e si conta partito, come dove git non sa dire i pattern
+        if errori and not continua:
+            # una voce in conflitto `diff-files` la elenca una volta per stadio (lente F)
+            return "; ".join(dict.fromkeys(errori))
+        return None
+
+    def testo_del_clone():
+        """#874: dove il prossimo `git add -A` non parte, il testo dei markdown delle skill che il disco carica come lo riceve
+        un clone, per decidere il MANCA BLOCCO: (testo, apostrofi normalizzati). Un file uguale per git si legge
+        dal disco (anche con un filtro, git-lfs o git-crypt con la chiave: i suoi byte non sono il blob); uno cambiato per
+        git, o tolto senza bit, dall'indice; uno che git non versiona non conta. Dove il testo dell'indice non si legge
+        (cifrato, non UTF-8, una voce in conflitto, un filtro, cosi' che il blob non e' il testo che riceve un clone), o
+        dove non si sa quali file siano cambiati, si legge il disco, come prima del blocco: la ricerca non diventa
+        incompleta, che taceva un MANCA BLOCCO dovuto. Letto
+        tutto dal disco, un blocco tolto da `org-block` solo sul disco usciva mancante, e uno solo sul disco contava
+        trovato. Solo per il MANCA BLOCCO: i residui si leggono dal disco, e la lettura dall'indice per loro resta alla #874"""
+        if testo_del_clone_cache:
+            return testo_del_clone_cache[0]
+        base, testi = os.path.realpath(repo), []
+        cambiati = set(cambiati_per_git)
+        if not cambiati:
+            # `_add_causa` puo' uscire prima di chiederli (un gitlink che non legge, una configurazione): li dice `ls-files
+            # -m`, che legge l'indice come `git add`; se nemmeno lui risponde, non si sa
+            lm = git("-C", repo, "ls-files", "-z", "-m")
+            if lm.returncode == 0:
+                cambiati = {os.fsdecode(x) for x in lm.stdout.split(b"\0") if x}
+        def dall_indice(rel):
+            filtro = git("-C", repo, "check-attr", "-z", "filter", "--", rel)
+            if filtro.returncode != 0 or filtro.stdout.split(b"\0")[2:3] not in ([b"unspecified"], [b"unset"]):
+                return None
+            rb = blob_indice(rel)
+            try:
+                return None if rb is None or rb.startswith(b"\0GITCRYPT") else rb.decode("utf-8")
+            except UnicodeDecodeError:
+                return None
+        visti = set()
+        for p_ in sorted(lette_sul_disco()):
+            if not p_.startswith(os.path.join(base, "")):
+                try:
+                    with open(p_, encoding="utf-8") as fh:
+                        testi.append(fh.read())
+                except (OSError, UnicodeDecodeError):
+                    pass   # lo dice la Nota del file, come prima
+                continue
+            rel = os.path.relpath(p_, base).replace(os.sep, "/")
+            visti.add(rel)
+            if rel not in versionati_set:
+                continue   # nessun commit lo aggiunge
+            if rel in cambiati:
+                t = dall_indice(rel)
+                if t is not None:
+                    testi.append(t)
+                    continue
+                # il testo dell'indice non si legge da qui: il disco, come prima del blocco (lente H, quarto giro di verifica:
+                # dichiarata incompleta, la ricerca taceva un MANCA BLOCCO che il blocco assente ovunque rendeva dovuto)
+            try:
+                with open(p_, encoding="utf-8") as fh:
+                    testi.append(fh.read())
+            except (OSError, UnicodeDecodeError):
+                pass
+        nr = caricate_non_ricevute()
+        for v in sorted(versionati_set - visti):
+            pezzi = v.split("/")
+            if (len(pezzi) >= 4 and v.startswith(".claude/skills/") and e_markdown(v) and pezzi[2] not in nr
+                    and e_una_skill(os.path.join(repo, ".claude", "skills", pezzi[2])) is True
+                    and v not in con_bit_ist and v not in fuori_pattern_ist
+                    and sul_disco_l(os.path.join(repo, *pezzi)) is False):
+                t = dall_indice(v)   # tolto dal disco senza bit: un clone lo riceve, perche' il commit non parte
+                if t is not None:
+                    testi.append(t)
+        have = norm_ws("\n".join(testi))
+        testo_del_clone_cache.append((have, norm_apostrofi(have)))
+        return testo_del_clone_cache[0]
 
     def aggiunto(rel):
         """True se il prossimo `git add -A` aggiunge il file o il link `rel`, path di questo repo (o lo porta gia'
@@ -6150,6 +6394,9 @@ def main():
                             os.path.realpath(repo) + os.sep):
                         non_eseguiti += 1
             have, have_ap, _, skill_incompleta, sotto_link = skill_haystack[:5]
+            if add_fallisce():
+                # #874: il testo che riceve un clone, non quello del disco
+                have, have_ap = testo_del_clone()
             # #819: una skill-link fuori dal disco il cui `SKILL.md` non si raggiunge: il blocco puo' stare li'
             skill_incompleta = skill_incompleta or bool(sotto_link) or bool(figlie_con_skill_md_chiuso())
         else:
@@ -6312,8 +6559,26 @@ def main():
                 # #839: il blocco c'e', in una skill che il disco carica e nessun clone riceve. Il rimedio sta sul file che
                 # decide l'indice, non sul blocco
                 for d in nelle_non_ricevute:
-                    cause, rimedi = [], []
                     file_causa = causa_non_ricevuta.get(d, [])
+                    if add_fallisce():
+                        # i file della catena del suo `SKILL.md` col bit, o fuori dai pattern: dove `git add -A` non parte
+                        # la causa per file porta il solo `SKILL.md`, e un bit su un link della catena spariva (lente D)
+                        passi_d = []
+                        fine_della_catena(".claude/skills/%s/SKILL.md" % d, passi=passi_d, fermo=[])
+                        # e diversi sul disco: un bit su un file uguale non decide niente (lente H)
+                        file_causa = [x for x in dict.fromkeys(file_causa + passi_d)
+                                      if (x in assunti_ist or x in skip_ist
+                                          or x in (fuori_dai_pattern([x]) - pattern_incerti)) and diverso_sul_disco(x)]
+                    if add_fallisce() and not file_causa:
+                        # #874: a decidere e' l'indice perche' il prossimo `git add -A` non parte, non per un bit (con un
+                        # bit, o fuori dai pattern, la causa e' quella e la dicono le righe di sotto: lente B): le cause
+                        # per file uscivano vuote, e il rimedio col buco
+                        print("              sta in .claude/skills/%s, che qui Claude Code carica e nessun" % una_riga(d))
+                        print("              clone riceve: il prossimo git add -A non parte, e un commit consegna")
+                        print("              l'indice (lo dice la Nota sul commit che non parte). Il rimedio e'")
+                        print("              togliere quella causa, non il blocco.")
+                        continue
+                    cause, rimedi = [], []
                     for x in file_causa:
                         parti = []
                         # il bit assume-unchanged per primo, come nella Nota dei file esclusi (`di_gli_esclusi`): ne'
@@ -6362,6 +6627,14 @@ def main():
                       % (sopra_link if sopra_link == rel else sopra_link + "/"))
                 print("              passa da quella, e copiarlo qui scriverebbe nel bersaglio del link.")
                 continue
+            if e_skill and add_fallisce():
+                # #874: se il blocco sta gia' in un file sul disco, il rimedio generico chiederebbe di ricopiarlo. La riga e'
+                # condizionale, e vera in ogni stato (non promette che il blocco arrivi: un file ignorato o con un bit non
+                # arriva lo stesso; gate, giro 5): decidere se il blocco stia sul disco e arrivi una volta tolta la causa ha
+                # aperto regressioni a ogni giro di lenti, e resta alla #874
+                print("              il prossimo git add -A non parte (lo dice la Nota sul commit che non")
+                print("              parte): se il blocco sta gia' in un file sul disco, togliere quella")
+                print("              causa puo' bastare, e prima di ricopiarlo si rilancia lo strumento.")
             if e_skill:
                 print("              e' il path nel TEMPLATE, non della tua istanza: la tua")
                 print("              skill e' una cartella rinominata sotto .claude/skills/.")
@@ -6973,6 +7246,14 @@ def main():
     # esclusi quando un blocco del kit non e' sul disco (#739), e una Nota del gruppo `.claude` gia' stampata non si
     # ristampa: lo `SKILL.md` escluso restava fuori dall'elenco e dal rimedio (rilievo di una lente)
     di_gli_esclusi()
+
+    if add_fallisce():
+        # #874: una Nota sola, che dice perche' il prossimo commit non consegna il disco. Le righe sui file la presuppongono
+        print("Nota: in questo clone il prossimo git add -A non parte (%s), e finche' resta cosi' un commit consegna"
+              " l'indice com'e' adesso: i blocchi del kit e quelli residui che lo strumento legge dal disco (le modifiche"
+              " e i file non versionati) non sono stati confrontati con cio' che i clone ricevono. Togli la causa e"
+              " rilancia lo strumento." % add_causa())
+        non_eseguiti += 1
 
     # 4. placeholder di prima specie sopravvissuti. NON contano come divergenza: alcuni
     #    restano legittimamente come pattern generico in prosa (`kb-<function>` e' una
