@@ -2870,23 +2870,63 @@ def main():
 
     def add_fallisce():
         """#872: True se in questo clone `git add -A` non parte perche' c'e' un repo annidato senza commit, in qualunque
-        punto non ignorato e dentro i pattern della sparse checkout (misurato su git 2.43: esce 128 e non aggiunge niente, nemmeno i file fuori da lui). Lo dice
+        punto non ignorato e dentro i pattern della sparse checkout (misurato su git 2.43: esce 128 e non aggiunge niente,
+        nemmeno i file fuori da lui), salvo con `add.ignoreErrors` vero, dove esce 1 e aggiunge il resto, se il repo annidato
+        git lo legge; e (#875) anche
+        senza repo annidato, se `add.ignoreErrors` ha un valore che non e' un booleano, su cui `git add` muore. Lo dice
         `git ls-files -o`, che un repo annidato lo elenca come la sua cartella, con la barra in fondo (un `.git` vuoto o
         rotto no), e `git rev-parse` in quella cartella dice se ha un commit. Non `git add -A --dry-run`, che prende il
         lucchetto dell'indice: lo strumento non lancia nessun `git add` (#773)"""
         if not add_cache:
-            fallisce = False
+            # #875: con `add.ignoreErrors` (o la sua forma deprecata `add.ignore-errors`, vince l'ultima che git legge)
+            # `git add -A` esce 1 e aggiunge il resto (misurato su git 2.43): il commit parte
+            cfg = git("-C", repo, "config", "--bool", "--get-regexp", r"^add\.ignore-?errors$")
+            continua = cfg.returncode == 0 and cfg.stdout.strip().splitlines()[-1].split()[-1] == b"true"
+            # un valore che non e' un booleano (`maybe`): `git config --bool` esce 128, e `git add` muore leggendolo
+            # senza aggiungere niente, repo annidato o no (lente B del primo giro; misurato su git 2.43)
+            fallisce = cfg.returncode not in (0, 1)
             r = git("-C", repo, "ls-files", "-z", "-o", "--exclude-standard")
-            if r.returncode == 0:
+            if r.returncode == 0 and not fallisce:
                 for x in r.stdout.split(b"\0"):
                     rel = os.fsdecode(x).rstrip("/")
-                    # non uno fuori dai pattern della sparse checkout, ne' uno di cui git non sa dirli: li' `git add -A`
-                    # esce 1 e aggiunge il resto (sweep a blocco chiuso, lente E: contato, un residuo vero usciva 0)
-                    if (x.endswith(b"/") and rel not in fuori_dai_pattern([rel]) and rel not in pattern_incerti
-                            and git("-C", os.path.join(repo, rel), "rev-parse", "--verify", "-q",
-                                    "HEAD^{commit}").returncode != 0):
-                        fallisce = True
-                        break
+                    # non uno fuori dai pattern della sparse checkout: li' `git add -A` esce 1 e aggiunge il resto
+                    # (sweep a blocco chiuso, lente E: contato, un residuo vero usciva 0). Ne' uno di cui git non sa
+                    # dire i pattern: dentro `git add -A` esce 128, fuori esce 1, e non si sa quale dei due; lo si
+                    # conta partito, come prima del #872, quindi su un git senza `check-rules` con la sparse accesa
+                    # e il file dei pattern presente questo controllo non scatta (scatta per il valore non booleano,
+                    # sopra). Chiesto come cartella, col path e la barra in fondo (#875): senza, `check-rules` lo
+                    # valuta come un file, e un pattern di sola cartella (`!/qq/`) o la cone, che e' il modo
+                    # predefinito, lo davano dentro i pattern mentre git lo tratta fuori, e una reinclusione di sola
+                    # cartella (`!/qq`, `/qq/`) lo dava fuori mentre git lo tratta dentro (misurato su git 2.43,
+                    # tredici forme: con la barra `check-rules` risponde come `git add -A` in tutte)
+                    if (x.endswith(b"/") and rel + "/" not in fuori_dai_pattern([rel + "/"])
+                            and rel + "/" not in pattern_incerti):
+                        # come fa `git add`, che del repo annidato legge HEAD e non l'oggetto: `HEAD^{commit}`, che chiede
+                        # l'oggetto, e se non c'e' (un clone a meta', un altro proprietario) il solo riferimento con
+                        # `safe.directory`, salvo un HEAD a quaranta zeri (lente N a blocco chiuso; misurato su git 2.43)
+                        def rev(*arg):
+                            r_ = git("-C", os.path.join(repo, rel), "-c", "safe.directory=*", "rev-parse", "--verify", "-q", *arg)
+                            return r_.returncode, (r_.stdout or b"").strip()
+                        rc, _ = rev("HEAD^{commit}")
+                        if rc != 0:
+                            rc2, testa = rev("HEAD")
+                            if rc2 == 0 and testa.strip(b"0"):
+                                rc = 0
+                        # Senza commit (1) `add.ignoreErrors` fa uscire `git add -A` con 1, e aggiunge il resto; un repo
+                        # annidato di cui `rev-parse` non risponde (128) `git add -A` spesso lo aggiunge, o esce 1 e aggiunge
+                        # il resto (una versione o un'estensione ignota, una config chiusa o con un valore non booleano), ma
+                        # muore con 128 con la config rotta, e li' anche con `ignoreErrors` (lenti L e N; misurato su git
+                        # 2.43). Non si distingue, e lo si conta fermo, come prima del blocco; salvo dove il path senza la
+                        # barra lo diceva fuori dai pattern (una reinclusione di sola cartella), che prima contava partito,
+                        # e la sua config si legge (una rotta si riconosce: `git config --file --list` fallisce)
+                        # (una config che git non sa analizzare lo ferma comunque: gate, giro 3)
+                        cfg_annidata = os.path.join(repo, rel, ".git", "config")
+                        rotta = (os.path.isfile(cfg_annidata) and os.access(cfg_annidata, os.R_OK)
+                                 and git("config", "--file", cfg_annidata, "--list").returncode != 0)
+                        if (rc != 0 and not (continua and rc == 1)
+                                and not (rc != 1 and not rotta and rel in fuori_dai_pattern([rel]))):
+                            fallisce = True
+                            break
             add_cache.append(fallisce)
         return add_cache[0]
 

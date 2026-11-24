@@ -14,6 +14,33 @@ come si verifica di essere arrivati.
 **Questo file parte dal primo rilascio di questo repository**, e non è una perdita: quello che è
 successo prima è già dentro i file che hai in mano. Le versioni sono quelle di `.kb-kit-source`,
 non le date di lavorazione del kit.
+## 2026-11-24 (centottantaduesimo giro: `template-check`, il repo annidato senza commit fuori dalla sparse checkout)
+### Che cosa dice `template-check` di un repo annidato senza commit fuori dalla sparse checkout
+
+**ISTANZE (manuale)**: non c'è niente da ricopiare, cambia che cosa lo strumento dice.
+
+- **Un repo annidato senza commit fuori dai pattern della sparse checkout**: `git add -A` esce con un avviso e aggiunge
+  tutto il resto, ma lo strumento lo contava come un commit che non può partire, se la sparse lo escludeva con un pattern
+  di sola cartella (`!/qq/`) o in modalità cone, che è quella predefinita. Un blocco vecchio non committato in una skill
+  usciva 0, e un blocco del kit che stava solo in un markdown non committato usciva mancante, mentre un clone li riceve
+  tutti e due. E al rovescio: un repo annidato che la sparse riammette con un pattern di sola cartella (`!/qq`, poi `/qq/`)
+  ferma davvero `git add -A`, e lo strumento lo contava come un commit che parte: un blocco vecchio non committato usciva da
+  togliere, e uno del kit contava trovato, con uscita 0. Adesso il repo annidato si chiede a git come cartella, e risponde
+  come `git add -A`.
+- **`add.ignoreErrors`** (o la forma vecchia `add.ignore-errors`, vince l'ultima che git legge): con un repo annidato senza
+  commit `git add -A` esce 1 e aggiunge il resto, e il commit parte; se però il repo annidato ha un `.git/config` che git
+  non riesce ad analizzare, si ferma lo stesso. Con un valore che non è vero o falso (`maybe`) `git add -A` si ferma
+  leggendolo e non aggiunge niente, repo annidato o no. Lo strumento adesso lo sa in tutti e tre i casi.
+- **Che cosa resta com'era**: su un git che non risponde a `check-rules`, con la sparse checkout accesa e il suo file dei
+  pattern presente, lo strumento non sa dire se un repo annidato senza commit fermi `git add -A`, e lo conta come un commit
+  che parte. E un repo annidato che `git rev-parse` non sa leggere (una versione o un'estensione che non conosce, un
+  `.git/config` senza permessi di lettura, un valore non booleano nella sua config) `git add -A` spesso lo aggiunge: lo
+  strumento lo conta fermo come prima, salvo un repo annidato reincluso da un pattern di sola cartella, dove prima lo
+  contava partito e ancora lo conta così se la sua config si legge.
+- **E un caso che prima si sbagliava**: un repo annidato con un commit il cui oggetto manca, o di un altro proprietario,
+  che `git add -A` aggiunge. Lo strumento lo contava come un commit che non parte: un blocco vecchio che un clone riceve
+  usciva 0, e uno del kit mancante. Adesso legge HEAD come fa `git add`.
+
 ## 2026-11-24 (centottantunesimo giro: `template-check`, un link cambiato sul disco vale com'è sul disco anche per le cartelle che una skill raggiunge, e il commit che non può partire)
 ### Che cosa dice `template-check` di un link cambiato sul disco, di una cartella che solo il disco ha, e di un clone in cui il prossimo commit non può partire
 
