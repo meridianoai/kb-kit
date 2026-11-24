@@ -14,6 +14,63 @@ come si verifica di essere arrivati.
 **Questo file parte dal primo rilascio di questo repository**, e non è una perdita: quello che è
 successo prima è già dentro i file che hai in mano. Le versioni sono quelle di `.kb-kit-source`,
 non le date di lavorazione del kit.
+## 2026-11-24 (centosettantanovesimo giro: `template-check`, i rami della skill ricevuta rimasti al solo disco, e il rimedio di un link cambiato)
+### Che cosa dice `template-check` di un link cambiato sul disco, e di una skill che il disco legge e un clone forse no
+
+**ISTANZE (manuale)**: non c'è niente da ricopiare, cambia che cosa lo strumento dice.
+
+- **Un link sulla strada di un markdown, cambiato sul disco senza `git add`**, verso una strada che arriva, mentre
+  quella di git arriva a un file che non c'è (o non può esserci, oltre un file): il `MANCA` resta, perché senza mettere
+  il link in staging un clone non riceve il file, ma il rimedio diceva di aggiungere a git il file a cui arriva il link
+  di git, che non esiste. Adesso dice di mettere in staging il link com'è sul disco, col comando (e il bit da togliere
+  prima, se c'è), e, se il file a cui arriva il disco non è ancora versionato, di aggiungere poi quello, insieme a ogni
+  altro pezzo non versionato che lo segue sulla stessa strada (un link e il file a cui arriva, in un giro solo). Vale
+  anche per una skill che è un link, cambiata sul disco verso una skill vera. Se la strada del disco arriva fuori
+  dall'istanza, la riga non dice quale delle due forme sia giusta: un clone in un'altra cartella non riceve niente per
+  quella strada. **Dove resta il rimedio di prima**, quello che propone il file di git che non esiste: se il primo pezzo
+  non versionato della strada del disco è un link in mezzo, e non il file, o se il link del disco ha un percorso
+  assoluto, o è relativo ed esce dall'istanza per rientrarci per nome.
+- **Un link a una cartella sulla catena dello `SKILL.md` di una skill, cambiato sul disco senza bit**: lo strumento
+  diceva che non si sa dove porti la catena, e contava la skill ricevuta, quindi un `RESIDUO` usciva su una skill che
+  nessun clone carica. Adesso segue la strada come la consegna il prossimo `git add -A`, anche dove un pezzo di quella
+  strada fuori dai pattern manca dal disco con la sua cartella, o con la cartella della skill esclusa per intero dalla
+  sparse checkout; se lì una cartella non si apre, la `Nota`. **Dove
+  sbaglia**: su un git che non risponde a `check-rules`, dove un pezzo tolto su quella strada può stare fuori dai
+  pattern, esce il `RESIDUO` anche dove nessun clone carica la skill, nella direzione dell'allarme.
+- **Su un git che non risponde a `git sparse-checkout check-rules`** (prima della 2.41), uno `SKILL.md` fuori dai pattern
+  cambiato sul disco in un'altra cosa: lo decideva il solo disco, e un residuo vero usciva 0. Adesso la skill è ricevuta
+  se la riceve uno dei due lati, come gli altri pezzi di cui git non sa dire i pattern. **Dove sbaglia, e verso dove**:
+  dove nessun clone carica la skill, perché lo `SKILL.md` sta dentro i pattern o perché la catena di git passa per un
+  pezzo tolto di cui git non sa dire i pattern, esce il `RESIDUO` dove un git recente tace; e se la strada di git passa per una cartella che non si apre, la `Nota`, con la ricerca dei blocchi del kit
+  che si dice incompleta. È la direzione dell'allarme, come per gli altri pezzi.
+- **I markdown di una skill il cui `SKILL.md` c'è sul disco ma per il disco non apre, e che un clone riceve** (lo
+  `SKILL.md` fuori dai pattern, per esempio, con la catena che passa per un link a una cartella o arriva a un file non
+  ancora versionato): il testo dello `SKILL.md` non si leggeva, e ogni `MANCA BLOCCO` dell'istanza taceva senza una riga,
+  anche su un git recente; e gli altri markdown si leggevano dall'indice anche dove il disco li aveva cambiati. Adesso il
+  testo di ciascuno si legge come lo consegna il prossimo `git add -A`, che è lo stesso criterio con cui lo strumento, nello
+  stesso stato, decide che un clone riceve la skill e ne cerca i blocchi residui: un link o un file cambiato sul disco
+  senza `git add` vale com'è sul disco, e un file non ancora versionato che `git add -A` aggiunge, sulla strada di un
+  markdown che git porta, conta, perché il clone che riceve la skill riceve anche lui (un markdown della skill che git
+  non porta affatto resta non letto, come per i blocchi residui). Prima un blocco del kit che stava lì usciva `MANCA BLOCCO`, accanto al `RESIDUO`
+  della stessa skill. Un link col bit, o fuori dai pattern, diverso sul disco o tolto dal disco, un clone lo riceve com'è
+  in git, e da lì si segue la sua strada. Un file cifrato su quella
+  strada si legge come lo legge un clone: con la chiave il testo del disco (ma col bit, o fuori dai pattern, un clone riceve l'indice, che non si decifra da qui, e non si sa), senza la chiave vale la regola dei cifrati,
+  con la sua `Nota`, che non conta, se il file cifrato è l'unica cosa che un clone può ricevere (accanto a un'altra
+  possibilità, la `Nota` che conta). Dove non si sa dire che testo riceva un clone (la strada passa per una cartella che il disco
+  non apre, o il file non si legge), la `Nota` sul file, che conta. Su un git che non risponde a `check-rules`, dove un pezzo
+  di quella strada può essere diverso sul disco o un file non versionato può stare fuori dai pattern, un clone riceve un
+  testo o l'altro, o niente: se il blocco non sta in nessuno dei due esce `MANCA BLOCCO`, se sta in quello incerto la
+  `Nota`, che conta, invece del silenzio con uscita 0. Con lo `SKILL.md` della skill fuori dal disco resta com'era.
+- **Una skill che il disco legge intera, di cui non si sa se un clone la riceva** perché la strada di git arriva in una
+  cartella che non si apre: la `Nota` diceva che il bersaglio del link dello `SKILL.md` non si raggiunge, mentre sul disco
+  si raggiunge. Adesso nomina la strada che un clone riceve e il path che non si raggiunge. La ricerca dei blocchi del
+  kit resta dichiarata incompleta, e un blocco che manca non esce `MANCA BLOCCO`: il testo che un clone riceve sta dove
+  il disco non arriva, e il blocco può stare lì.
+- **Una correzione alla voce del giro precedente**, che diceva il cambiamento solo per il file fuori dai pattern: lo
+  stesso giro aveva cambiato, nella direzione giusta, anche il verdetto di una catena il cui file in fondo, col bit
+  assume-unchanged o skip-worktree, è tolto dal disco dietro un link non ancora versionato. Un clone carica la skill, e il
+  `RESIDUO` esce, dove prima taceva.
+
 ## 2026-11-24 (centosettantottesimo giro: `template-check`, la strada che un clone riceve dove git non sa dire i pattern o il disco non la apre)
 ### Che cosa dice `template-check` dove git non sa dire i pattern, e dove il disco non apre la strada che un clone riceve
 

@@ -2821,6 +2821,13 @@ def main():
                 # apre lo `SKILL.md` per un'altra strada. Contata caricata, un RESIDUO usciva su una skill che forse nessun
                 # clone carica; adesso non si cercano i suoi residui, e lo dice la Nota sul bersaglio che non si raggiunge
                 figlie_cartella_chiuse[nome] = skill_md_chiusi[md][0]
+                # #861: qui il disco la legge intera, e a non raggiungersi e' la strada dell'indice: la Nota nomina quella
+                # strada (diceva il link del disco, che funziona). La ricerca dei blocchi del kit resta incompleta: il testo
+                # che un clone riceve sta dove il disco non arriva, e un blocco puo' stare li' (sweep, primo giro: sospesi
+                # solo i blocchi letti in lei, uscivano MANCA BLOCCO falsi dove il blocco stava nel file chiuso)
+                passi = []
+                fine_della_catena(md, cancellati=link_cancellati(), passi=passi, fermo=[])
+                figlie_lette_incerte[nome] = link_che_decidono(passi)
                 dall_indice = True
             caricate_non_ricevute_cache[nome] = dall_indice
         return caricate_non_ricevute_cache[nome]
@@ -2905,6 +2912,11 @@ def main():
             # sopra (lente A del primo giro di sweep: il ritorno prima della strada lo saltava), e ogni link prima di lui
             # deve arrivare (gate, giro 1: saltati, un link ignorato prima del link col bit contava). Il path che non c'e'
             # non e' un file, e alla fine il no lo da' `d`
+            if sul_disco_l(v) is False:
+                # un pezzo che il disco non ha: lo segue il ramo qui sotto, come lo riceve un clone (#852). Chiesto prima
+                # ai pattern, un pezzo fuori dai pattern e tolto dal disco rompeva la strada (sweep, primo giro: un link a
+                # cartella cambiato sul disco verso una cartella il cui link fuori dai pattern era tolto, residuo vero a 0)
+                break
             if not aggiunto(rel):
                 return False
         ultima = strada_sul_disco(pt)[-1][0]
@@ -2918,7 +2930,9 @@ def main():
             for i in range(1, len(pezzi) + 1):
                 pre = "/".join(pezzi[:i])
                 presente = sul_disco_l(os.path.join(repo, *pezzi[:i]))
-                if presente is True:
+                if presente is True or (presente is False and pre in cartelle_ist):
+                    # anche una cartella dell'indice che il disco non ha, perche' cio' che sta sotto e' fuori dai pattern: un
+                    # clone la riceve (sweep, primo giro: ci si fermava, e un residuo vero usciva 0)
                     continue
                 if (presente is False and pre in versionati_set
                         and (vale_l_indice(pre) or pre in pattern_incerti)):
@@ -3063,7 +3077,8 @@ def main():
 
     def figlia_chiusa(nome):
         """#824: True se della figlia `nome` di `.claude/skills/` non si sa se un clone la riceva, e lo dice la Nota sul link
-        chiuso (`figlie_cartella_chiuse`, che `skill_md_esclusa` riempie)"""
+        chiuso (`figlie_cartella_chiuse`, che riempiono `skill_md_esclusa` e, dal #861, `caricata_non_ricevuta`, la cui Nota
+        nomina la strada che un clone riceve)"""
         skill_md_esclusa(nome)
         return nome in figlie_cartella_chiuse
 
@@ -3119,7 +3134,8 @@ def main():
         """#749: i markdown che l'indice porta in una figlia di `.claude/skills/` il cui `SKILL.md` e' escluso
         (`skill_md_esclusa`), e che il disco ha. Per il disco quella cartella non e' una skill e la ricerca dei blocchi del
         kit non ci entrava: un blocco in un suo altro markdown usciva MANCA BLOCCO, col rimedio di ricopiarlo, mentre ogni
-        clone lo riceve. Si leggono dall'indice, che e' cio' che i clone ricevono, e non dal disco: dal disco contavano
+        clone lo riceve. Si leggono dall'indice, che e' cio' che i clone ricevono, e non dal disco (salvo, con lo `SKILL.md`
+        della skill sul disco, come li consegna il prossimo `git add -A`: `testo_consegnato`): dal disco contavano
         anche un appunto non versionato, o il bersaglio non versionato di un link versionato, che nessun clone riceve
         (rilievi di una lente e del gate). Quelli che il disco non ha li porta gia' `skill_escluse`"""
         return sorted(v for v in versionati_set
@@ -3140,6 +3156,7 @@ def main():
     fuori_disco_cache = []
     non_letti_fuori = {}   # #792: i markdown di `markdown_raggiunti_fuori` che non si leggono, con la causa
     non_letti_detti = []   # quelli gia' nominati da una Nota (`testo_fuori_disco`, sezione 3)
+    forse_fuori = {}   # i markdown di cui un clone riceve uno fra piu' testi, o niente: ([(testo, apostrofi)], niente)
 
     def blob_indice(v):
         """#751: i byte che un clone riceve per `v`, letti dall'indice, o None se non si leggono. Un `v` che nell'indice e'
@@ -3275,6 +3292,9 @@ def main():
 
     skill_md_chiusi = {}   # #819: gli `SKILL.md` per cui `skill_md_ricevuto` torna None perche' il disco non li raggiunge
     figlie_cartella_chiuse = {}   # #824: le figlie di `.claude/skills/` per cui `skill_md_esclusa` non lo sa, con l'errore
+    # #861: quelle fra loro che il disco legge intere, dove a non raggiungersi e' la strada che un clone riceve, coi link
+    # della catena che la decidono (col bit, o fuori dai pattern, e diversi sul disco): per la loro Nota
+    figlie_lette_incerte = {}
 
     def com_e_sul_disco(p):
         """#818, #819: "file" se `p` sul disco si apre come file regolare, seguendo i link; "altro" se c'e' e non e' un file
@@ -3344,7 +3364,16 @@ def main():
             b = bersaglio_nell_indice(repo, link_ist[md]) if md in link_ist else None
             if not b or os.path.isabs(b):
                 return None
-            fine = posixpath.join(posixpath.dirname(md), b)
+            # i `..` iniziali risalgono le cartelle dello `SKILL.md`, che nell'indice sono cartelle vere e un clone le riceve:
+            # si tolgono sul testo. Lasciati al disco, con la cartella della skill esclusa dalla sparse checkout il path non
+            # si apriva, e un RESIDUO vero usciva 0 (sweep, secondo giro)
+            parti, pezzi = posixpath.dirname(md).split("/"), b.split("/")
+            while pezzi and pezzi[0] in ("..", ".", ""):
+                if pezzi.pop(0) == "..":
+                    if not parti:
+                        return None
+                    parti.pop()
+            fine = "/".join(parti + pezzi)
         r = forse_lo_consegna(md, "assente", fine)
         return r if isinstance(r, OSError) else "file" if r else "altro"
 
@@ -3397,7 +3426,8 @@ def main():
         - lo `SKILL.md` stesso: dove `git add -A` il disco non lo guarda (`vale_l_indice`: col bit o fuori dai pattern)
           decide l'indice (#803, il rovescio: col bit e un link rotto sul disco un clone riceve il file); un link intermedio
           cambiato sul disco senza bit lo consegna il prossimo `git add -A`, e da li' decide il disco;
-          senza bit e sul disco, decide il disco, che lo apre come file regolare seguendo i suoi link (`com_e_sul_disco`),
+          senza bit e sul disco, decide il disco, che lo apre come file regolare seguendo i suoi link (`com_e_sul_disco`;
+          dove git non sa dire i pattern, uno `SKILL.md` cambiato in un'altra cosa vale anche per la catena dell'indice, #858),
           salvo che lo apra attraverso un link intermedio dell'indice col bit, o fuori dai pattern, e diverso sul disco (allora decide la catena
           dell'indice, gate giro 4), e salvo
           che il disco non lo apra e abbia, per ogni link della catena senza bit, lo stesso link dell'indice
@@ -3410,10 +3440,10 @@ def main():
         ferma su un link tolto senza bit (#825; non dove git non sa dire se i pattern lo escludano, che non si sa, #833) o
         torna su se stessa (#827), anche attraverso un link a una cartella sulla sua strada, che si segue come gli altri
         (#828), salvo un link della catena, o lo `SKILL.md`, cambiato sul disco senza bit, da cui decide il disco (e vale
-        anche per un link rotto, #828); salvo un link a una cartella, o un link della sua catena, cambiato cosi', dove non
-        si sa.
+        anche per un link rotto, #828); per un link a una cartella cambiato cosi' decide il disco per la strada che il
+        prossimo `git add -A` consegna (`disco_apre`, #855).
         None se non si sa: la catena nell'indice non si sa dire (assoluta, che esce dal repo, che passa per un link a una
-        cartella, o un link della sua catena, cambiato sul disco senza bit, o per un link a cartella che in git porta a un
+        cartella cambiato sul disco senza bit di cui il disco non sa dire la strada, o per un link a cartella che in git porta a un
         file, #828; che si ferma su un link tolto senza bit di cui git non sa dire se i pattern lo escludano, #833, annotato in `skill_md_incerti`, che chi chiama conta ricevuto, #835), e allora decide chi chiama: per una figlia che e' un link il disco (`skill_ricevuta`, lente
         di review del #810), per una figlia di `.claude/skills/` la regola di prima (`skill_md_esclusa`); o il disco non
         raggiunge lo `SKILL.md`, un link intermedio (#824) o `F`, e allora lo annota in `skill_md_chiusi`, con l'errore e
@@ -3509,9 +3539,16 @@ def main():
                     skill_md_chiusi[md] = (d, not isinstance(com_e_sul_disco(os.path.dirname(p)), OSError))
                     return None
                 if x in fermo:
-                    # #828: un link a una cartella cambiato sul disco senza bit: dove il disco porti la catena da li' il link
-                    # da solo non lo dice, e non si sa, come prima. Dopo la cartella chiusa, che ha la sua Nota (lente B)
-                    return None
+                    # #828, #855: un link a una cartella cambiato sul disco senza bit: il link da solo non dice dove porti la
+                    # catena, e lo si chiede al disco, che segue la strada come la consegna il prossimo `git add -A`
+                    # (`disco_apre`). Letto «non si sa», valeva la regola di prima, e un RESIDUO usciva su una skill che
+                    # nessun clone carica. Dopo la cartella chiusa, che ha la sua Nota (lente B)
+                    d = disco_apre(md, p)
+                    if isinstance(d, OSError):
+                        skill_md_chiusi[md] = (d, not isinstance(com_e_sul_disco(os.path.dirname(p)), OSError))
+                        return None
+                    if d is None:
+                        return None
                 return d == "file"
             if incerta and chiuso is not None:
                 # il file in fondo, oltre il link di cui non si sa, il disco non lo raggiunge: non si sa, e la skill non
@@ -3546,8 +3583,11 @@ def main():
                 # decide il disco, salvo che lo apra attraverso un link della catena dell'indice che porta il bit e sul disco
                 # e' diverso: `git add -A` quel link non lo guarda, e un clone riceve la catena dell'indice (gate, giro 4)
                 return True
-            if d == "altro" and not stesso_link_dell_indice(md, p):
-                return False   # uno `SKILL.md` cambiato, per esempio assoluto invece che relativo (lente 4)
+            if d == "altro" and not stesso_link_dell_indice(md, p) and md not in pattern_incerti:
+                # uno `SKILL.md` cambiato, per esempio assoluto invece che relativo (lente 4). Non uno di cui git non sa dire
+                # i pattern: fuori un clone lo riceve com'e' nell'indice, e vale se lo apre uno dei due lati, la catena
+                # dell'indice qui sotto (#858: deciso dal solo disco, un residuo vero usciva 0)
+                return False
             if d == "assente" and md not in fuori_dai_pattern([md]):
                 return False
         for x in passi[1:-1]:
@@ -3580,7 +3620,13 @@ def main():
                     return True
                 continue
             if x in fermo:
-                return None   # #828: un link a una cartella cambiato sul disco senza bit, come sopra
+                # #828, #855: un link a una cartella cambiato sul disco senza bit, come sopra
+                d = disco_apre(md, p)
+                if isinstance(d, OSError):
+                    skill_md_chiusi[md] = (d, not isinstance(com_e_sul_disco(os.path.dirname(p)), OSError))
+                    return None
+                if d is None:
+                    return None
             return d == "file"
         if fine == md or vale_l_indice(fine) or (fine in pattern_incerti and fine in versionati_set):
             # anche un file in fondo di cui git non sa dire i pattern: fuori un clone lo riceve com'e' nell'indice, nella
@@ -3834,7 +3880,8 @@ def main():
         sul disco diverso da quello dell'indice, col bit o fuori dai pattern (`vale_l_indice`); e le figlie che sono una cartella, col loro `SKILL.md` fuori dal
         disco (o, #846, sul disco e non un file, un link che li' non porta a niente) e un pezzo della sua catena che il
         disco non raggiunge (`figlie_cartella_chiuse`): la Nota nomina lo `SKILL.md`, e la ricerca dei residui in quella
-        cartella non entra"""
+        cartella non entra. Per quelle che il disco legge intere (`figlie_lette_incerte`, #861) la Nota nomina la strada
+        che un clone riceve"""
         # `figlie_cartella_chiuse` e' gia' piena: una figlia ci entra solo se il suo `SKILL.md` nell'indice e' un link, e
         # `cartelle_per_link` chiede `skill_md_esclusa` per ogni link sotto una figlia (`da_una_skill`); e dal blocco #848
         # `caricata_non_ricevuta`, per una skill che il disco carica, che `caricate_non_ricevute` chiede prima, dalla
@@ -3893,6 +3940,286 @@ def main():
                       and sul_disco_l(os.path.join(repo, v)) is not False
                       and os.path.realpath(os.path.join(repo, v)) not in lette)
 
+    def incerto(x):
+        """True se git non sa dire se i pattern della sparse checkout escludano `x` (`pattern_incerti`, che si riempie
+        chiedendo)"""
+        fuori_dai_pattern([x])
+        return x in pattern_incerti
+
+    def diverso_sul_disco(x):
+        """True se il disco non ha `x`, voce dell'indice, com'e' nell'indice: un link con un altro testo, un'altra cosa al
+        posto del link, un file che manca, non e' un file regolare o ha un altro contenuto"""
+        px = os.path.join(repo, *x.split("/"))
+        if x in link_ist:
+            return not stesso_link_dell_indice(x, px)
+        if os.path.islink(px) or com_e_sul_disco(px) != "file":
+            return True
+        try:
+            with open(px, "rb") as fh:
+                return fh.read() != blob_indice(x)
+        except OSError:
+            return True
+
+    def testo_consegnato(v):
+        """Il testo del markdown `v` (in una skill il cui `SKILL.md` c'e' sul disco e per il disco non apre) come lo riceve un
+        clone dopo il prossimo `git add -A`: ("testo", testo normalizzato); ("niente", None) se un clone non riceve niente
+        che si apra; ("forse", ([testi], niente)) se ne riceve uno fra piu' testi, o anche niente se `niente`, perche' git
+        non sa dire i pattern di un pezzo della strada; ("non si sa", None). Si parte da `v` come lo riceve un clone: un file
+        dell'indice col bit, fuori dai pattern o uguale sul disco col testo dell'indice, senza bit dal disco; un link col bit
+        o fuori dai pattern dal link dell'indice, con i `..` iniziali tolti sulle cartelle della skill, che sono cartelle
+        vere, senza bit dal link del disco, e dove git non sa dire i pattern `lato_consegnato` segue tutti e due. Da li' la
+        strada la segue `lato_consegnato` come la consegna il prossimo `git add -A` (`forse_lo_consegna`), anche per un link
+        cambiato sul disco senza bit e per un file o un link che git non versiona e che `git add -A` aggiunge: e' lo stesso
+        modello della regola che, nello stesso stato, conta la skill ricevuta e ne cerca i residui (sweep, secondo giro:
+        letti «non contano», un blocco che un clone riceve usciva MANCA BLOCCO mentre la stessa skill dava il RESIDUO; e un
+        link cambiato verso un file versionato, saltato perche' la catena dell'indice arrivava a un path che l'indice non
+        porta, dava un MANCA BLOCCO falso). Non si sa dove la strada passa per un pezzo che il disco non raggiunge, esce dal
+        repo, o il file non si legge"""
+        pv = os.path.join(repo, *v.split("/"))
+        lati = []
+        if v not in link_ist:
+            # un file regolare dell'indice: col bit, o fuori dai pattern, o uguale sul disco, il testo dell'indice; senza bit e
+            # diverso, quello del disco, che il prossimo `git add -A` consegna; dove git non sa dire i pattern, tutti e due
+            diverso = diverso_sul_disco(v)
+            if vale_l_indice(v) or not diverso or incerto(v):
+                # anche dove git non sa dire i pattern: col disco diventato un link il lato del disco non vede piu' il file
+                # dell'indice (gate, giro 10: tolto come ridondante, si seguiva il solo link del disco)
+                lati.append(None)
+            if not vale_l_indice(v) and diverso:
+                lati.append(v)
+        elif vale_l_indice(v) or stesso_link_dell_indice(v, pv):
+            b = bersaglio_nell_indice(repo, link_ist[v])
+            if not b or os.path.isabs(b):
+                return "non si sa", None
+            parti, pezzi = posixpath.dirname(v).split("/"), b.split("/")
+            while pezzi and pezzi[0] in ("..", ".", ""):
+                if pezzi.pop(0) == "..":
+                    if not parti:
+                        return "non si sa", None
+                    parti.pop()
+            lati.append("/".join(parti + pezzi))
+        if v in link_ist and not vale_l_indice(v) and not stesso_link_dell_indice(v, pv):
+            lati.append(v)
+        # cio' che un clone puo' ricevere, da uno dei lati: un testo, o niente (None)
+        possibili = set()
+        for p0 in lati:
+            if p0 is None:
+                stato_l, testo_l = testo_dell_indice(v)
+                r_l = (None if stato_l == "non si sa" else {CIFRATO_SUL_CLONE} if stato_l == "cifrato" else {testo_l})
+            else:
+                r_l = lato_consegnato(v, p0)
+            if r_l is None:
+                return "non si sa", None
+            possibili |= r_l
+        if CIFRATO_SUL_CLONE in possibili:
+            # la regola dei cifrati solo se il file cifrato e' l'unica cosa che un clone puo' ricevere; accanto a un'altra
+            # possibilita' non si sa, e la Nota conta (gate, giro 9: la sola possibilita' del cifrato faceva tacere un
+            # MANCA BLOCCO dove un clone forse riceve un file in chiaro senza il blocco)
+            return ("cifrato", None) if possibili == {CIFRATO_SUL_CLONE} else ("non si sa", None)
+        testi_p = possibili - {None}
+        if not testi_p:
+            return "niente", None
+        if len(testi_p) == 1 and None not in possibili:
+            return "testo", testi_p.pop()
+        return "forse", (sorted(testi_p), None in possibili)
+
+    def testo_cifrato(f, pf, dall_indice):
+        """Un file che l'indice porta cifrato (git-crypt), come lo legge un clone: senza la chiave, cifrato, e vale la regola
+        dei cifrati (la Nota che non conta: `CIFRATO_SENZA_CHIAVE`); con la chiave, il testo che il disco porta, decifrato,
+        che il prossimo `git add -A` consegna (sweep a blocco chiuso, lente A2: la lettura per `git add -A` lo dava «non si
+        sa», con una Nota che conta). Salvo `dall_indice` (col bit, fuori dai pattern, o dove git non sa dire i pattern): li'
+        un clone riceve l'indice, che da qui non si decifra, e il disco puo' essere cambiato: non si sa (gate, giro 8)"""
+        try:
+            with open(pf, "rb") as fh:
+                rd = fh.read()
+        except OSError:
+            return "non si sa", None
+        if rd.startswith(b"\0GITCRYPT"):
+            c = e_cifrato(repo, pf)
+            return ("cifrato", None) if c else ("non si sa", None)
+        if dall_indice:
+            return "non si sa", None
+        try:
+            return "testo", norm_ws(rd.decode("utf-8"))
+        except UnicodeDecodeError:
+            return "non si sa", None
+
+    def testo_dell_indice(v):
+        """Per `testo_consegnato`: il testo che l'indice porta per il file `v`"""
+        rb = blob_indice(v)
+        if rb is not None and rb.startswith(b"\0GITCRYPT"):
+            # chiamata per il lato dell'indice: col bit, fuori dai pattern, o dove git non sa dire i pattern
+            return testo_cifrato(v, os.path.join(repo, *v.split("/")), True)
+        try:
+            return ("non si sa", None) if rb is None else ("testo", norm_ws(rb.decode("utf-8")))
+        except UnicodeDecodeError:
+            return "non si sa", None
+
+    def strada_fino_al_mancante(p, reale):
+        """Per `lato_consegnato`: ([voci], None) come `strada_sul_disco`, o, se la strada passa per un link dell'indice che il
+        disco non ha, ([voci prima di lui], (path del link, pezzi che restano dopo di lui)). Un pezzo si risolve alla volta,
+        come il sistema; una cartella dell'indice che manca dal disco perche' cio' che sta sotto e' fuori dai pattern si
+        attraversa, come in `forse_lo_consegna`; un altro pezzo che manca chiude la camminata, e decide `strada_sul_disco`"""
+        voci, cur, n = [], os.sep, 0
+        # un path relativo (lo strumento si lancia su `.`) parte dalla cartella corrente, come in `strada_sul_disco` (gate,
+        # giro 12: partiva da `/`, e il link mancante non si trovava mai)
+        resto = [x for x in (p if os.path.isabs(p) else os.path.join(os.getcwd(), p)).split(os.sep) if x]
+        while resto:
+            x = resto.pop(0)
+            if x == ".":
+                continue
+            if x == "..":
+                cur = os.path.dirname(cur)
+                continue
+            q = os.path.join(cur, x)
+            if n < MAX_LINK and os.path.islink(q):
+                try:
+                    b = os.readlink(q)
+                except OSError:
+                    break
+                n += 1
+                voci.append((q, list(resto)))
+                cur = os.sep if os.path.isabs(b) else cur
+                resto = [y for y in b.split(os.sep) if y] + resto
+                continue
+            if sul_disco_l(q) is False:
+                rel = os.path.relpath(q, reale).replace(os.sep, "/")
+                if not rel.startswith(os.pardir) and rel in link_ist:
+                    return voci, (rel, list(resto))
+                if not (not rel.startswith(os.pardir) and rel in cartelle_ist):
+                    break
+            cur = q
+        return strada_sul_disco(p), None
+
+    CIFRATO_SUL_CLONE = object()   # per `lato_consegnato`: un clone riceve un file cifrato, e qui la chiave non c'e'
+    lato_cache, lato_troncati = {}, [0]
+
+    def lato_consegnato(v, p0, passo=0):
+        """Memorizzata: dove git non sa dire i pattern un link cambiato fa seguire due strade, e senza memoria ogni link
+        incerto successivo raddoppiava il cammino (sweep a blocco chiuso, lente A1: 24 s con 12 link). Non un risultato che
+        una chiamata annidata ha troncato al tetto dei link (`MAX_LINK`): dipende da dove si e' partiti, come per
+        `forse_lo_consegna`"""
+        k = (v, p0)
+        if k in lato_cache:
+            return lato_cache[k]
+        prima = lato_troncati[0]
+        r = _lato_consegnato(v, p0, passo)
+        if lato_troncati[0] == prima:
+            lato_cache[k] = r
+        return r
+
+    def _lato_consegnato(v, p0, passo=0):
+        """Per `testo_consegnato`: cio' che un clone apre a `p0`, path del repo, dopo il prossimo `git add -A`, come insieme
+        di possibili (un testo, o None se non apre niente), o None se non si sa. Un link della strada col bit, o fuori dai
+        pattern, e diverso sul disco un clone lo riceve com'e' nell'indice, e da li' si segue la sua strada (gate, giro 5 del
+        blocco: letto «non si sa», un MANCA BLOCCO giusto diventava una Nota); uno di cui git non sa dire i pattern, diverso
+        sul disco, fa seguire tutte e due le strade. Il file in fondo col bit, o fuori dai pattern, un clone lo riceve com'e'
+        nell'indice anche se il disco non lo raggiunge"""
+        if passo > MAX_LINK:
+            lato_troncati[0] += 1
+            return None
+        reale = os.path.realpath(repo)
+        voci, mancante = strada_fino_al_mancante(os.path.join(repo, *p0.split("/")), reale)
+
+        def strada(rel, b, resto):
+            # i `..` iniziali risalgono cartelle reali, quelle del link; il resto lo segue il sistema
+            if not b or os.path.isabs(b):
+                return None
+            parti, pezzi = posixpath.dirname(rel).split("/") if "/" in rel else [], b.split("/")
+            while pezzi and pezzi[0] in ("..", ".", ""):
+                if pezzi.pop(0) == "..":
+                    if not parti:
+                        return None
+                    parti.pop()
+            return "/".join(parti + pezzi + list(resto))
+        forse = False
+        for i, (q, resto) in enumerate(voci):
+            rel = os.path.relpath(q, reale).replace(os.sep, "/")
+            if rel == os.pardir or rel.startswith(os.pardir + "/"):
+                return None
+            ultimo = i == len(voci) - 1 and mancante is None
+            if rel in versionati_set:
+                if not ultimo and rel in link_ist and diverso_sul_disco(rel) and (vale_l_indice(rel) or incerto(rel)):
+                    possibili = set()
+                    lati_l = [bersaglio_nell_indice(repo, link_ist[rel])]
+                    if incerto(rel):
+                        try:
+                            lati_l.append(os.readlink(q))
+                        except OSError:
+                            return None
+                    for b in lati_l:
+                        p_l = strada(rel, b, resto)
+                        r_l = lato_consegnato(v, p_l, passo + 1) if p_l is not None else None
+                        if r_l is None:
+                            return None
+                        possibili |= r_l
+                    return possibili | ({None} if forse else set())
+                if not ultimo and rel != v and (vale_l_indice(rel) or incerto(rel)) and diverso_sul_disco(rel):
+                    # una voce dell'indice che non e' un link, sul disco un link, col bit, fuori dai pattern o dove git non
+                    # sa dire i pattern: la strada che un clone riceve forse non passa di qui. Non il markdown di partenza, il
+                    # cui lato dell'indice lo segue gia' `testo_consegnato`
+                    return None
+            elif incerto(rel):
+                # un pezzo che git non versiona e di cui non sa dire i pattern: fuori, `git add -A` non lo aggiunge, e un
+                # clone non riceve niente; dentro, riceve il testo qui sotto
+                forse = True
+        if mancante is not None:
+            # un link dell'indice che il disco non ha: per il disco non e' un link, e `strada_sul_disco` lo attraversa come una
+            # cartella, riducendo sul testo un `..` che lo segue (sweep a blocco chiuso, lente A1: a cartella in mezzo al path
+            # usciva «non si sa», in fondo si leggeva tutta la catena dell'indice; lente A2: con un `..` dopo di lui la strada
+            # arrivava altrove, e un MANCA BLOCCO falso usciva accanto al RESIDUO della stessa skill). Col bit, o fuori dai
+            # pattern, un clone lo riceve com'e' nell'indice, e da li' si segue la sua strada; dove git non sa dire i pattern,
+            # anche niente; senza bit e dentro i pattern e' una cancellazione che il prossimo `git add -A` consegna: niente
+            rel, resto = mancante
+            if not (vale_l_indice(rel) or incerto(rel)):
+                return {None}
+            p_l = strada(rel, bersaglio_nell_indice(repo, link_ist[rel]), resto)
+            r_l = lato_consegnato(v, p_l, passo + 1) if p_l is not None else None
+            if r_l is None:
+                return None
+            return r_l | ({None} if forse or not vale_l_indice(rel) else set())
+        f = os.path.relpath(voci[-1][0], reale).replace(os.sep, "/")
+        if f in versionati_set and (blob_indice(f) or b"").startswith(b"\0GITCRYPT"):
+            # un file cifrato nell'indice: lo legge un clone come lo legge questo, con la chiave o senza (`testo_cifrato`)
+            r = forse_lo_consegna(v, "assente", p0)
+            if isinstance(r, OSError):
+                return None
+            if r is False:
+                return {None}
+            stato_c, testo_c = testo_cifrato(f, voci[-1][0], vale_l_indice(f) or incerto(f))
+            if stato_c == "non si sa":
+                return None
+            return {CIFRATO_SUL_CLONE if stato_c == "cifrato" else testo_c} | ({None} if forse else set())
+        dall_indice = f in versionati_set and vale_l_indice(f)
+        if f in versionati_set and incerto(f) and diverso_sul_disco(f):
+            # il file in fondo, dove git non sa dire i pattern: l'indice o il disco
+            dall_indice = None
+        niente = forse
+        if dall_indice is not None:
+            r = forse_lo_consegna(v, "assente", p0)
+            if isinstance(r, OSError) and not dall_indice:
+                return None
+            if r is False:
+                return {None}
+        elif com_e_sul_disco(voci[-1][0]) in ("assente", "altro"):
+            # dove git non sa dire i pattern, un file tolto dal disco senza bit, o al cui posto c'e' un'altra cosa (una cartella:
+            # sweep a blocco chiuso, lente A1): fuori, un clone riceve l'indice; dentro, e' una cancellazione che il prossimo
+            # `git add -A` consegna, e non riceve niente (matrice del blocco: letto «non si sa»
+            # perche' il disco non lo apre, un MANCA BLOCCO giusto diventava una Nota)
+            dall_indice, niente = True, True
+        try:
+            testi = set()
+            if dall_indice is not False:
+                testi.add(blob_indice(f))
+            if not dall_indice:
+                with open(voci[-1][0], "rb") as fh:
+                    testi.add(fh.read())
+            if None in testi:
+                return None
+            return {norm_ws(t.decode("utf-8")) for t in testi} | ({None} if niente else set())
+        except (OSError, UnicodeDecodeError):
+            return None
+
     def testo_fuori_disco():
         """#725: [(path, testo normalizzato, apostrofi normalizzati)] dei markdown di skill che il disco non ha e l'indice
         si', e di quelli delle skill col `SKILL.md` escluso (#749), e di quelli in una cartella che una skill raggiunge per
@@ -3900,12 +4227,52 @@ def main():
         non si legge (git non risponde, non decodifica, o e' cifrato), salvo i markdown che il disco ha (#792), che si
         leggono dal disco e, se nemmeno li', finiscono in `non_letti_fuori`, con una Nota loro. Non annota niente: la
         Nota la riceve chi la chiama, che sa in quale file il blocco sta (rilievo di una lente), e se questo torna None
-        li annota tutti, perche' il blocco puo' stare in quello che non si legge (#747)"""
+        li annota tutti, perche' il blocco puo' stare in quello che non si legge (#747). Un markdown che il disco ha, di una
+        skill col suo `SKILL.md` sul disco, si legge come lo consegna il prossimo `git add -A` (`testo_consegnato`): se non si
+        sa che testo riceva un clone finisce in `non_letti_fuori`, e se lo riceve o no in `forse_fuori`"""
         if not fuori_disco_cache:
             testi = []
+            sul_disco_skill = set(markdown_delle_skill_escluse())
             for v in (skill_escluse(annota=False) + skill_md_cartelle() + markdown_delle_skill_escluse()
                       + esclusi_per_link(annota=False)):
                 r = blob_indice(v)   # un link dell'indice si segue (#751)
+                skill_md_v = "/".join(v.split("/")[:3]) + "/SKILL.md"
+                if (r is None and v in sul_disco_skill
+                        and sul_disco_l(os.path.join(repo, *skill_md_v.split("/"))) is not True):
+                    # con lo `SKILL.md` della skill fuori dal disco, com'era: la Nota sul file escluso lo dice
+                    fuori_disco_cache.append(None)
+                    break
+                if v in sul_disco_skill and sul_disco_l(os.path.join(repo, *skill_md_v.split("/"))) is True:
+                    # un markdown che il disco ha, di una skill che un clone riceve e il disco non carica: il suo testo come lo
+                    # consegna il prossimo `git add -A` (`testo_consegnato`), lo stesso modello della regola che conta la skill
+                    # ricevuta e ne cerca i residui. Letto dall'indice, un file o un link cambiato sul disco senza bit, o un file
+                    # che git non versiona e il prossimo `git add -A` aggiunge, davano un MANCA BLOCCO falso accanto al RESIDUO
+                    # della stessa skill (sweep, secondo giro: anche per un markdown che non e' lo `SKILL.md`); e dove
+                    # `blob_indice` non sa seguire la catena (un link a una cartella in mezzo al path, o un path che l'indice non
+                    # porta) ogni MANCA BLOCCO taceva senza una Nota (matrice del blocco #855 #858). Dove non si sa, la Nota del
+                    # file, che conta. Solo con lo `SKILL.md` della skill sul disco, dove nessuno lo diceva: fuori dal disco resta
+                    # com'era, qui sopra. Anche un file cifrato su una delle strade, che si legge come lo legge un clone
+                    # (`testo_cifrato`: sweep a blocco chiuso, lente A2: deciso sul blob della catena dell'indice, un file
+                    # cifrato che nessun clone riceve faceva tacere ogni MANCA BLOCCO)
+                    stato_v, testo = testo_consegnato(v)
+                    if stato_v == "niente":
+                        # un clone non riceve niente che conti per i blocchi
+                        continue
+                    if stato_v == "cifrato":
+                        # un clone riceve un file cifrato e qui la chiave non c'e': la regola dei cifrati, con la Nota che
+                        # non conta
+                        non_letti_fuori[v] = CIFRATO_SENZA_CHIAVE
+                        continue
+                    if stato_v == "forse":
+                        # un clone riceve uno di questi testi, o niente: un blocco che sta in tutti c'e', uno che non sta in
+                        # nessuno manca comunque, gli altri non si sa, e lo dice la Nota di chi lo cerca
+                        forse_fuori[v] = ([(t, norm_apostrofi(t)) for t in testo[0]], testo[1])
+                        continue
+                    if testo is None:
+                        non_letti_fuori[v] = "il testo che un clone riceve non si sa dire da qui"
+                        continue
+                    testi.append((v, testo, norm_apostrofi(testo)))
+                    continue
                 if r is None or r.startswith(b"\0GITCRYPT"):
                     fuori_disco_cache.append(None)
                     break
@@ -4712,6 +5079,48 @@ def main():
                                 if indice_file else None)))
             problems += 1
             return
+        nvd_r = (non_versionato(repo, rel, versionati_set, link_ist, cartelle_ist, cartella, disco=True)
+                 if r != rel and forma and giusta is None
+                 and com_e_sul_disco(os.path.join(repo, *r.split("/"))) == "assente" else False)
+        # un link del disco che arriva fuori dall'istanza e' la domanda aperta della #718: la riga non sceglie la forma del
+        # disco, come nel ramo `oltre` qui sopra (sweep, secondo giro: diceva «quella giusta e' sul disco», e un clone in
+        # un'altra cartella non riceve niente)
+        # Anche dove il salto fuori viene dopo il link cambiato, per un link versionato della strada: si guarda dove arriva la
+        # strada del disco del file (sweep a blocco chiuso, lente B1: guardato il solo link cambiato, la riga sceglieva il
+        # disco, e il rimedio eseguito dava uscita 0 su uno stato che un clone in un'altra cartella non riceve)
+        radice_r = os.path.realpath(repo)
+        giusta_d = (None if any(os.path.relpath(os.path.realpath(os.path.join(repo, f)), radice_r).split(os.sep)[0]
+                                == os.pardir for f in list(forma) + [rel]) else "disco")
+        if nvd_r is None:
+            # #849, #817: il file a cui arriva il link dell'indice non c'e' (o non puo' esserci, oltre un file), e la strada
+            # del disco, che il prossimo `git add -A` consegna, arriva: il rimedio e' mettere in staging la forma del disco.
+            # «Aggiungi <r>» mandava a versionare un file che non esiste
+            print("MANCA    %s: c'e' sul disco, ma nessun clone lo riceve%s: nell'indice ci si arriva per un link verso %s,"
+                  " che non c'e'%s%s."
+                  % (una_riga(rel), " (%s)" % di if di else "", una_riga(r), nota_forma(forma, giusta_d),
+                     "; o %s se e' un avanzo" % avanzo if avanzo else ""))
+            problems += 1
+            return
+        if nvd_r and nvd_r[2] is not None and nvd_r[1] in ("file", "bersaglio") and nvd_r[0] != r:
+            # lo stesso, con la strada del disco che si ferma su un file che git non versiona (o che ignora): il rimedio e'
+            # la forma del disco in staging, e poi quel file (sweep, primo giro: usciva «aggiungi <r>», che non esiste). E
+            # ogni altro pezzo non versionato della stessa strada dopo di lui, un link e il file a cui arriva (sweep, secondo
+            # giro: il rimedio nominava il solo link, e il file usciva al giro dopo)
+            nuovi, vs = [], set(versionati_set)
+            # dopo il primo, anche un link a una cartella sulla catena del file (sweep a blocco chiuso, lente B1: il rimedio si
+            # fermava li', e il file arrivava rotto al giro dopo)
+            while (nvd_r and nvd_r[2] is not None and len(nuovi) <= MAX_LINK
+                   and nvd_r[1] in (("file", "bersaglio", "link") if nuovi else ("file", "bersaglio"))):
+                nuovi.append(nvd_r[0])
+                vs.add(nvd_r[0])
+                nvd_r = non_versionato(repo, rel, vs, link_ist, cartelle_ist, cartella, disco=True)
+            print("MANCA    %s: c'e' sul disco, ma nessun clone lo riceve%s: nell'indice ci si arriva per un link verso %s,"
+                  " che non c'e', e sul disco a %s, che git non versiona%s; poi aggiungi %s%s%s."
+                  % (una_riga(rel), " (%s)" % di if di else "", una_riga(r), una_riga(nuovi[0]),
+                     nota_forma(forma, giusta_d), ", ".join(map(una_riga, nuovi)), come_aggiungere(nuovi),
+                     ", o %s se e' un avanzo" % avanzo if avanzo else ""))
+            problems += 1
+            return
         print("MANCA    %s: c'e' sul disco, ma git non versiona %s, quindi nessun clone lo riceve%s:"
               " aggiungi%s%s%s%s."
               % (una_riga(rel), cosa, " (%s)" % di if di else "", aggiungi, come_aggiungere([r]),
@@ -5421,6 +5830,25 @@ def main():
                     for v in dove:
                         escluso_dalla_sparse(v)   # uno `SKILL.md` cartella lo dice la sua riga, e qui non si annota
                     continue
+                presenze = {v: [atteso in t or norm_apostrofi(atteso) in t_ap for t, t_ap in testi_f]
+                            for v, (testi_f, niente) in forse_fuori.items()}
+                if any(all(p) and not forse_fuori[v][1] for v, p in presenze.items()):
+                    continue   # in tutti i testi che un clone puo' ricevere, e uno lo riceve comunque
+                forse_dove = sorted(v for v, p in presenze.items() if any(p))
+                if forse_dove:
+                    # il blocco sta in un testo che un clone riceve o no (`testo_consegnato`): non si sa, e lo dice una Nota
+                    # per file, che conta. Un blocco che non sta li' esce MANCA BLOCCO, perche' manca in tutti e due i casi
+                    for v in forse_dove:
+                        if v not in non_letti_detti:
+                            non_letti_detti.append(v)
+                            print("Nota: %s, che un clone riceve per un link di una skill, forse non arriva ai clone con"
+                                  " questo testo (git non sa dire se i pattern della sparse checkout escludano un pezzo della"
+                                  " sua strada): il controllo dei blocchi del kit che stanno li' non e' stato eseguito, perche'"
+                                  " forse mancano, e non escono MANCA BLOCCO."
+                                  % una_riga(v))
+                            gia_dichiarati.add(v)
+                            non_eseguiti += 1
+                    continue
                 if non_letti_fuori:
                     # #792: il blocco puo' stare in un markdown che un clone riceve per un link e che qui non si legge,
                     # ne' dall'indice ne' dal disco: non si sa, e tace, come per un file di skill che non si legge
@@ -5936,6 +6364,23 @@ def main():
                   % una_riga(os.path.relpath(p, repo)))
             non_eseguiti += 1
         for p, e in link_chiusi:
+            if os.path.dirname(p) == skills_dir and os.path.basename(p) in figlie_lette_incerte:
+                # #861: lo `SKILL.md` si apre sul disco; a non raggiungersi e' la strada che un clone riceve. Il path che non
+                # si raggiunge solo se sta nell'istanza (#320: fuori e' un path del nodo)
+                dove = getattr(e, "filename", None)
+                dove = os.path.relpath(os.path.realpath(dove), os.path.realpath(repo)) if dove else None
+                dove = (" a %s" % una_riga(dove.replace(os.sep, "/")) if dove and not dove.startswith(os.pardir)
+                        else " a un pezzo della strada")
+                decidono = figlie_lette_incerte[os.path.basename(p)]
+                print("Nota: %s si apre sul disco, ma la strada che un clone riceve%s arriva%s, che il disco non"
+                      " raggiunge (%s): non si sa se un clone riceva la skill %s, ne' che testo riceva, quindi ne' i"
+                      " blocchi del kit ne' quelli residui vi sono stati cercati, e un blocco del kit che non si trova"
+                      " nelle skill lette non esce MANCA BLOCCO, perche' puo' stare li'."
+                      % (una_riga(os.path.relpath(os.path.join(p, "SKILL.md"), repo)),
+                         " (per %s com'e' nell'indice)" % ", ".join(map(una_riga, decidono)) if decidono else "",
+                         dove, perche_non_si_legge(e), una_riga(os.path.relpath(p, repo))))
+                non_eseguiti += 1
+                continue
             if p in skill_md_chiuso:
                 # una figlia che e' una cartella (#824) non e' una skill collegata
                 print("Nota: %s e' un link il cui bersaglio non si raggiunge (%s): ne' i blocchi del"
@@ -6029,7 +6474,7 @@ def main():
                      " i marcatori, che dichiarano testo del kit"))
             problems += 1
     # #792: e quelli raggiunti per un link che la sezione 3 non ha letto per la chiave che manca
-    cifrati.extend(v for v in non_letti_detti if non_letti_fuori[v] == CIFRATO_SENZA_CHIAVE and v not in cifrati)
+    cifrati.extend(v for v in non_letti_detti if non_letti_fuori.get(v) == CIFRATO_SENZA_CHIAVE and v not in cifrati)
     if cifrati:
         # «ne' i blocchi del kit»: sotto le skill la sezione 3 li salta, quindi un blocco del kit puo'
         # stare li' dentro, e la Nota deve dire perche' non esce MANCA BLOCCO (rilievo del gate, #647)
