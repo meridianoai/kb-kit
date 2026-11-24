@@ -14,6 +14,57 @@ come si verifica di essere arrivati.
 **Questo file parte dal primo rilascio di questo repository**, e non è una perdita: quello che è
 successo prima è già dentro i file che hai in mano. Le versioni sono quelle di `.kb-kit-source`,
 non le date di lavorazione del kit.
+## 2026-11-24 (centottantesimo giro: `template-check`, i markdown che un clone riceve letti tutti come li consegna il prossimo commit, e la skill contata ricevuta per i pattern incerti)
+### Che cosa dice `template-check` dei markdown che un clone riceve e la ricerca sul disco non legge
+
+**ISTANZE (manuale)**: non c'è niente da ricopiare, cambia che cosa lo strumento dice.
+
+- **I markdown di una skill che un clone riceve e il disco non carica, con lo `SKILL.md` fuori dal disco**, e quelli
+  tolti dal disco col bit o fuori dai pattern: si leggevano dall'indice, seguendo la catena che l'indice porta. Un blocco
+  del kit che dopo il prossimo commit non arriva (il file in fondo alla catena tolto dal disco senza `git add`, o un link
+  della catena cambiato verso un file che il blocco non lo porta) usciva 0 senza una riga; nel verso opposto, un blocco
+  che arriva usciva `MANCA BLOCCO`. Adesso si leggono come li consegna il prossimo `git add -A`, come quelli di una skill
+  con lo `SKILL.md` sul disco dal giro precedente. Un markdown tolto dal disco di cui non si sa dire che testo riceva un
+  clone lo nomina la `Nota` dei file esclusi, come prima. Uno la cui strada esce dall'istanza si legge sul disco, se i
+  pezzi dentro l'istanza li consegna `git add -A`, dove prima usciva la `Nota` sul file.
+- **I markdown di una cartella che una skill raggiunge per un link e che la ricerca sul disco non legge** (la skill non
+  si carica dal disco, o il link non c'è): si leggevano dall'indice, e un file cambiato sul disco o non ancora versionato
+  dava un `MANCA BLOCCO` falso, o un blocco tolto sul disco taceva. Adesso come li consegna il prossimo `git add -A`. Un
+  link verso un file fuori dall'istanza si segue sul disco, come prima: un clone con la stessa disposizione lo raggiunge,
+  purché `git add -A` consegni i pezzi della strada dentro l'istanza (un link non versionato e ignorato la rompe).
+  **Dove resta com'era**: una cartella che nessun file versionato porta, a cui il link arriva solo sul disco, non la
+  legge nessuno, e un blocco che sta lì esce `MANCA BLOCCO`.
+- **Un markdown che git non versiona dentro una skill che un clone riceve e il disco non carica**, o in una cartella che
+  una skill così raggiunge per un link, o il bersaglio non versionato di un link versionato: per i blocchi del kit un
+  appunto così non lo leggeva nessuno, e un blocco che stava lì usciva `MANCA BLOCCO` (il bersaglio di un link versionato
+  dava la `Nota` dei file esclusi, o si leggeva già); per i blocchi residui si saltavano tutti e due, perché «nessun clone
+  lo riceve con ciò che git porta oggi». Il prossimo `git add -A` lo aggiunge, e un clone lo riceve con la skill. Adesso
+  conta per tutti e due, come in una skill che il disco carica: **un appunto non committato con un blocco vecchio, dove
+  prima l'uscita era 0, esce `RESIDUO`**. Non conta se `git add -A` non lo aggiunge: ignorato, fuori dai pattern della
+  sparse checkout, o in una cartella non versionata che ha un suo `.git` (un repo annidato mai registrato, che `git add -A`
+  rende un riferimento vuoto). **Dove resta com'era**: un link a una cartella che git non versiona, dentro una skill così,
+  non lo segue nessuno, e un residuo dietro di lui tace, anche se `git add -A` aggiunge il link. Su un git che non risponde a `check-rules`, dove non si sa se stia fuori dai pattern, il residuo esce,
+  nella direzione dell'allarme, e un blocco del kit che sta solo lì ha la `Nota` «forse», che conta.
+- **Su un git che non risponde a `git sparse-checkout check-rules`** (prima della 2.41), **una skill contata ricevuta solo
+  perché git non sa dire i pattern** della sua catena (lo `SKILL.md`, un suo link o il file in fondo, senza bit, diversi
+  dal disco o non versionati): un blocco del kit in un suo altro markdown, o in una cartella che la skill raggiunge per un
+  link, contava trovato, e un blocco che i clone perdono usciva 0, cioè «pulito». Adesso, dove per quei pattern un clone
+  forse non apre lo `SKILL.md` delle skill che consegnano quel file, e nessun'altra skill lo consegna per certo, un
+  blocco che sta solo lì esce con la `Nota` «forse», che conta; dove ogni strada apre uno `SKILL.md`, il verdetto resta
+  quello del testo. **Una correzione alla
+  voce del giro precedente**: le frasi «nella direzione dell'allarme» e «invece del silenzio con uscita 0» non valevano
+  in questo stato, e valgono da qui.
+- **Un markdown che una skill riceve sotto una cartella che il disco non apre** si legge com'è nell'indice: `git add -A`
+  non vede il disco lì dentro, avvisa e lascia la voce com'era, quindi un clone riceve il testo dell'indice. Prima, in una
+  skill di cui il disco non apre lo `SKILL.md`, usciva una seconda `Nota` sul file accanto a quella sulla cartella, e la
+  stessa causa contava due controlli non eseguiti; adesso la `Nota` è una, sulla cartella.
+- **Una seconda correzione alla voce del giro precedente**: «un markdown della skill che git non porta affatto resta non
+  letto» e «con lo `SKILL.md` della skill fuori dal disco resta com'era» non valgono più, per le due voci qui sopra; e il
+  conto delle misure in cui il `MANCA BLOCCO` spariva senza una `Nota`, sceso a nessuna, valeva dentro quella matrice,
+  dove il blocco non stava mai in un altro markdown della skill: fuori c'era lo stato corretto qui sopra. E «dove non si
+  sa dire che testo riceva un clone (la strada passa per una cartella che il disco non apre ...), la `Nota` sul file»
+  non vale più per il file stesso sotto una cartella chiusa, che si legge dall'indice.
+
 ## 2026-11-24 (centosettantanovesimo giro: `template-check`, i rami della skill ricevuta rimasti al solo disco, e il rimedio di un link cambiato)
 ### Che cosa dice `template-check` di un link cambiato sul disco, e di una skill che il disco legge e un clone forse no
 
