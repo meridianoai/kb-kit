@@ -14,6 +14,55 @@ come si verifica di essere arrivati.
 **Questo file parte dal primo rilascio di questo repository**, e non è una perdita: quello che è
 successo prima è già dentro i file che hai in mano. Le versioni sono quelle di `.kb-kit-source`,
 non le date di lavorazione del kit.
+## 2026-11-24 (centottantunesimo giro: `template-check`, un link cambiato sul disco vale com'è sul disco anche per le cartelle che una skill raggiunge, e il commit che non può partire)
+### Che cosa dice `template-check` di un link cambiato sul disco, di una cartella che solo il disco ha, e di un clone in cui il prossimo commit non può partire
+
+**ISTANZE (manuale)**: non c'è niente da ricopiare, cambia che cosa lo strumento dice.
+
+- **Un link di una skill cambiato sul disco senza `git add`**, o una skill che è un link, ricollegata: lo strumento
+  leggeva la cartella a cui arriva il link com'era in git. Un blocco del kit che stava solo lì contava trovato, mentre
+  dopo il prossimo commit un clone riceve l'altra cartella e il blocco no; un blocco vecchio lì usciva da togliere,
+  anche se nessun clone lo caricherà; e in una skill che il disco non carica un blocco vecchio nella cartella nuova
+  usciva 0. Adesso la cartella è quella che il prossimo `git add -A` consegna: un pezzo alla volta, com'è sul disco,
+  salvo i pezzi col bit, o fuori dai pattern, o di cui git non sa dire i pattern, che un clone riceve come sono in git. Cambia così anche un link più avanti
+  nella stessa strada, e un pezzo della strada che non è un link e sul disco è cambiato: un file diventato una
+  cartella, una cartella diventata un link.
+- **Una cartella che git non porta affatto**, raggiunta da un link di una skill, con dentro un markdown che il prossimo
+  `git add -A` aggiunge: i blocchi del kit lì uscivano mancanti, col rimedio di ricopiarli, mentre un clone li riceve.
+  Adesso si leggono. Un markdown ignorato no. Lo stesso per una skill che è un link verso una cartella che git non
+  porta: conta se il prossimo `git add -A` ne consegna lo `SKILL.md`.
+- **Un link che git non versiona**, dentro una skill che il disco non carica: il prossimo `git add -A` lo aggiunge e un
+  clone lo segue, e un blocco vecchio nella cartella a cui porta usciva 0. Adesso esce. Un link ignorato no.
+- **Lo `SKILL.md` di una skill la cui strada passa per un link cambiato senza `git add`, e più avanti per un link col
+  bit**: lo strumento seguiva la strada tutta com'era sul disco, anche oltre il link col bit, che un clone riceve com'è
+  in git. Una skill che dopo il prossimo commit nessun clone carica (per esempio perché la strada torna su se stessa)
+  contava caricata, e un blocco vecchio lì usciva da togliere. Adesso la strada si segue come la consegna il prossimo
+  `git add -A`; vale anche per lo `SKILL.md` stesso cambiato sul disco (salvo dove git non sa dire i suoi pattern, e
+  per un link assoluto, che resta com'era), e per una skill che il disco carica. Dove il
+  disco la carica e un clone no perché lo `SKILL.md` stesso è cambiato sul disco, la sezione dei file mancanti nomina il
+  link col bit, col rimedio di metterlo in staging, come prima; con lo `SKILL.md` com'è in git nessuna riga lo dice.
+- **Un repo annidato senza commit, dentro i pattern della sparse checkout e non ignorato**: `git add -A` esce con un
+  errore e non aggiunge niente, nemmeno i file fuori da quel repo. Lo strumento contava aggiunti i markdown non versionati
+  di una skill che un clone riceve: un blocco del kit che stava solo lì contava trovato, con uscita 0, e un blocco vecchio
+  usciva da togliere. Adesso, dove `git add -A` non parte, un file non versionato non conta, e un link o un file che git
+  porta valgono com'è in git: il prossimo commit consegna quello. Restano letti dal disco i testi che la ricerca dei
+  residui legge lì, cambiati o tolti, e in una skill che il disco carica i suoi markdown; e le righe che danno la causa
+  di un blocco mancante non nominano il repo annidato. Un file che git non riesce a leggere ferma `git add -A` allo
+  stesso modo, e lo strumento non lo vede.
+- **Che cosa resta com'era**: un link col bit, fuori dai pattern, o non versionato e ignorato, che sul disco porta a
+  un'altra cartella, in una skill che il disco carica,
+  si legge ancora sul disco (un blocco del kit che stava solo dal lato del disco conta trovato, e un blocco vecchio lì
+  esce da togliere); e una skill che il disco carica, e legge dal disco un file che `git add -A` non consegna, conta
+  ancora quel testo. E su un git che non risponde a `check-rules`, con la sparse checkout accesa, un link cambiato sul
+  disco o una cartella che solo il disco ha si leggono com'è in git: un blocco vecchio che un clone carica esce 0, un
+  blocco del kit che riceve esce mancante.
+- **Correzioni alla voce del giro precedente**: un repo annidato mai registrato, «che `git add -A` rende un riferimento
+  vuoto», vale se quel repo ha un commit (senza, vale il punto qui sopra); un markdown la cui strada esce dall'istanza
+  «si legge sul disco» se sul disco c'è lo stesso link che porta git, e con il link col bit tolto dal disco esce la
+  `Nota` dei file esclusi, che conta; un appunto non committato in una cartella che una skill raggiunge per un link esce
+  da togliere se quella cartella sta sotto `.claude/skills/`, e fuori resta la `Nota` sul link a una cartella del repo
+  fuori dalle skill.
+
 ## 2026-11-24 (centottantesimo giro: `template-check`, i markdown che un clone riceve letti tutti come li consegna il prossimo commit, e la skill contata ricevuta per i pattern incerti)
 ### Che cosa dice `template-check` dei markdown che un clone riceve e la ricerca sul disco non legge
 
