@@ -123,9 +123,12 @@ sessione aperta nell'umbrella può scrivere in un function repo prima di averne 
 e da dentro non se ne accorge. Il segnale lo dà il hook di Claude Code che l'umbrella registra in
 `.claude/settings.json`: nega la scrittura in un repo annidato finché il suo file di istruzioni
 non è entrato in contesto per chi scrive, e dice quale file leggere; non vede una scrittura fatta
-da Bash, né la skill operativa di quel repo. Chi deve lavorare su un function repo apre la sessione
-lì, o ci si sposta con `/cd`. La regola, con la sua unica eccezione, sta nella sezione «Da dove si lavora» di
-`templates/org-annex/umbrella/CLAUDE.md`, e i limiti del controllo in
+da Bash, né la skill operativa di quel repo, e non gira affatto in una sessione aperta in una
+sottocartella dell'umbrella che non sia la radice di un function repo, perché Claude Code legge
+`.claude/settings.json` dalla cartella in cui la sessione parte. Chi deve lavorare su un function
+repo apre la sessione lì, o ci si sposta con `/cd`. La regola, con la sua unica eccezione, sta
+nella sezione «Da dove si lavora» di `templates/org-annex/umbrella/CLAUDE.md`, e i limiti del
+controllo in
 `templates/org-annex/umbrella/.claude/rules/nested-repo-writes.md`; nell'istanza lo stesso testo vive
 agli stessi path dell'umbrella materializzato.
 

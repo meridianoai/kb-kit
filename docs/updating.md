@@ -9,7 +9,14 @@ leggerla.
 
 Il kit cambia; le istanze non si aggiornano da sole. Il giro è sempre lo stesso:
 
-1. `git pull` del kit, poi **`CHANGELOG.md`**: dice cosa è cambiato e quali voci
+1. **Aggiorna il kit col gesto del canale da cui l'hai**: `claude plugin update kb@kb-kit` se
+   l'hai installato come plugin di Claude Code, `git pull` se è un clone tuo. Il clone che il
+   plugin tiene in `<cartella di configurazione di Claude Code>/plugins/marketplaces/kb-kit` non
+   si aggiorna con `git pull`: porterebbe avanti il clone e non la copia che le sessioni
+   caricano, e lanceresti gli strumenti di una versione e le skill di un'altra senza che niente
+   lo segnali. `claude plugin update` porta avanti tutti e due, e una sessione già aperta vede le
+   skill nuove solo dopo `/reload-plugins` o alla prossima sessione: è ciò che la CLI chiede
+   stampando `Restart to apply changes`. Poi **`CHANGELOG.md`**: dice cosa è cambiato e quali voci
    richiedono un'azione (marcate ISTANZE).
 2. `scripts/template-check`, **su ogni repo dell'istanza**: lanciato sulla radice guarda solo
    l'umbrella e non dice di non aver guardato i function repo, che vivono sotto. Quindi:

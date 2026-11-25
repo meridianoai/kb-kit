@@ -23,9 +23,11 @@ record e non si ripete.
    template `personal-tier`. → ADR 0010, Decisione 1.
 2. **Un tier mono-audience ha bisogno dell'overlay?** No: è opzionale anche per l'intero tier,
    non solo per singole aree dentro un tier. → ADR 0001, addendum 2026-08-12.
-3. **Che forma ha `triage.json` per una kb personale?** Resta un file solo; `path` è relativo
-   alla root del triage (non a un umbrella che qui non esiste), `branch` è opzionale con un
-   default esplicito. → ADR 0010, Decisione 2.
+3. **Che forma ha `triage.json` per una kb personale?** Resta un file solo per il triage, nel
+   formato di sempre (la cura, e il gate per la chiave `gate`, su un tier fuori da una sottocartella
+   diretta della root vogliono un secondo file nello stesso formato: passo 7); `path` è relativo
+   alla root del triage (non a un umbrella che qui non esiste), `branch` è opzionale con un default
+   esplicito. → ADR 0010, Decisione 2.
 4. **Cosa fa un albero già conforme senza saperlo?** Niente si sposta: si dichiara. → ADR 0009,
    addendum 2026-08-12.
 5. **Cosa si fa dei conflitti di convenzione preesistenti?** Vince l'albero, dichiarato per
@@ -90,8 +92,8 @@ record e non si ripete.
    **È una regola sociale**: `scripts/template-check` non la verifica e nessuno strumento del
    kit la presidia. Scriverla è ciò che la rende una scelta invece di una svista.
 
-7. **`triage.json`, se lo usi.** Un file solo, nella root del triage (il tier capofila del
-   passo 2, o l'unico tier se non ne serve uno). Per ogni tier voce:
+7. **`triage.json`, se lo usi.** Un file solo per il triage, nella root del triage (il tier
+   capofila del passo 2, o l'unico tier se non ne serve uno). Per ogni tier voce:
    - `path` relativo a quella root, non a un umbrella che qui non esiste;
    - `branch` puoi ometterlo: il default è `u/<username>`, con lo username della piattaforma
      derivato come già fa `docs/gate.md` per gli agenti — un solo scrittore non ha bisogno del
@@ -99,9 +101,40 @@ record e non si ripete.
 
    Il resto dei campi (`name`, `curated`, `archetypes`, `agent_writable`, `journal`) si compila
    come per qualunque istanza: `triage/references/manifest.md` li descrive e non cambia per il
-   caso personale. `gate` invece, senza `REVIEW_GATE_MANIFEST`, vale solo per un tier che sta in una sottocartella diretta della radice
-   che tiene `triage.json`: il review gate cerca il manifest nella cartella sopra il repo, quindi
-   per il tier capofila, che lo tiene nella propria radice, non lo legge.
+   caso personale.
+
+   **Il limite, da sapere prima di aprire la cura o il gate su un tier.** La skill di cura,
+   `scripts/curate-page` e il review gate cercano il manifest nella cartella sopra il repo e
+   riconoscono la voce del repo confrontando `path` col nome della sua cartella. Quindi trovano
+   da soli la voce solo di un tier che sta in una sottocartella diretta della radice che tiene
+   `triage.json`. Non la trovano per il tier che lo tiene nella propria radice con `path` `.`, cioè
+   il capofila o l'unico tier, né per un tier che gli sta accanto, con `path` `../<tier>`, o più
+   in profondità: `curate-page` esce 2, la skill di cura si ferma, il gate usa il default del kit
+   invece della chiave `gate`. Passare a mano lo stesso `triage.json` non basta: lì la voce non
+   porta il nome della cartella, quindi `curate-page --manifest` esce 2 e il gate con
+   `REVIEW_GATE_MANIFEST` usa il default; sul tier che lo tiene nella propria radice il gate esce
+   2 prima, perché rifiuta un manifest che sta dentro il repo in review.
+
+   La forma che regge è un secondo file nello stesso formato, **fuori dalla cartella di quel tier**,
+   con la stessa voce che il tier ha in `triage.json` e un solo cambio: `path` è il nome della
+   cartella del tier. Fuori dalla cartella, non solo da ciò che git versiona: il gate rifiuta anche
+   un file ignorato da git che sta lì dentro. La voce va copiata intera, perché la cura legge anche
+   le altre chiavi: senza `journal` `curate-page` scrive in `log.md`, senza `archetypes` la skill
+   propone nome e struttura senza vincoli, senza `branch` chiede il branch al commit. **Non cambiare
+   invece `path` in `triage.json`**: la cura partirebbe, ma il triage risolve `path` dalla root e
+   cercherebbe il tier in una cartella che non esiste. Il file lo passi a `curate-page` con
+   `--manifest`, al gate con `REVIEW_GATE_MANIFEST`, entrambi lanciati dalla radice del tier, e alla
+   skill di cura lo nomini in conversazione, chiedendole di passarlo a `curate-page` con
+   `--manifest`, perché il comando che la skill scrive non lo porta:
+
+   ```sh
+   python3 <kit>/scripts/curate-page <piano> --manifest <file fuori dal tier>
+   REVIEW_GATE_MANIFEST=<file fuori dal tier> <kit>/scripts/review-gate
+   ```
+
+   Il prezzo: la voce di quel tier vive in due file, e nessuno strumento li confronta. Quando
+   cambi la voce in uno, che sia lo strato curato, `archetypes`, `branch`, `journal` o `gate`,
+   cambiala nell'altro.
 
 ## Cosa NON fare
 
@@ -115,8 +148,8 @@ record e non si ripete.
 - **Non aspettare** che gli strumenti imparino a leggere le dichiarazioni del passo 5 prima di
   scriverle: la dichiarazione vale da subito per chi legge, anche se oggi nessuno script la
   applica.
-- **Non inventare un secondo formato di manifest** per il caso personale: `triage.json` resta
-  uno (passo 7).
+- **Non inventare un secondo formato di manifest** per il caso personale: il formato resta quello
+  di `triage.json`, anche nel secondo file che il passo 7 chiede per la cura e il gate.
 
 ## Cosa questa guida non è
 

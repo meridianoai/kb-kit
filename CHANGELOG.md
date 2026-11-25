@@ -14,6 +14,27 @@ come si verifica di essere arrivati.
 **Questo file parte dal primo rilascio di questo repository**, e non è una perdita: quello che è
 successo prima è già dentro i file che hai in mano. Le versioni sono quelle di `.kb-kit-source`,
 non le date di lavorazione del kit.
+## 2026-11-25 (centottantottesimo giro: quattro guide che facevano fare una cosa diversa da quella che succede)
+### Chi ha il plugin, chi ha adottato il kit su una kb personale
+
+**ISTANZE (manuale)**: cambiano guide del kit, nessun file della tua istanza.
+
+- **`docs/updating.md`, passo 1**: diceva `git pull` del kit a tutti. Chi ha il plugin `kb@kb-kit` e lo ha seguito alla
+  lettera ha portato avanti il clone della marketplace e non la copia che le sessioni caricano: lancia gli strumenti di
+  una versione e le skill di un'altra. Verifica: la versione che `claude plugin list` mostra per `kb@kb-kit` deve essere
+  quella nell'oggetto dell'ultimo commit del clone, `kb-kit <versione> - generato da <commit>`, che stampa
+  `git -C <config>/plugins/marketplaces/kb-kit log -1 --format=%s`, dove `<config>` è la cartella di configurazione di
+  Claude Code, di solito `~/.claude`. Se divergono, `claude plugin update kb@kb-kit` porta avanti tutti e due.
+- **`docs/adoption.md`, passo 7**: su una kb personale, sul tier che tiene `triage.json` nella propria radice (il
+  capofila, o l'unico tier), la skill di cura e `scripts/curate-page` non trovano lo strato curato, nemmeno passando
+  quel file con `--manifest`, e il gate usa il default del kit. Lo stesso vale per ogni tier che non sta in una
+  sottocartella diretta di quella radice. Se curi uno di quei tier, o vuoi che il gate ne legga la chiave `gate`, il
+  passo dice la forma che regge: un secondo file nello stesso formato, fuori dalla cartella del tier, con la voce intera
+  del tier e `path` uguale al nome della sua cartella.
+- **`docs/hosting.md`**: il controllo «leggi prima di scrivere» gira solo nelle sessioni di Claude Code aperte nella
+  radice di un repo dell'istanza. Una sessione aperta in una sua sottocartella, che non sia la radice di un function
+  repo, scrive senza.
+
 ## 2026-11-25 (centottantasettesimo giro: istanziare e onboardarsi seguendo le guide alla lettera, senza fermarsi)
 ### `onboarding.md`: con che nome si clonano i function repo, che cosa dice `.kit-tier`, e dove sta l'installer del guard
 

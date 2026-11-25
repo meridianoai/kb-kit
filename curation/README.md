@@ -44,8 +44,12 @@ scrivi (`CLAUDE.md` e `.claude/rules/curated-layer.md`).
 - `references/plan.md` — il contratto del file di piano, cioè che cosa un umano conferma e che
   cosa lo strumento scrive.
 
-**Il manifest è quello della skill di triage**, e non ce n'è un secondo: `triage.json` lo scrive
-l'host una volta per istanza, e il suo contratto completo sta in `triage/references/manifest.md`.
+**Il manifest è quello della skill di triage**, e non ce n'è un secondo formato: `triage.json` lo
+scrive l'host una volta per istanza, e il suo contratto completo sta in
+`triage/references/manifest.md`. Su una kb personale senza umbrella, per curare il tier che tiene
+`triage.json` nella propria radice, o un tier che non sta in una sottocartella diretta di quella
+radice, serve un secondo file nello stesso formato, fuori dal repo del tier: lo dice
+`docs/adoption.md`, passo 7.
 Questa skill ne legge sei chiavi e le elenca nella propria `SKILL.md`, con che cosa fa quando
 una manca.
 

@@ -122,13 +122,15 @@ stesso un file cancellato che li portava.
   rivedendo. Per lo stesso motivo il `triage.json` dell'umbrella non vale per l'umbrella stesso,
   che lo tiene dentro di sé, né quello di una kb personale per il tier nella cui radice sta: lì il
   gate usa il default, a meno che `REVIEW_GATE_MANIFEST` non indichi un manifest esterno con una
-  voce per quel repo.
+  voce per quel repo, cioè una voce il cui `path` è il nome della cartella del repo: `.` non
+  combacia.
 - **Senza `REVIEW_GATE_MANIFEST` la politica si trova solo dal clone giusto**: quello che sta
   nell'umbrella, col nome che la voce dichiara in `path`. Da un clone altrove o da un worktree il
   gate usa il default, a meno che la variabile non indichi il manifest, e lo dice nella riga della
   politica, che è il solo segnale.
 - **Un'istanza senza `triage.json` resta al default**, salvo che `REVIEW_GATE_MANIFEST` indichi
-  un manifest tenuto altrove, fuori dal repo in review. Un'istanza che non fa triage può scriverlo
+  un manifest tenuto altrove, fuori dal repo in review, con una voce il cui `path` è il nome della
+  cartella del repo. Un'istanza che non fa triage può scriverlo
   lo stesso, per la cura o per il gate: la sua presenza non dice che il triage c'è, e il passo «Il
   materiale in ingresso» di `onboarding.md` lo chiede a chi onboarda invece di dedurlo dal file.
 

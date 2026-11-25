@@ -134,14 +134,20 @@ marketplace (lo dice la documentazione di Claude Code). Senza, si aggiorna con
 the latest version`.
 
 **Autenticazione**: la sorgente **meridianoai/kb-kit** è un repository privato, e Claude Code lo
-clona con le credenziali git che la macchina ha già, senza mai chiederle. Prova SSH e ricade su
-HTTPS. Per SSH la chiave deve funzionare senza chiedere la passphrase (per esempio perché è caricata
-in `ssh-agent`) e `github.com` deve stare già in `known_hosts`; per HTTPS serve una credenziale che
-il credential helper di git ha già salvato, e su GitHub la salva `gh auth login` seguito da
-`gh auth setup-git`. Un helper che dovrebbe chiedertela fallisce. Lo stesso vale per il refresh
-automatico in background, se lo accendi: quando non riesce ad autenticarsi fallisce in silenzio e
-lascia la copia che hai, e il gesto a mano è `claude plugin update kb@kb-kit` da un terminale.
-Tutto questo paragrafo viene dalla documentazione di Claude Code; misurato qui è solo il caso SSH.
+clona con le credenziali git che la macchina ha già, senza mai chiederle. Prima di clonare fa
+una prova `ssh -T` su `github.com`, e l'esito decide l'ordine dei due tentativi: senza una chiave
+SSH che si autentichi clona in HTTPS e poi riprova in SSH, e se falliscono entrambi esce 1 con un
+messaggio che li elenca tutti e due, HTTPS per primo; con una chiave che si autentica, secondo il
+codice della CLI, l'ordine è l'inverso. Per SSH la chiave deve funzionare senza chiedere la
+passphrase (per esempio perché è caricata in `ssh-agent`) e `github.com` deve stare già in
+`known_hosts`; per HTTPS serve una credenziale che il credential helper di git ha già salvato, e
+su GitHub la salva `gh auth login` seguito da `gh auth setup-git`. Un helper che dovrebbe
+chiedertela fallisce. Lo stesso vale per il refresh automatico in background, se lo accendi:
+quando non riesce ad autenticarsi fallisce in silenzio e lascia la copia che hai, e il gesto a
+mano è `claude plugin update kb@kb-kit` da un terminale.
+Il resto del paragrafo viene dalla documentazione di Claude Code. Misurati qui sono il caso SSH e
+l'ordine dei tentativi senza una chiave che si autentichi (CLI 2.1.322); l'ordine con una chiave
+è letto nel codice della stessa versione.
 
 Non c'è un terzo rimedio scritto qui: incorporare un token in una regola `insteadOf` della
 configurazione globale di git lo lascerebbe in chiaro sul disco, e non è un comando che questo
@@ -209,9 +215,11 @@ postazione con Claude Code o Codex.
 
 ## Aggiornare la tua istanza quando kb-kit cambia
 
-Il giro completo, passo per passo, è in **docs/updating.md**. In breve: `CHANGELOG.md` dice cosa è
-cambiato, `scripts/template-check` su ogni repo dell'istanza fino a `0 divergenze` e `0 controlli non eseguiti`, `scripts/refs-audit <istanza>`
-fino a `0 avvisi` e `0 voci inutili`.
+Il giro completo, passo per passo, è in **docs/updating.md**. In breve: aggiorna kb-kit col gesto
+del tuo canale (`claude plugin update kb@kb-kit` per il plugin, `git pull` per un clone tuo),
+poi `CHANGELOG.md` dice cosa è cambiato, `scripts/template-check` su ogni repo dell'istanza fino a
+`0 divergenze` e `0 controlli non eseguiti`, `scripts/refs-audit <istanza>` fino a `0 avvisi` e
+`0 voci inutili`.
 
 ## Segnalare un difetto
 

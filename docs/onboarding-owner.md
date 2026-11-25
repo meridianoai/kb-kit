@@ -149,7 +149,7 @@ qui sotto.
     **Prima di mandare il messaggio verifichi che possa leggere quel repository**, invece di
     presumerlo: in un'org dove le due liste coincidono ci può già accedere, ma è una proprietà di
     quell'org e non del kit. Senza lettura, `claude plugin marketplace add` esce 1 con un errore
-    d'autenticazione, prima su SSH e poi su HTTPS. Se non può leggerlo, l'accesso lo concede chi
+    d'autenticazione. Se non può leggerlo, l'accesso lo concede chi
     amministra quel repository: tu, se il kit lo ospiti tu, con lo stesso gesto con cui lo hai
     aggiunto ai repo dell'istanza al passo 1; altrimenti lo chiedi a chi te lo ha dato. L'accesso
     al kit è in sola lettura e non gli concede niente sui repo dell'istanza.

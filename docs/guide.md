@@ -13,9 +13,10 @@ regola la tiene.
 **Una convenzione che vale in tutta la guida.** Dove i comandi scrivono `<kit>`, quello è il
 percorso di un **clone git di kb-kit**, il repository di distribuzione: quello della sezione
 «Canale 2 — clone diretto» del suo README, oppure quello che il plugin del canale 1 tiene già sul disco,
-`<cartella di configurazione di Claude Code>/plugins/marketplaces/kb-kit`. La copia che una
-sessione carica dal plugin invece **non è un clone**, e lanciati da lì due cose cambiano: gli
-strumenti di audit rifiutano di partire se il bersaglio è la copia installata, e funzionano lo
+`<cartella di configurazione di Claude Code>/plugins/marketplaces/kb-kit`, che è alla versione del
+plugin installato e si aggiorna con `claude plugin update kb@kb-kit`, non con `git pull`. La copia
+che una sessione carica dal plugin invece **non è un clone**, e lanciati da lì due cose cambiano:
+gli strumenti di audit rifiutano di partire se il bersaglio è la copia installata, e funzionano lo
 stesso **lanciati contro un proprio repository**; `template-check` funziona anche dalla copia
 installata, e se non sa che cosa il kit spedisce in `hooks/` esce 3 invece di dare un verdetto
 pulito. La sezione «Installazione» di quel README porta il dettaglio.
@@ -75,8 +76,9 @@ porta la configurazione per una kb costruita col template: la tappa 7 non è ese
 quick start e basta.
 
 **Due tappe che non stanno in fila perché ricorrono.** Aggiornare un'istanza quando il kit cambia:
-`docs/updating.md`, con il giro in cinque passi che comincia da `git pull` e dal changelog. Passare
-dal review gate prima di mergiare un branch: `docs/gate.md`.
+`docs/updating.md`, con il giro in cinque passi che comincia dall'aggiornamento del kit, col
+gesto del canale da cui l'hai, e dal changelog. Passare dal review gate prima di mergiare un
+branch: `docs/gate.md`.
 
 ## Quale strumento, e quando
 

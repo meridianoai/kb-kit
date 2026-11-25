@@ -18,8 +18,9 @@ abbia curato, se l'indice è indietro rispetto alle pagine, se i riferimenti ris
 mestiere di cui parla questa pagina.
 
 **Aggiornare l'istanza quando il kit cambia**: `docs/updating.md`, il giro in cinque passi che
-comincia da `git pull` e dal changelog, più `clone-update.md` dell'umbrella per un clone che
-esisteva già. È un'altra cosa, e questa pagina ci rimanda invece di ripeterla.
+comincia dall'aggiornamento del kit, col gesto del canale da cui l'hai, e dal changelog, più
+`clone-update.md` dell'umbrella per un clone che esisteva già. È un'altra cosa, e questa pagina
+ci rimanda invece di ripeterla.
 
 **La riga che tiene separate le due**: la prima dipende da quanto scrivi, la seconda da quanto si
 muove il kit. Un'istanza ferma può essere indietro sulla seconda e a posto sulla prima — è

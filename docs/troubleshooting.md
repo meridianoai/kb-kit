@@ -54,7 +54,10 @@ python3 <cartella di configurazione di Claude Code>/plugins/marketplaces/kb-kit/
   <manifest.json> <destinazione>
 ```
 
-con gli stessi argomenti di prima, `--add-function` compreso se c'era.
+con gli stessi argomenti di prima, `--add-function` compreso se c'era. Quel clone è alla versione
+del plugin installato: se il plugin è più vecchio di questa guida, aggiornalo prima con `claude
+plugin update kb@kb-kit`, perché una versione vecchia di `setup-instance` può non conoscere
+`--add-function` e rispondere con la sola riga d'uso.
 
 **Quando ha funzionato.** Senza `--apply` lo strumento stampa il piano e finisce con `(piano:
 niente scritto. Con --apply costruisce.)`. Per un'istanza nuova il piano comincia con `==
@@ -241,6 +244,12 @@ dell'umbrella. L'istanza non lo ha scritto, o lo tiene altrove.
 Altrimenti lo scrive chi possiede l'istanza, nella radice dell'umbrella: come, lo dice il passo 3
 di `templates/org-annex/README.md`, e le chiavi stanno in `triage/references/manifest.md`. A
 chi lavora su un clone resta chiederlo all'owner.
+
+Su una kb personale senza umbrella il rimedio è un altro, se il repo è il tier che tiene
+`triage.json` nella propria radice, o un tier che non sta in una sottocartella diretta di quella
+radice: lì passare lo stesso file con `--manifest` esce 2 con ``curate-page: il manifest non
+conosce nessun repo con `path` `<nome della cartella>` ``, perché la voce di quel tier non porta
+il nome della sua cartella. Serve il secondo file che dice `docs/adoption.md`, passo 7.
 
 **Quando ha funzionato.** Lo strumento comincia con `== curate-page: <repo> @ <branch> (<commit>)
 ==` invece di fermarsi.

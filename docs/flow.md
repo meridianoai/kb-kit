@@ -228,7 +228,8 @@ due nella sezione «Installazione»:
 
 Gli strumenti che vogliono un clone git, e i comandi di questa guida che scrivono `<kit>`, non
 chiedono il canale 2: chi ha il plugin un clone ce l'ha già sul disco, quello della marketplace,
-`<cartella di configurazione di Claude Code>/plugins/marketplaces/kb-kit`.
+`<cartella di configurazione di Claude Code>/plugins/marketplaces/kb-kit`, alla versione del
+plugin installato: si aggiorna con `claude plugin update kb@kb-kit`.
 
 Il nome che leggi in questa tabella è quello senza prefisso: dal plugin, e su Codex anche dal
 clone, la stessa skill compare col prefisso davanti.
