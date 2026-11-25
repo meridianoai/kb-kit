@@ -47,6 +47,11 @@ La skill è un **engine multi-tenant**: opera su più istanze, quindi si install
 (`~/.claude/skills/`, `~/.agents/skills/`) e **non si copia dentro un function repo**. Un fork
 per org sono N copie della stessa logica che divergono al primo caso particolare.
 
+Le strade per installarla sono due, e il README di kb-kit, il repository di distribuzione, le
+descrive nella sezione «Installazione»: il plugin di Claude Code `kb@kb-kit`, da cui compare
+come `kb:llm-wiki-triage`, e il clone diretto con un link per-utente, da cui su Claude Code
+compare come `llm-wiki-triage`.
+
 L'engine non conosce nessuna istanza: tutto ciò che è specifico lo inietta il manifest, che
 scrive l'host. Il kit spedisce il motore che lo legge, non il file — stessa forma di
 `ingestion/`, e per lo stesso motivo.

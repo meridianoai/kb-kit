@@ -250,6 +250,14 @@ detiene le chiavi, e finché non è fatto quel materiale non entra in quel repo.
    Nessuno strumento te lo segnala: i file ci sono, e il controllo che verifica che ci
    siano resta verde su un clone dove non gira niente.
 
+   **E guardano solo quello che passa da questo clone.** Una modifica fatta dal sito del
+   forge o dalla sua app, una scrittura via API o da un server MCP a cui hai dato il permesso
+   di scrivere, un commit da un altro clone su cui questo passo non è stato fatto: nessuna
+   incontra questi controlli, e nessuna te lo dice. Dove il forge non protegge `main`, una
+   scrittura così ci atterra direttamente. Quindi **si scrive da un clone su cui questo passo e il
+   9 sono fatti**: questo attiva i controlli al commit, il 9 il rifiuto del push su `main`. Il sito
+   e le chat servono a leggere.
+
    I repo portano anche un hook di **Claude Code**, `.claude/hooks/read-before-write.py`,
    registrato in `.claude/settings.json`: non ha un passo di attivazione, gira appena accetti
    la fiducia della cartella alla prima sessione che ci apri, e vuole `python3` (senza, Claude
@@ -481,6 +489,44 @@ detiene le chiavi, e finché non è fatto quel materiale non entra in quel repo.
     dentro i repo dell'org); la skill `<org>-<function>-ops` dentro un function repo è
     invece l'indice delle app di quella funzione ed è il primo file da leggere per sapere
     come si parla a un servizio.
+
+    Le skill engine sono quattro (istanziazione, triage, cura, ingest) e arrivano dal kit, che
+    non viaggia con questi repo. **Se lavori con Claude Code la strada è il suo plugin**: due
+    comandi da un terminale, con la sorgente che ti dà chi ti ha onboardato, perché questi
+    repo non la possono nominare. `kb@kb-kit` invece è scritto: è il nome del plugin e della sua
+    marketplace, che il secondo comando chiede, e anche se `kb-kit` è pure il nome del repository
+    non dice dove sta né chi te lo dà:
+
+    ```sh
+    claude plugin marketplace add <sorgente che ti dà chi ti ha onboardato>
+    claude plugin install kb@kb-kit
+    ```
+
+    Se la sorgente è un repository privato, Claude Code lo clona con le credenziali git che hai
+    già, e non te le chiede: per SSH una chiave che funziona senza chiederti la passphrase, con il
+    forge già fra gli host conosciuti; per HTTPS una credenziale che il credential helper di git ha
+    già salvato. Se il comando fallisce sull'accesso, chiedi a chi ti ha onboardato di darti la
+    lettura di quel repository.
+
+    **Le skill compaiono col prefisso del plugin**: `kb:llm-wiki-triage`, `kb:llm-wiki-curate`,
+    `kb:llm-wiki-ingest`, `kb:llm-wiki-setup`. Chi cerca `llm-wiki-triage` senza prefisso non
+    la trova, e non vuol dire che manchi. Si vedono nella **prossima sessione** che apri, o in
+    una già aperta dopo `/reload-plugins`: una sessione aperta prima non le vede. La verifica:
+
+    ```sh
+    claude plugin list
+    ```
+
+    deve mostrare `kb@kb-kit` con lo stato `enabled`, e in una sessione nuova, digitando `/`,
+    compaiono i comandi `/kb:llm-wiki-`. Il plugin non si aggiorna da solo finché non ne accendi
+    l'aggiornamento automatico dal pannello `/plugin`: il gesto è `claude plugin update kb@kb-kit`.
+
+    **Se lavori con un altro agente** (Codex, per esempio), il plugin di Claude Code non ti
+    serve: la strada è un clone del kit e un link per ogni skill che ti serve, nella forma del
+    punto **b** del passo qui sotto, che collega la cartella `triage` del kit col nome
+    `llm-wiki-triage`. Le altre tre stanno nelle cartelle `curation`, `ingestion` e `setup`, e
+    il nome del link è `llm-wiki-curate`, `llm-wiki-ingest` e `llm-wiki-setup`. Codex le mostra
+    col prefisso `kb:` anche da lì.
 12. **Il materiale in ingresso**, se questa istanza fa triage. Due cose che nessun `git pull`
     ti porta e che nessun errore ti segnala: la cartella di staging non arriva col clone, e la
     skill che esegue il flusso non sta in questi repo.
@@ -535,7 +581,9 @@ detiene le chiavi, e finché non è fatto quel materiale non entra in quel repo.
     - Chiedere della **cartella** invece che di un path dentro di essa risponde «non ignorata»
       quando lì dentro c'è un file tracciato: è l'allarme sbagliato su un `.gitignore` corretto.
 
-    **b. La skill che esegue il triage viene dal kit, e si installa per-utente.** È un *engine*:
+    **b. La skill che esegue il triage viene dal kit, e si installa per-utente.** Se hai
+    installato il plugin al passo 11, ce l'hai già, come `kb:llm-wiki-triage`, e questo punto è
+    fatto: quello che segue è la strada del clone. È un *engine*:
     vale per più istanze, quindi sta sul tuo nodo e non si copia dentro un function repo, che è
     la regola del passo «Strumenti» qui sopra. Vive nel kit di architettura dell'org, che è
     documentazione interna e **non viaggia con questi repo**: l'URL da cui si clona non è
@@ -752,7 +800,7 @@ cloni.
 ---
 Questo documento è la copia, dentro questo repo, del template
 `org-annex/umbrella/onboarding.md` del kit di architettura dell'org, che è documentazione
-interna e non viaggia con questi repo. Versione **2026-10-31**: la data è quella della
+interna e non viaggia con questi repo. Versione **2026-11-25**: la data è quella della
 revisione del template, il suffisso distingue più revisioni nello stesso giorno.
 
 Serve a chi mantiene la copia per sapere da dove viene; a te che leggi non chiede niente.

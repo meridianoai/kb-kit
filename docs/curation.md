@@ -11,9 +11,11 @@ mano, passo per passo, come questa pagina lo descrive; oppure farselo proporre d
 cura, che lo esegue senza scrivere niente prima che tu abbia confermato il piano.
 
 **La convenzione sui comandi.** Dove le righe qui sotto scrivono `<kit>`, quello è il percorso di
-un **clone git di questo repository** (il canale 2 dell'installazione, descritto nel README di
-questo repository). Da una copia installata come plugin gli strumenti di audit funzionano lo
-stesso, lanciati **contro un tuo repository**, che è la loro destinazione d'uso vera.
+un **clone git di questo repository**: quello del canale 2 dell'installazione, descritto nel
+README di questo repository, oppure quello che il plugin del canale 1 tiene già sul disco,
+`<cartella di configurazione di Claude Code>/plugins/marketplaces/kb-kit`. Dalla copia che una
+sessione carica dal plugin gli strumenti di audit funzionano lo stesso, lanciati **contro un tuo
+repository**, che è la loro destinazione d'uso vera.
 
 ## Che cos'è la cura, e dove comincia
 

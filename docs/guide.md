@@ -11,12 +11,18 @@ mano. Questa pagina non contiene regole: è un indice per situazione, e rimanda 
 regola la tiene.
 
 **Una convenzione che vale in tutta la guida.** Dove i comandi scrivono `<kit>`, quello è il
-percorso di un **clone git di kb-kit**, il repository di distribuzione (la sezione «Canale 2 —
-clone diretto» del suo README). Chi lo ha installato come plugin non ha un clone, e due cose
-cambiano: gli strumenti di audit rifiutano di partire se il bersaglio è la copia installata, e
-funzionano lo stesso **lanciati contro un proprio repository**; `template-check` funziona anche
-dalla copia installata, e se non sa che cosa il kit spedisce in `hooks/` esce 3 invece di dare un
-verdetto pulito. La sezione «Installazione» di quel README porta il dettaglio.
+percorso di un **clone git di kb-kit**, il repository di distribuzione: quello della sezione
+«Canale 2 — clone diretto» del suo README, oppure quello che il plugin del canale 1 tiene già sul disco,
+`<cartella di configurazione di Claude Code>/plugins/marketplaces/kb-kit`. La copia che una
+sessione carica dal plugin invece **non è un clone**, e lanciati da lì due cose cambiano: gli
+strumenti di audit rifiutano di partire se il bersaglio è la copia installata, e funzionano lo
+stesso **lanciati contro un proprio repository**; `template-check` funziona anche dalla copia
+installata, e se non sa che cosa il kit spedisce in `hooks/` esce 3 invece di dare un verdetto
+pulito. La sezione «Installazione» di quel README porta il dettaglio.
+
+**E una sui nomi delle skill.** La guida le nomina senza prefisso, `llm-wiki-setup`,
+`llm-wiki-triage`, `llm-wiki-curate`, `llm-wiki-ingest`; dal plugin di Claude Code compaiono col
+prefisso del plugin, `kb:llm-wiki-setup` e così via, e si invocano con quel nome.
 
 ## Che cosa costruisce questo kit
 

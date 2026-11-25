@@ -105,20 +105,40 @@ claude plugin update   kb@kb-kit
 claude plugin details  kb@kb-kit
 ```
 
+**Con che nome compaiono le skill.** Il plugin si chiama `kb`, e Claude Code ne prefissa le skill
+col nome del plugin: le quattro skill compaiono come `kb:llm-wiki-setup`, `kb:llm-wiki-triage`,
+`kb:llm-wiki-curate` e `kb:llm-wiki-ingest`, e in una sessione si invocano con `/kb:llm-wiki-triage`
+e così via. Chi cerca `llm-wiki-triage` senza prefisso non la trova, e non vuol dire che manchi:
+su Claude Code, senza prefisso compaiono solo dal canale 2, sotto. `claude plugin details kb@kb-kit` le elenca
+senza prefisso, perché elenca il contenuto del plugin e non i nomi con cui una sessione le carica.
+
+**Quando diventano visibili.** Un'installazione o un aggiornamento fatti da un terminale si
+vedono nella **prossima sessione** che apri, oppure in una sessione già aperta dopo
+`/reload-plugins`. Una sessione aperta prima e mai ricaricata continua a vedere quello che vedeva
+all'avvio: la versione di prima, o nessuna skill del kit. La verifica è `claude plugin list`, che
+deve mostrare `kb@kb-kit` con la versione attesa e lo stato `enabled`; dentro una sessione,
+digitare `/` e cercare `/kb:llm-wiki-`.
+
 **Usa sempre la forma qualificata `kb@kb-kit`**: se hai già installato un altro plugin di nome
 `kb` da un'altra marketplace, un secondo comando `install kb` senza la marketplace può scacciare
 il primo in silenzio. La forma qualificata disambigua **i comandi**, non il caricatore: se i due
 `kb` restano davvero distinti dopo l'installazione si verifica con `claude plugin list`.
 
-**Autenticazione**: la sorgente **meridianoai/kb-kit** prova SSH e ricade su HTTPS coi credential
-helper del tuo `git`. Il refresh automatico in background **disabilita i credential helper**,
-quindi su un repository privato in HTTPS l'aggiornamento automatico non autentica da solo. Due
-rimedi, in ordine di comodità:
+**Aggiornamento**: per una marketplace aggiunta da un repository, come questa, l'aggiornamento
+automatico è **spento** finché non lo accendi dal pannello `/plugin`, nella scheda delle
+marketplace (lo dice la documentazione di Claude Code). Senza, si aggiorna con
+`claude plugin update kb@kb-kit`, che quando non c'è niente di nuovo risponde `kb is already at
+the latest version`.
 
-1. una chiave SSH configurata per `github.com`, cosicché la prima prova basti (che il refresh in
-   background la usi non è misurato: la documentazione parla dei soli credential helper);
-2. un gesto a mano quando l'aggiornamento fallisce: `claude plugin update kb@kb-kit` da un
-   terminale, dove i credential helper sono attivi.
+**Autenticazione**: la sorgente **meridianoai/kb-kit** è un repository privato, e Claude Code lo
+clona con le credenziali git che la macchina ha già, senza mai chiederle. Prova SSH e ricade su
+HTTPS. Per SSH la chiave deve funzionare senza chiedere la passphrase (per esempio perché è caricata
+in `ssh-agent`) e `github.com` deve stare già in `known_hosts`; per HTTPS serve una credenziale che
+il credential helper di git ha già salvato, e su GitHub la salva `gh auth login` seguito da
+`gh auth setup-git`. Un helper che dovrebbe chiedertela fallisce. Lo stesso vale per il refresh
+automatico in background, se lo accendi: quando non riesce ad autenticarsi fallisce in silenzio e
+lascia la copia che hai, e il gesto a mano è `claude plugin update kb@kb-kit` da un terminale.
+Tutto questo paragrafo viene dalla documentazione di Claude Code; misurato qui è solo il caso SSH.
 
 Non c'è un terzo rimedio scritto qui: incorporare un token in una regola `insteadOf` della
 configurazione globale di git lo lascerebbe in chiaro sul disco, e non è un comando che questo
@@ -137,9 +157,11 @@ che la copia non è un clone git.
   copia ha perso un hook, non dà un verdetto pulito: esce **3**, e la riga di riepilogo porta quanti
   controlli non sono stati eseguiti.
 - `scripts/setup-instance` vuole un **clone git** del kit: chiede a git quali file il template
-  spedisce, e se la copia che il plugin carica non è un clone esce 3 dicendo `NON HO GUARDATO`
-  (il clone di un marketplace lo è, una cache estratta no). La skill `llm-wiki-setup` si attiva
-  dal plugin, e se serve passa allo strumento un clone con `--kit`.
+  spedisce, e la copia che una sessione carica dal plugin è una cache estratta, non un clone:
+  lanciato da lì esce 3 dicendo `NON HO GUARDATO`. Un clone ce l'hai già sul disco, ed è quello
+  della marketplace, `<cartella di configurazione di Claude Code>/plugins/marketplaces/kb-kit`
+  (di solito `~/.claude/plugins/marketplaces/kb-kit`): passato con `--kit`, lo strumento parte.
+  La skill `kb:llm-wiki-setup` si attiva dal plugin, e gli passa un clone con `--kit`.
 - `scripts/curate-page` si comporta come i sei audit: gira contro un tuo repository, e il
   piano e il repo di destinazione sono suoi argomenti. Il percorso con cui la skill lo invoca lo
   risolve da sé, dalla propria directory.

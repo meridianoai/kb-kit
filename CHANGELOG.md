@@ -14,6 +14,28 @@ come si verifica di essere arrivati.
 **Questo file parte dal primo rilascio di questo repository**, e non è una perdita: quello che è
 successo prima è già dentro i file che hai in mano. Le versioni sono quelle di `.kb-kit-source`,
 non le date di lavorazione del kit.
+## 2026-11-25 (centottantacinquesimo giro: con che nome arrivano le skill del plugin, e che cosa salta i controlli del kit)
+### Le skill del kit dal plugin, e le scritture che saltano i controlli
+
+**ISTANZE**: due documenti dell'umbrella sono cambiati, `onboarding.md` e `clone-update.md`, e il footer di entrambi porta la
+data di oggi; `scripts/template-check` li segnala indietro finché la copia dell'istanza non li riprende.
+
+- **`onboarding.md`, passo 11**: le skill engine arrivano, per chi lavora con Claude Code, dal suo plugin, con due comandi e la
+  sorgente che dà chi onboarda. Il passo dice con che nome compaiono (`kb:llm-wiki-triage` e le altre, col prefisso del
+  plugin), quando si vedono (in una sessione nuova, o dopo `/reload-plugins`), come si verifica (`claude plugin list`) e come si
+  aggiorna (`claude plugin update kb@kb-kit`). Chi lavora con un altro agente resta sulla strada del clone del kit.
+- **`onboarding.md`, passo 12, punto b**: chi ha installato il plugin ha già la skill di triage, e il punto è fatto; il clone e
+  i link restano per chi non lo usa, e il passo 11 dice in quali cartelle del kit stanno le altre tre skill.
+- **`onboarding.md`, passo 8**: i controlli che il passo attiva guardano solo le scritture che passano da quel clone. Una
+  modifica dal sito del forge, dalla sua app, via API, da un server MCP con permesso di scrittura, o da un clone su cui il passo
+  non è fatto non ne incontra nessuno, e dove il forge non protegge `main` ci atterra direttamente: si scrive dai cloni su
+  cui sono fatti il passo 8 e il 9. Misurato su un'istanza di prova: dallo stesso repository, un clone con i due passi fatti
+  rifiuta un commit con una chiave privata e un push su `main`, un clone fresco li accetta tutti e due, e il solo passo 8
+  rifiuta la chiave e lascia passare il push.
+- **`clone-update.md`, passo 11**: le skill dal plugin non le aggiorna il pull dei repo e non le vede il ciclo su
+  `~/.claude/skills`, che prima concludeva «non hai installato nessuna skill» anche a chi le aveva dal plugin. Il passo dice il
+  comando che le aggiorna.
+
 ## 2026-11-25 (centottantaquattresimo giro: `template-check` non si ferma più su un file che non è un file regolare, e un link col NUL nel testo non lo fa più cadere)
 ### Che cosa dice `template-check` di un file che non è un file regolare, e di un link col NUL nel testo
 

@@ -51,9 +51,11 @@ Vale per tutti e due i canali di installazione, perché in tutti e due la direct
 ```
 
 **Lo strumento vuole un clone git del kit**: chiede a git quali file il template spedisce, e
-la copia che il plugin carica può non esserlo (dipende dal canale: il clone di un marketplace lo
-è, una cache estratta no). Se esce `NON HO GUARDATO` (uscita 3), fermati e chiedi il percorso di
-un clone del kit, poi passalo con `--kit`. È il solo caso in cui questa skill ha bisogno di
+la copia che una sessione carica dal plugin è una cache estratta, non un clone, quindi lanciato da
+lì esce `NON HO GUARDATO` (uscita 3). Un clone c'è già sul disco di chi ha il plugin: è quello
+della marketplace, `<cartella di configurazione di Claude Code>/plugins/marketplaces/kb-kit` (di
+solito `~/.claude/plugins/marketplaces/kb-kit`), e si passa con `--kit`. Se nemmeno quello c'è,
+fermati e chiedi il percorso di un clone del kit. È il solo caso in cui questa skill ha bisogno di
 qualcosa oltre al plugin.
 
 ## Passo 0 — il forge, prima di ogni altra cosa
@@ -223,8 +225,11 @@ Lo strumento lo stampa in coda, e tu lo ripeti alla persona con i nomi dei suoi 
   qualcosa da proteggere (passo 4 della guida, secondo stadio), e fino ad allora il
   pre-commit rifiuta ogni file che un pattern prende. Non è un passo di questa skill;
 - **`triage.json`** non si crea alla nascita, perché dichiara lo strato curato e alla nascita
-  non ce n'è: è il passo «Il materiale in ingresso» dell'`onboarding.md` che l'istanza ha
-  appena materializzato;
+  non ce n'è. Lo scrive l'owner quando l'istanza comincia a far entrare materiale, nella radice
+  dell'umbrella: come e quando lo dice la guida di istanziazione, `templates/org-annex/README.md`
+  al passo 3, e forma e chiavi stanno in `triage/references/manifest.md`. Il passo «Il materiale
+  in ingresso» dell'`onboarding.md` è dove chi si onboarda **cerca** quel file e, se non c'è, lo
+  chiede all'owner: non è un posto da cui l'owner possa imparare a scriverlo;
 - **la configurazione MCP** non si versiona finché il repo non cifra;
 - **l'onboarding delle persone**, due documenti per due audience (passo 8 della guida).
 

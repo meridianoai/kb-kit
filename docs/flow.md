@@ -79,7 +79,11 @@ installato la skill non è bloccato. La skill rende il lavoro comodo e uniforme,
 
 **Un prerequisito che il kit non spedisce**: il manifest `triage.json`, che dice alla skill quali
 repo esistono e che cosa ciascuno accetta. Lo scrive l'host, e senza quel file la skill si ferma e
-chiede, invece di indovinare. Il contratto è in `triage/references/manifest.md`.
+chiede, invece di indovinare. Il contratto è in `triage/references/manifest.md`. **Lo stesso file
+serve anche alla cura**: la skill di cura lo legge per sapere quale sia lo strato curato del repo in
+cui lavora, e senza si ferma e chiede anche lei (`curation/SKILL.md`, «Come trova il manifest»).
+Come lo scrive l'owner, e dove lo mette, lo dice la guida di istanziazione,
+`templates/org-annex/README.md`, al passo 3.
 
 La verifica che lo staging sia davvero ignorato da git si esegue dalla radice dell'umbrella, ed è
 il passo 12 dell'`onboarding.md` che l'istanza materializza: il comando sta lì, insieme alla
@@ -180,10 +184,12 @@ avanzare lo stato, quindi una configurazione che non potrebbe mai promuovere con
 prima che qualcuno se ne accorga.
 
 Il giro completo si lancia dall'albero della kb, che è dove stanno la configurazione e il
-materiale:
+materiale. `<kit>` nella riga qui sotto è il percorso di un **clone git di kb-kit**, e va
+sostituito prima di eseguirla: copiata così, la shell legge `<` come una redirezione e la riga
+non parte. È la convenzione che `docs/guide.md` dichiara per tutta la guida.
 
 ```sh
-python3 "$KIT/ingestion/scripts/wiki-pipeline.py" --config wiki-pipeline.json run
+python3 <kit>/ingestion/scripts/wiki-pipeline.py --config wiki-pipeline.json run
 ```
 
 Il runner stampa che cosa ha fatto ogni fase, e quanti archi ciascun gate ha scartato: su un
@@ -210,9 +216,22 @@ watermark. Un triage che scrivesse `ingest` mentirebbe al conteggio di copertura
 **Due specie di skill, e si installano diversamente.** Una **skill engine** è multi-tenant: opera
 su più istanze, quindi si installa per-utente e **non** si copia dentro un repo — un fork per org
 sarebbero N copie dello stesso motore, che divergono al primo caso particolare. Una **skill di
-template** è legata all'harness di un repo e viaggia col clone. Il gesto di installazione delle
-quattro skill engine sta nella sezione «Canale 2 — clone diretto» del README di kb-kit, il
-repository di distribuzione.
+template** è legata all'harness di un repo e viaggia col clone. Le quattro skill engine arrivano
+per una di due strade, e il README di kb-kit, il repository di distribuzione, le descrive tutte e
+due nella sezione «Installazione»:
+
+- **il plugin di Claude Code** (sezione «Canale 1»): due comandi, senza clonare niente a mano, e le skill
+  compaiono col prefisso del plugin, `kb:llm-wiki-setup`, `kb:llm-wiki-triage`,
+  `kb:llm-wiki-curate` e `kb:llm-wiki-ingest`. È la strada di chi usa la kb;
+- **il clone diretto** (sezione «Canale 2»): un clone git di kb-kit e un link per-utente per
+  ogni skill, che su Claude Code compaiono senza prefisso. È la strada di chi usa Codex.
+
+Gli strumenti che vogliono un clone git, e i comandi di questa guida che scrivono `<kit>`, non
+chiedono il canale 2: chi ha il plugin un clone ce l'ha già sul disco, quello della marketplace,
+`<cartella di configurazione di Claude Code>/plugins/marketplaces/kb-kit`.
+
+Il nome che leggi in questa tabella è quello senza prefisso: dal plugin, e su Codex anche dal
+clone, la stessa skill compare col prefisso davanti.
 
 **Tre delle quattro fasi hanno una skill spedita dal kit**, e l'acquisizione resta l'unica senza;
 la quarta skill, quella di istanziazione, viene prima di tutte le fasi: lo dice già la tabella

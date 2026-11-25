@@ -22,9 +22,73 @@ la prima:
 | lavoro | da solo? | dove scrive | perché |
 |---|---|---|---|
 | il `run` della pipeline di ingestion | sì, ma è un giro di modello | il registry, nel percorso che `store` dichiara — e dove sia lo decide la tua istanza, perché quella chiave non ha un default | `run` non parte senza `linker_cmd`, e `linker_cmd` **è** il turno di modello. Quello che lo rende automatizzabile non è che sia gratuito, perché non lo è: è che non chiede nessuna decisione a una persona. Il costo si governa con la cadenza, e lo predice quante unità la novelty lascia passare |
-| gli audit di manutenzione | sì | niente: stampano e basta | producono un elenco che una persona legge dopo, e il ritmo lo decide `docs/maintenance.md` |
+| gli audit di manutenzione, `ingest-audit` compreso | sì | niente: stampano e basta | producono un elenco che una persona legge dopo, e il ritmo lo decide `docs/maintenance.md` |
+| i sei controlli della skill di blocco, al commit | no | niente | sono una lista che una persona lancia: **nessun hook li esegue al commit**, quindi un commit fatto senza lanciarli non li ha visti girare |
 | il triage | no | lo strato 0 e il journal | è propose-first, e le due decisioni che non prende da sola sono se il materiale debba entrare affatto e per quale audience |
+| la cura | no | lo strato curato, l'indice, il journal | è propose-first come il triage: l'ammissione e il nome li conferma una persona, e lo strumento che scrive non committa; `docs/curation.md` |
 | il review gate | a richiesta | niente, salvo quando lo si invoca per mergiare | il merge di un file **tier human**, o di un diff a cui la politica del gate assegna livello 2 o 3, resta di una persona, ed è la ragione vera; `docs/gate.md` |
+| i controlli al commit: il privacy guard, il rifiuto di un file dichiarato cifrato che entrerebbe in chiaro, il rifiuto di un commit durante una review | sì, a ogni commit, **ma solo sul clone che li ha attivati** con `git config core.hooksPath hooks` | niente: rifiutano il commit | sono hook di git, e la configurazione che li attiva non viaggia col clone: un clone fresco ha la cartella `hooks/` e non ne esegue nessuno. Vedi la sezione «Che cosa salta i controlli» qui sotto |
+| il guard su `main` al push | sì, a ogni push, **sul solo clone dove è girato `scripts/install-main-guard`** | niente: rifiuta il push su `main` | il file che lo implementa lo genera lo strumento sul clone, ed è ignorato da git: non arriva col clone, e attivare gli hook del commit non lo installa |
+| il controllo «leggi prima di scrivere» | sì, in ogni sessione di Claude Code aperta sulla tua macchina in un repo dell'istanza, dopo che ne hai accettato la fiducia; per una sessione cloud, la sezione qui sotto | niente: nega la scrittura | è un hook di Claude Code registrato nel `.claude/settings.json` del repo, e guarda le sole scritture fatte con gli strumenti Write, Edit e NotebookEdit: una scrittura da shell non la guarda |
+| l'aggiornamento del plugin `kb@kb-kit` | no, finché non lo accendi | la copia installata del plugin | per una marketplace aggiunta da un repository, come questa, Claude Code lo tiene spento di default; senza, si aggiorna con `claude plugin update kb@kb-kit` |
+
+## Che cosa salta i controlli: ogni scrittura che non passa da un clone configurato
+
+I controlli della tabella qui sopra girano **sul clone**: gli hook di git su quello che li ha
+attivati, il controllo «leggi prima di scrivere» nella sessione di Claude Code aperta lì. Una
+scrittura che arriva al repository da un'altra parte non ne incontra nessuno, e chi la fa non
+riceve nessun avviso:
+
+- una modifica dal sito del forge, o dalla sua app per il telefono;
+- una scrittura via API, compresa quella di un server MCP a cui hai dato il permesso di scrivere,
+  che la fa per conto di un modello;
+- un commit da un clone su cui nessuno ha attivato gli hook: un clone appena fatto, quello di un
+  collega che non ha finito l'onboarding, quello di un job su un server configurato a metà.
+
+È misurato su un'istanza di prova costruita con `scripts/setup-instance`, con un repository nudo
+al posto del forge. Dal clone che lo strumento configura, un commit che porta una chiave privata
+esce **1**, e un push su `main` esce **1**. Da un clone fresco dello stesso repository lo stesso
+commit esce **0**, il push su `main` esce **0**, e la chiave è sul `main` del remote. Lo stesso
+clone fresco, dopo `git config core.hooksPath hooks`, rifiuta la chiave, e accetta ancora il push
+su `main` finché sul clone non gira `scripts/install-main-guard`.
+
+**Dove il forge non protegge `main`, una scrittura così atterra su `main`**, cioè senza review e
+senza gate. Su GitHub è il caso di un repository privato di un'organizzazione sul piano gratuito,
+dove chiedere la protezione del branch risponde `403`: lì `main` lo protegge solo il guard di ogni
+clone, e il sito e l'API non passano da nessun clone.
+
+**Una sessione cloud di Claude Code sta a metà**, e non è misurata su questo kit. Secondo la
+documentazione di Claude Code, in un ambiente ospitato da Anthropic parte da un clone fresco e ne riceve il `CLAUDE.md`; gli hook del
+`.claude/settings.json` li riceve **solo in una sessione con un repository solo**, e non in una che
+ne monta più d'uno né nei thread di un progetto, quindi il controllo «leggi prima di scrivere» ci
+gira solo nel primo caso. Non riceve la configurazione di git del clone, quindi gli hook di git
+non girano, a meno che la sessione non esegua il passo che li attiva; e il proxy con cui spinge
+non limita su quale branch.
+
+Da cui la regola, che vale per ogni superficie: **le scritture passano dai cloni con i controlli
+attivi.** Il sito, l'API e una chat servono a leggere. Una scrittura fatta da lì è una scrittura
+senza controlli, e il modo di ricontrollarla dopo esiste per una parte sola del privacy guard:
+dalla radice di un clone aggiornato a quel `main`,
+
+```sh
+bash hooks/privacy-precheck.sh tree
+```
+
+rilegge i file versionati, salvo `hooks/` e `.github/`, invece del solo contenuto in staging; i
+file binari e quelli che non riesce a leggere li salta senza dirlo. Esce **1** su ciò che
+bloccherebbe anche un commit, nominando file e riga: una chiave privata sempre, i dati personali
+(indirizzi email, indirizzi IPv4) solo su un repo dichiarato `tier: public`, o senza nessuna
+dichiarazione, che vale come `public`. Su un repo
+`tier: private`, che è il default con cui `setup-instance` dichiara i repo che costruisce se il
+manifest non chiede `public`, i dati personali li
+stampa sotto una riga `report:` per rilevatore, fino a venti righe trovate ciascuno, ed **esce 0**: si leggono le righe, non
+l'uscita. **3** vuol dire che
+ha rifiutato la propria configurazione, ed è un controllo che non è avvenuto. Ristampa ciò che
+trova, quindi l'output eredita la sensibilità del repo. **Non rilegge la denylist per-clone**, il
+file `.local/privacy-denylist.txt` che al commit fa girare `hooks/kit-precommit.sh`, cioè l'elenco
+dei termini che chi ha il clone ha dichiarato da non far uscire: per quelli serve una ricerca a
+parte con quella lista. Gli altri
+controlli guardano un commit o un push mentre succedono, e non hanno una forma che si rilanci dopo.
 
 ## Che cosa consigliamo
 

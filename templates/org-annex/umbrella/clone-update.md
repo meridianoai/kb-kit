@@ -696,7 +696,19 @@ la dà sbagliata in tutte e due le direzioni.
 ## 11. Le skill installate per-utente
 
 Le skill "engine" si installano per-utente sul tuo nodo, mai copiate dentro i repo dell'org
-(passo 11 di `onboarding.md`). Come le hai installate decide se questo giro le ha aggiornate:
+(passo 11 di `onboarding.md`). Come le hai installate decide se questo giro le ha aggiornate.
+
+**Dal plugin di Claude Code**, il pull di questi repo non le tocca, e nemmeno il ciclo qui sotto,
+che guarda le sole skill installate a mano: si aggiornano con
+
+```sh
+claude plugin update kb@kb-kit
+```
+
+che quando non c'è niente di nuovo risponde `kb is already at the latest version`. La versione
+nuova si vede in una sessione aperta dopo, o in una già aperta dopo `/reload-plugins`.
+
+**A mano, in `~/.claude/skills`**, lo dice questo ciclo:
 
 ```sh
 find ~/.claude/skills -mindepth 1 -maxdepth 1 2>/dev/null | sort | while IFS= read -r s; do
@@ -719,8 +731,9 @@ done
   Vale come una copia;
 - **copia**: resta indietro, va reinstallata dalla sua sorgente.
 
-Se il ciclo non stampa niente, su questo nodo non hai installato nessuna skill e non c'è niente
-da aggiornare.
+Se il ciclo non stampa niente, su questo nodo non hai installato nessuna skill **a mano**, e per
+questa strada non c'è niente da aggiornare. Quelle del plugin non le vede: `claude plugin list`
+dice se ce ne sono.
 
 **Dove punta il symlink si chiede con `cd` e `pwd -P`, non con `readlink -f`**: quella flag è
 un'estensione GNU e sui BSD più vecchi, macOS compreso, non c'è. Dove manca, la variabile resta
@@ -731,7 +744,7 @@ e **ogni** skill uscirebbe «tracciata». Un verde per tutte, che è la direzion
 ---
 Questo documento è la copia, dentro questo repo, del template
 `org-annex/umbrella/clone-update.md` del kit di architettura dell'org, che è documentazione
-interna e non viaggia con questi repo. Versione **2026-11-21**: la data è quella della revisione
+interna e non viaggia con questi repo. Versione **2026-11-25**: la data è quella della revisione
 del template, il suffisso distingue più revisioni nello stesso giorno.
 
 Serve a chi mantiene la copia per sapere da dove viene; a te che leggi non chiede niente.

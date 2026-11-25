@@ -133,9 +133,11 @@ capo.
    un manifest che leggi e confermi, e passa la parte meccanica a `scripts/setup-instance`,
    che costruisce tutto in locale, committa nell'ordine giusto, esegue i sei strumenti e
    **si ferma prima del forge**. Lo strumento vuole un **clone git** del kit, perché chiede
-   a git quali file il template spedisce: se la copia che il plugin carica non lo è (dipende
-   dal canale) esce 3 dicendo `NON HO GUARDATO`, e la skill passa allo strumento un clone con
-   `--kit`. I passi qui sotto
+   a git quali file il template spedisce, e la copia che una sessione carica dal plugin non lo
+   è: lanciato da lì esce 3 dicendo `NON HO GUARDATO`. La skill passa allo strumento con
+   `--kit` il clone che il plugin tiene già sul disco, quello della marketplace
+   (`<cartella di configurazione di Claude Code>/plugins/marketplaces/kb-kit`). Dal plugin la
+   skill compare come `kb:llm-wiki-setup`. I passi qui sotto
    restano la specifica di quello che la skill fa, e il modo di farlo a mano se la skill non
    parte; chi li esegue a mano accanto a
    una skill che non sa di avere fa il lavoro due volte, ed è il modo in cui una skill
