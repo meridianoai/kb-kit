@@ -3,6 +3,7 @@
 .claude/hooks                                  # convenzione di layout di un'istanza, descritta nel kit di sviluppo
 .claude/rules                                  # convenzione di layout di un'istanza, descritta nel kit di sviluppo
 .claude/settings.json                          # esiste nel kit di sviluppo, fuori dal perimetro distribuito
+.claude/settings.local.json                    # convenzione di layout di un'istanza, descritta nel kit di sviluppo
 .claude/skills/org-block/                      # convenzione di layout di un'istanza, descritta nel kit di sviluppo
 .git-crypt/keys/                               # riferimento che il kit di sviluppo dichiara accettato: non e' un file di questo repository
 .git/config                                    # riferimento che il kit di sviluppo dichiara accettato: non e' un file di questo repository

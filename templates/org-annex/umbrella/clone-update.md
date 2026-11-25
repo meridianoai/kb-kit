@@ -750,10 +750,30 @@ vuota — e `git -C ""` **non fallisce**: git tratta la stringa vuota come «non
 directory», quindi la domanda finirebbe per essere posta alla cartella in cui sei, che è un repo,
 e **ogni** skill uscirebbe «tracciata». Un verde per tutte, che è la direzione peggiore.
 
+## 12. I file direttivi sopra l'umbrella
+
+Il passo 8 di `onboarding.md` esclude, clone per clone, le istruzioni delle cartelle **sopra** la
+radice dell'umbrella (il `CLAUDE.md`, il `CLAUDE.local.md`, il `CLAUDE.md` dentro `.claude/` e le
+regole sotto `.claude/rules/`), che una sessione di Claude Code caricherebbe anche se non sono
+dell'org. Un `pull` non lo rifà e non ti dice che serve, e l'esclusione resta indietro in tre casi:
+sopra l'umbrella è comparso un file direttivo dopo l'onboarding, hai spostato i cloni (i path
+dell'esclusione sono assoluti), o hai un function repo clonato dopo, per esempio al passo 3, che
+non ha ancora la sua. Il primo si scopre solo eseguendo il ciclo, quindi **il ciclo si esegue a
+ogni aggiornamento**: la parte del passo 8 che comincia con «Su questo clone una sessione di
+Claude Code carica anche file direttivi», dalla radice dell'umbrella. Poi, in `claudeMdExcludes`
+di ogni clone, aggiungi i path che stampa e che mancano, e togli quelli delle cartelle sopra
+l'umbrella che non stampa più; le voci che ci hai messo tu per altro restano. Su un clone che
+quella parte non l'ha mai fatta, compreso un function repo clonato dopo, si fa per intera, anche
+il comando che tiene il file fuori da git.
+
+**Verifica**: quella della stessa parte del passo 8 di `onboarding.md`, per intero, compreso il
+caso che `claude -p "/context"` non vede, cioè le regole con `paths:`. Se il ciclo non stampa
+niente, sopra l'umbrella non c'è niente da escludere.
+
 ---
 Questo documento è la copia, dentro questo repo, del template
 `org-annex/umbrella/clone-update.md` del kit di architettura dell'org, che è documentazione
-interna e non viaggia con questi repo. Versione **2026-11-25.1**: la data è quella della revisione
+interna e non viaggia con questi repo. Versione **2026-11-25.2**: la data è quella della revisione
 del template, il suffisso distingue più revisioni nello stesso giorno.
 
 Serve a chi mantiene la copia per sapere da dove viene; a te che leggi non chiede niente.

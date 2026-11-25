@@ -14,6 +14,44 @@ come si verifica di essere arrivati.
 **Questo file parte dal primo rilascio di questo repository**, e non è una perdita: quello che è
 successo prima è già dentro i file che hai in mano. Le versioni sono quelle di `.kb-kit-source`,
 non le date di lavorazione del kit.
+## 2026-11-25 (centottantanovesimo giro: l'onboarding dice il vero su dove gira il controllo, su chi riceve la chiave e su che cosa carica una sessione)
+### Il controllo «leggi prima di scrivere», chi riceve la chiave, e i file direttivi sopra l'istanza
+
+**ISTANZE**: `onboarding.md` è cambiato, e il suo footer porta `2026-11-25.3`; `clone-update.md` è cambiato, e il suo
+footer porta `2026-11-25.2`; il `CLAUDE.md` dell'umbrella e `.claude/rules/nested-repo-writes.md` sono cambiati in un
+blocco normativo; `.claude/hooks/read-before-write.py` è cambiato nel solo docstring, nell'umbrella e in ogni function
+repo, e si ricopia identico. `template-check` li segnala tutti finché le copie non li riprendono.
+
+- **Il controllo «leggi prima di scrivere» gira solo in una sessione che sta nella radice di un repo dell'istanza**,
+  perché è stata aperta lì o ci è arrivata con `/cd`. Claude Code legge `.claude/settings.json`, dove l'hook è
+  registrato, dalla cartella in cui la sessione sta e non da quelle sopra: una sessione in una sottocartella
+  dell'umbrella, aperta lì o portata lì da `/cd`, scrive in un function repo senza averne letto niente, e nessuno la
+  ferma. Il passo 8 di `onboarding.md`, la sezione «Da dove si lavora» del `CLAUDE.md` dell'umbrella, la lista dei casi
+  scoperti in `nested-repo-writes.md` (da sei a sette) e il docstring dell'hook adesso lo dicono, e la frase «se lo
+  script non parte, la scrittura è negata» vale per una sessione che lo registra. Se lavori su un function repo, lavora
+  dalla sua radice.
+- **`onboarding.md`, passo 4**: diceva di generare la chiave GPG solo a chi ha `rw`, mentre i prerequisiti ammettono `r`
+  con una chiave parziale. Chi era in quel caso saltava la chiave che gli serviva. Il passo adesso rimanda alla
+  condizione dei prerequisiti senza ripeterla. Se hai `r` con una chiave parziale e non hai generato la chiave, esegui i
+  passi 4 e 5, e il 7 quando l'owner ti ha aggiunto.
+- **I file direttivi sopra l'istanza**: Claude Code carica le istruzioni di ogni cartella sopra quella da cui la
+  sessione parte (il `CLAUDE.md`, il `CLAUDE.local.md`, il `CLAUDE.md` dentro `.claude/` e le regole sotto
+  `.claude/rules/`), e un'istanza clonata dentro un tuo albero personale le eredita in ogni sessione. Il passo 8 di
+  `onboarding.md` adesso dice come trovarle, come escluderle con `claudeMdExcludes` in `.claude/settings.local.json` di
+  ogni clone, come tenere quel file fuori da git, e come verificarlo con `claude -p "/context"`; il passo 12 di
+  `clone-update.md` dice quando rifarlo; la sezione «Da dove si lavora» del `CLAUDE.md` dell'umbrella rimanda al passo
+  8. Su un clone che hai già: esegui quella parte del passo 8.
+- **`.refs-allow` dell'umbrella**: il passo 8 nomina `.claude/settings.local.json`, che non è un file tracciato, e senza
+  una dichiarazione `refs-audit` lo segnala come avviso. Il template porta già la riga, ma `template-check` quel file non
+  lo confronta, perché ogni istanza ci dichiara i propri riferimenti: aggiungila tu, in coda al `.refs-allow`
+  dell'umbrella.
+
+  ```
+  .claude/settings.local.json  # impostazioni di Claude Code per-clone, tenute fuori da git: non è un file tracciato di questo repo
+  ```
+
+  Verifica: `refs-audit` sull'umbrella senza avvisi su quella riga.
+
 ## 2026-11-25 (centottantottesimo giro: quattro guide che facevano fare una cosa diversa da quella che succede)
 ### Chi ha il plugin, chi ha adottato il kit su una kb personale
 

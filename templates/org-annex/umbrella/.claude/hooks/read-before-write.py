@@ -51,11 +51,16 @@ rifiuto senza via d'uscita); la skill operativa del repo, che la regola chiede d
 qui non si guarda; i file di istruzioni ACCANTO a quello letto con Read (un `CLAUDE.local.md` o
 un `.claude/CLAUDE.md` vicino a un `CLAUDE.md`), che entrano solo con il caricamento annidato,
 cioè leggendo un altro file della cartella; una lettura e una scrittura composte nello stesso
-turno, dove il contenuto da scrivere è nato prima che le regole entrassero; e un clone di cui chi
+turno, dove il contenuto da scrivere è nato prima che le regole entrassero; un clone di cui chi
 apre la sessione non ha accettato la fiducia, perché Claude Code non esegue gli hook di un repo
-finché non la accorda. Se questo script non parte o va in errore, la voce di registrazione dice
-a Claude Code di negare la scrittura (`onFailure: block`): un controllo che non riesce a guardare
-non lascia passare.
+finché non la accorda; e una sessione che sta in una sottocartella che non sia a sua volta la
+radice di un repo dell'istanza, aperta lì o portata lì da `/cd`, perché Claude Code legge
+`.claude/settings.json` dalla cartella in cui la sessione sta e non da quelle sopra, quindi lì
+questo hook non è registrato affatto (misurato con la CLI 2.1.322: aperta in una sottocartella
+dell'umbrella, una sessione ha scritto in un function repo senza averne letto niente).
+Se questo script non parte o va in errore in una sessione che lo registra, la voce di
+registrazione dice a Claude Code di negare la scrittura (`onFailure: block`): un controllo che
+non riesce a guardare non lascia passare.
 
 Il registro sta in `$XDG_STATE_HOME/read-before-write/` (o `~/.local/state/read-before-write/`),
 un file per sessione, una riga JSON per evento: è stato di esecuzione, non del repo.

@@ -182,9 +182,9 @@ Il tooling assume un ambiente POSIX. Su Windows, prima di iniziare:
    la pipe, quindi su un commit con un messaggio molto lungo `git` prende SIGPIPE ed esce
    diverso da zero. A mano non lo noti; dentro uno script con `set -o pipefail` quella forma
    dichiara **non firmato** un commit firmato.
-4. **Chiave GPG**, solo se il tuo ruolo riceve materiale cifrato, cioè se almeno un repo del
-   tuo ruolo cifra **e** `access-matrix.md` ti dà `rw` su di esso (i due predicati sono nei
-   prerequisiti); altrimenti salta al passo 6. Se non ne hai una, generala. Deve avere una
+4. **Chiave GPG**, solo se il tuo ruolo riceve materiale cifrato, secondo la condizione dei
+   prerequisiti di piattaforma («Se lo ricevi lo dicono due cose»), che è la sola e qui non si
+   ripete; altrimenti salta al passo 6. Se non ne hai una, generala. Deve avere una
    **sottochiave di cifratura**, o non è utilizzabile per i segreti.
 
    ```sh
@@ -284,10 +284,17 @@ detiene le chiavi, e finché non è fatto quel materiale non entra in quel repo.
    e le chat servono a leggere.
 
    I repo portano anche un hook di **Claude Code**, `.claude/hooks/read-before-write.py`,
-   registrato in `.claude/settings.json`: non ha un passo di attivazione, gira appena accetti
-   la fiducia della cartella alla prima sessione che ci apri, e vuole `python3` (senza, Claude
-   Code nega la scrittura che il hook doveva guardare). Che cosa fa, e che cosa non vede, lo
-   dice `.claude/rules/nested-repo-writes.md` dell'umbrella.
+   registrato in `.claude/settings.json`: non ha un passo di attivazione, gira in una sessione
+   che sta nella **radice** del repo, perché è stata aperta lì o ci è arrivata con `/cd`, appena
+   ne accetti la fiducia, e vuole `python3` (senza, Claude Code nega la scrittura che il hook
+   doveva guardare). **Una sessione che sta in una sottocartella che non sia a sua volta la
+   radice di un repo dell'istanza, aperta lì o portata lì da `/cd`, non lo ha, e scrive
+   senza**: Claude Code legge `.claude/settings.json` dalla cartella in cui la sessione sta, non
+   da quelle sopra. Misurato con la CLI 2.1.322: aperta in una sottocartella dell'umbrella, una
+   sessione ha scritto in un function repo senza averne letto niente, e dalla radice la stessa
+   scrittura è stata negata; in una sessione aperta nella radice, dopo `/cd` in una
+   sottocartella la scrittura è passata, e tornata nella radice è stata negata. Che cosa fa, e
+   che cos'altro non vede, lo dice `.claude/rules/nested-repo-writes.md` dell'umbrella.
 
    **Guarda prima cosa c'è**, perché la strada dipende da questo:
 
@@ -396,6 +403,76 @@ detiene le chiavi, e finché non è fatto quel materiale non entra in quel repo.
    non riesce a risolvere **rifiuta** il commit invece di ricadere sul regime pubblico,
    perché ricadere ti lascerebbe convinto di aver dichiarato l'altro.
    <!-- /kit:normativo -->
+
+   **Su questo clone una sessione di Claude Code carica anche file direttivi che non sono
+   dell'org.** Claude Code carica le istruzioni di ogni cartella che contiene quella da cui la
+   sessione parte, e risale il path reale: il `CLAUDE.md`, il `CLAUDE.local.md`, il `CLAUDE.md`
+   dentro `.claude/` e le regole sotto `.claude/rules/`, queste ultime anche più tardi, quando
+   la sessione legge un file che la loro intestazione `paths:` nomina. Se hai clonato l'umbrella
+   dentro un tuo albero che ne porta qualcuno, ogni sessione aperta qui lo riceve. Può
+   contraddire le regole di questi repo, e da dentro la sessione non si distingue da una di loro;
+   e occupa contesto in ogni sessione. Si trovano dalla radice dell'umbrella, e il ciclo va bene
+   in `sh`, `bash` e `zsh`:
+
+   ```sh
+   c=$(cd "${CLAUDE_CONFIG_DIR:-$HOME/.claude}" 2>/dev/null && pwd -P)
+   d=$(pwd -P)
+   while [ "$d" != / ]; do
+     d=$(dirname "$d")
+     for f in "${d%/}/CLAUDE.md" "${d%/}/CLAUDE.local.md"; do
+       if [ -f "$f" ]; then echo "$f"; fi
+     done
+     if [ "$(cd "${d%/}/.claude" 2>/dev/null && pwd -P)" != "$c" ]; then
+       if [ -f "${d%/}/.claude/CLAUDE.md" ]; then echo "${d%/}/.claude/CLAUDE.md"; fi
+       if [ -d "${d%/}/.claude/rules" ]; then find "${d%/}/.claude/rules" -type f -name '*.md'; fi
+     fi
+   done
+   ```
+
+   La cartella di configurazione di Claude Code, `~/.claude/` o quella che indica
+   `CLAUDE_CONFIG_DIR` se l'hai impostata, il ciclo la salta apposta: sono le tue istruzioni
+   personali, e restano. Con `CLAUDE_CONFIG_DIR` impostata, invece, `~/.claude/` è una cartella
+   come le altre, Claude Code la carica come istruzioni di progetto, e il ciclo la stampa. Il ciclo
+   non segue i symlink sotto `.claude/rules/`, e non è una svista: da una cartella sopra, una
+   regola che è un symlink, o che sta in una cartella di regole che è un symlink, Claude Code non
+   la carica (misurato con la CLI 2.1.322); e una riga `find: ... Permission denied` nomina una
+   cartella che non si apre, che Claude Code, col tuo stesso utente, non apre nemmeno lui, e da cui
+   non carica niente. Se il ciclo non stampa niente non c'è niente da escludere, e questa parte è
+   finita. Altrimenti quei path vanno in `.claude/settings.local.json` **dell'umbrella e di ogni
+   function repo**, sotto la chiave `claudeMdExcludes`: l'impostazione vale solo per le sessioni
+   aperte da quel clone, e una sessione aperta in un function repo senza la sua li riceve tutti. La
+   lista è la stessa per tutti, quella stampata dalla radice dell'umbrella: rifatto da dentro un
+   function repo, il ciclo stamperebbe anche il `CLAUDE.md` dell'umbrella, che invece deve entrare,
+   perché è da lì che le regole comuni arrivano nei function repo.
+
+   ```json
+   { "claudeMdExcludes": ["/home/<tu>/note/CLAUDE.md", "/home/<tu>/note/CLAUDE.local.md"] }
+   ```
+
+   Se il file c'è già, aggiungi la chiave a quelle che porta invece di sostituirlo, e se porta già
+   `claudeMdExcludes` aggiungi i path alla sua lista. Il file è del
+   tuo nodo e non va committato, e il `.gitignore` di questi repo non lo copre: se non lo copre
+   nemmeno un tuo ignore globale, da non tracciato sporca il clone, e il review gate non parte.
+   Dalla radice di ciascun clone, e il comando aggiunge la riga solo se nessuna regola lo
+   ignora già:
+
+   ```sh
+   git check-ignore -q .claude/settings.local.json || echo .claude/settings.local.json >> "$(git rev-parse --git-path info/exclude)"
+   ```
+
+   L'esclusione non vale per un file già versionato: se `git ls-files .claude/settings.local.json`
+   risponde il path, qualcuno l'ha committato, e ogni tua modifica lo mostra come cambiato. Toglilo
+   dall'indice con `git rm --cached .claude/settings.local.json` e un commit sul tuo branch: il
+   file resta sul tuo disco, e da lì vale il comando qui sopra.
+
+   **La verifica, e deve poter dire di no**: dalla radice di ciascun clone, `claude -p "/context"`
+   stampa la tabella `Memory Files` con i path di ciò che la sessione carica. Nessuno dei path
+   esclusi deve comparire, e il `CLAUDE.md` dell'umbrella sì; le righe di tipo `User` sono le tue
+   istruzioni personali. Un path scritto male non dà nessun errore, e il file resta in tabella: è
+   l'unico modo in cui te ne accorgi. **Il caso che la verifica non vede**: una regola con
+   `paths:` non è in tabella all'avvio né con l'esclusione né senza, perché entra solo su innesco.
+   Per quelle, controlla che il path nella lista sia uguale, carattere per carattere, a quello che
+   il ciclo ha stampato.
 
    Questo passo va **prima** del prossimo, e non è un dettaglio d'ordine: vedi lì perché.
 9. **Guard su `main`**: installa il pre-push che rifiuta `main` sui tuoi cloni (te lo
@@ -828,7 +905,7 @@ cloni.
 ---
 Questo documento è la copia, dentro questo repo, del template
 `org-annex/umbrella/onboarding.md` del kit di architettura dell'org, che è documentazione
-interna e non viaggia con questi repo. Versione **2026-11-25.2**: la data è quella della
+interna e non viaggia con questi repo. Versione **2026-11-25.3**: la data è quella della
 revisione del template, il suffisso distingue più revisioni nello stesso giorno.
 
 Serve a chi mantiene la copia per sapere da dove viene; a te che leggi non chiede niente.

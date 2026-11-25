@@ -49,7 +49,9 @@ Vedi README.md per la mappa repo.
 
 <!-- kit:normativo -->
 Le direttive con cui una sessione parte sono quelle della cartella da cui parte e quelle delle
-cartelle che la contengono. Quelle dei repo clonati più in basso non sono fra queste: entrano
+cartelle che la contengono, **comprese quelle sopra la radice di questo repo, che non sono
+dell'org**: come si escludono lo dice il passo 8 di `onboarding.md`. Quelle dei repo clonati più
+in basso non sono fra queste: entrano
 solo quando la sessione legge, scrive o modifica un file di quella cartella, e fino a quel
 momento una sessione aperta qui ha le regole di questo repo, non quelle dei repo su cui potrebbe
 finire a lavorare nel corso del turno. Non è un dettaglio di configurazione: quello che la
@@ -149,6 +151,9 @@ Nessuno strumento sa da dove sta lavorando una sessione: la regola di sopra, apr
 nel repo su cui si lavora, si applica e non scatta, e va chiamata così. Quello che scatta è il
 controllo sulla lettura prima di scrivere, e solo su Write, Edit e NotebookEdit: **una scrittura da
 Bash (`cp`, `sed -i`, un heredoc) non la guarda nessuno**, né le regole di destinazione arrivano.
+E scatta solo in una sessione che sta nella radice di un repo dell'istanza: **in una sua
+sottocartella che non sia la radice di un function repo, aperta lì o raggiunta con `/cd`, il
+controllo non è registrato e la sessione scrive senza**.
 <!-- /kit:normativo -->
 
 ## Scoping delle sessioni
