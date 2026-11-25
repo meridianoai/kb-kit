@@ -473,7 +473,7 @@ def segno_lette(repo):
     if os.path.islink(path) or not os.path.isfile(path):
         return None, SEGNO_NON_REGOLARE
     try:
-        with open(path, encoding="utf-8") as fh:
+        with apri(path, encoding="utf-8") as fh:
             righe = [r.strip() for r in fh if r.strip()]
     except (OSError, UnicodeDecodeError):
         return None, "non si legge"
@@ -596,7 +596,7 @@ def istanze_manuali(kit):
     if not os.path.isfile(path):
         return None
     try:
-        with open(path, encoding="utf-8") as fh:
+        with apri(path, encoding="utf-8") as fh:
             testo = fh.read()
     except (OSError, UnicodeDecodeError):
         # lo stesso «non ha guardato»: da quando gira prima del riepilogo, una traceback qui
@@ -676,6 +676,166 @@ def perche_non_si_legge(e):
     return "%s: %s" % (e.__class__.__name__, una_riga(str(e)))
 
 
+# #843: quanto si legge da un device prima di rifiutarlo: `/dev/null` finisce subito, `/dev/zero` non finisce mai
+LETTURA_DEVICE_MAX = 1 << 20
+# #843: quanto si aspetta git, quando fra i file che apre c'e' una FIFO, prima di dire che li' si ferma
+ATTESA_GIT = 10
+
+
+def apri(path, modo="r", **kw):
+    """`open` in lettura di un file che sta sul disco di chi esegue, senza bloccarsi e senza leggere all'infinito (#843).
+    Una FIFO senza chi scrive faceva aspettare `open` per sempre, e un link a `/dev/zero` faceva leggere finche' finiva la
+    memoria: qui si apre senza aspettare (`O_NONBLOCK`, che su una FIFO torna subito e su un file regolare non cambia
+    niente). Una FIFO o un socket (che non si apre: ENXIO) si rifiutano con un OSError, che chi chiama dice come ogni
+    lettura fallita; una cartella da' l'errore che dava `open`. Un device che non e' un terminale si legge com'e' fino a
+    `LETTURA_DEVICE_MAX`, e oltre si rifiuta: un link a `/dev/null` e' un file vuoto, come lo leggeva `open` (lente A della prima rilettura:
+    rifiutato, usciva 3 dove si usciva 0). L'errore di una FIFO, di un socket o di un device rifiutato porta
+    `non_regolare`, per chi altrimenti tace su un file che non si legge; quello di una cartella no, come prima"""
+    def rifiuta(m):
+        e = OSError(errno.EINVAL, "non e' un file regolare (%s)" % (
+            "una FIFO" if stat.S_ISFIFO(m) else "un device" if stat.S_ISCHR(m) or stat.S_ISBLK(m) else "un file speciale"))
+        e.non_regolare = True
+        return e
+    try:
+        fd = os.open(path, os.O_RDONLY | getattr(os, "O_NONBLOCK", 0))
+    except OSError as e:
+        if e.errno == errno.ENXIO:
+            e.non_regolare = True
+        raise
+    try:
+        m = os.fstat(fd).st_mode
+        if stat.S_ISREG(m):
+            return os.fdopen(fd, modo, **kw)
+        if stat.S_ISDIR(m):
+            raise OSError(errno.EISDIR, os.strerror(errno.EISDIR))
+        if not (stat.S_ISCHR(m) or stat.S_ISBLK(m)) or os.isatty(fd):
+            raise rifiuta(m)   # un terminale no: leggerlo consumerebbe cio' che chi lo usa ha battuto (lente C)
+        dati = b""
+        try:
+            while len(dati) <= LETTURA_DEVICE_MAX:
+                pezzo = os.read(fd, 1 << 16)
+                if not pezzo:
+                    break
+                dati += pezzo
+        except OSError:
+            raise rifiuta(m) from None   # un device che non si legge
+        if len(dati) > LETTURA_DEVICE_MAX:
+            raise rifiuta(m)
+        os.close(fd)
+        b = io.BytesIO(dati)
+        return b if "b" in modo else io.TextIOWrapper(b, encoding=kw.get("encoding"), errors=kw.get("errors"))
+    except BaseException:
+        try:
+            os.close(fd)
+        except OSError:
+            pass
+        raise
+
+
+def speciali_che_git_apre(repo):
+    """#843: i file dell'istanza su cui git, chiamato da qui, si ferma davvero. I candidati: un `.gitignore` o un
+    `.gitattributes` che e' una FIFO in una cartella del working tree (git non segue un link, e un socket non si apre), e
+    `info/exclude`, `info/attributes` e `info/sparse-checkout` del repo, che git apre seguendo i link, se sono una FIFO.
+    Se ce n'e' uno, si lanciano i comandi che su loro restano appesi (misurato su git 2.43: `git ls-files -o
+    --exclude-standard`, `git diff-files`, e `git check-attr` sui file delle loro cartelle per cui lo strumento lo chiede)
+    con `ATTESA_GIT` secondi di tempo ciascuno: se rispondono, git li' non entra (una
+    cartella ignorata, un repo annidato, una cartella senza file: lente A della prima rilettura, dove la sola presenza
+    faceva dire «si ferma» di un git che rispondeva, e uscire 3 senza nessun controllo). Torna il comando che non ha
+    risposto e i candidati, o (None, []): quale dei candidati lo fermi la prova non lo dice, e chi chiama non lo afferma
+    (lente D della seconda rilettura: una Nota per candidato diceva «si ferma» anche di quello in una cartella ignorata).
+    Path relativi all'istanza, in ordine; uno fuori dall'istanza (la cartella di git di un worktree collegato) col solo
+    nome dentro la cartella di git. Una cartella che non si elenca si guarda per i due nomi. Restano fuori, e fermano ancora lo strumento con git: i file interni di git (la
+    configurazione, l'indice, HEAD) e quelli di un repo annidato, i file che la configurazione nomina
+    (`core.excludesFile`, `core.attributesFile`, `include.path`), un `.gitignore` FIFO in una cartella che non si
+    elenca, che git apre solo quando lo strumento gli chiede di un file non versionato li' (`check-ignore`: su un file
+    versionato git non lo apre, e chiederlo per prova non direbbe niente; lente G dello sweep a blocco chiuso), e un
+    device che git legge senza fine (un link a
+    `/dev/zero` al posto di `info/attributes`; al posto di `info/exclude` git non lo legge)"""
+    trovati = []
+
+    def guarda(base, nomi):
+        for f in nomi:
+            if f in (".gitignore", ".gitattributes"):
+                p = os.path.join(base, f)
+                try:
+                    if stat.S_ISFIFO(os.lstat(p).st_mode):
+                        trovati.append(os.path.relpath(p, repo).replace(os.sep, "/"))
+                except OSError:
+                    pass
+
+    def non_elencata(e):
+        # una cartella che si attraversa e non si elenca: git apre i due file per nome, senza elencarla (lente D della
+        # seconda rilettura: `os.walk` la saltava, e con un `.gitattributes` FIFO li' lo strumento restava appeso)
+        if e.filename and os.path.isdir(e.filename):
+            guarda(e.filename, (".gitignore", ".gitattributes"))
+
+    for base, dirs, files in os.walk(repo, onerror=non_elencata):
+        dirs[:] = [d for d in dirs if d != ".git"]
+        guarda(base, files)
+    for g in ("info/exclude", "info/attributes", "info/sparse-checkout"):
+        r = git("-C", repo, "rev-parse", "--git-path", g)
+        if r.returncode != 0:
+            continue
+        p = os.path.join(repo, os.fsdecode(r.stdout).rstrip("\n"))
+        try:
+            m = os.stat(p).st_mode
+        except OSError:
+            continue
+        if stat.S_ISFIFO(m):
+            rel = os.path.relpath(p, repo).replace(os.sep, "/")
+            trovati.append(rel if not rel.startswith("../") else "%s della cartella di git" % g)
+    if not trovati:
+        return None, []
+    # e `check-attr`, che apre ogni `.gitattributes` sulla strada del path e `info/attributes` anche con un indice che i
+    # primi due non rileggono (lente F dello sweep a blocco chiuso: con un file cifrato `e_cifrato` restava appeso li'),
+    # chiesto solo dove lo chiede lo strumento: i file versionati sotto le cartelle dei candidati che sul disco portano
+    # l'intestazione di git-crypt (`e_cifrato`) o che `diff-files` da' cambiati (`dall_indice`). Chiesto sul primo file
+    # della cartella, fermava ogni controllo dove lo strumento non domanda niente a git (lente H del secondo giro di sweep)
+    cartelle = sorted({posixpath.dirname(t) for t in trovati if posixpath.basename(t) == ".gitattributes"})
+    if any("info/attributes" in t for t in trovati):
+        cartelle = [""]
+    sotto = lambda v: any(c == "" or v.startswith(c + "/") for c in cartelle)
+
+    def prova(comando, ingresso=None):
+        """None se `git <comando>` risponde entro `ATTESA_GIT`, con la sua uscita; il nome del comando se non risponde.
+        I path vanno in `ingresso` (lo stdin), non sulla riga di comando, che con migliaia di file supera il limite del
+        sistema"""
+        p = subprocess.Popen(["git", "-C", repo] + list(comando),
+                             stdin=subprocess.DEVNULL if ingresso is None else subprocess.PIPE, stdout=subprocess.PIPE,
+                             stderr=subprocess.DEVNULL, env=dict(ambiente_git(), GIT_OPTIONAL_LOCKS="0"),
+                             start_new_session=True)
+        try:
+            return None, p.communicate(ingresso, timeout=ATTESA_GIT)[0]
+        except subprocess.TimeoutExpired:
+            os.killpg(p.pid, 9)
+            p.communicate()
+            return "git " + " ".join(c for c in comando if c not in ("-z", "--stdin")), None
+
+    fermo, _ = prova(("ls-files", "-z", "-o", "--exclude-standard"))
+    if fermo:
+        return fermo, sorted(trovati)
+    fermo, cambiati = prova(("diff-files", "--name-only", "-z"))
+    if fermo:
+        return fermo, sorted(trovati)
+    chiesti = set()
+    if cartelle:
+        chiesti = {os.fsdecode(v) for v in cambiati.split(b"\0") if v and sotto(os.fsdecode(v))}
+        r = git("-C", repo, "ls-files", "-z")
+        for v in (os.fsdecode(x) for x in r.stdout.split(b"\0") if x and sotto(os.fsdecode(x))):
+            try:
+                with apri(os.path.join(repo, v), "rb") as fh:
+                    if fh.read(10) == b"\x00GITCRYPT\x00":
+                        chiesti.add(v)
+            except OSError:
+                pass
+    if chiesti:
+        fermo, _ = prova(("check-attr", "--stdin", "-z", "filter"),
+                         b"".join(os.fsencode(v) + b"\0" for v in sorted(chiesti)))
+        if fermo:
+            return fermo, sorted(trovati)
+    return None, []
+
+
 def consiglio_orfana(prec):
     """Per una chiusura senza apertura il marcatore da spezzare e' la CHIUSURA, non l'altra.
 
@@ -729,7 +889,7 @@ def blocchi_normativi(path, display):
     (#91, e l'argomento sbagliato e' durato piu' della diagnosi.)
     """
     try:
-        with open(path, encoding="utf-8") as fh:
+        with apri(path, encoding="utf-8") as fh:
             righe = fh.readlines()
     except (OSError, UnicodeDecodeError) as e:
         # #634: un markdown del TEMPLATE che non si legge e' una copia del kit rotta, non una
@@ -790,7 +950,7 @@ def blocchi_istanza(path, dati=None):
     apriva un fence che sul disco non c'e' (rilievo di una lente).
     """
     if dati is None:
-        with open(path, encoding="utf-8") as fh:
+        with apri(path, encoding="utf-8") as fh:
             righe = fh.readlines()
     else:
         righe = io.TextIOWrapper(io.BytesIO(dati), encoding="utf-8").readlines()
@@ -873,7 +1033,7 @@ def e_cifrato(repo, path):
     if os.path.islink(path):
         return False
     try:
-        with open(path, "rb") as fh:
+        with apri(path, "rb") as fh:
             if fh.read(10) != b"\x00GITCRYPT\x00":
                 return False
     except OSError:
@@ -1116,13 +1276,18 @@ def git(*args, env=None, input=None):
     Contro chi vale: lo strumento prende un repo per PATH. Un'istanza con la git dir separata e
     senza `.git` nella cartella, raggiungibile solo da quelle variabili, da qui non si vede: git
     risponde per il repo che la contiene, o per nessuno. Nessuna istanza usa quella disposizione."""
+    return subprocess.run(["git"] + list(args), capture_output=True, input=input,
+                          env=dict(ambiente_git(), **env) if env else ambiente_git())
+
+
+def ambiente_git():
+    """L'ambiente di `git()` (e della prova di `speciali_che_git_apre`), calcolato alla prima domanda"""
     global _AMBIENTE_GIT
     if _AMBIENTE_GIT is None:
         locali = set(subprocess.run(["git", "rev-parse", "--local-env-vars"],
                                     capture_output=True, text=True).stdout.split())
         _AMBIENTE_GIT = {k: v for k, v in os.environ.items() if k not in locali}
-    return subprocess.run(["git"] + list(args), capture_output=True, input=input,
-                          env=dict(_AMBIENTE_GIT, **env) if env else _AMBIENTE_GIT)
+    return _AMBIENTE_GIT
 
 
 def kit_root():
@@ -1177,7 +1342,7 @@ def shipped_hooks():
         return sorted(os.fsdecode(p)[len("hooks/"):] for p in out.stdout.split(b"\0")
                       if p.startswith(b"hooks/"))
     try:
-        with open(os.path.join(kit_root(), ".kb-kit-source"), encoding="utf-8") as fh:
+        with apri(os.path.join(kit_root(), ".kb-kit-source"), encoding="utf-8") as fh:
             # la forma esatta che scrive il generatore: togliere gli spazi cambierebbe il nome
             return sorted(re.findall(r"(?m)^shipped-hook: (.+)$", fh.read()))
     except (OSError, UnicodeDecodeError):
@@ -1214,7 +1379,7 @@ def invoca(path, nome):
     Un file che non si apre solleva OSError invece di rispondere False (#646): «non lo leggo» non
     e' «non invoca», e chi chiama ne fa una Nota invece di un DIVERGE.
     """
-    with open(path, encoding="utf-8", errors="replace") as fh:
+    with apri(path, encoding="utf-8", errors="replace") as fh:
         righe = fh.readlines()
     return any(nome in r for r in righe if not r.lstrip().startswith("#"))
 
@@ -1238,7 +1403,7 @@ def righe_normative(src, display, tutto):
     Fuori dal blocco un placeholder si salta e basta, che e' il comportamento di sempre.
     """
     try:
-        with open(src, encoding="utf-8") as fh:
+        with apri(src, encoding="utf-8") as fh:
             righe = fh.read().splitlines()
     except (OSError, UnicodeDecodeError) as e:
         # Un file del TEMPLATE che non si legge non e' «senza righe normative»: e' una lettura
@@ -1718,7 +1883,7 @@ def leggi_skills(repo, non_ricevute=frozenset()):
                     non_letto(link, "porta l'intestazione di git-crypt e git non risponde", path)
                     continue
                 try:
-                    with open(path, encoding="utf-8") as fh:
+                    with apri(path, encoding="utf-8") as fh:
                         parti.append(fh.read())
                 except (OSError, UnicodeDecodeError) as e:
                     # un file che non si apre o non decodifica non deve far cadere l'intero
@@ -1796,21 +1961,45 @@ MAX_LINK = 40
 RADICATI = ("assoluto", "esce", "catena", "assoluto-fuori", "esce-fuori", "catena-fuori")
 
 _BERSAGLI_INDICE = {}
+_BERSAGLI_COL_NUL = {}   # #880: (repo reale, sha) -> il testo col NUL
+_NUL_CHIESTI = set()   # #880: (repo reale, path) dei link col NUL di cui un controllo ha chiesto il bersaglio
 
 
-def bersaglio_nell_indice(repo, sha):
-    """Il bersaglio di un link come lo porta il suo blob nell'indice (`git cat-file`), o None se git
-    non lo legge o e' vuoto (#680). Si legge una volta per repo: un blob e' lo stesso in ogni repo che
-    lo ha, ma un repo puo' non averlo, e lo stesso sha letto dal kit nascondeva l'oggetto che manca
-    all'istanza (gate, giro 8 del blocco #683)."""
+def _leggi_bersaglio(repo, sha):
     chiave = (os.path.realpath(repo), sha)
     if chiave not in _BERSAGLI_INDICE:
         out = git("-C", repo, "cat-file", "blob", sha)
         # un blob vuoto non e' un bersaglio: e' la voce di un `git add -N`, il cui contenuto l'indice
         # non ha ancora, e leggerlo come «.» nominava la cartella come file da aggiungere (rilievo
         # della rilettura); decide il disco, come per un blob che git non legge
-        _BERSAGLI_INDICE[chiave] = (os.fsdecode(out.stdout) or None) if out.returncode == 0 else None
+        testo = (os.fsdecode(out.stdout) or None) if out.returncode == 0 else None
+        if testo is not None and "\0" in testo:
+            _BERSAGLI_COL_NUL[chiave] = testo
+            testo = None
+        _BERSAGLI_INDICE[chiave] = testo
+    return chiave
+
+
+def bersaglio_nell_indice(repo, sha, rel=None):
+    """Il bersaglio di un link come lo porta il suo blob nell'indice (`git cat-file`), o None se git
+    non lo legge o e' vuoto (#680). Si legge una volta per repo: un blob e' lo stesso in ogni repo che
+    lo ha, ma un repo puo' non averlo, e lo stesso sha letto dal kit nascondeva l'oggetto che manca
+    all'istanza (gate, giro 8 del blocco #683). None anche per un testo con un byte NUL (#880): nessun
+    path lo porta, e seguito faceva uscire una traceback (`ValueError: embedded null byte`) dalle
+    funzioni che costruiscono un path dal testo; e git, sul disco di un clone, lo scrive troncato al NUL
+    (misurato), quindi non e' il link che un clone riceve. Il path `rel` del link che lo chiede resta segnato,
+    e dove un clone riceve l'indice lo dice una Nota che conta, prima del riepilogo: per path e non per blob,
+    perche' due link con lo stesso testo, di cui un controllo segue uno solo, prendevano la Nota tutti e due
+    (gate, giro 2)"""
+    chiave = _leggi_bersaglio(repo, sha)
+    if chiave in _BERSAGLI_COL_NUL:
+        _NUL_CHIESTI.add((chiave[0], rel))
     return _BERSAGLI_INDICE[chiave]
+
+
+def bersaglio_col_nul(repo, sha):
+    """#880: il testo del link `sha` nell'indice se porta un byte NUL, altrimenti None; non segna niente"""
+    return _BERSAGLI_COL_NUL.get(_leggi_bersaglio(repo, sha))
 
 
 def non_versionato(repo, rel, versionati, link_indice, cartelle_indice, cartella=False, disco=False):
@@ -1941,7 +2130,7 @@ def non_versionato(repo, rel, versionati, link_indice, cartelle_indice, cartella
             # o niente, e allora la forma la dice il disco
             nell_indice = dentro(r) and (r in versionati or r in cartelle_indice)
             sha = link_indice.get(r) if nell_indice else None
-            bersaglio = bersaglio_nell_indice(repo, sha) if sha else None
+            bersaglio = bersaglio_nell_indice(repo, sha, r) if sha else None
             if bersaglio is None and not (nell_indice and sha is None):
                 bersaglio = sul_disco   # fuori dall'indice dell'istanza, o un blob che git non legge
             elif bersaglio != sul_disco:
@@ -2144,6 +2333,19 @@ def main():
 
     problems = 0
     non_eseguiti = 0   # controlli che non hanno guardato: la quarta cifra e l'uscita 3 (#523)
+    # #843: un file su cui git si ferma ferma anche questo strumento, a ogni chiamata che lo apre: si dice, e si esce senza
+    # chiedere niente a git sull'istanza
+    fermo, fermano_git = speciali_che_git_apre(repo)
+    if fermo:
+        print("Nota: git non risponde su questa istanza (`%s` e' fermo dopo %d secondi), e fra i file che git puo' aprire"
+              " questi sono una FIFO: %s (quale lo fermi non si e' misurato). Nessun controllo dell'istanza e' stato"
+              " eseguito: togli quelli che non servono, o rimettili come file regolari, e rilancia."
+              % (fermo, ATTESA_GIT, ", ".join(map(una_riga, fermano_git))))
+        non_eseguiti += 1
+        # il riepilogo non come letterale: `TestCriterioDelleNotaCheContano` lo cerca nel letterale, che sta in fondo
+        print(" ".join(("-- template-check: 0 divergenze, 0 placeholder da verificare, 0 note di forma,",
+                        "%d controlli non eseguiti --" % non_eseguiti)))
+        sys.exit(3)
     # #641: le cartelle dell'istanza che non si attraversano, dette una volta sola e contate una
     # volta sola: una `.claude` chiusa nasconde le regole, gli hook, il settings e le skill, e una
     # Nota per file sarebbe sette cifre per una causa.
@@ -3139,7 +3341,7 @@ def main():
         for p_ in sorted(lette_sul_disco()):
             if not p_.startswith(os.path.join(base, "")):
                 try:
-                    with open(p_, encoding="utf-8") as fh:
+                    with apri(p_, encoding="utf-8") as fh:
                         testi.append(fh.read())
                 except (OSError, UnicodeDecodeError):
                     pass   # lo dice la Nota del file, come prima
@@ -3156,7 +3358,7 @@ def main():
                 # il testo dell'indice non si legge da qui: il disco, come prima del blocco (lente H, quarto giro di verifica:
                 # dichiarata incompleta, la ricerca taceva un MANCA BLOCCO che il blocco assente ovunque rendeva dovuto)
             try:
-                with open(p_, encoding="utf-8") as fh:
+                with apri(p_, encoding="utf-8") as fh:
                     testi.append(fh.read())
             except (OSError, UnicodeDecodeError):
                 pass
@@ -3363,7 +3565,7 @@ def main():
                 indice = come_la_riceve_un_clone(md, q, pezzi, passo + 1)
                 return indice if indice is True or not isinstance(disco, OSError) else disco
             salti += 1
-            b = bersaglio_nell_indice(repo, link_ist[q])
+            b = bersaglio_nell_indice(repo, link_ist[q], q)
             if salti > MAX_LINK or b is None or os.path.isabs(b):
                 return False
             q = posixpath.dirname(q)
@@ -3405,7 +3607,7 @@ def main():
                 if not os.path.isfile(os.path.join(repo, m)):
                     continue   # una FIFO col nome di un markdown bloccava la lettura (gate, giro 3)
                 try:
-                    with open(os.path.join(repo, m), encoding="utf-8") as fh:
+                    with apri(os.path.join(repo, m), encoding="utf-8") as fh:
                         testi.append((pezzi[2], norm_ws(fh.read())))
                 except (OSError, UnicodeDecodeError):
                     continue
@@ -3563,7 +3765,7 @@ def main():
                 return ("assente", v) if v not in cartelle_ist else ("cartella", v) if cartella else (None, None)
             if v not in link_ist:
                 return "file", v
-            b = bersaglio_nell_indice(repo, link_ist[v])
+            b = bersaglio_nell_indice(repo, link_ist[v], v)
             # l'ultimo pezzo dev'essere un nome: con `/`, `/.` o `..` in coda il bersaglio e' una cartella, e sul disco il
             # link a un file cosi' non si apre (ENOTDIR); togliere il `.` faceva leggere il file (rilievo di una lente)
             # per una cartella no: `../ref/`, `../ref/.` e `../ref/..` sul disco si aprono, e il cammino qui sotto li
@@ -3670,7 +3872,7 @@ def main():
         if v not in link_ist:
             return False
         try:
-            return os.readlink(p) == bersaglio_nell_indice(repo, link_ist[v])
+            return os.readlink(p) == bersaglio_nell_indice(repo, link_ist[v], v)
         except OSError:
             return False
 
@@ -3716,7 +3918,7 @@ def main():
         if sul_disco_l(p) is True and not vale_l_indice(md):
             fine = md
         else:
-            b = bersaglio_nell_indice(repo, link_ist[md]) if md in link_ist else None
+            b = bersaglio_nell_indice(repo, link_ist[md], md) if md in link_ist else None
             if not b or os.path.isabs(b):
                 return None
             # i `..` iniziali risalgono le cartelle dello `SKILL.md`, che nell'indice sono cartelle vere e un clone le riceve:
@@ -4072,7 +4274,7 @@ def main():
                 if vale_l_indice(q) or q in pattern_incerti:   # (anche dove `git add -A` non parte, #872)
                     if q not in link_ist:
                         return None   # un file: in mezzo un clone si ferma (ENOTDIR), in fondo non e' una cartella
-                    testo = bersaglio_nell_indice(repo, link_ist[q])
+                    testo = bersaglio_nell_indice(repo, link_ist[q], q)
                 elif d is not True:
                     return None   # tolta senza bit, una cancellazione che il prossimo `git add -A` consegna; o chiusa
                 elif os.path.islink(pq):
@@ -4533,7 +4735,7 @@ def main():
         if os.path.islink(px) or com_e_sul_disco(px) != "file":
             return True
         try:
-            with open(px, "rb") as fh:
+            with apri(px, "rb") as fh:
                 return fh.read() != blob_indice(x)
         except OSError:
             return True
@@ -4580,7 +4782,7 @@ def main():
             if not vale_l_indice(v) and diverso:
                 lati.append(v)
         elif vale_l_indice(v) or stesso_link_dell_indice(v, pv):
-            b = bersaglio_nell_indice(repo, link_ist[v])
+            b = bersaglio_nell_indice(repo, link_ist[v], v)
             if not b:
                 return "non si sa", None
             nel_repo_b = None
@@ -4632,7 +4834,7 @@ def main():
         sa», con una Nota che conta). Salvo `dall_indice` (col bit, fuori dai pattern, o dove git non sa dire i pattern): li'
         un clone riceve l'indice, che da qui non si decifra, e il disco puo' essere cambiato: non si sa (gate, giro 8)"""
         try:
-            with open(pf, "rb") as fh:
+            with apri(pf, "rb") as fh:
                 rd = fh.read()
         except OSError:
             return "non si sa", None
@@ -4753,7 +4955,7 @@ def main():
                 if isinstance(consegna, OSError):
                     return None
                 try:
-                    with open(os.path.join(repo, *p0.split("/")), "rb") as fh:
+                    with apri(os.path.join(repo, *p0.split("/")), "rb") as fh:
                         return {norm_ws(fh.read().decode("utf-8"))} | ({None} if forse else set())
                 except OSError as e:
                     return {None} if e.errno in ASSENTE else None
@@ -4763,7 +4965,7 @@ def main():
             if rel in versionati_set:
                 if not ultimo and rel in link_ist and diverso_sul_disco(rel) and (vale_l_indice(rel) or incerto(rel)):
                     possibili = set()
-                    lati_l = [bersaglio_nell_indice(repo, link_ist[rel])]
+                    lati_l = [bersaglio_nell_indice(repo, link_ist[rel], rel)]
                     if incerto(rel):
                         try:
                             lati_l.append(os.readlink(q))
@@ -4795,7 +4997,7 @@ def main():
             rel, resto = mancante
             if not (vale_l_indice(rel) or incerto(rel)):
                 return {None}
-            p_l = strada(rel, bersaglio_nell_indice(repo, link_ist[rel]), resto)
+            p_l = strada(rel, bersaglio_nell_indice(repo, link_ist[rel], rel), resto)
             r_l = lato_consegnato(v, p_l, passo + 1) if p_l is not None else None
             if r_l is None:
                 return None
@@ -4834,7 +5036,7 @@ def main():
             if dall_indice is not False:
                 testi.add(blob_indice(f))
             if not dall_indice:
-                with open(voci[-1][0], "rb") as fh:
+                with apri(voci[-1][0], "rb") as fh:
                     testi.add(fh.read())
             if None in testi:
                 return None
@@ -5250,7 +5452,17 @@ def main():
         # `git checkout -- .gitmodules` seguito da `git submodule update` rimette gli hook (misurato sul link
         # rotto, sulla cartella vuota e piena e sul file vuoto); uno che dichiara altri submodule si completa
         # con la sola sezione, qui sotto
-        fonti = ([("-f", ".gitmodules")] if os.path.lexists(os.path.join(repo, ".gitmodules")) else []) + [
+        # #843: non un `.gitmodules` che, seguendo i link, e' una FIFO: `git config -f` li' resta appeso, e con lui lo
+        # strumento (lente C della seconda rilettura); vale come assente, e decidono l'indice o HEAD
+        def gm_disco():
+            p_gm = os.path.join(repo, ".gitmodules")
+            if not os.path.lexists(p_gm):
+                return False
+            try:
+                return not stat.S_ISFIFO(os.stat(p_gm).st_mode)
+            except OSError:
+                return True   # un link rotto o chiuso: git non lo legge e lo dice, come prima
+        fonti = ([("-f", ".gitmodules")] if gm_disco() else []) + [
             ("--blob", b) for b in (":.gitmodules", "HEAD:.gitmodules")
             if git("-C", repo, "cat-file", "-e", b).returncode == 0]
 
@@ -5378,7 +5590,7 @@ def main():
             p_gm = os.path.join(repo, ".gitmodules")
             ind = git("-C", repo, "cat-file", "blob", ":.gitmodules")
             try:
-                with open(p_gm, "rb") as fh:
+                with apri(p_gm, "rb") as fh:
                     uguale = ind.returncode == 0 and fh.read() == ind.stdout
             except OSError:
                 uguale = False
@@ -5473,7 +5685,7 @@ def main():
                     if os.path.islink(p_gm) or not os.path.isfile(p_gm):
                         return False
                     try:
-                        with open(p_gm, "rb") as fh:
+                        with apri(p_gm, "rb") as fh:
                             return bool(fh.read().strip())
                     except OSError:
                         return True   # non si legge: non si sa che cosa porta, e il checkout lo sovrascriverebbe (gate, giro 8)
@@ -5887,7 +6099,7 @@ def main():
             if not os.path.lexists(p):
                 if escluso_dalla_sparse(rel):
                     continue   # #716: `git checkout -- <link>` git lo rifiutava; lo dice la Nota della cartella
-                if rel in link_ist and norm(bersaglio_nell_indice(repo, link_ist[rel])) == giusto:
+                if rel in link_ist and norm(bersaglio_nell_indice(repo, link_ist[rel], rel)) == giusto:
                     # tolto dal solo disco: l'indice lo porta ancora, e ricrearlo lascia niente da
                     # committare (rilievo della rilettura). Solo col bersaglio giusto: uno sbagliato,
                     # o che git non legge, `git checkout` lo rimetteva com'era, e la riga dopo era un
@@ -5908,7 +6120,7 @@ def main():
             sul_disco = os.readlink(p) if os.path.islink(p) else None
             if sul_disco is None and symlinks_spenti and rel in link_ist and os.path.isfile(p):
                 try:   # su un clone con `core.symlinks` spento il link e' un file col bersaglio
-                    with open(p, encoding="utf-8") as fh:
+                    with apri(p, encoding="utf-8") as fh:
                         sul_disco = fh.read()
                 except (OSError, UnicodeDecodeError):
                     pass
@@ -5924,7 +6136,11 @@ def main():
                          else "un file", atteso, nota))
                 problems += 1
                 continue
-            trovato = bersaglio_nell_indice(repo, link_ist[rel]) if rel in link_ist else None
+            # #880: un testo col NUL qui si confronta com'e', come prima del blocco: il confronto e' sul testo e non
+            # costruisce nessun path. Non e' il testo del template, ma un clone lo riceve troncato al NUL, che puo' essere
+            # il link del template: li' il DIVERGE e' falso, come prima (#884)
+            trovato = (bersaglio_col_nul(repo, link_ist[rel]) or bersaglio_nell_indice(repo, link_ist[rel], rel)
+                       if rel in link_ist else None)
             dall_indice = trovato is not None
             if (trovato is None and rel in link_ist
                     and git("-C", repo, "cat-file", "-e", link_ist[rel]).returncode != 0):
@@ -6270,7 +6486,7 @@ def main():
                        # qui anche le sue righe raddoppierebbe l'avviso sullo stesso vuoto,
                        # che e' la scelta gia' fatta per i blocchi delle skill (#236)
         try:
-            with open(dst, encoding="utf-8") as fh:
+            with apri(dst, encoding="utf-8") as fh:
                 have = fh.read()
         except (OSError, UnicodeDecodeError) as e:
             cartella = cartella_al_posto(rel)
@@ -6434,7 +6650,7 @@ def main():
                 gia_dichiarati.add(rel)
                 continue
             try:
-                with open(dst, encoding="utf-8") as fh:
+                with apri(dst, encoding="utf-8") as fh:
                     have = norm_ws(fh.read())
             except (OSError, UnicodeDecodeError) as e:
                 if rel.startswith(".claude/rules/"):
@@ -6687,7 +6903,7 @@ def main():
         # usciva anche una Nota contata sullo stesso vuoto (#650, rilievo della rilettura)
         if (rel.endswith(".md") and not rel.startswith(".claude/skills/") and presente(dst)
                 and not (rel.startswith(".claude/rules/") and not os.path.isfile(dst))):
-            with open(os.path.join(tpl, rel), encoding="utf-8") as fh:
+            with apri(os.path.join(tpl, rel), encoding="utf-8") as fh:
                 residui_da_cercare.append((rel, os.path.join(repo, rel), fh.read(),
                                            "il template in questo file non lo porta"))
     presenza_skills = skills_presenti(repo)
@@ -6699,7 +6915,7 @@ def main():
         testi = []
         for rel in spediti:
             if rel.startswith(".claude/skills/") and rel.endswith(".md"):
-                with open(os.path.join(tpl, rel), encoding="utf-8") as fh:
+                with apri(os.path.join(tpl, rel), encoding="utf-8") as fh:
                     testi.append(fh.read())
         # Due cose che `os.walk` salta in silenzio (#609). Una cartella che non si apre: lo si
         # dice e conta, perche' li' non hanno guardato ne' questa ricerca ne' la sezione 3. Una
@@ -7236,7 +7452,7 @@ def main():
             testi_tpl = []
             for rel in spediti:
                 if rel.startswith(".claude/skills/") and rel.endswith(".md"):
-                    with open(os.path.join(tpl, rel), encoding="utf-8") as fh:
+                    with apri(os.path.join(tpl, rel), encoding="utf-8") as fh:
                         testi_tpl.append(fh.read())
             nelle_skill_tpl = norm_apostrofi(norm_ws("\n".join(testi_tpl)))
         if blocchi is None or any(norm_apostrofi(norm_ws(b)) not in nelle_skill_tpl for b, _, _ in blocchi):
@@ -7287,15 +7503,33 @@ def main():
         src_eq = os.path.join(tpl, rel)
         if os.path.exists(src_eq):
             try:
-                with open(src_eq, encoding="utf-8") as a, open(os.path.join(repo, rel), encoding="utf-8") as b:
+                with apri(src_eq, encoding="utf-8") as a, apri(os.path.join(repo, rel), encoding="utf-8") as b:
                     if a.read() == b.read():
                         continue
             except (OSError, UnicodeDecodeError):
                 pass
         try:
-            with open(os.path.join(repo, rel), encoding="utf-8") as fh:
+            with apri(os.path.join(repo, rel), encoding="utf-8") as fh:
                 lines = fh.readlines()
-        except (OSError, UnicodeDecodeError):
+        except (OSError, UnicodeDecodeError) as e:
+            p_ = os.path.join(repo, rel)
+            if rel not in link_ist and rel not in gitlink_ist and (
+                    (getattr(e, "non_regolare", False) and not os.path.islink(p_))
+                    or ((getattr(e, "non_regolare", False) or isinstance(e, IsADirectoryError)) and vale_l_indice(rel))):
+                # #843: cio' che `apri` rifiuta perche' non e' un file regolare (una FIFO o un terminale, che prima
+                # fermavano lo strumento qui; un device oltre il tetto, che lo faceva cadere; un socket) si dice; un file
+                # che non si apre per un'altra ragione o non decodifica resta saltato in silenzio, come prima. Una
+                # cartella al suo posto, o un link a una FIFO o a un device, la dice
+                # solo dove un clone riceve l'indice (col bit, fuori dai pattern, o dove `git add -A` non parte): li' i
+                # segnaposto del file arrivano, e altrove il commit toglie il file (lente D della seconda rilettura) o
+                # consegna il link (lente F dello sweep a blocco chiuso: un link versionato a una FIFO usciva 3 dove lo
+                # stesso link rotto esce 0). Mai per un link nell'indice ne' per un repo annidato, che un clone riceve senza
+                # segnaposto propri, anche con una FIFO al loro posto (lente G). Una FIFO, un socket o un device
+                # direttamente al posto di un file si', sempre: il prossimo `git add -A` li rifiuta, e un clone riceve
+                # l'indice
+                print("Nota: %s sul disco non si legge (%s): i segnaposto che porta non sono stati cercati."
+                      % (una_riga(rel), perche_non_si_legge(e)))
+                non_eseguiti += 1
             continue
         trovati = [(n, ph) for n, line in enumerate(lines, 1) for ph in FIRST_SPECIES if ph in line]
         if not trovati:
@@ -7306,7 +7540,7 @@ def main():
         proprie = {r.strip() for r in lines}
         for c in controparti(tpl, rel):
             try:
-                with open(c, encoding="utf-8") as fh:
+                with apri(c, encoding="utf-8") as fh:
                     candidate = fh.read().splitlines()
             except (OSError, UnicodeDecodeError):
                 continue
@@ -7347,7 +7581,7 @@ def main():
             continue
         src = os.path.join(tpl, rel)
         try:
-            with open(src, encoding="utf-8") as fh:
+            with apri(src, encoding="utf-8") as fh:
                 a = VERSION.search(fh.read())
         except (OSError, UnicodeDecodeError):
             # non si tace: se il TEMPLATE non si legge, qui non si sa nemmeno SE quel file sia
@@ -7416,7 +7650,7 @@ def main():
                   " clone che ha la chiave." % una_riga(rel))
             continue
         try:
-            with open(dst, encoding="utf-8") as fh:
+            with apri(dst, encoding="utf-8") as fh:
                 b = VERSION.search(fh.read())
         except (OSError, UnicodeDecodeError):
             # qui il caso e' vivo, non teorico: lo stesso file vecchio passava da
@@ -7473,7 +7707,7 @@ def main():
                 return None, SUL_DISCO, nota
             if not os.path.isfile(path):
                 return None, "non e' un file regolare", nota
-            with open(path, "rb") as fh:
+            with apri(path, "rb") as fh:
                 return fh.read(), None, nota
         except OSError as e:
             return None, "non si legge (%s)" % perche_non_si_legge(e), nota
@@ -7529,7 +7763,7 @@ def main():
                 dati = "dentro"
             elif os.path.isfile(g):
                 try:
-                    with open(g, "rb") as fh:
+                    with apri(g, "rb") as fh:
                         rimando = os.fsdecode(fh.read().strip())
                 except (OSError, ValueError):
                     rimando = ""
@@ -8046,7 +8280,7 @@ def main():
                     problems += 1
                     continue
                 try:
-                    with open(src, "rb") as fh:
+                    with apri(src, "rb") as fh:
                         atteso = fh.read()
                 except OSError as e:
                     # lato kit: come un file elencato e sparito dalla copia, qui sopra
@@ -8150,7 +8384,7 @@ def main():
             # copia del kit e' come la copia l'ha installato, non una copia sbagliata dell'istanza.
             # Prima la causa si scartava, e `None` diverso dai byte dell'istanza usciva DIVERGE, col
             # rimedio di ricopiare un file che non si legge.
-            with open(src, "rb") as fh:
+            with apri(src, "rb") as fh:
                 atteso = fh.read()
         except OSError as e:
             print("Nota: %s non si legge nella copia del kit che sta girando (%s): quel file non e'"
@@ -8178,7 +8412,7 @@ def main():
     if os.path.isfile(os.path.join(tpl, settings_rel)):
         import json
         try:
-            with open(os.path.join(tpl, settings_rel), encoding="utf-8") as fh:
+            with apri(os.path.join(tpl, settings_rel), encoding="utf-8") as fh:
                 voci_tpl = json.load(fh).get("hooks", {})
             if not isinstance(voci_tpl, dict):
                 # `{"hooks": []}` passava la lettura e moriva piu' sotto su `.items()`, con una
@@ -8239,7 +8473,7 @@ def main():
             if os.path.exists(os.path.join(repo, settings_rel)) and not os.path.isfile(
                     os.path.join(repo, settings_rel)):
                 raise OSError("non e' un file regolare")
-            with open(os.path.join(repo, settings_rel), encoding="utf-8") as fh:
+            with apri(os.path.join(repo, settings_rel), encoding="utf-8") as fh:
                 doc = json.load(fh)
         except (ValueError, UnicodeDecodeError, OSError) as e:
             # #648: lo `str()` di un OSError del sistema porta il path assoluto del clone (#320);
@@ -8338,7 +8572,7 @@ def main():
         righe_link.add(".claude/rules")
         problems += 1
     for rel in regole_tpl:
-        with open(os.path.join(tpl, rel), encoding="utf-8") as fh:
+        with apri(os.path.join(tpl, rel), encoding="utf-8") as fh:
             attesi = paths_di_regola(fh.read())
         if attesi is None:
             rifiuta_template("templates/%s/%s" % (tpl_name, rel), 1,
@@ -8459,6 +8693,28 @@ def main():
         print("Nota: CHANGELOG.md non trovato nel kit, o non si legge: il controllo delle voci"
               " ISTANZE (manuale) non e' stato eseguito.")
         non_eseguiti += 1
+    # #880: i link col NUL di cui un controllo ha chiesto il bersaglio all'indice, dove un clone riceve l'indice (col bit,
+    # fuori dai pattern o dove git non sa dirli, o dove `git add -A` non parte): quel controllo non l'ha seguito. Dove decide
+    # il disco il prossimo commit consegna il link del disco, e il testo col NUL non arriva a nessun clone; ma non con
+    # `core.symlinks` spento e sul disco un file con i byte del blob, che il commit riconsegna com'e' (lente B della prima
+    # rilettura: un RESIDUO che un clone riceve usciva 0). Un file corretto sul disco lo consegna corretto (lente D della
+    # seconda: la Nota usciva anche li')
+    def porta_il_blob(rel):
+        p = os.path.join(repo, *rel.split("/"))
+        if os.path.islink(p):
+            return False
+        try:
+            with apri(p, "rb") as fh:
+                return fh.read() == os.fsencode(bersaglio_col_nul(repo, link_ist[rel]))
+        except OSError:
+            return False
+
+    for rel in sorted(link_ist):
+        if ((os.path.realpath(repo), rel) in _NUL_CHIESTI
+                and (vale_l_indice(rel) or rel in pattern_incerti or symlinks_spenti and porta_il_blob(rel))):
+            print("Nota: %s e' un link il cui testo nell'indice porta un byte NUL, che un clone non riceve com'e' (git lo"
+                  " scrive troncato al NUL): i controlli che passano per quel link non sono stati eseguiti." % una_riga(rel))
+            non_eseguiti += 1
     print("-- template-check: %d divergenze, %d placeholder da verificare, %d note di forma,"
           " %d controlli non eseguiti --" % (problems, residui, forme, non_eseguiti))
     if not problems:

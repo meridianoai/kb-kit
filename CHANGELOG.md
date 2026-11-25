@@ -14,6 +14,52 @@ come si verifica di essere arrivati.
 **Questo file parte dal primo rilascio di questo repository**, e non è una perdita: quello che è
 successo prima è già dentro i file che hai in mano. Le versioni sono quelle di `.kb-kit-source`,
 non le date di lavorazione del kit.
+## 2026-11-25 (centottantaquattresimo giro: `template-check` non si ferma più su un file che non è un file regolare, e un link col NUL nel testo non lo fa più cadere)
+### Che cosa dice `template-check` di un file che non è un file regolare, e di un link col NUL nel testo
+
+**ISTANZE (manuale)**: non c'è niente da ricopiare; cambia che cosa lo strumento dice, e il suo codice d'uscita, in stati
+che prima lo fermavano o lo facevano cadere.
+
+- **Una FIFO o un terminale al posto di un file che lo strumento legge, o un link a uno dei due dove lo strumento lo
+  segue** (un markdown di una skill, un file spedito, una regola, il `settings.json`, un hook, un file versionato
+  qualunque): prima lo strumento restava fermo senza rispondere. Adesso quel file non si legge, e lo dicono le `Nota` che
+  c'erano già per un file che non si legge, con la causa dove la riga la porta («non è un file regolare (una FIFO)»); un
+  socket, che non si apre, porta la sua. Un link senza bit al posto di un file versionato lo consegna il prossimo commit,
+  e lo dice il `DIVERGE` dove il template spedisce un file. Un **device** si legge com'è fino a un mega: un link a
+  `/dev/null` resta un file vuoto, come prima; uno a `/dev/zero`, che prima si leggeva finché finiva la memoria (uscita 1
+  con una traceback), adesso non si legge.
+- **Un file versionato in quello stato che nessun altro controllo legge** (un link al suo posto, solo dove un clone riceve
+  il file dell'indice: altrove il prossimo commit consegna il link) lo dice una `Nota` nuova, che conta: «… sul disco
+  non si legge (…): i segnaposto che porta non sono stati cercati». La stessa riga esce per una **cartella vuota** al posto
+  di un file versionato col bit skip-worktree o assume-unchanged o fuori dai pattern della sparse checkout, e per una
+  cartella anche piena dove il prossimo `git add -A` non parte: lì un clone riceve il file dell'indice, coi suoi segnaposto. Un file che non si legge per
+  un'altra ragione (permessi, codifica), o una cartella dove il prossimo commit toglie il file, resta saltato in silenzio da
+  quella ricerca, come prima.
+- **Dove è git a fermarsi**: un `.gitignore` o un `.gitattributes` che è una FIFO in una cartella dell'istanza (un
+  `.gitattributes` anche in una cartella che si attraversa e non si elenca), o `.git/info/exclude`, e accanto a lui il file degli attributi e quello dei
+  pattern della sparse checkout, che sono una FIFO, anche dietro un link. Se ce n'è uno, lo strumento lancia i comandi di git che su loro restano appesi (anche la domanda sugli
+  attributi dei file cifrati o cambiati della loro cartella, che lo strumento fa), con dieci secondi di tempo ciascuno; se uno non
+  risponde, prima di chiedere qualunque altra cosa a git lo dice con una `Nota` sola ed esce 3:
+  «git non risponde su questa istanza (`…` è fermo dopo 10 secondi), e fra i file che git può aprire questi sono una FIFO:
+  … (quale lo fermi non si è misurato). Nessun controllo dell'istanza è stato eseguito: togli quelli che non servono, o
+  rimettili come file regolari, e rilancia.» Se rispondono (una FIFO in una cartella ignorata, in un repo annidato, o dove git non la apre),
+  prosegue come prima. Un `.gitmodules` che è una FIFO non si dà più a `git config`: vale come assente, e decidono l'indice o
+  HEAD.
+- **Un link versionato il cui testo nell'indice porta un byte NUL**: prima una traceback (`ValueError: embedded null
+  byte`) e uscita 1. Git, in un clone, scrive quel link troncato al NUL, quindi il testo dell'indice non è ciò che un
+  clone riceve, e lo strumento non lo segue più. Dove un controllo è passato per quel link e un clone riceve l'indice (il
+  link ha il bit skip-worktree o assume-unchanged, sta fuori dai pattern della sparse checkout o git non sa dire se ci stia,
+  il prossimo `git add -A` non parte, o `core.symlinks` è spento e sul disco c'è il file col testo dell'indice), una `Nota` nuova, che conta, lo dice;
+  dove decide il disco, il prossimo commit consegna il link del disco, e lo strumento non dice niente. Il link
+  `.agents/skills` col NUL esce `DIVERGE`, come prima. Uno stato cambia in meglio: un link senza bit il cui testo comincia
+  col NUL faceva dire `MANCA` («nessun clone lo riceve») dei file a cui porta, che invece un clone riceve.
+- **Che cosa resta fuori**, e dove è segnalato: i file interni di git o di un repo annidato che sono una FIFO, i file che
+  la configurazione nomina, un `.gitignore` FIFO in una cartella che non si elenca, e un link a `/dev/zero` al posto del
+  file degli attributi di git (git si ferma, o legge senza fine, e con lui lo strumento); un `.gitattributes` FIFO sopra un file nuovo, non ancora versionato, che ferma il tuo `git add
+  -A` mentre lo strumento esce 0; un link col NUL in testa, che fa fallire il checkout di ogni clone, uno assoluto col NUL e
+  col bit, che fa uscire un `RESIDUO` che nessun clone riceve, e il `DIVERGE` di `.agents/skills` dove il testo troncato al
+  NUL è proprio il link del template; un markdown versionato come link su un clone con `core.symlinks` spento.
+
 ## 2026-11-24 (centottantatreesimo giro: `template-check`, il commit che non parte: le cause che lo fermano, e una `Nota` che lo dice)
 ### Che cosa dice `template-check` quando il prossimo commit non può partire
 
