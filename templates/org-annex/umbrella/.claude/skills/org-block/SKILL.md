@@ -38,8 +38,10 @@ Dalla radice del repo su cui stai lavorando. `<kit>` è un clone del kit di arch
 quest'org, che non viaggia con questo repo. **Se hai installato il plugin di Claude Code**
 (passo 11 di `onboarding.md`) un clone ce l'hai già:
 `<cartella di configurazione di Claude Code>/plugins/marketplaces/kb-kit`, di solito
-`~/.claude/plugins/marketplaces/kb-kit`. Risponde alla versione del plugin, quindi prima
-`claude plugin update kb@kb-kit`: da un plugin rimasto indietro `template-check` confronta i
+`~/.claude/plugins/marketplaces/kb-kit`. È alla versione del plugin finché nessuno lo porta
+avanti da solo, con un `git pull` o con `claude plugin marketplace update kb-kit`. Prima di
+usarlo, `claude plugin update kb@kb-kit`, che porta avanti il clone e il plugin insieme:
+da un clone rimasto indietro `template-check` confronta i
 tuoi repo con un template più vecchio, e segnala come divergenze proprio le copie più nuove
 (`VECCHIO`, `MANCA BLOCCO`, `RESIDUO`). Chi non ha né il plugin né un clone chiede a
 chi lo ha onboardato di eseguire questi comandi al posto suo.

@@ -126,8 +126,11 @@ stesso un file cancellato che li portava.
   combacia.
 - **Senza `REVIEW_GATE_MANIFEST` la politica si trova solo dal clone giusto**: quello che sta
   nell'umbrella, col nome che la voce dichiara in `path`. Da un clone altrove o da un worktree il
-  gate usa il default, a meno che la variabile non indichi il manifest, e lo dice nella riga della
-  politica, che è il solo segnale.
+  gate usa il default, e lo dice nella riga della politica, che è il solo segnale. La variabile lo
+  cambia solo se il manifest che indica ha una voce il cui `path` è il nome della cartella del repo
+  in review: quello dell'umbrella basta se la cartella ha lo stesso nome del clone nell'umbrella;
+  per un worktree o un clone in una cartella con un altro nome serve un secondo file, fuori dal
+  repo, con la stessa voce e `path` uguale al nome di quella cartella.
 - **Un'istanza senza `triage.json` resta al default**, salvo che `REVIEW_GATE_MANIFEST` indichi
   un manifest tenuto altrove, fuori dal repo in review, con una voce il cui `path` è il nome della
   cartella del repo. Un'istanza che non fa triage può scriverlo

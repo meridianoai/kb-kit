@@ -54,10 +54,12 @@ python3 <cartella di configurazione di Claude Code>/plugins/marketplaces/kb-kit/
   <manifest.json> <destinazione>
 ```
 
-con gli stessi argomenti di prima, `--add-function` compreso se c'era. Quel clone è alla versione
-del plugin installato: se il plugin è più vecchio di questa guida, aggiornalo prima con `claude
-plugin update kb@kb-kit`, perché una versione vecchia di `setup-instance` può non conoscere
-`--add-function` e rispondere con la sola riga d'uso.
+con gli stessi argomenti di prima, `--add-function` compreso se c'era. Quel clone di solito è
+alla versione del plugin installato, non sempre: un `git pull` o
+`claude plugin marketplace update kb-kit` lo portano avanti e lasciano il plugin dov'era, e come
+si verifica lo dice `docs/updating.md`, passo 1. Se è più vecchio di questa guida, aggiornalo
+prima con `claude plugin update kb@kb-kit`, che porta avanti il clone e il plugin insieme,
+perché una versione vecchia di `setup-instance` può non conoscere `--add-function` e rispondere con la sola riga d'uso.
 
 **Quando ha funzionato.** Senza `--apply` lo strumento stampa il piano e finisce con `(piano:
 niente scritto. Con --apply costruisce.)`. Per un'istanza nuova il piano comincia con `==
@@ -238,9 +240,11 @@ La riga continua con `Senza, lo strato curato di questo repo non e' dichiarato d
 
 **Causa.** `scripts/curate-page`, e con lui la skill di cura, legge lo strato curato del repo dal
 manifest dell'istanza, `triage.json`, che cerca nella cartella sopra il repo, cioè nella radice
-dell'umbrella. L'istanza non lo ha scritto, o lo tiene altrove.
+dell'umbrella. L'istanza non lo ha scritto, o lo tiene altrove, oppure il repo non sta
+nell'umbrella: un worktree o un clone in un'altra cartella non ha `triage.json` sopra di sé.
 
-**Rimedio.** Se l'istanza lo tiene altrove, lo stesso comando con `--manifest <percorso>`.
+**Rimedio.** Se l'istanza lo tiene altrove, o il repo non sta nell'umbrella, lo stesso comando
+con `--manifest <percorso>`, cioè col percorso del `triage.json` dell'istanza.
 Altrimenti lo scrive chi possiede l'istanza, nella radice dell'umbrella: come, lo dice il passo 3
 di `templates/org-annex/README.md`, e le chiavi stanno in `triage/references/manifest.md`. A
 chi lavora su un clone resta chiederlo all'owner.
@@ -250,6 +254,12 @@ Su una kb personale senza umbrella il rimedio è un altro, se il repo è il tier
 radice: lì passare lo stesso file con `--manifest` esce 2 con ``curate-page: il manifest non
 conosce nessun repo con `path` `<nome della cartella>` ``, perché la voce di quel tier non porta
 il nome della sua cartella. Serve il secondo file che dice `docs/adoption.md`, passo 7.
+
+Lo stesso messaggio esce da un worktree, o da un clone in una cartella con un nome diverso da
+quello che la voce dichiara, col `triage.json` dell'umbrella passato con `--manifest`, o anche
+senza, se la cartella sta nell'umbrella e lo strumento lo trova sopra di sé: la voce si
+riconosce dal nome della cartella del repo. Il rimedio è la stessa forma, un secondo file fuori
+dal repo con la voce intera e `path` uguale al nome della cartella del worktree o del clone.
 
 **Quando ha funzionato.** Lo strumento comincia con `== curate-page: <repo> @ <branch> (<commit>)
 ==` invece di fermarsi.

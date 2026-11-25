@@ -13,8 +13,11 @@ regola la tiene.
 **Una convenzione che vale in tutta la guida.** Dove i comandi scrivono `<kit>`, quello è il
 percorso di un **clone git di kb-kit**, il repository di distribuzione: quello della sezione
 «Canale 2 — clone diretto» del suo README, oppure quello che il plugin del canale 1 tiene già sul disco,
-`<cartella di configurazione di Claude Code>/plugins/marketplaces/kb-kit`, che è alla versione del
-plugin installato e si aggiorna con `claude plugin update kb@kb-kit`, non con `git pull`. La copia
+`<cartella di configurazione di Claude Code>/plugins/marketplaces/kb-kit`, che di solito è alla
+versione del plugin installato (non sempre: un `git pull` o
+`claude plugin marketplace update kb-kit` portano avanti il clone e lasciano il plugin dov'era, e
+come si verifica lo dice `docs/updating.md`, passo 1). Quel clone si aggiorna con
+`claude plugin update kb@kb-kit`, non con `git pull`. La copia
 che una sessione carica dal plugin invece **non è un clone**, e lanciati da lì due cose cambiano:
 gli strumenti di audit rifiutano di partire se il bersaglio è la copia installata, e funzionano lo
 stesso **lanciati contro un proprio repository**; `template-check` funziona anche dalla copia

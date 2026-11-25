@@ -14,6 +14,44 @@ come si verifica di essere arrivati.
 **Questo file parte dal primo rilascio di questo repository**, e non è una perdita: quello che è
 successo prima è già dentro i file che hai in mano. Le versioni sono quelle di `.kb-kit-source`,
 non le date di lavorazione del kit.
+## 2026-11-25 (centonovantesimo giro: quale voce del manifest il gate riconosce, e il clone della marketplace che non sempre è alla versione del plugin)
+### Da un worktree il gate può usare il default, e il clone del plugin può essere avanti
+
+**ISTANZE (manuale)**: cambiano guide del kit; i due punti qui sotto sono verifiche da fare sul tuo nodo.
+
+- **Chi lancia il review gate da un worktree, o da un clone fuori dall'umbrella**: il gate riconosce la voce del
+  manifest dal nome della cartella del repo in review, quindi `REVIEW_GATE_MANIFEST` col `triage.json` dell'umbrella
+  basta solo se quella cartella ha lo stesso nome del clone nell'umbrella. Altrimenti il gate usa il default del kit al
+  posto della chiave `gate` della voce, cioè rimette `dominio` a 1 e il resto a 3 anche dove la voce aveva dichiarato
+  altro. Verifica, se la voce dichiara `gate`: la riga `-- politica del gate:` dice
+  `manifest: ..., voce «<nome>»`, dove `<nome>` è il nome della cartella del repo in review. Se dice
+  `default del kit:` seguito da `non conosce un repo con «path»` o da
+  `nessun triage.json accanto al repo`, va passato con `REVIEW_GATE_MANIFEST` un manifest fuori dal repo con una voce
+  il cui `path` è quel nome: quello dell'umbrella se la cartella ha lo stesso nome del clone nell'umbrella, altrimenti
+  un secondo file con la voce di quel repo e quel solo cambio. Sull'umbrella stesso la voce del manifest esterno porta
+  come `path` il nome della cartella dell'umbrella: `.` non combacia.
+- **Chi ha il plugin `kb@kb-kit`**: il clone della marketplace non è sempre alla versione del plugin.
+  `claude plugin marketplace update kb-kit` e un `git pull` nel clone lo portano avanti e lasciano il plugin dov'era, e
+  da lì gli strumenti e le skill sono di due versioni diverse. Verifica: la versione che `claude plugin list` mostra
+  per `kb@kb-kit` è quella nell'oggetto dell'ultimo commit del clone, che stampa questo comando, dove `<config>` è la
+  cartella di configurazione di Claude Code, di solito `~/.claude`:
+
+  ```sh
+  git -C <config>/plugins/marketplaces/kb-kit log -1 --format=%s
+  ```
+
+  Se divergono, `claude plugin update kb@kb-kit` porta avanti tutti e due.
+
+### La skill di blocco: il clone del plugin non è sempre alla versione del plugin
+
+**ISTANZE**: `.claude/skills/org-block/SKILL.md` dell'umbrella (nella tua istanza la cartella si chiama
+`<org>-block`) è cambiato in un passaggio del passo «Prima di committare», fuori dai blocchi normativi, quindi
+`template-check` non lo segnala. Il passaggio si ricopia a mano dalla stessa skill del template del kit, intero: va da
+«È alla versione del plugin» a «da un clone rimasto indietro», e prende il posto di quello che andava da «Risponde
+alla versione del plugin» a «da un plugin rimasto indietro». Se la tua copia non ha il
+passaggio vecchio, è indietro anche sul centottantasettesimo giro, che l'ha introdotto: riprendi dal template l'intero
+paragrafo che apre il passo.
+
 ## 2026-11-25 (centottantanovesimo giro: l'onboarding dice il vero su dove gira il controllo, su chi riceve la chiave e su che cosa carica una sessione)
 ### Il controllo «leggi prima di scrivere», chi riceve la chiave, e i file direttivi sopra l'istanza
 

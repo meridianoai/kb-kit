@@ -13,8 +13,11 @@ cura, che lo esegue senza scrivere niente prima che tu abbia confermato il piano
 **La convenzione sui comandi.** Dove le righe qui sotto scrivono `<kit>`, quello è il percorso di
 un **clone git di questo repository**: quello del canale 2 dell'installazione, descritto nel
 README di questo repository, oppure quello che il plugin del canale 1 tiene già sul disco,
-`<cartella di configurazione di Claude Code>/plugins/marketplaces/kb-kit`, che è alla versione del
-plugin installato e si aggiorna con `claude plugin update kb@kb-kit`. Dalla copia che una
+`<cartella di configurazione di Claude Code>/plugins/marketplaces/kb-kit`, che di solito è alla
+versione del plugin installato (non sempre: un `git pull` o
+`claude plugin marketplace update kb-kit` portano avanti il clone e lasciano il plugin dov'era, e
+come si verifica lo dice `docs/updating.md`, passo 1). Quel clone si aggiorna con
+`claude plugin update kb@kb-kit`. Dalla copia che una
 sessione carica dal plugin gli strumenti di audit funzionano lo stesso, lanciati **contro un tuo
 repository**, che è la loro destinazione d'uso vera.
 

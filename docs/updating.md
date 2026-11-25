@@ -14,7 +14,17 @@ Il kit cambia; le istanze non si aggiornano da sole. Il giro è sempre lo stesso
    plugin tiene in `<cartella di configurazione di Claude Code>/plugins/marketplaces/kb-kit` non
    si aggiorna con `git pull`: porterebbe avanti il clone e non la copia che le sessioni
    caricano, e lanceresti gli strumenti di una versione e le skill di un'altra senza che niente
-   lo segnali. `claude plugin update` porta avanti tutti e due, e una sessione già aperta vede le
+   lo segnali; lo stesso fa `claude plugin marketplace update kb-kit`. Se i due sono allineati lo
+   dice un confronto: la versione che `claude plugin list` mostra per `kb@kb-kit` deve essere
+   quella nell'oggetto dell'ultimo commit del clone, `kb-kit <versione> - generato da <commit>`,
+   che stampa questo comando, dove `<config>` è la cartella di configurazione di Claude Code, di
+   solito `~/.claude`:
+
+   ```sh
+   git -C <config>/plugins/marketplaces/kb-kit log -1 --format=%s
+   ```
+
+   `claude plugin update` porta avanti tutti e due, e una sessione già aperta vede le
    skill nuove solo dopo `/reload-plugins` o alla prossima sessione: è ciò che la CLI chiede
    stampando `Restart to apply changes`. Poi **`CHANGELOG.md`**: dice cosa è cambiato e quali voci
    richiedono un'azione (marcate ISTANZE).

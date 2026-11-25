@@ -469,7 +469,9 @@ CLI del provider corrispondente, se non è nel PATH),
 provenienza), `REVIEW_GATE_OK=1` (bypass consapevole del pre-push guard su `main`, vedi
 `scripts/install-main-guard`), `REVIEW_GATE_TOOL_OK=1` (bypass consapevole del controllo di
 provenienza), `REVIEW_GATE_MANIFEST` (il `triage.json` da cui leggere la politica del gate, se
-non sta nella cartella sopra il repo; vedi «Quanto costa un diff»).
+non sta nella cartella sopra il repo. Indicare il file non basta: il gate ci cerca la voce il cui
+`path` è il nome della cartella del repo in review, e senza quella voce usa il default; vedi
+«Quanto costa un diff»).
 
 ## Codici di uscita
 
@@ -684,8 +686,9 @@ ricava da lì, e nel dubbio, o se una correzione può toccare un blocco, dichiar
 livello 3.
 
 **La politica si legge da `triage.json`**, la chiave `gate` della voce `repos[]` il cui `path` è il
-nome del repo in review; il file si cerca nella cartella sopra la radice del repo, o al path in
-`REVIEW_GATE_MANIFEST`, che se è relativo si legge dalla cartella da cui lanci il gate. La forma e
+nome della cartella del repo in review, che in un worktree è la cartella del worktree; il file si
+cerca nella cartella sopra la radice del repo, o al path in `REVIEW_GATE_MANIFEST`, che se è
+relativo si legge dalla cartella da cui lanci il gate. La forma e
 i rifiuti stanno in `triage/references/manifest.md`, che è il documento da cui un'istanza impara
 le chiavi del manifest. Senza manifest vale il **default del kit**: `dominio` 1, tutto il resto
 3, con cui il gate esce come prima che la politica esistesse. Senza manifest il gate non chiede
@@ -703,12 +706,20 @@ review, e un modulo python che il branch porta lì gira dentro il gate, con i pe
 lancia, e può cambiare la politica letta. E il manifest si legge dal disco, non da un commit: vale la
 copia che sta lì in quel momento, rivista o no. Non è piena nemmeno contro **chi lancia il gate**: senza la variabile, la politica si trova solo dal
 clone che sta nell'umbrella col nome che la voce dichiara. Da un clone altrove o da un worktree il
-gate usa il default, a meno che `REVIEW_GATE_MANIFEST` non indichi il manifest. Lo stesso
-dall'umbrella stesso, con un limite in più: il gate cerca nella cartella sopra di lui, dove il suo
-`triage.json` non sta, e passato con la variabile lo rifiuterebbe perché sta dentro il repo in
-review, quindi la sua politica può venire solo da un manifest esterno. In ogni caso il gate lo stampa
-nella riga della politica. Quella riga è il solo segnale, e va letta. Sul clone del kit, che di
-`triage.json` non ne ha, il livello è il default finché non ce n'è uno nella cartella sopra.
+gate usa il default, e la variabile non sempre basta: la voce si riconosce dal nome della
+cartella del repo in review, quindi `REVIEW_GATE_MANIFEST` col `triage.json` dell'umbrella basta
+solo se quella cartella ha lo stesso nome del clone nell'umbrella. Per un worktree o un clone in
+una cartella con un altro nome serve un secondo file nello stesso formato, fuori dal repo in
+review, con la voce di quel repo e `path` uguale al nome della cartella: è la forma del passo 7 di
+`docs/adoption.md`. L'umbrella stesso ha un limite in più: il gate cerca nella cartella sopra di
+lui, dove il suo `triage.json` non sta, e passato con la variabile lo rifiuterebbe perché sta
+dentro il repo in review, quindi la sua politica può venire solo da un manifest esterno, con una
+voce il cui `path` è il nome della cartella dell'umbrella: `.` non combacia. In ogni caso il gate
+lo stampa nella riga della politica, `-- politica del gate: default del kit: …`, che dice anche
+perché. Quella riga è il solo segnale, e va letta. Sul clone del kit, che di `triage.json` non ne
+ha, il livello è il default finché nella cartella sopra non ce n'è uno con una voce il cui `path` è
+il nome della cartella del clone e che dichiara `gate`, o finché `REVIEW_GATE_MANIFEST` non indica
+un manifest fuori dal clone con quella voce.
 
 ## Merge quando il gate non mergia da sé
 
