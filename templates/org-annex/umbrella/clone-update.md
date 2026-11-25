@@ -480,7 +480,10 @@ eseguita in ogni repo: deve stampare **per intero** la frase discriminante ed us
 non c'è affatto, ed è il passo 9 di `onboarding.md` che va rifatto lì.
 
 **Verifica, seconda parte, ed è quella che manca a chi si ferma alla sonda**: rilancia
-l'installer che ti ha dato chi ti ha onboardato — lo stesso del passo 9 di `onboarding.md`.
+l'installer del passo 9 di `onboarding.md`, quello che ti ha dato chi ti ha onboardato o quello
+del clone del kit che il plugin di Claude Code tiene sul disco, dopo aver aggiornato il plugin
+con `claude plugin update kb@kb-kit`: un installer indietro riscrive il guard con uno più vecchio,
+e risponde `aggiornato:` lo stesso.
 Rilanciarlo su un clone già protetto è innocuo e risponde `invariato:` se il guard è aggiornato,
 `aggiornato:` se la tua copia era indietro. È così che si sa non solo *se* c'è, ma se è la
 versione giusta.
@@ -628,10 +631,16 @@ esito legittimo solo se la prima lista non ne dichiara nessuno come necessario.
 
 ## 9. Solo se su questo nodo hai anche il clone del kit
 
-Se non ce l'hai, questo passo non è tuo: quello che serve arriva da chi ti ha onboardato, e non
-si aggira correggendo qui la copia di un documento che il kit rigenera.
+**Se hai installato il plugin di Claude Code** (passo 11 di `onboarding.md`) ce l'hai già:
+`<cartella di configurazione di Claude Code>/plugins/marketplaces/kb-kit`, di solito
+`~/.claude/plugins/marketplaces/kb-kit`. Se non hai né il plugin né un clone, questo passo non
+è tuo: quello che serve arriva da chi ti ha onboardato, e non si aggira correggendo qui la
+copia di un documento che il kit rigenera.
 
-Se ce l'hai: pullalo, poi lancia lo strumento di confronto col template su ciascun repo dell'org,
+Se ce l'hai: aggiornalo, con `claude plugin update kb@kb-kit` se è quello del plugin e con
+`git pull` se è un clone tuo. Sul clone del plugin un `git pull` porta avanti il clone e non la
+copia che le sessioni caricano, quindi lanceresti gli strumenti di una versione e le skill di
+un'altra. Poi lancia lo strumento di confronto col template su ciascun repo dell'org,
 perché sulla radice guarda solo l'umbrella e non dice di non aver guardato gli altri,
 e leggi le voci `ISTANZE` del suo changelog. Sono **due** cose, e la seconda si dimentica: il
 changelog **e il tracker del kit**. Il changelog dice cosa è cambiato e cosa rifare; il tracker
@@ -744,7 +753,7 @@ e **ogni** skill uscirebbe «tracciata». Un verde per tutte, che è la direzion
 ---
 Questo documento è la copia, dentro questo repo, del template
 `org-annex/umbrella/clone-update.md` del kit di architettura dell'org, che è documentazione
-interna e non viaggia con questi repo. Versione **2026-11-25**: la data è quella della revisione
+interna e non viaggia con questi repo. Versione **2026-11-25.1**: la data è quella della revisione
 del template, il suffisso distingue più revisioni nello stesso giorno.
 
 Serve a chi mantiene la copia per sapere da dove viene; a te che leggi non chiede niente.

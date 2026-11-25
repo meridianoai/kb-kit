@@ -84,6 +84,31 @@ Il tooling assume un ambiente POSIX. Su Windows, prima di iniziare:
    I function repo **non sono submodule**: sono cloni indipendenti, e il `.gitignore`
    dell'handbook li esclude apposta. Vedere una cartella ignorata dentro un repo è normale
    qui; `git submodule update` non serve e non fa niente.
+
+   **Li esclude per nome, e il nome è quello della funzione, non quello del repo.** Quindi la
+   cartella si scrive nel comando, come ultimo argomento. Dalla radice dell'handbook, una riga
+   per ogni function repo del tuo ruolo (`access-matrix.md`), con lo stesso forge e la stessa
+   forma di URL con cui hai clonato l'handbook, e con `-c core.autocrlf=false` dopo `clone` se
+   i prerequisiti di piattaforma te l'hanno fatto usare per l'handbook:
+
+   ```sh
+   git clone <url di kb-<function-1>> <function-1>
+   git clone <url di kb-<function-2>> <function-2>
+   ```
+
+   Senza l'ultimo argomento git crea la cartella `kb-<function>/`, che il `.gitignore` non
+   esclude: `git status` dell'handbook la mostra come `?? kb-<function>/`, e un `git add -A`
+   ci mette un riferimento al tuo clone (`warning: adding embedded git repository`), che il
+   commit dopo registra. Se è già successo, dalla radice dell'handbook:
+
+   - **se l'avevi solo aggiunta**, `git restore --staged kb-<function>`. Il suggerimento che
+     stampa git, `git rm --cached`, qui si rifiuta;
+   - **se l'avevi committata**, `git rm --cached kb-<function>` e un commit che registra la
+     rimozione. Gli altri commit restano dove sono; se stanno su `main`, non si spingono, come
+     ogni commit su `main` (passo 10).
+
+   Poi, in tutti e due i casi, `mv kb-<function> <function>`: `kb-<function>/` sparisce da
+   `git status`.
 2. **Identità git: mai `--global`.** La tua macchina ospita anche i tuoi repo personali, e
    un `--global` glieli firma tutti con l'identità di <org>. Si usa un include condizionato
    per path, che copre da subito anche i repo che non esistono ancora:
@@ -312,12 +337,15 @@ detiene le chiavi, e finché non è fatto quel materiale non entra in quel repo.
    `.kit-tier`, alla radice del repo, e sono committati.** Non è un file per-clone: se lo
    fosse andrebbe rifatto da ogni persona su ogni clone, nessuno strumento potrebbe
    segnalarne l'assenza altrove, e due cloni dello stesso repo si comporterebbero
-   diversamente senza che niente lo dica. Quindi lo scrivi una volta, e da lì in poi vale
-   per tutti — **e per questo la riga la concordi con chi ti ha onboardato invece di
-   deciderla da solo**: stai cambiando cosa gira sul clone di tutti.
+   diversamente senza che niente lo dica. Quindi si scrive una volta, e da lì in poi vale
+   per tutti — **e per questo, se lo scrivi o lo cambi, la riga la concordi con chi ti ha
+   onboardato invece di deciderla da solo**: stai cambiando cosa gira sul clone di tutti.
 
-   Due chiavi. **Il file può non esserci** — è il caso normale, e vale il regime pubblico,
-   cioè il comportamento di sempre. Ma se lo scrivi, la riga `tier:` **ci deve essere**: un
+   Due chiavi. **Guarda prima se il file c'è**, con `cat .kit-tier` dalla radice del repo: un
+   repo costruito dallo strumento di istanziazione del kit lo porta dal primo commit, di norma
+   con `tier: private`, ed è quello il regime che gira già sul tuo clone. **Un repo senza il
+   file**, nato prima di quello strumento o costruito a mano, sta nel regime pubblico, cioè il
+   comportamento di sempre. Se lo scrivi o lo cambi, la riga `tier:` **ci deve essere**: un
    file di soli `allow:` viene rifiutato, e da quel momento non passa nessun commit finché
    non la aggiungi. `allow:` invece è facoltativa e ripetibile.
 
@@ -371,12 +399,14 @@ detiene le chiavi, e finché non è fatto quel materiale non entra in quel repo.
 
    Questo passo va **prima** del prossimo, e non è un dettaglio d'ordine: vedi lì perché.
 9. **Guard su `main`**: installa il pre-push che rifiuta `main` sui tuoi cloni (te lo
-   fornisce l'owner). Serve a proteggerti da un push distratto, non a impedirti di lavorare.
+   fornisce l'owner; se hai già il plugin di Claude Code del passo 11, è
+   `<cartella di configurazione di Claude Code>/plugins/marketplaces/kb-kit/scripts/install-main-guard`).
+   Serve a proteggerti da un push distratto, non a impedirti di lavorare.
 
    **Vuole il path del repo come argomento, sempre**, anche quando sei già dentro quel repo:
 
    ```sh
-   INSTALLER=~/percorso/dell/installer   # quello che ti ha dato l'owner
+   INSTALLER=~/percorso/dell/installer   # quello che ti ha dato l'owner, o quello del plugin
 
    bash "$INSTALLER" .                   # il clone in cui ti trovi adesso
    bash "$INSTALLER" ~/percorso/repo-a ~/percorso/repo-b   # o più cloni in un colpo
@@ -385,8 +415,9 @@ detiene le chiavi, e finché non è fatto quel materiale non entra in quel repo.
    Lanciarlo **senza path non è la forma comoda**: è un errore, e risponde con tre righe che
    dicono cosa manca, uscendo diverso da zero. Se il tuo installer in quel caso stampa il
    **blocco di verifica** — quello lungo, che comincia con `ATTENZIONE` — e esce 0, è una copia
-   indietro: fattela arrivare di nuovo da chi te l'ha data, perché quel blocco si legge come una conferma
-   su un clone dove il guard non c'è.
+   indietro: fattela arrivare di nuovo da chi te l'ha data, o, se è quella del plugin,
+   aggiornalo con `claude plugin update kb@kb-kit`, perché quel blocco si legge come una
+   conferma su un clone dove il guard non c'è.
 
    Il guard vive negli hook del clone, quindi **non si propaga**: va reinstallato su ogni
    clone nuovo, di ogni repo. È la metà che ci si dimentica.
@@ -797,7 +828,7 @@ cloni.
 ---
 Questo documento è la copia, dentro questo repo, del template
 `org-annex/umbrella/onboarding.md` del kit di architettura dell'org, che è documentazione
-interna e non viaggia con questi repo. Versione **2026-11-25.1**: la data è quella della
+interna e non viaggia con questi repo. Versione **2026-11-25.2**: la data è quella della
 revisione del template, il suffisso distingue più revisioni nello stesso giorno.
 
 Serve a chi mantiene la copia per sapere da dove viene; a te che leggi non chiede niente.

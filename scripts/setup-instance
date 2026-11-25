@@ -92,8 +92,9 @@ potuto fare (nessun `origin`), e quando slug o path non trovano riscontro nell'u
 umbrella scritto a mano puo' divergere a ragione, quindi e' una nota da leggere e non un rifiuto.
 
 **L'umbrella non si tocca.** E' un repo in esercizio, con il suo branch, il suo gate e magari una
-sessione aperta dentro: la coda stampa le righe da aggiungere, misurando che cosa manca (la riga
-del `.gitignore`, la voce di `triage.json`, gli altri file che nominano i function repo). Finche'
+sessione aperta dentro: la coda stampa le righe da aggiungere, misurando che cosa manca dove si
+puo' misurare (la riga del `.gitignore`, la voce di `triage.json`, gli altri file che nominano i
+function repo), e la riga di clone del passo 1 di `onboarding.md`, che si aggiunge se manca. Finche'
 la riga del `.gitignore` non e' committata l'umbrella resta sporco, e il suo gate non parte. Le
 label si stampano senza `-f`: sovrascriverebbe le glosse di quelle che esistono gia'. La skill di
 blocco non si collega al repo nuovo: ci arriva dalla voce che il suo `CLAUDE.md` gia' porta.
@@ -482,6 +483,14 @@ def nessun_dominio_gitattributes(testo, dove):
         "# chiamata cosi'.\n", dove)
 
 
+RIGHE_CLONE_TEMPLATE = ("   git clone <url di kb-<function-1>> <function-1>\n"
+                        "   git clone <url di kb-<function-2>> <function-2>\n")
+
+
+def riga_clone(nome):
+    return "   git clone <url di kb-%s> %s\n" % (nome, nome)
+
+
 def rendi_umbrella(cfg, tpl, files):
     """{rel: testo | bytes | ('link', target)} per l'umbrella."""
     out = {}
@@ -551,6 +560,12 @@ def rendi_umbrella(cfg, tpl, files):
                                  % p.get("founded", "da compilare"), "profilo costituzione")
             if cfg["kind"] == "community":
                 dest = "community-profile.md"
+        elif rel == "onboarding.md":
+            # #892: senza la cartella nel comando git clona in `kb-<name>/`, che il
+            # `.gitignore` reso qui sopra non esclude
+            testo = replace_once(testo, RIGHE_CLONE_TEMPLATE,
+                                 "".join(riga_clone(f["name"]) for f in cfg["functions"]),
+                                 "umbrella/onboarding.md passo 1")
         elif rel == ".deixis-rules":
             if cfg["kind"] == "community":
                 testo = replace_once(testo, "\ncompany-profile.md\n", "\ncommunity-profile.md\n",
@@ -971,6 +986,22 @@ def stampa_verifica_label(gh, nome):
           "\"blocking\")] | length'" % (gh, nome))
 
 
+def stampa_spinta_spiegata():
+    print("   La prima spinta di `main` porta il bypass dichiarato: il guard che questo")
+    print("   strumento ha installato (install-main-guard) rifiuta `main` anche su un remoto")
+    print("   dove non esiste ancora. Le spinte successive passano dal review gate, salvo i")
+    print("   bypass che il kit dichiara caso per caso.")
+
+
+def stampa_creazione_e_prima_spinta(gh, nome, vis, radice):
+    """#893: `gh repo create --push` spingeva `main` attraverso il guard appena installato, che
+    la rifiuta. La creazione resta a `gh`, la spinta esce a parte col bypass: e' l'unica delle
+    due righe che si puo' eseguire, e quindi misurare, senza un forge."""
+    print("   gh repo create %s/%s %s --source=%s --remote=origin"
+          % (gh, nome, vis, shlex.quote(radice)))
+    print("   REVIEW_GATE_OK=1 git -C %s push -u origin main" % shlex.quote(radice))
+
+
 def stampa_coda(cfg, dest):
     gh = cfg["github_org"]
     vis = "--private" if cfg["visibility"] == "private" else "--public"
@@ -979,9 +1010,9 @@ def stampa_coda(cfg, dest):
     print("\n== cosa resta, e tocca a una persona ==")
     print("1. Il forge, SOLO dopo aver riletto l'albero: un comando per riga, nell'ordine, cosi'")
     print("   i controlli del tuo canale `gh` li vedono (un ciclo `for` li salta).")
+    stampa_spinta_spiegata()
     for nome, radice in repi:
-        print("   gh repo create %s/%s %s --source=%s --remote=origin --push"
-              % (gh, nome, vis, shlex.quote(radice)))
+        stampa_creazione_e_prima_spinta(gh, nome, vis, radice)
     print("   Le quattro label di stato, su ogni repo (nascono senza, e non si propagano):")
     for nome, _ in repi:
         stampa_label(gh, nome, True)
@@ -1109,6 +1140,13 @@ def stampa_coda_aggiunta(cfg, dest, radice):
     else:
         print("   `.gitignore`: aggiungi `%s/`. Finche' non e' committata l'umbrella resta sporco "
               "e il suo gate non parte." % nome)
+    # Non si cerca se il passo 1 la porta gia': il passo e' prosa che l'istanza scrive come
+    # vuole, e ogni riconoscimento provato aveva un bordo che lo faceva sbagliare. La riga
+    # esce sempre, e chi la aggiunge guarda il passo.
+    print("   `onboarding.md`, passo 1, se non la porta gia', la riga di clone del repo nuovo, con "
+          "la cartella (senza, git clonerebbe in `kb-%s/`, che il `.gitignore` non esclude):"
+          % nome)
+    print("  " + riga_clone(nome).rstrip("\n"))
     print("   `README.md`, tabella dei repo:")
     print("     | `kb-%s` | `%s/%s/` | %s | %s | git-crypt dichiarato (domini + segreti), non "
           "acceso |" % (nome, cfg["path_umbrella"], nome, f["audience"], f["description"]))
@@ -1132,9 +1170,9 @@ def stampa_coda_aggiunta(cfg, dest, radice):
         print("   Nessun function repo accanto a questo sul disco, quindi nessuna ricerca dei "
               "file che li nominano: falla a mano.")
     print("2. Il forge, SOLO dopo aver riletto il repo: un comando per riga.")
-    print("   gh repo create %s/kb-%s %s --source=%s --remote=origin --push"
-          % (gh, nome, "--private" if cfg["visibility"] == "private" else "--public",
-             shlex.quote(radice)))
+    stampa_spinta_spiegata()
+    stampa_creazione_e_prima_spinta(
+        gh, "kb-" + nome, "--private" if cfg["visibility"] == "private" else "--public", radice)
     print("   Le quattro label di stato, senza `-f`: se l'istanza si e' scritta glosse sue, usa "
           "quelle (`gh label list -R %s/kb-meta`)." % gh)
     stampa_label(gh, "kb-" + nome, False)

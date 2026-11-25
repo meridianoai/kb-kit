@@ -34,9 +34,15 @@ dice a quali condizioni all'asse aperto si aggiunge un valore.
 
 ## 1. Prima di committare
 
-Dalla radice del repo su cui stai lavorando. `<kit>` è il clone del kit di architettura di
-quest'org, che non viaggia con questo repo: chi non lo ha chiede a chi lo ha onboardato di
-eseguire questi comandi al posto suo.
+Dalla radice del repo su cui stai lavorando. `<kit>` è un clone del kit di architettura di
+quest'org, che non viaggia con questo repo. **Se hai installato il plugin di Claude Code**
+(passo 11 di `onboarding.md`) un clone ce l'hai già:
+`<cartella di configurazione di Claude Code>/plugins/marketplaces/kb-kit`, di solito
+`~/.claude/plugins/marketplaces/kb-kit`. Risponde alla versione del plugin, quindi prima
+`claude plugin update kb@kb-kit`: da un plugin rimasto indietro `template-check` confronta i
+tuoi repo con un template più vecchio, e segnala come divergenze proprio le copie più nuove
+(`VECCHIO`, `MANCA BLOCCO`, `RESIDUO`). Chi non ha né il plugin né un clone chiede a
+chi lo ha onboardato di eseguire questi comandi al posto suo.
 
 ```sh
 python3 <kit>/scripts/template-check .

@@ -193,10 +193,17 @@ variabile dentro `-R` non passa quel hook). Quindi i comandi li stampa in coda, 
 e li esegui tu, **uno alla volta e solo dopo che la persona ha riletto l'albero e ha detto
 sì**: da qui in poi le cose sono irreversibili.
 
-Nell'ordine: `gh repo create` da ogni repo (crea il remoto, imposta `origin`, spinge); le
-quattro label di stato su ogni repo; la verifica filtrata sui quattro nomi, che deve stampare
-`4` per ogni repo. Poi, da te e non dalla coda, `git -C <repo> remote -v` su ciascuno e un
-`gh repo view`, che confermano remoto e visibilità.
+Nell'ordine: per ogni repo `gh repo create` (crea il remoto e imposta `origin`) e subito dopo
+la prima spinta di `main`, `REVIEW_GATE_OK=1 git -C <repo> push -u origin main`. Il bypass
+dichiarato non è un'eccezione da evitare: lo strumento ha già installato su ogni repo il guard
+che rifiuta `main`, anche su un remoto dove non esiste ancora, e senza bypass la spinta esce
+con `blocked: push senza review-gate su refs/heads/main.` Per questo la creazione non porta
+`--push`. Le spinte successive di `main` passano dal review gate, salvo i bypass che il kit
+dichiara caso per caso. Poi le quattro label di stato su
+ogni repo; la verifica filtrata sui quattro nomi, che deve stampare `4` per ogni repo. Poi, da
+te e non dalla coda, `git -C <repo> remote -v` su ciascuno e un `gh repo view`, che confermano
+remoto e visibilità. Per una prova a secco, al posto di `gh repo create` un repository nudo
+per repo, nella forma del passo 1 della guida di istanziazione, e i comandi `gh` non si eseguono.
 
 La protezione di `main` sul forge si tenta e può essere rifiutata: su un'organizzazione sul
 piano gratuito con repo privati il forge risponde `403`, e allora vale il solo guard per-clone

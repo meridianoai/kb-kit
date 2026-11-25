@@ -14,6 +14,56 @@ come si verifica di essere arrivati.
 **Questo file parte dal primo rilascio di questo repository**, e non è una perdita: quello che è
 successo prima è già dentro i file che hai in mano. Le versioni sono quelle di `.kb-kit-source`,
 non le date di lavorazione del kit.
+## 2026-11-25 (centottantasettesimo giro: istanziare e onboardarsi seguendo le guide alla lettera, senza fermarsi)
+### `onboarding.md`: con che nome si clonano i function repo, che cosa dice `.kit-tier`, e dove sta l'installer del guard
+
+**ISTANZE**: `onboarding.md` è cambiato, e il suo footer porta `2026-11-25.2`; `scripts/template-check` lo segnala indietro
+finché la copia dell'istanza non lo riprende.
+
+- **Passo 1**: chi clonava un function repo con `git clone <url>` dentro l'handbook otteneva la cartella `kb-<function>/`,
+  che il `.gitignore` dell'handbook non esclude, perché esclude il nome della funzione: `git status` la mostrava come non
+  tracciata, e un `git add -A` ci metteva un riferimento a quel clone, che il commit dopo registrava. Il passo adesso porta
+  una riga di clone per function repo, con la cartella come ultimo argomento, e il rimedio per chi l'ha già aggiunta o
+  committata. Riprendendo il passo, le righe le scrivi tu con i nomi delle tue cartelle, gli stessi del tuo `.gitignore`:
+  `git clone <url di kb-dev> dev`, una per function repo.
+- **Il blocco sul privacy guard, al passo che attiva i controlli**: diceva che l'assenza di `.kit-tier` è il caso normale, e
+  che vale il regime pubblico. Un repo costruito dallo strumento di istanziazione lo porta dal primo commit, di norma con
+  `tier: private`, che al commit non fa girare i rilevatori di indirizzi email e IPv4. Il blocco adesso manda a guardare se
+  il file c'è, e riserva il regime pubblico ai repo che non ce l'hanno. È un blocco normativo: `template-check` lo segnala
+  finché la copia non lo riprende.
+- **Passo 9**: l'installer del guard su `main` lo forniva solo l'owner. Chi ha il plugin di Claude Code ce l'ha già, in
+  `<cartella di configurazione di Claude Code>/plugins/marketplaces/kb-kit/scripts/install-main-guard`, e il passo lo dice,
+  insieme al rimedio per una copia indietro che viene dal plugin: `claude plugin update kb@kb-kit`.
+
+### Chi ha il plugin di Claude Code ha già il clone del kit
+
+**ISTANZE**: `clone-update.md` è cambiato, e il suo footer porta `2026-11-25.1`; il `README.md` dell'umbrella è cambiato in
+un blocco normativo, che `template-check` segnala; la skill di blocco dell'umbrella è cambiata fuori dai blocchi normativi, e
+su quella nessuno strumento te lo segnala.
+
+- **`clone-update.md`, passo 9**: diceva a chi non ha il clone del kit che il passo non è suo. Chi ha installato il plugin
+  `kb@kb-kit` un clone ce l'ha, in `<cartella di configurazione di Claude Code>/plugins/marketplaces/kb-kit`, e il passo
+  adesso lo dice. Dice anche come si aggiorna: `claude plugin update kb@kb-kit`, perché un `git pull` in quella cartella
+  porta avanti il clone e non la copia che le sessioni caricano. Al passo che verifica il guard su `main`, l'installer da
+  rilanciare può essere anche quello di quel clone, aggiornato prima: un installer indietro riscrive il guard con uno più
+  vecchio.
+- **`README.md` dell'umbrella, il blocco sulla guida d'uso del kit**: mandava chi non ha il repository del kit a chiederlo.
+  Chi ha il plugin ne ha già un clone, con la guida dentro, e il blocco lo dice.
+- **`.claude/skills/<org>-block/SKILL.md` dell'umbrella, sezione «Prima di committare»**: mandava chi non ha il clone del kit
+  a chiedere i sei controlli a chi lo ha onboardato. Il primo paragrafo della sezione adesso dice che chi ha il plugin ha
+  già il clone e dove sta, e che va aggiornato prima: da un plugin rimasto indietro `template-check` confronta i tuoi repo
+  con un template più vecchio, e segnala come divergenze proprio le copie più nuove. La sezione si riprende a mano dal
+  template del kit.
+
+### La prima spinta di un repo nuovo esce già col bypass
+
+**ISTANZE (manuale)**: cambia ciò che `scripts/setup-instance` stampa con `--add-function`, e nessun file della tua istanza.
+Per creare sul forge un function repo in più, la coda stampa adesso due righe: `gh repo create` senza `--push`, e la prima
+spinta di `main` con `REVIEW_GATE_OK=1`, perché il guard su `main` che lo strumento installa la rifiuterebbe anche su un
+remoto vuoto. Esegui le due righe nell'ordine, e non aggiungere `--push` alla prima. Stampa anche la riga che il passo 1
+di `onboarding.md` deve avere per clonare il repo nuovo col nome giusto: aggiungila se manca. Le spinte successive di
+`main` passano dal review gate come prima, salvo i bypass che il kit dichiara caso per caso.
+
 ## 2026-11-25 (centottantaseiesimo giro: una pagina dei problemi comuni, e `triage.json` serve anche alla cura)
 ### Il passo «Il materiale in ingresso» dell'onboarding chiede invece di dedurre
 

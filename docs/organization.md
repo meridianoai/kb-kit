@@ -32,8 +32,11 @@ repo. Il perché sta in `docs/model.md`, sezione «I repo sono i muri del grafo�
 ## Perché i function repo sono cloni annidati e non submodule
 
 Si clona **prima l'umbrella**, poi ogni function repo **dentro** quella cartella, e il
-`.gitignore` dell'umbrella porta una riga per ciascuno. La ragione che il kit dichiara è una riga
-sola, nel commento di quel `.gitignore`: ognuno gestisce il proprio stato.
+`.gitignore` dell'umbrella porta una riga per ciascuno. La riga esclude il nome della funzione, non
+quello del repo: il clone si fa con la cartella come ultimo argomento,
+`git clone <url di kb-dev> dev`, perché senza git crea `kb-dev/`, che resta fuori dall'esclusione.
+La ragione che il kit dichiara è una riga sola, nel commento di quel `.gitignore`: ognuno gestisce
+il proprio stato.
 
 La conseguenza che la rende necessaria si può affermare perché è meccanica. Il confine
 dell'accesso è il repo: una persona clona l'umbrella più i soli function repo a cui ha diritto. Un
@@ -284,8 +287,11 @@ template lascia apposta a chi legge. Un'istanza costruita dalla skill esce a zer
 prima di dire di aver finito.
 
 **La prova a secco toglie la paura del primo giro**, e vale la pena nominarla: non serve creare
-niente di reale, `git init --bare` in una directory temporanea fa da remote e il resto della guida
-vale identico.
+niente di reale, un repository nudo per repo in una directory temporanea fa da remote, e il resto
+della guida vale identico, salvo i comandi `gh` che parlano col forge, come quelli delle label. La
+forma sta al passo 1 della guida di istanziazione, e due sue parti servono: `-b main`, senza cui,
+su un git che non ha `init.defaultBranch` configurato, chi clona riceve un clone senza file, e una
+cartella col nome dell'org sul forge nel percorso, senza cui l'aggiunta di un function repo esce 2.
 
 ## Che cosa questa versione del kit non porta
 

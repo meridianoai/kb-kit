@@ -54,7 +54,9 @@ dei termini — non vive qui dentro: vive nella cartella `docs/` del repository 
 installa, e comincia da `docs/guide.md`. È uguale per ogni organizzazione, quindi il kit non ne
 materializza una copia in questi repo: una copia divergerebbe al primo aggiornamento.
 
-**Se quel repository non ce l'hai, chiedilo a chi ti ha onboardato.** Non è una lettura
+**Se hai installato il plugin di Claude Code** (passo 11 di `onboarding.md`) ne hai già un
+clone, in `~/.claude/plugins/marketplaces/kb-kit`, o sotto la cartella di configurazione di
+Claude Code se l'hai spostata. **Se no, chiedilo a chi ti ha onboardato.** Non è una lettura
 facoltativa e non è materiale per chi sviluppa il kit: è il documento che risponde a «ho un file
 in mano, che cosa ne faccio?», che qui dentro nessun file risponde per intero.
 <!-- /kit:normativo -->

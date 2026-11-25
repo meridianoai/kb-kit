@@ -95,7 +95,10 @@ bypass consapevole.
 
 **Causa.** `scripts/setup-instance` installa su ogni repo il guard che rifiuta le spinte su
 `main` (`scripts/install-main-guard`), prima che si arrivi al forge. La prima spinta di `main` di
-un repo appena nato è quindi rifiutata, anche se sul remoto `main` non esiste ancora.
+un repo appena nato è quindi rifiutata, anche se sul remoto `main` non esiste ancora. La guida di
+istanziazione e la coda di `setup-instance` stampano la creazione del remoto e questa spinta come
+due comandi, il secondo già col bypass: la voce serve a chi ha spinto senza, per esempio con il
+`--push` di `gh repo create` che le versioni precedenti del kit prescrivevano.
 
 **Rimedio.** La prima spinta, e solo quella, col bypass dichiarato, dalla radice di ciascun repo
 dopo aver aggiunto il remoto:
@@ -106,8 +109,8 @@ REVIEW_GATE_OK=1 git push -u origin main
 
 **Quando ha funzionato.** git stampa `* [new branch]      main -> main` e `branch 'main' set up
 to track 'origin/main'.`. Il guard resta installato e rifiuta le spinte successive su `main`, come
-deve: da lì in poi `main` si aggiorna dal review gate. Se invece la spinta rifiutata era quella di
-un commit di lavoro, la voce giusta è la prossima.
+deve: da lì in poi `main` si aggiorna dal review gate, salvo i bypass che il kit dichiara caso per
+caso. Se invece la spinta rifiutata era quella di un commit di lavoro, la voce giusta è la prossima.
 
 ## Lavoro quotidiano: commit e spinte
 
@@ -132,8 +135,9 @@ Se non stampa niente, il branch è nuovo:
 git switch -c u/<username> && git push -u origin u/<username> && git branch -f main origin/main
 ```
 
-Se stampa una riga (`u/<username>`, o `remotes/origin/u/<username>` in un clone che non l'ha mai
-usato), il lavoro si porta nel branch che c'è:
+Se stampa qualcosa (`u/<username>` e `remotes/origin/u/<username>` in un clone che l'ha già usato,
+la sola `remotes/origin/u/<username>` in uno che non l'ha mai usato), il lavoro si porta nel
+branch che c'è:
 
 ```sh
 git switch u/<username> && git merge --no-edit main && git push -u origin u/<username> && git branch -f main origin/main
@@ -141,8 +145,9 @@ git switch u/<username> && git merge --no-edit main && git push -u origin u/<use
 
 Scambiare le due catene non fa danni: la prima, su un branch che esiste in questo clone, si
 rifiuta con `fatal: a branch named 'u/<username>' already exists` e si ferma senza toccare niente.
-Se invece la spinta si ferma con `! [rejected]        u/<username> -> u/<username>
-(non-fast-forward)`, il branch remoto ha commit che il tuo non ha, per esempio spinti da un altro
+Se invece la spinta si ferma con `! [rejected]        u/<username> -> u/<username>`, seguito da
+`(fetch first)` se questo clone non ha ancora scaricato quei commit o da `(non-fast-forward)` se
+li ha già scaricati, il branch remoto ha commit che il tuo non ha, per esempio spinti da un altro
 clone: `main` non si è spostato, e la catena si riprende integrando il remoto.
 
 ```sh

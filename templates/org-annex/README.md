@@ -167,16 +167,42 @@ capo.
    **Due ordini possibili, e il secondo è quello che la skill esegue.** Remoto-prima: crea
    l'org e i repo sul forge, poi clona (passo 2) e copia i template (passo 3). Locale-prima:
    costruisci tutto in locale, `git init`, i primi commit, gli strumenti a zero, e **solo
-   allora**, da ogni repo, `gh repo create <github-org>/<repo> --private --source=.
-   --remote=origin --push`, che crea il remoto, imposta `origin` e spinge. Funziona, e mette
+   allora**, da ogni repo, due comandi:
+
+   ```sh
+   gh repo create <github-org>/<repo> --private --source=. --remote=origin
+   REVIEW_GATE_OK=1 git push -u origin main
+   ```
+
+   Il primo crea il remoto e imposta `origin`; il secondo è la prima spinta di `main`, e porta
+   il bypass dichiarato perché il guard su `main` (lo installa `setup-instance`, e nella
+   strada a mano il passo di `onboarding.md` che installa il guard) la rifiuta, anche su un
+   remoto dove `main` non esiste ancora:
+   `blocked: push senza review-gate su refs/heads/main.` Da lì in poi `main` si aggiorna dal
+   review gate, salvo i bypass che il kit dichiara caso per caso, come quello che
+   `docs/onboarding-owner.md` prescrive dopo `git-crypt add-gpg-user`. Il primo comando non
+   porta `--push` perché la spinta che farebbe passa dallo stesso guard. Questo ordine mette
    tutta la parte fragile prima di qualunque cosa irreversibile sul forge.
 
-   **Per una prova a secco** non serve creare niente di reale: `git init --bare` in una
-   directory temporanea fa da remote, e il resto della guida vale identico. È il modo di
-   esercitare l'istanziazione prima di farla sul serio.
+   **Per una prova a secco** non serve creare niente di reale: un repository nudo per repo,
+   in una directory temporanea, fa da remote al posto del primo comando:
+
+   ```sh
+   git init --bare -b main <directory>/<github-org>/<repo>.git
+   git remote add origin <directory>/<github-org>/<repo>.git
+   ```
+
+   Così il resto della guida vale identico, salvo i comandi `gh` che parlano col forge, come
+   quelli delle label qui sotto: in una prova a secco non si eseguono. Due parti del percorso
+   non sono un dettaglio. Il `-b main`: senza, su un git che non ha `init.defaultBranch`
+   configurato, il nudo nasce puntando a `master`, e chi lo clona riceve un clone senza file.
+   E la cartella `<github-org>/`: per aggiungere un function repo,
+   `setup-instance --add-function` confronta il nome dell'org sul forge con il percorso di
+   `origin` dell'umbrella, ed esce 2 se non lo trova. È il modo di esercitare l'istanziazione
+   prima di farla sul serio.
 
    **Crea le quattro label di stato su ogni repo** appena i repo esistono sul forge (nel
-   percorso locale-prima, subito dopo `gh repo create`), e non dopo aver onboardato qualcuno.
+   percorso locale-prima, subito dopo i due comandi del forge), e non dopo aver onboardato qualcuno.
    Le label **non si propagano fra repo**: ognuno ha le sue, e un repo nuovo nasce senza.
    L'`onboarding.md` che l'istanza materializza copiando `umbrella/` le nomina nella sezione
    «Il tracker delle issue è il canale fra sessioni» e ci appoggia sopra la convenzione del
@@ -226,7 +252,10 @@ capo.
    default da proporre, ed è una scelta dell'org e non una convenzione che uno strumento
    possa verificare.
 2. Clona in locale: prima `kb-meta` (umbrella), poi ogni `kb-<function>` DENTRO
-   l'umbrella (cloni annidati gitignored, NON submodule). Nel percorso locale-prima questo
+   l'umbrella (cloni annidati gitignored, NON submodule), con il nome della funzione come
+   cartella: `git clone <url di kb-<function>> <function>`. Il `.gitignore` dell'umbrella
+   esclude quel nome, e senza l'ultimo argomento git clona in `kb-<function>/`, che resta
+   fuori. Nel percorso locale-prima questo
    passo non c'è: i repo nascono già in locale, annidati nello stesso modo, e il remoto
    arriva alla fine.
 3. Copia i template: `umbrella/` dentro il clone di `kb-meta`, `function-repo/` dentro
@@ -566,9 +595,10 @@ python3 <kit>/scripts/setup-instance manifest.json <umbrella> --add-function --a
 
 Il repo nasce in `<umbrella>/<funzione>` con gli stessi due commit, gli stessi hook e i sei strumenti
 nello stato atteso della nascita. **L'umbrella e i repo accanto non si toccano**: la coda stampa le
-righe da aggiungere nell'umbrella, misurando che cosa manca (`.gitignore`, tabella del `README.md`,
-colonna di `access-matrix.md`, voce di `triage.json`, altri file che nominano i function repo), poi
-i comandi per il forge. Le label si creano **senza `-f`**, che sovrascriverebbe le glosse di quelle
+righe da aggiungere nell'umbrella, misurando che cosa manca dove si può (`.gitignore`, voce di
+`triage.json`, altri file che nominano i function repo), più quelle da aggiungere se mancano (riga
+di clone al passo 1 di `onboarding.md`, tabella del `README.md`, colonna di `access-matrix.md`),
+poi i comandi per il forge. Le label si creano **senza `-f`**, che sovrascriverebbe le glosse di quelle
 che esistono già. Restano dell'istanza, e qui non sono scritti: il Project dell'org, il testo delle
 glosse, il ruleset di partenza.
 
