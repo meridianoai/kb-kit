@@ -160,10 +160,12 @@ persona decifra **tutta la history**, non i soli commit successivi. Se il repo c
 che non deve vedere, la strada è un altro repo o una **named key**, non la fiducia.
 
 **Registra il key holder subito** (passo 7), nella tabella dell'access matrix: fingerprint,
-persona, UID, repo, data. Se gli hook sono attivi e lo UID della chiave porta un indirizzo del
-dominio dell'org, il privacy guard rifiuta quel commit: si dichiara **una volta per repo** in
-`.kit-tier`, che è committato e vale quindi su ogni clone di ogni persona. Sono due righe, e la
-prima non è facoltativa. **Non si passa a `--no-verify`**: un guard installato che si scavalca per
+persona, UID, repo, data. Lo UID della chiave porta un indirizzo del dominio dell'org, e con gli
+hook attivi il commit passa o no secondo il `tier:` del repo. Su un repo `tier: private`, il
+default di `scripts/setup-instance`, passa, e non c'è niente da dichiarare né un tier da cambiare.
+Su un repo `tier: public`, o senza `.kit-tier`, il privacy guard lo rifiuta, e il dominio si
+dichiara **una volta per repo** in `.kit-tier`, che è committato e vale quindi su ogni clone di
+ogni persona: il passo 7 di `docs/onboarding-owner.md` dice come. **Non si passa a `--no-verify`**: un guard installato che si scavalca per
 abitudine è un guard che non protegge più.
 
 ## Sbloccare, dall'altro lato

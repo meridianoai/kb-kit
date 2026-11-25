@@ -301,24 +301,32 @@ capo.
      che i tre dichiarino la stessa pagina su tutti gli assi che la riguardano lo verifica
      `scripts/rules-audit`, il quarto controllo: una pagina dichiarata su un asse solo esce
      pulita dagli altri tre, perché due non la stanno guardando.
-   - **`triage.json`, se questa istanza fa triage.** Non è un file del template e il kit non
-     ne spedisce nessuna copia: lo scrive l'host, ed è ciò che dice alla skill di triage
-     quali repo esistono e cosa ciascuno accetta. La convenzione è la root dell'umbrella, la
+   - **`triage.json`, se questa istanza fa triage o cura le pagine con la skill di cura.** Non
+     è un file del template e il kit non ne spedisce nessuna copia: lo scrive l'host, ed è ciò
+     che dice alla skill di triage quali repo esistono e cosa ciascuno accetta, alla skill di
+     cura e a `scripts/curate-page` quale sia lo strato curato di ogni repo, e al review gate,
+     se l'istanza lo tara, quanto costa un diff di ciascun repo. Senza, la skill di
+     triage si ferma e chiede, e `curate-page` esce 2 con `nessun manifest` (misurato). La
+     convenzione è la root dell'umbrella, la
      stessa cartella in cui ogni persona creerà sul proprio clone lo staging `_triage/` —
      quello **non lo crei tu**: è gitignored, quindi non arriva col clone, e lo crea il passo
      «Il materiale in ingresso» di `onboarding.md`. **Forma e chiavi stanno in `triage/references/manifest.md`**, che
      per ognuna dice anche perché non è derivabile; qui non si ricopiano, perché una copia
      della tabella sarebbe sbagliata dal primo cambiamento che nessuno le riporta.
 
-     **Se questa istanza il triage non lo usa, non creare il file.** Il passo «Il materiale
-     in ingresso» di `onboarding.md` si apre con `ls triage.json` e legge l'assenza come «o
-     questa istanza il triage non lo usa, e hai finito; o lo tiene altrove»: un manifest
-     vuoto da compilare rende falsi tutti e due i rami, e chi si onboarda comincia a
-     triagiare su un manifest che non dice niente.
+     **Non si scrive adesso, mentre copi i template: si scrive prima del primo giro di triage o
+     di cura.** Dichiara lo strato curato, cioè dove il triage non deposita mai e dove la cura
+     scrive, e mentre copi i template quelle cartelle non sono ancora decise. È lo stesso momento che `scripts/setup-instance` stampa in
+     coda e che la skill `llm-wiki-setup` ripete.
 
-     **E se lo tieni altrove, dillo a chi onboardi.** Quel passo manda a chiedertelo apposta,
-     perché dove sta il manifest è una decisione dell'istanza e non una convenzione del
-     kit: senza la tua risposta l'assenza resta ambigua per chi legge.
+     **Non crearlo vuoto, da compilare più avanti**: un manifest che non dice niente fa lavorare
+     le due skill su un file vuoto. Si scrive quando serve a uno dei tre che lo leggono.
+
+     **La sua presenza non dice che l'istanza fa triage**, perché il file serve anche alla
+     sola cura. Il passo «Il materiale in ingresso» di `onboarding.md` manda chi si onboarda a
+     chiederlo a te, e a chiederti dove sta il manifest se l'istanza lo tiene altrove: dove sta
+     è una decisione dell'istanza e non una convenzione del kit, e se lo tieni altrove dillo
+     a chi onboardi.
 4. **La cifratura ha due stadi, e il primo è non accenderla.** Un repo appena istanziato ha i
    pattern dichiarati nel `.gitattributes` (`*.secret.*`, `secrets.md`, `.mcp.json`, i domini
    dati), il filtro `git-crypt` **non configurato** e nessuna chiave. È lo stato **normale**

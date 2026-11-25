@@ -365,7 +365,8 @@ sul branch di persona resta un gesto tuo, come nel triage.
 I suoi esiti sono quattro: **0** il piano regge, scritto se hai passato `--apply`; **1** il piano
 non regge (una destinazione fuori dallo strato curato dichiarato, una pagina che esiste già, una
 voce di indice che finirebbe fuori dalla sua sezione, un'area senza le righe che la presidiano e
-senza un rinvio esplicito, fra gli altri); **2** un problema d'uso, d'ambiente, o un albero di
+senza un rinvio esplicito, fra gli altri), oppure, con `--apply`, lo stato appena scritto non passa
+i quattro controlli, e allora i file restano scritti e in staging; **2** un problema d'uso, d'ambiente, o un albero di
 lavoro sporco; **3** NON HO GUARDATO, quando il repo non dichiara niente su cui misurare.
 
 **Il 3 di `curate-page` senza `--apply` è il terzo caso in cui un 3 è lo stato giusto**, accanto ai

@@ -996,9 +996,10 @@ def stampa_coda(cfg, dest):
     print("4. La cifratura: NON e' accesa, per decisione. Si accende repo per repo quando esiste")
     print("   qualcosa da proteggere (passo 4 della guida, secondo stadio), e fino ad allora il")
     print("   pre-commit rifiuta ogni file che un pattern prende.")
-    print("5. `triage.json`, se questa istanza fara' triage: non si crea alla nascita, perche'")
-    print("   dichiara lo strato curato e alla nascita non ce n'e'. Lo scrivi tu quando entra il")
-    print("   primo materiale: come, al passo 3 della guida di istanziazione")
+    print("5. `triage.json`, se questa istanza fara' triage o curera' le pagine con la skill di")
+    print("   cura: serve a tutte e due. Non si crea alla nascita, perche' dichiara lo strato")
+    print("   curato e alla nascita non ce n'e'. Lo scrivi tu prima del primo giro di triage o di")
+    print("   cura: come, al passo 3 della guida di istanziazione")
     print("   (`templates/org-annex/README.md`), e chiavi in `triage/references/manifest.md`.")
     print("6. La configurazione MCP (`.mcp.json`) non si versiona finche' il repo non cifra: e' un")
     print("   file che i template dichiarano cifrato, e il pre-commit lo rifiuterebbe.")
@@ -1061,14 +1062,14 @@ def voce_di_triage(dest, nome):
     path = os.path.join(dest, "triage.json")
     if not os.path.lexists(path):
         return None, "`triage.json` non c'e' nell'umbrella: se l'istanza lo tiene altrove, va " \
-                     "aggiunta li' una voce, o il triage non vede il repo nuovo."
+                     "aggiunta li' una voce, o triage e cura non vedono il repo nuovo."
     try:
         with io.open(path, encoding="utf-8") as fh:
             voci = json.load(fh)["repos"]
         primo = voci[0] if voci else {}
     except (OSError, ValueError, KeyError, IndexError, TypeError) as e:
         return None, "`triage.json` non si legge (%s): la voce del repo nuovo va scritta a " \
-                     "mano, o il triage non lo vede." % e.__class__.__name__
+                     "mano, o triage e cura non lo vedono." % e.__class__.__name__
     voce = {"name": nome, "path": nome, "curated": []}
     # `gate` e' la politica del review gate (#571): e' una taratura dell'istanza scritta per
     # repo, quindi un repo nuovo senza di lei tornerebbe al default del kit senza che nessuno
@@ -1114,7 +1115,7 @@ def stampa_coda_aggiunta(cfg, dest, radice):
     print("   `access-matrix.md`: la colonna `kb-%s`, con un valore per ogni ruolo." % nome)
     voce, nota = voce_di_triage(dest, nome)
     if voce:
-        print("   `triage.json`, in `repos`, o il triage non vede il repo: %s" % voce)
+        print("   `triage.json`, in `repos`, o triage e cura non vedono il repo: %s" % voce)
     print("   %s" % nota)
     fratelli = sorted(d for d in os.listdir(dest) if d != nome
                       and os.path.exists(os.path.join(dest, d, ".git")))

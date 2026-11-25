@@ -140,7 +140,7 @@ senza, la domanda torna ogni sei mesi e ogni volta si risponde da capo.
 
 **Se la risposta è sì, il repo non si copia a mano**: quello che si dimentica non dà nessun segnale.
 Un repo senza label non regge la convenzione delle issue, uno che manca da `triage.json` il triage
-non lo vede, e un clone che l'umbrella non ignora gli sporca l'albero e il suo gate non parte.
+e la cura non lo vedono, e un clone che l'umbrella non ignora gli sporca l'albero e il suo gate non parte.
 `scripts/setup-instance` con `--add-function` costruisce quel solo repo dentro l'umbrella esistente
 con le stesse garanzie della nascita, si ferma prima del forge e stampa ciò che resta, misurando che
 cosa manca nell'umbrella, che non tocca. La procedura sta in `templates/org-annex/README.md`,

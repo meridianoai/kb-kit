@@ -127,10 +127,10 @@ stesso un file cancellato che li portava.
   nell'umbrella, col nome che la voce dichiara in `path`. Da un clone altrove o da un worktree il
   gate usa il default, a meno che la variabile non indichi il manifest, e lo dice nella riga della
   politica, che è il solo segnale.
-- **Un'istanza che non fa triage resta al default**, salvo che `REVIEW_GATE_MANIFEST` indichi un
-  manifest tenuto altrove, fuori dal repo in review: non ha `triage.json`, e crearlo solo per il gate renderebbe falsa
-  la lettura che il passo «Il materiale in ingresso» di `onboarding.md` fa della sua presenza,
-  cioè che il triage c'è. È un limite dichiarato, non una scelta.
+- **Un'istanza senza `triage.json` resta al default**, salvo che `REVIEW_GATE_MANIFEST` indichi
+  un manifest tenuto altrove, fuori dal repo in review. Un'istanza che non fa triage può scriverlo
+  lo stesso, per la cura o per il gate: la sua presenza non dice che il triage c'è, e il passo «Il
+  materiale in ingresso» di `onboarding.md` lo chiede a chi onboarda invece di dedurlo dal file.
 
 ## Cinque cose che il manifest NON porta, e non è una dimenticanza
 

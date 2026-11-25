@@ -95,7 +95,8 @@ e **propone** archi tipizzati attraverso una CLI validata, senza mai scrivere ne
 vive nel kit*: `ingestion/README.md`, `ingestion/references/pipeline-contract.md`.
 
 **manifest** (`triage.json`) — il file che l'istanza scrive per sé e che il kit non spedisce: dice
-alla skill di triage quali repo esistono e che cosa ciascuno accetta. *Dove vive nel kit*:
+alla skill di triage quali repo esistono e che cosa ciascuno accetta, e alla skill di cura quale sia
+lo strato curato di ogni repo. *Dove vive nel kit*:
 `triage/references/manifest.md`.
 
 **named key** — una chiave di cifratura **con un nome**, distinta da quella di default, che copre

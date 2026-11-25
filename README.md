@@ -16,6 +16,8 @@ viaggiano fin qui, e da questo repository non c'è modo di dedurne l'esistenza.
 - **docs/guide.md** — la guida d'uso: da dove si comincia, il percorso in ordine, e quale
   strumento si prende in mano in quale situazione. Se non sai da quale file partire, è questo.
 - **docs/updating.md** — il giro completo per aggiornare un'istanza quando kb-kit cambia.
+- **docs/troubleshooting.md** — i problemi comuni: dal messaggio che uno strumento stampa alla
+  causa, a un rimedio e a che cosa si vede quando ha funzionato.
 - `docs/model.md`, `docs/flow.md`, `docs/curation.md`, `docs/glossary.md` — usare la kb: il
   modello a tre strati, come un file entra e diventa conoscenza, come si deriva una pagina
   curata, e il glossario dei termini che il kit usa.
@@ -108,8 +110,9 @@ claude plugin details  kb@kb-kit
 **Con che nome compaiono le skill.** Il plugin si chiama `kb`, e Claude Code ne prefissa le skill
 col nome del plugin: le quattro skill compaiono come `kb:llm-wiki-setup`, `kb:llm-wiki-triage`,
 `kb:llm-wiki-curate` e `kb:llm-wiki-ingest`, e in una sessione si invocano con `/kb:llm-wiki-triage`
-e così via. Chi cerca `llm-wiki-triage` senza prefisso non la trova, e non vuol dire che manchi:
-su Claude Code, senza prefisso compaiono solo dal canale 2, sotto. `claude plugin details kb@kb-kit` le elenca
+e così via. Il nome senza prefisso funziona lo stesso: digitando `/llm-wiki-setup` Claude Code
+propone e invoca `/kb:llm-wiki-setup` (misurato con la CLI 2.1.322). Senza prefisso le skill
+compaiono, su Claude Code, solo dal canale 2, sotto. `claude plugin details kb@kb-kit` le elenca
 senza prefisso, perché elenca il contenuto del plugin e non i nomi con cui una sessione le carica.
 
 **Quando diventano visibili.** Un'installazione o un aggiornamento fatti da un terminale si

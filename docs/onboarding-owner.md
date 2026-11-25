@@ -114,11 +114,17 @@ qui sotto.
    repo, data), subito, non dopo: il repo memorizza solo il fingerprint e l'associazione
    con la persona vive solo nella tua keyring, che è esattamente lo stato che non
    sopravvive a un cambio macchina o a un offboarding.
-   Se hai attivato gli hook, la UID della chiave porta un indirizzo del dominio dell'org
-   e il privacy guard rifiuta il commit: si dichiara **una volta per repo** in `.kit-tier`,
-   che è committato e vale quindi su ogni clone di ogni persona. Sono **due** righe, e la
-   prima non è facoltativa: un `.kit-tier` di soli `allow:` viene rifiutato e da lì in poi
-   non passa nessun commit.
+   La UID della chiave porta un indirizzo del dominio dell'org, e se hai attivato gli hook il
+   commit passa o no secondo il `tier:` che il repo dichiara in `.kit-tier`. **Su un repo
+   `tier: private`**, che è il default di `scripts/setup-instance`, gli indirizzi non bloccano
+   il commit e non c'è niente da dichiarare: non cambiare il tier per questo, perché `tier:
+   public` farebbe bloccare da lì in poi gli indirizzi email e IPv4 che un commit aggiunge
+   al repo, salvo i pochi valori di esempio che il guard esenta da sé, sui cloni di tutti. **Su un repo `tier: public`**, o senza `.kit-tier`, che vale
+   lo stesso, il privacy guard rifiuta il commit (`!!! leak: email`), e il dominio si dichiara **una volta per repo** in
+   `.kit-tier`, che è committato e vale quindi su ogni clone di ogni persona: una riga
+   `allow:` sotto la riga `tier: public`. Se il file non c'è, sono **due** righe, e la prima
+   non è facoltativa: un `.kit-tier` di soli `allow:` viene rifiutato e da lì in poi non
+   passa nessun commit.
 
        tier: public
        allow: @<dominio>

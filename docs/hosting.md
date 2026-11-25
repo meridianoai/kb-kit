@@ -154,8 +154,9 @@ log` del registry si distingue un giro automatico da una modifica di una persona
 
 **Se il clone del server ha gli hook del kit** — `core.hooksPath hooks`, che l'`onboarding.md`
 dell'istanza prescrive — il commit del job passa dal **privacy guard** come quello di una persona:
-un indirizzo email dentro un arco promosso lo fa uscire **1**. Si dichiara una volta per repo in
-`.kit-tier`, come dice il passo 7 di `docs/onboarding-owner.md`, e **non si mette `--no-verify` in
+su un repo `tier: public`, o senza `.kit-tier`, un indirizzo email dentro un arco promosso lo fa
+uscire **1**, mentre su un repo `tier: private` passa. Dove serve, si dichiara una volta per repo
+in `.kit-tier`, come dice il passo 7 di `docs/onboarding-owner.md`, e **non si mette `--no-verify` in
 un job**: sarebbe un guard installato che non protegge più, su un canale che nessuno rilegge.
 
 ## Dove scrive il job: un branch suo, e il merge lo fa una persona

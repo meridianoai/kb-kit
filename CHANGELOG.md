@@ -14,6 +14,40 @@ come si verifica di essere arrivati.
 **Questo file parte dal primo rilascio di questo repository**, e non è una perdita: quello che è
 successo prima è già dentro i file che hai in mano. Le versioni sono quelle di `.kb-kit-source`,
 non le date di lavorazione del kit.
+## 2026-11-25 (centottantaseiesimo giro: una pagina dei problemi comuni, e `triage.json` serve anche alla cura)
+### Il passo «Il materiale in ingresso» dell'onboarding chiede invece di dedurre
+
+**ISTANZE**: `onboarding.md` è cambiato, e il suo footer porta `2026-11-25.1`; `scripts/template-check` lo segnala indietro
+finché la copia dell'istanza non lo riprende.
+
+- **`onboarding.md`, passo 12**: il passo si apriva con `ls triage.json` e leggeva la presenza del file come «questa istanza
+  fa triage». Il file serve anche alla skill di cura, che ci legge lo strato curato di ogni repo, quindi c'è anche in
+  un'istanza che cura le pagine e non triagia: chi si onboardava creava lo staging e installava la skill di triage per un
+  flusso che l'istanza non usa. Adesso il passo manda a chiedere a chi onboarda se l'istanza fa triage e dove sta il suo
+  manifest.
+- **`onboarding.md`, passo 11**: diceva che chi cerca una skill del plugin col nome senza prefisso non la trova. Con
+  il plugin caricato, `/llm-wiki-setup` digitato in una sessione diventa da solo `/kb:llm-wiki-setup` e parte
+  (misurato con la CLI 2.1.322): il passo adesso dice che il nome senza prefisso funziona lo stesso. La stessa frase
+  è corretta nel README di kb-kit.
+- **Se la tua istanza cura le pagine con la skill di cura e non ha `triage.json`**, la skill si ferma e `curate-page` esce 2
+  con `nessun manifest`: il file va scritto nella radice dell'umbrella, prima del primo giro di cura. Forma e chiavi sono
+  nella reference del manifest della skill di triage.
+
+### Il dominio dell'org nella tabella dei key holder non chiede di cambiare tier
+
+**ISTANZE (manuale)**: chi ha seguito alla lettera il passo 7 della guida dell'owner può aver riscritto il `.kit-tier` di un
+repo da `tier: private` a `tier: public` per far passare la riga di un key holder. Su un repo `tier: private` quella riga
+passava già, e il cambio ha acceso su quel repo i rilevatori di indirizzi email e IPv4, sui cloni di tutti. Dalla radice
+di ogni repo dell'istanza:
+
+```sh
+git log --oneline -p -- .kit-tier
+```
+
+Il commit che cerchi è quello con le righe `-tier: private` e `+tier: public`. Se ha portato il
+tier da `private` a `public` solo per quella riga, si riporta la riga `tier:` a `private` con un commit che
+tocca solo `.kit-tier`. Se il repo è `public` per scelta, la riga `allow:` resta, ed è la forma giusta.
+
 ## 2026-11-25 (centottantacinquesimo giro: con che nome arrivano le skill del plugin, e che cosa salta i controlli del kit)
 ### Le skill del kit dal plugin, e le scritture che saltano i controlli
 

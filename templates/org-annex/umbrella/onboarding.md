@@ -509,8 +509,8 @@ detiene le chiavi, e finché non è fatto quel materiale non entra in quel repo.
     lettura di quel repository.
 
     **Le skill compaiono col prefisso del plugin**: `kb:llm-wiki-triage`, `kb:llm-wiki-curate`,
-    `kb:llm-wiki-ingest`, `kb:llm-wiki-setup`. Chi cerca `llm-wiki-triage` senza prefisso non
-    la trova, e non vuol dire che manchi. Si vedono nella **prossima sessione** che apri, o in
+    `kb:llm-wiki-ingest`, `kb:llm-wiki-setup`. Il nome senza prefisso funziona lo stesso:
+    digitando `/llm-wiki-setup` Claude Code propone e invoca `/kb:llm-wiki-setup`. Si vedono nella **prossima sessione** che apri, o in
     una già aperta dopo `/reload-plugins`: una sessione aperta prima non le vede. La verifica:
 
     ```sh
@@ -531,17 +531,14 @@ detiene le chiavi, e finché non è fatto quel materiale non entra in quel repo.
     ti porta e che nessun errore ti segnala: la cartella di staging non arriva col clone, e la
     skill che esegue il flusso non sta in questi repo.
 
-    **Prima guarda se il passo è tuo.** Dalla root dell'umbrella:
-
-    ```sh
-    ls triage.json
-    ```
-
-    È il manifest che dice alla skill quali repo esistono e cosa ciascuno accetta: lo scrive
-    l'istanza, e senza di lui il triage non c'è. Se risponde `No such file or directory` i casi
-    sono due e da qui non si distinguono: o questa istanza il triage non lo usa, e hai finito;
-    o lo tiene altrove, perché dove sta il manifest è una decisione dell'istanza e non una
-    convenzione del kit. **Chiedilo a chi ti ha onboardato invece di dedurlo dall'assenza.**
+    **Prima guarda se il passo è tuo, e chiedilo: non si deduce da un file.** Il manifest
+    `triage.json`, nella root dell'umbrella, dice alla skill di triage quali repo esistono e
+    cosa ciascuno accetta, ma serve anche alla skill di cura, che ci legge lo strato curato
+    di ogni repo. Quindi la sua presenza non dice che questa istanza fa triage: c'è anche in
+    un'istanza che cura le pagine e non triagia. E la sua assenza non dice che non lo fa,
+    perché il manifest può stare altrove: dove sta è una decisione dell'istanza e non una
+    convenzione del kit. **Chiedi a chi ti ha onboardato se questa istanza fa triage, e dove
+    sta il suo manifest.** Se non lo fa, hai finito con questo passo.
 
     **a. La cartella di staging va creata a mano.** Il materiale in ingresso atterra in
     `_triage/`, nella root dell'umbrella: una sola per istanza, non una per function repo,
@@ -800,7 +797,7 @@ cloni.
 ---
 Questo documento è la copia, dentro questo repo, del template
 `org-annex/umbrella/onboarding.md` del kit di architettura dell'org, che è documentazione
-interna e non viaggia con questi repo. Versione **2026-11-25**: la data è quella della
+interna e non viaggia con questi repo. Versione **2026-11-25.1**: la data è quella della
 revisione del template, il suffisso distingue più revisioni nello stesso giorno.
 
 Serve a chi mantiene la copia per sapere da dove viene; a te che leggi non chiede niente.

@@ -224,12 +224,14 @@ Lo strumento lo stampa in coda, e tu lo ripeti alla persona con i nomi dei suoi 
 - **la cifratura non è accesa**, per decisione: si accende repo per repo quando esiste
   qualcosa da proteggere (passo 4 della guida, secondo stadio), e fino ad allora il
   pre-commit rifiuta ogni file che un pattern prende. Non è un passo di questa skill;
-- **`triage.json`** non si crea alla nascita, perché dichiara lo strato curato e alla nascita
-  non ce n'è. Lo scrive l'owner quando l'istanza comincia a far entrare materiale, nella radice
-  dell'umbrella: come e quando lo dice la guida di istanziazione, `templates/org-annex/README.md`
-  al passo 3, e forma e chiavi stanno in `triage/references/manifest.md`. Il passo «Il materiale
-  in ingresso» dell'`onboarding.md` è dove chi si onboarda **cerca** quel file e, se non c'è, lo
-  chiede all'owner: non è un posto da cui l'owner possa imparare a scriverlo;
+- **`triage.json`**, se l'istanza farà triage o curerà le pagine con la skill di cura: serve a
+  tutte e due, e senza di lui la skill di cura e `scripts/curate-page` si fermano. Non si crea alla
+  nascita, perché dichiara lo strato curato e alla nascita non ce n'è: lo scrive l'owner prima
+  del primo giro di triage o di cura, nella radice dell'umbrella. Come lo dice la guida di
+  istanziazione, `templates/org-annex/README.md` al passo 3, che dà lo stesso momento, e forma e
+  chiavi stanno in `triage/references/manifest.md`. Il passo «Il materiale in ingresso»
+  dell'`onboarding.md` manda chi si onboarda a **chiedere** all'owner se l'istanza fa triage e
+  dove sta il manifest: non è un posto da cui l'owner possa imparare a scriverlo;
 - **la configurazione MCP** non si versiona finché il repo non cifra;
 - **l'onboarding delle persone**, due documenti per due audience (passo 8 della guida).
 

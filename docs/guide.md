@@ -57,10 +57,13 @@ proprietario, audience, regime — soltanto l'**audience** obbliga ad aprirlo, p
 accesso per repo. Chi decide il numero prima di sapere questo partiziona per organigramma, e ogni
 repo di troppo è un muro nel grafo.
 
-**La tappa 5 ha un prerequisito che il kit non spedisce.** La skill di triage legge un manifest
-per-istanza, `triage.json`, che dice quali repo esistono e che cosa ciascuno accetta: lo scrive
-l'istanza, e senza quel file la skill si ferma e chiede. Il contratto sta in
-`triage/references/manifest.md`, e `docs/flow.md` lo colloca nella fase 2.
+**Le tappe 5 e 6 hanno un prerequisito che il kit non spedisce.** La skill di triage legge un
+manifest per-istanza, `triage.json`, che dice quali repo esistono e che cosa ciascuno accetta: lo
+scrive l'istanza, e senza quel file la skill si ferma e chiede. Lo stesso file serve alla tappa 6:
+la skill di cura e `scripts/curate-page` ci leggono lo strato curato di ogni repo, e senza quel
+file la skill si ferma e lo strumento esce 2 con `nessun manifest`. Il contratto sta in
+`triage/references/manifest.md`, `docs/flow.md` lo colloca nella fase 2, e quando scriverlo lo
+dice il passo 3 di `templates/org-annex/README.md`.
 
 **La tappa 7 ha tre innesti che stai per scrivere tu.** Il quick start del motore si esegue con una
 configurazione che nomina `linker_cmd` (il comando che legge la direttiva e propone gli archi),
@@ -104,6 +107,7 @@ e il file che cita dicono cose diverse ha ragione il file.
 | Dover costruire da zero i repo di un'organizzazione | la skill di istanziazione `llm-wiki-setup`, e `scripts/setup-instance` | `templates/org-annex/README.md` per la specifica, `setup/README.md` per partire |
 | Onboardare una persona, o farti onboardare | niente da eseguire | `docs/onboarding-owner.md` per chi detiene le chiavi, `templates/org-annex/umbrella/onboarding.md` per chi arriva |
 | Dover concedere o togliere a qualcuno l'accesso ai file cifrati | `git-crypt`, `gpg` | `docs/encryption.md` |
+| Avere davanti un messaggio di uno strumento del kit, o di Claude Code mentre lo usi, e non sapere che cosa voglia dire | niente da eseguire | `docs/troubleshooting.md`, che dal messaggio porta alla causa e a un rimedio, e dove serve al documento che tiene il contratto dello strumento |
 | Chiederti ogni quanto rifare i controlli, e che cosa vuol dire che una pagina è vecchia | niente da eseguire | `docs/maintenance.md` |
 
 **Due nomi che si somigliano e non c'entrano niente.** `scripts/ingest-audit` guarda `index.md` e
@@ -130,6 +134,9 @@ arriva e si eseguono con un terminale accanto, che è quello che i dieci qui sop
 `docs/updating.md` (aggiornare un'istanza), `docs/gate.md` (il review gate), `docs/adoption.md`
 (applicare le convenzioni del kit a un albero che esisteva prima) e `docs/onboarding-owner.md`
 (onboardare qualcuno, dal lato di chi detiene le chiavi).
+
+**E una tabella di ricerca**, `docs/troubleshooting.md`: si apre con un messaggio in mano, e dal
+messaggio porta alla causa, a un rimedio e a che cosa si vede quando ha funzionato.
 
 **I documenti che vivono dentro i componenti, e non in `docs/`**: `setup/README.md` per la
 skill di istanziazione; `triage/README.md` e

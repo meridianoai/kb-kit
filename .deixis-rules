@@ -22,7 +22,9 @@
 # Se una frase di uno dei dieci avesse davvero bisogno di «adesso» per un passo, si riscrive il
 # passo. Gli altri documenti di quella cartella — come si aggiorna un'istanza, come si esegue il
 # gate, come si adotta il kit su un albero preesistente, come si onboarda una persona — sono
-# procedure nel senso appena detto, e per questo il prefisso non si dichiara.
+# procedure nel senso appena detto, e per questo il prefisso non si dichiara. Fuori resta anche
+# la tabella dei problemi comuni, per la stessa ragione: si consulta col messaggio in mano, e il
+# suo «adesso» e' quello in cui lo si legge.
 #
 # NON si dichiarano, e ognuno per una ragione diversa:
 #
