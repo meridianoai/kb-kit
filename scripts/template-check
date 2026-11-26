@@ -10,6 +10,48 @@ che prometteva una normalizzazione dei fine riga che nessuno faceva).
 
 Senza `--template` prova a dedurlo dal contenuto del repo.
 
+  template-check --albero-ricevuto <dest> <repo-istanza>
+
+costruisce in `<dest>` (che non deve esistere) l'albero che un clone dell'istanza riceve al prossimo commit, e stampa
+dove: è il passo 1 dell'ADR 0016, per i banchi e la suite. I controlli qui sotto non lo usano ancora: lo faranno col
+passo 2, e fino ad allora decidono che cosa arriva a un clone con le regole di oggi. Come lo costruisce: `git add -A`
+su una COPIA dell'indice dell'istanza (l'indice vero non si tocca, #773), con un deposito di oggetti temporaneo (nel
+`.git` dell'istanza non entra niente), e l'albero che ne esce estratto in un repo nuovo con la configurazione di un
+clone su questa macchina. Sparse checkout, bit skip-worktree e assume-unchanged, file ignorati, link cambiati sul
+disco, `core.symlinks` spento li decide git, come per il commit di chi lancia. Che cosa esegue: i filtri `clean` che
+l'istanza configura (git-crypt, git-lfs), come il `git add -A` di chi lancia, e per un file filtrato lo `smudge` che la
+configurazione effettiva dell'istanza definisce (anche quella del worktree, o di un file incluso: `git cat-file --filters`
+sull'istanza, con gli attributi dell'albero ricevuto più quelli locali dell'istanza: da git 2.41), come lo estrae chi
+ha la chiave su questo clone: è codice dell'istanza. Un file così prende anche la conversione dei fine riga
+dell'istanza (`core.autocrlf`, `core.eol`), gli altri quella di un clone su questa macchina. Un filtro che gli attributi
+locali tolgono non si applica, come nel checkout dell'istanza, salvo che valga anche per un clone (un filtro globale: lo
+applica il checkout del repo temporaneo); un filtro che vale anche per un clone si esegue due volte, nel checkout e
+nell'estrazione; su un git senza `--attr-source` un file che l'albero o l'istanza associano a un filtro è
+«non si sa». Git-lfs no: con `GIT_LFS_SKIP_SMUDGE` non scarica niente, né lo smudge
+dell'istanza né il checkout, e un suo file resta il puntatore. Gli hook dell'istanza no. Nel `.git` dell'istanza
+restano tre tracce, nessuna nel contenuto: il mtime degli oggetti già presenti che git riscrive (i blob che `git add -A`
+rihasha, l'albero che `write-tree` ritrova: lo fa anche il commit di chi lancia), quello di un `sharedindex.*` con
+l'indice diviso (lo fa ogni lettura), e i file che un filtro `clean` come git-lfs scrive da sé. Ogni comando di git ha un gruppo di processi suo, un tetto di memoria e un timeout (60 secondi, o
+`TEMPLATE_CHECK_TIMEOUT`), e un segnale che ferma lo strumento (Ctrl-C, SIGTERM, SIGHUP, SIGQUIT; su Linux anche
+SIGKILL) ferma anche lui.
+Dove git non decide: un link la cui strada esce dal repo si risolve pezzo per pezzo, coi link dell'albero e poi col
+disco di questa macchina, e arriva dove arriverebbe da un clone messo al posto dell'istanza (nell'albero se rientra
+nell'istanza per un percorso assoluto o per nome; un antenato dell'istanza resta un antenato dell'albero, che contiene l'albero e non i fratelli dell'istanza; un pezzo che
+non c'è, o non è una cartella, rompe la strada come per il kernel); se fuori un link la
+riporta nell'istanza o in un suo antenato, dove arrivi non si sa, e lo stesso per una cartella fuori troppo grande per
+cercarci quel link (oltre 20.000 voci), o che non si elenca o non si attraversa. Non si sa nemmeno che cosa c'è in un submodule (un clone lo riceve vuoto
+o pieno secondo come si clona), in una cartella che `git add -A` non apre, e in un file che il filtro dell'istanza non
+estrae (un filtro `required`, come quello di git-crypt: uno che non lo è ripiega sul blob, come il checkout di un
+clone): nell'albero sono cartelle chiuse, e le righe `albero (non si sa)` le nominano,
+e l'uscita è 3 come per una Nota che conta. Un commit che non parte (un
+`index.lock`, un `HEAD.lock` o il lucchetto del ref del branch; `git add -A` che esce con errore senza aggiungere niente,
+o non risponde) dà l'albero che un clone riceverebbe lo stesso, HEAD o l'indice di adesso, con una riga che lo dice;
+un checkout che fallisce (un link col testo vuoto, un clone parziale coi blob solo sul remoto) non dà un albero. Non si
+controllano, e valgono «se il commit parte»: la firma (`commit.gpgsign`), l'identità di chi committa, gli hook
+`pre-commit` e `commit-msg`. La risposta è quella del git di chi lancia, estratta sul filesystem della cartella
+temporanea. Versione minima di git, dalla documentazione e non misurata (misurata è la 2.43): la 2.15, che porta
+`GIT_OPTIONAL_LOCKS`, senza la quale `git add -A` riscriverebbe l'indice vero di un submodule toccato.
+
 Cosa verifica:
   MANCA    un file che il template spedisce e l'istanza non ha (anche un `SKILL.md` che c'e' e non e'
            un file regolare, perche' Claude Code quella skill non la carica, se nessun'altra skill
@@ -259,7 +301,7 @@ un file con l'intestazione di git-crypt non si
 legge come testo, perche' non si sa se sia cifrato: una `Nota` che conta lo dice (#652), e lo stesso
 quando non risponde il repo fuori dall'istanza che contiene il file (#662).
 """
-import codecs, errno, io, os, posixpath, re, shlex, stat, subprocess, sys, tempfile
+import codecs, errno, io, os, posixpath, re, shlex, shutil, signal, stat, subprocess, sys, tempfile, time
 
 # I dotfile in cui OGNI riga e' del kit, quindi confrontati per intero. Le tre liste di
 # `refs-audit` (.refs-allow, .refs-external, .refs-ignore) sono per-repo per costruzione -
@@ -2245,12 +2287,696 @@ def _non_si_raggiunge_il_link(p):
     return False
 
 
+# ---------------------------------------------------------------------------------------------------------------------
+# L'albero ricevuto (ADR 0016, passo 1): che cosa riceve un clone al prossimo commit lo dice git, non una regola scritta
+# qui. Lo strumento lancia `git add -A` su una COPIA dell'indice, con un deposito di oggetti temporaneo, ed estrae
+# l'albero che ne esce in un repo nuovo con la configurazione di un clone. Per ora lo usano solo `--albero-ricevuto`, i
+# banchi e la suite: col passo 2 il contenuto si confrontera' su quell'albero, e la configurazione locale (gli hook,
+# `.changelog-seen`) resta sull'istanza, perche' un clone non la riceve.
+# Le regole che restano qui stanno sui confini che git non decide: dove arriva un link che esce dal repo, il filtro
+# `smudge` dell'istanza, le cartelle che git non apre, i submodule, il commit che non parte o non risponde.
+# ---------------------------------------------------------------------------------------------------------------------
+
+# Quanto si aspetta ogni comando di git prima di dire che non risponde (#885, #888): un `.gitattributes` FIFO accanto a un
+# file nuovo, un file interno di git che e' una FIFO, un file di esclusione FIFO di chi esegue fermano git per sempre.
+# Il valore si cambia con TEMPLATE_CHECK_TIMEOUT (secondi), che la suite abbassa per non aspettare un minuto per caso
+def _attesa():
+    """I secondi di TEMPLATE_CHECK_TIMEOUT, 60 se non c'e', None se non e' un numero finito e positivo: lo dice
+    `--albero-ricevuto`, e l'uso normale, che non lo legge, non cade per lui"""
+    v = os.environ.get("TEMPLATE_CHECK_TIMEOUT") or "60"
+    try:
+        x = float(v)
+    except ValueError:
+        return None
+    # sopra i 24 giorni l'attesa di `poll` in millisecondi esce dagli interi e dava una traceback (sweep a blocco chiuso)
+    return x if 0 < x <= 2000000 else None
+
+
+ATTESA = _attesa()
+# Il tetto di memoria di ogni git lanciato da qui (#885): un link a `/dev/zero` al posto di `info/attributes`, o
+# `core.attributesFile` puntato li', fa leggere a git senza fine, a qualche GB al secondo. Su un sistema che il tetto
+# non lo applica (macOS) resta solo il timeout
+MEMORIA_GIT = 16 << 30
+# Quante voci si guardano, al massimo, in una cartella fuori dal repo a cui porta un link dell'albero, cercando un link che
+# riporti nell'istanza: oltre, non si sa
+VOCI_FUORI = 20000
+# le variabili che sostituiscono il repo, l'indice o gli oggetti, che qui mette lo strumento. Le altre, compresa la
+# configurazione dell'ambiente (`GIT_CONFIG_PARAMETERS`, #881), restano per `git add -A`: la domanda e' che cosa fara'
+# il git di chi lancia
+SOSTITUITE = ("GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_INDEX_FILE", "GIT_OBJECT_DIRECTORY",
+              "GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_PREFIX", "GIT_IMPLICIT_WORK_TREE", "GIT_NAMESPACE")
+# l'identita' del commit dell'albero ricevuto, che non esce dalla cartella temporanea
+IDENTITA = {"GIT_AUTHOR_NAME": "albero-ricevuto", "GIT_AUTHOR_EMAIL": "albero-ricevuto",
+            "GIT_COMMITTER_NAME": "albero-ricevuto", "GIT_COMMITTER_EMAIL": "albero-ricevuto",
+            "GIT_AUTHOR_DATE": "@0 +0000", "GIT_COMMITTER_DATE": "@0 +0000"}
+# Le cartelle dell'albero ricevuto che non si devono leggere perche' cio' che c'e' dentro non si sa, con la causa: chiuse
+# (`chmod 0`), cosi' i controlli di contenuto ci passeranno (passo 2) come per una cartella dell'istanza che non si
+# attraversa. La causa None vuol dire che la cartella e' chiusa anche sull'istanza, e git l'ha saltata
+INCERTE = {}
+
+
+class GitFermo(Exception):
+    """Un comando di git che non risponde entro `ATTESA`: il suo gruppo di processi e' gia' stato ucciso"""
+
+
+class NonSiSa(Exception):
+    """Non c'e' un albero da cui un commit parta, o git non ha risposto: nessun controllo di contenuto si puo' fare"""
+
+
+def _tetto_di_memoria():
+    try:
+        import resource
+        resource.setrlimit(resource.RLIMIT_AS, (MEMORIA_GIT, MEMORIA_GIT))
+    except (ImportError, ValueError, OSError):
+        pass
+    # su Linux, git muore se muore lo strumento anche di SIGKILL, che non si intercetta: col gruppo di processi suo
+    # restava orfano e fermo per sempre su una FIFO (seconda review a blocco chiuso: 37 orfani dai banchi). Altrove resta
+    # solo la morte per un segnale che lo strumento intercetta
+    try:
+        import ctypes
+        ctypes.CDLL(None, use_errno=True).prctl(1, signal.SIGKILL)   # PR_SET_PDEATHSIG
+    except (OSError, AttributeError, ImportError):
+        pass
+
+
+def _uccidi(p):
+    try:
+        os.killpg(p.pid, signal.SIGKILL)
+    except OSError:
+        pass
+    # con un tempo: un nipote che si e' staccato dal gruppo (un filtro che lancia qualcosa con `setsid`) puo' tenere la
+    # pipe aperta, e l'attesa senza tempo fermava lo strumento per sempre (gate, giro 8)
+    try:
+        p.communicate(timeout=5)
+    except subprocess.TimeoutExpired:
+        for f in (p.stdout, p.stderr):
+            if f:
+                f.close()
+
+
+def esegui(cmd, env, input=None):
+    """`cmd` con un gruppo di processi suo, il tetto di memoria e il timeout `ATTESA`. Al timeout, o su un segnale che
+    arriva a questo processo (Ctrl-C, SIGTERM, SIGHUP, SIGQUIT, resi eccezione da `main`), si uccide il gruppo: un git
+    fermo, o il filtro `clean` che sta eseguendo, restava orfano, perche' il gruppo suo non riceve i segnali del
+    terminale (#928, punto 3)"""
+    p = subprocess.Popen(cmd, stdin=subprocess.PIPE if input is not None else subprocess.DEVNULL,
+                         stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=env, start_new_session=True,
+                         preexec_fn=_tetto_di_memoria)
+    try:
+        out, err = p.communicate(input=input, timeout=ATTESA)
+    except subprocess.TimeoutExpired:
+        _uccidi(p)
+        raise GitFermo("%s non risponde in %g secondi" % (comando_di(cmd), ATTESA))
+    except BaseException:
+        _uccidi(p)
+        raise
+    return subprocess.CompletedProcess(cmd, p.returncode, out, err)
+
+
+def comando_di(cmd):
+    """`git <sottocomando>` di una riga di comando, senza le opzioni globali e i loro valori"""
+    salta = False
+    for a in cmd[1:]:
+        if salta:
+            salta = False
+        elif a in ("-c", "-C"):
+            salta = True
+        elif not a.startswith("-"):
+            return "git " + a
+    return "git"
+
+
+def _ambiente_utente(**extra):
+    # i messaggi di git in inglese: se ne riconosce uno (la cartella che non si apre)
+    env = {k: v for k, v in os.environ.items() if k not in SOSTITUITE and k != "LANGUAGE"}
+    env["LC_ALL"] = "C"
+    env.update(extra)
+    return env
+
+
+def _ambiente_clone():
+    """L'ambiente del repo che estrae l'albero: la configurazione di un clone su questa macchina (globale e di sistema),
+    non quella dell'istanza ne' quella che chi lancia passa nell'ambiente (con `core.symlinks=false` estraeva i link come
+    file)"""
+    return {k: v for k, v in _ambiente_utente(GIT_LFS_SKIP_SMUDGE="1", **IDENTITA).items()
+            if k not in ("GIT_CONFIG_PARAMETERS", "GIT_CONFIG_COUNT")
+            and not k.startswith(("GIT_CONFIG_KEY_", "GIT_CONFIG_VALUE_"))}
+
+
+def _impronta(path):
+    try:
+        with apri(path, "rb") as fh:
+            return fh.read()
+    except OSError:
+        return None
+
+
+def _scrivi(path, dati):
+    """scrive `dati` (byte) in un file della cartella temporanea"""
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o644)
+    with os.fdopen(fd, "wb") as fh:
+        fh.write(dati)
+
+
+def _riga_alternates(path):
+    """Una riga di `objects/info/alternates`, quotata alla C se il path porta un a capo, una virgolette o una barra
+    rovescia (git la legge cosi' dalla 2.11): un file e non `GIT_ALTERNATE_OBJECT_DIRECTORIES`, che spezza sui `:`"""
+    if any(c in path for c in '\n"\\'):
+        path = '"' + path.replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n") + '"'
+    return os.fsencode(path + "\n")
+
+
+def _prima(b):
+    t = os.fsdecode(b).strip().splitlines()
+    return una_riga(t[0]) if t else ""
+
+
+def _ambiente_domande():
+    """L'ambiente delle domande a git sull'istanza (dove sta l'indice, quale ramo, quali filtri): senza la configurazione
+    che chi lancia passa nell'ambiente, che vale per `git add -A` e basta. Una configurazione dell'ambiente che git non sa
+    leggere ferma il `git add -A` di chi lancia, e lo deve dire quella riga, non un «non e' un repo»"""
+    return {k: v for k, v in _ambiente_utente().items()
+            if k not in ("GIT_CONFIG_PARAMETERS", "GIT_CONFIG_COUNT")
+            and not k.startswith(("GIT_CONFIG_KEY_", "GIT_CONFIG_VALUE_"))}
+
+
+def _rev_parse(repo, *domanda):
+    """una domanda per path a `rev-parse`, togliendo solo l'a capo finale (un path con un a capo dentro, letto a righe, si
+    spezzava). Senza `--path-format=absolute`, che git ha solo dalla 2.31: i path relativi sono relativi a `repo`"""
+    r = esegui(["git", "-C", repo, "rev-parse"] + list(domanda), _ambiente_domande())
+    if r.returncode != 0:
+        return None
+    out = r.stdout[:-1] if r.stdout.endswith(b"\n") else r.stdout
+    return os.path.join(repo, os.fsdecode(out))
+
+
+def _chiudi(path, causa):
+    """`path` (dell'albero ricevuto) diventa una cartella che non si attraversa, con la causa che la Nota dira'"""
+    if os.path.lexists(path) and not (os.path.isdir(path) and not os.path.islink(path)):
+        os.remove(path)
+    os.makedirs(path, exist_ok=True)
+    os.chmod(path, 0)
+    INCERTE[os.path.realpath(path)] = causa
+
+
+def albero_ricevuto(repo, tmp):
+    """Costruisce in `tmp` l'albero che un clone di `repo` riceve dopo `git add -A` e commit, e torna (clone, note):
+    `note` sono coppie (specie, testo) che `--albero-ricevuto` stampa come righe `albero (<specie>)`, e che contano tutte
+    nell'uscita salvo la specie «avviso». Solleva NonSiSa se un albero non c'e'.
+
+    Nel `.git` dell'istanza non entra niente e niente cambia nel contenuto: l'indice e' una copia, gli oggetti nuovi vanno
+    nel deposito temporaneo, i lucchetti facoltativi sono spenti (`GIT_OPTIONAL_LOCKS=0`: lo status che `git add -A`
+    lancia dentro un submodule toccato ne riscriveva l'indice vero), e gli hook dell'istanza non partono. Restano tre
+    tracce, dichiarate: il mtime degli oggetti che git rinfresca quando rihasha un file gia' presente (ADR 0016, questione
+    aperta 4: e' cio' che fa il `git add -A` dell'utente, e l'unico effetto e' che un oggetto non raggiungibile resta un
+    po' di piu' prima di `git prune`), il mtime di un `sharedindex.*` che git rinfresca a ogni lettura con l'indice diviso
+    (anche `git status`), e i file che un filtro `clean` come git-lfs scrive da se'. Lo strumento esegue i filtri `clean`
+    dell'istanza (lo fa `git add -A`) e, per i file filtrati, il suo `smudge`: e' codice dell'istanza."""
+    note = []
+    istanza_reale, istanza_abs = os.path.realpath(repo), os.path.abspath(repo)
+    indice = _rev_parse(repo, "--git-path", "index")
+    oggetti = _rev_parse(repo, "--git-path", "objects")
+    top = _rev_parse(repo, "--show-toplevel")
+    if indice is None or oggetti is None or top is None:
+        raise NonSiSa("git non riconosce un repo in questa cartella")
+    if os.path.realpath(top) != istanza_reale:
+        raise NonSiSa("la cartella non e' la radice di un repo git (la radice e' piu' in alto)")
+    env0 = _ambiente_domande()
+    parziale = esegui(["git", "-C", repo, "config", "--get-regexp", r"^(extensions\.partialclone|remote\..*\.promisor)$"],
+                      env0).returncode == 0
+    copia, deposito = os.path.join(tmp, "index"), os.path.join(tmp, "objects")
+    os.makedirs(os.path.join(deposito, "info"))
+    os.makedirs(os.path.join(deposito, "pack"))
+    _scrivi(os.path.join(deposito, "info", "alternates"), _riga_alternates(oggetti))
+
+    def copia_l_indice():
+        for x in (copia + ".lock", copia):
+            if os.path.lexists(x):
+                os.remove(x)
+        if os.path.lexists(indice):
+            # un file regolare, anche dietro un link: `copy2` di un link a /dev/zero copiava senza fine (sweep a blocco
+            # chiuso). Copy2 tiene il mtime: git lo usa per sapere quali voci sono «racy», come sull'indice vero
+            try:
+                if not stat.S_ISREG(os.stat(indice).st_mode):
+                    raise NonSiSa("l'indice dell'istanza non e' un file regolare")
+            except OSError as e:
+                raise NonSiSa("l'indice dell'istanza non si legge (%s)" % e.__class__.__name__)
+            try:
+                shutil.copy2(indice, copia)
+            except (OSError, shutil.SpecialFileError) as e:
+                raise NonSiSa("l'indice dell'istanza non si legge (%s)" % e.__class__.__name__)
+    copia_l_indice()
+    env = _ambiente_utente(GIT_INDEX_FILE=copia, GIT_OBJECT_DIRECTORY=deposito, GIT_OPTIONAL_LOCKS="0",
+                           GIT_NO_LAZY_FETCH="1")
+    # niente fsmonitor (questione aperta 2: le stat vere; fino a git 2.35 il valore e' un comando, e `false` dice solo
+    # «tutto puo' essere cambiato»), la copia riscritta in un file solo (da un indice diviso git scriverebbe un
+    # sharedindex.* nuovo nel .git dell'istanza), e nessun hook dell'istanza (`post-index-change`)
+    cfg = ["-c", "core.fsmonitor=false", "-c", "core.splitIndex=false", "-c", "core.hooksPath=/dev/null"]
+    # I lucchetti che fermano il commit dell'utente e che sulla copia git non vede (#927, #928 punto 2): l'indice, HEAD, il
+    # ref del branch. Con uno di loro il commit non parte, e un clone riceve HEAD com'e'
+    ramo = esegui(["git", "-C", repo, "symbolic-ref", "-q", "HEAD"], env0)
+    ref = os.fsdecode(ramo.stdout).strip() if ramo.returncode == 0 else ""
+    lucchetti = [indice + ".lock", (_rev_parse(repo, "--git-path", "HEAD") or "") + ".lock"]
+    if ref:
+        lucchetti.append((_rev_parse(repo, "--git-path", ref) or "") + ".lock")
+    fermi = [x for x in lucchetti if x != ".lock" and os.path.lexists(x)]
+    albero, chiuse = None, []
+    if fermi:
+        nomi = ", ".join(una_riga(os.path.relpath(x, istanza_reale).replace(os.sep, "/")) for x in fermi)
+        note.append(("lucchetto", "c'e' %s, lasciato da un git che non ha finito: il prossimo commit non parte e un clone"
+                                  " riceve HEAD (se nessun git sta girando, toglilo)" % nomi))
+        r = esegui(["git", "-C", repo, "rev-parse", "-q", "--verify", "HEAD^{tree}"], env0)
+        if r.returncode != 0:
+            raise NonSiSa("c'e' %s, e HEAD non ha ancora un commit" % nomi)
+        albero = os.fsdecode(r.stdout).strip()
+    else:
+        prima = _impronta(copia)
+        try:
+            r = esegui(["git"] + cfg + ["-C", repo, "add", "-A"], env)
+        except GitFermo as e:
+            note.append(("fermo", "%s: l'albero e' quello dell'indice di adesso, che un clone riceve se il commit non"
+                                  " parte (un filtro solo lento lo lascerebbe partire)" % e))
+            copia_l_indice()
+            r = None
+        if r is not None and r.returncode != 0:
+            if _impronta(copia) != prima:
+                # esce con errore e mette in staging il resto (un file nuovo fuori dai pattern della sparse,
+                # `add.ignoreErrors`): l'indice si giudica dal confronto, non dall'uscita
+                note.append(("avviso", "git add -A esce %d (%s) e mette in staging il resto: un clone riceve quello"
+                                       % (r.returncode, _prima(r.stderr))))
+            else:
+                note.append(("add", "git add -A esce %d (%s): il prossimo commit porta l'indice di adesso"
+                                    % (r.returncode, _prima(r.stderr))))
+                copia_l_indice()
+        if r is not None and (r.returncode == 0 or _impronta(copia) != prima):
+            # una cartella che git non apre la salta con un avviso: cio' che c'e' dentro non si sa. Anche quando `git add -A`
+            # esce con errore e mette in staging il resto (rilettura del blocco). Il nome non si legge dall'avviso, che lo
+            # porta crudo (un a capo lo spezzava, `': ` lo troncava: gate, giro 10): si cercano le cartelle dell'istanza
+            # che non si elencano, e si tengono quelle di cui git ha stampato l'avviso esatto
+            err = os.fsdecode(r.stderr)
+            avvisi = err.count("could not open directory '")
+            if avvisi:
+                fallite = []
+
+                def non_elencata(e):
+                    if e.filename:
+                        fallite.append(os.fsdecode(e.filename))
+                for base, dirs, _ in os.walk(repo, onerror=non_elencata):
+                    dirs[:] = [d for d in dirs if not (base == repo and d == ".git")]
+                for f in fallite:
+                    rel = os.path.relpath(f, repo).replace(os.sep, "/")
+                    if "could not open directory '%s/': " % rel in err:
+                        chiuse.append(rel)
+                if len(chiuse) < avvisi:
+                    note.append(("chiuse", "git add -A non apre %d cartelle, e %d non si ritrovano: cio' che contengono"
+                                           " non si sa" % (avvisi, avvisi - len(chiuse))))
+    if albero is None:
+        # senza la configurazione dell'ambiente, che vale per `git add -A`: write-tree legge solo l'indice, e una
+        # configurazione che git non sa leggere lo faceva fallire dopo che `git add -A` aveva gia' detto perche' (sweep)
+        r = esegui(["git"] + cfg + ["-C", repo, "write-tree"],
+                   dict(_ambiente_domande(), GIT_INDEX_FILE=copia, GIT_OBJECT_DIRECTORY=deposito, GIT_OPTIONAL_LOCKS="0"))
+        if r.returncode != 0:
+            raise NonSiSa("git write-tree esce %d (%s): nessun commit parte da questo indice"
+                          % (r.returncode, _prima(r.stderr)))
+        albero = os.fsdecode(r.stdout).strip()
+    # col nome dell'istanza, perche' l'intestazione e le righe lo stampano
+    clone = os.path.join(tmp, "clone", os.path.basename(istanza_abs))
+    envc = _ambiente_clone()
+    r = esegui(["git", "-C", repo, "rev-parse", "--show-object-format"], env0)
+    formato = os.fsdecode(r.stdout).strip() if r.returncode == 0 else ""
+    if formato not in ("sha1", "sha256"):
+        # un git che la domanda non la conosce ristampa l'opzione ed esce 0 (prima della 2.29): un formato solo, e il
+        # default e' quello (seconda sweep a blocco chiuso: `git init --object-format=--show-object-format`)
+        formato = ""
+    r = esegui(["git", "init", "-q"] + (["--object-format=" + formato] if formato else []) + [clone], envc)
+    if r.returncode != 0:
+        raise NonSiSa("git init esce %d (%s)" % (r.returncode, _prima(r.stderr)))
+    _scrivi(os.path.join(clone, ".git", "objects", "info", "alternates"),
+            _riga_alternates(deposito) + _riga_alternates(oggetti))
+    r = esegui(["git", "-C", clone, "commit-tree", albero, "-m", "albero ricevuto"], envc)
+    if r.returncode != 0:
+        raise NonSiSa("git commit-tree esce %d (%s)" % (r.returncode, _prima(r.stderr)))
+    commit = os.fsdecode(r.stdout).strip()
+    nome_ramo = ref[len("refs/heads/"):] if ref.startswith("refs/heads/") else "main"
+    for a in (["update-ref", "refs/heads/" + nome_ramo, commit], ["symbolic-ref", "HEAD", "refs/heads/" + nome_ramo]):
+        r = esegui(["git", "-C", clone] + a, envc)
+        if r.returncode != 0:
+            raise NonSiSa("git %s esce %d (%s)" % (a[0], r.returncode, _prima(r.stderr)))
+    r = esegui(["git", "-C", clone, "reset", "-q", "--hard"], envc)
+    if r.returncode != 0:
+        # #928, punto 1: in un clone parziale i blob che stanno solo sul remoto mancano qui, e un clone dal remoto li
+        # riceve tutti; #884, punto 1: un link col testo vuoto (o il NUL in testa) fa fallire il checkout di ogni clone.
+        # In entrambi i casi l'albero e' estratto a meta', e su un albero a meta' non si danno verdetti
+        if parziale and re.search(r"unable to read|missing|promisor", os.fsdecode(r.stderr)):
+            raise NonSiSa("e' un clone parziale e alcuni file dell'albero stanno solo sul remoto (%s): un clone dal"
+                          " remoto li riceve, qui non si leggono" % _prima(r.stderr))
+        raise NonSiSa("il checkout dell'albero che un clone riceve esce %d (%s): fallisce anche quello di un clone"
+                      % (r.returncode, _prima(r.stderr)))
+    ls = esegui(["git", "-C", clone, "ls-tree", "-r", "-z", albero], envc)
+    if ls.returncode != 0:
+        raise NonSiSa("git ls-tree esce %d (%s)" % (ls.returncode, _prima(ls.stderr)))
+    voci = []
+    for x in ls.stdout.split(b"\0"):
+        meta, _, path = x.partition(b"\t")
+        if path:
+            modo, _, resto = meta.partition(b" ")
+            voci.append((modo, resto.split(b" ")[-1].decode(), os.fsdecode(path)))
+    _smudge_dell_istanza(repo, clone, voci, deposito, albero, note)
+    for rel in chiuse:
+        _chiudi(os.path.join(clone, *rel.split("/")), None)
+    for modo, _, rel in voci:
+        if modo == b"160000":
+            # questione aperta 1: chi clona puo' farlo con o senza --recurse-submodules, e lo strumento non lo sa
+            _chiudi(os.path.join(clone, *rel.split("/")),
+                    "e' un submodule, o un repo annidato registrato: che cosa ci trova un clone dipende da come si clona"
+                    " (--recurse-submodules) e dal .gitmodules, e qui non si sa")
+    _riradica_i_link(istanza_reale, istanza_abs, clone, voci, tmp)
+    return clone, note
+
+
+def _smudge_dell_istanza(repo, clone, voci, deposito, albero, note):
+    """I file con un filtro che la configurazione effettiva dell'istanza definisce (anche uno che vale per un clone) (git-crypt, git-lfs installato nel
+    repo): il checkout del repo nuovo non ha quel filtro e li estrae come blob (cifrati, o puntatori). Si leggono come li
+    estrae l'istanza, con `git cat-file --filters` lanciato su di lei: e' il suo `smudge` (con la chiave, se c'e'). Un file
+    che il filtro non estrae diventa una cartella chiusa: cio' che porta non si sa"""
+    # la configurazione effettiva dell'istanza, senza scegliere un file: cosi' git legge anche quella del worktree
+    # (`config.worktree`, gate, giro 1) e segue gli include, anche `includeIf gitdir:` della globale, che per il repo
+    # temporaneo non vale (sweep a blocco chiuso: un filtro in un file incluso non si vedeva). Un filtro che vale anche
+    # per il repo temporaneo si riestrae uguale
+    # Tutti, anche quelli che il repo temporaneo ha uguali (un filtro globale): il suo checkout li applica solo coi suoi
+    # attributi, e un file che solo `info/attributes` dell'istanza associa a quel filtro restava blob (gate, giro 14).
+    # Il prezzo, dichiarato: un filtro che vale anche per un clone si esegue due volte
+    r = esegui(["git", "-C", repo, "config", "-z", "--get-regexp", r"^filter\..*\.(smudge|process)$"],
+               _ambiente_domande())
+    nomi = {os.fsdecode(k).split("\n")[0][len("filter."):].rsplit(".", 1)[0]
+            for k in r.stdout.split(b"\0") if k} if r.returncode == 0 else set()
+    if not nomi:
+        return
+    file = [(sha, rel) for modo, sha, rel in voci if modo in (b"100644", b"100755")]
+    if not file:
+        return
+    # gli stessi attributi con cui `cat-file --filters` qui sotto estrae: quelli dell'albero ricevuto (`--attr-source`) piu'
+    # quelli locali dell'istanza (`info/attributes`, `core.attributesFile`). Chiesti al clone, la scelta e l'estrazione
+    # leggevano attributi diversi, e un file associato o tolto da `info/attributes` restava blob senza riga (gate, giro 3)
+    ingresso = b"".join(os.fsencode(rel) + b"\0" for _, rel in file)
+    try:
+        a = esegui(["git", "--attr-source=" + albero, "-C", repo, "check-attr", "-z", "--stdin", "filter"],
+                   dict(_ambiente_domande(), GIT_OBJECT_DIRECTORY=deposito), input=ingresso)
+    except GitFermo as e:
+        # come ogni altro `check-attr` che non risponde: una riga che conta, non un albero che non si costruisce (sweep)
+        note.append(("filtri", "%s: i file filtrati sono quelli del blob" % e))
+        return
+
+    def letti(r):
+        pezzi = r.stdout.split(b"\0")
+        return {os.fsdecode(pezzi[i]): os.fsdecode(pezzi[i + 2]) for i in range(0, len(pezzi) - 2, 3)}
+    if a.returncode == 0:
+        filtrati = letti(a)
+    else:
+        # un git senza `--attr-source` (prima della 2.41): si scelgono i file che associa a un filtro l'albero (chiesto al
+        # clone) O l'istanza coi suoi attributi locali (chiesta senza l'opzione), e `cat-file` qui sotto, che l'opzione la
+        # rifiuta, li rende «non si sa» uno per uno. Coi soli attributi dell'albero un filtro che solo `info/attributes`
+        # associa restava fuori (gate, giri 4 e 5)
+        try:
+            b = esegui(["git", "-C", clone, "check-attr", "-z", "--stdin", "filter"], _ambiente_clone(), input=ingresso)
+            c = esegui(["git", "-C", repo, "check-attr", "-z", "--stdin", "filter"], _ambiente_domande(), input=ingresso)
+        except GitFermo as e:
+            # come nel ramo principale (seconda sweep a blocco chiuso: qui usciva 2)
+            note.append(("filtri", "%s: i file filtrati sono quelli del blob" % e))
+            return
+        if b.returncode != 0 or c.returncode != 0:
+            x = b if b.returncode != 0 else c
+            note.append(("filtri", "git check-attr esce %d (%s): i file filtrati sono quelli del blob"
+                                   % (x.returncode, _prima(x.stderr))))
+            return
+        filtrati = letti(b)
+        filtrati.update({k: v for k, v in letti(c).items() if v in nomi})
+    # GIT_LFS_SKIP_SMUDGE: lo smudge di git-lfs scaricava dal remoto gli oggetti che qui mancano, e li scriveva nel .git
+    # dell'istanza (rilettura del blocco). Un file di git-lfs resta il suo puntatore, come in un checkout senza download
+    # e senza la configurazione che chi lancia passa nell'ambiente, che vale per il solo `git add -A`: un filtro
+    # sostituito li' estraeva altro da cio' che estrae l'istanza (gate, giro 2)
+    env = dict(_ambiente_domande(), GIT_OBJECT_DIRECTORY=deposito, GIT_OPTIONAL_LOCKS="0", GIT_LFS_SKIP_SMUDGE="1")
+    # un tempo complessivo, non solo per file: 500 file git-crypt con uno smudge fermo erano otto ore (sweep a blocco
+    # chiuso). Finito il tempo, i file che restano non si sa
+    scadenza = time.monotonic() + ATTESA
+    for sha, rel in file:
+        if filtrati.get(rel) not in nomi:
+            continue
+        p = os.path.join(clone, *rel.split("/"))
+        if time.monotonic() > scadenza:
+            _chiudi(p, "il filtro %s dell'istanza non ha finito in tempo, e non e' stato eseguito" % filtrati[rel])
+            continue
+        try:
+            # gli attributi dell'albero ricevuto, non quelli del disco dell'istanza, che con un lucchetto (l'albero e' HEAD)
+            # o un `.gitattributes` col bit possono non associare piu' il filtro (gate, giro 1). Un git senza
+            # `--attr-source` (prima della 2.41) esce con errore, e il file diventa «non si sa»
+            r = esegui(["git", "--attr-source=" + albero, "-C", repo, "cat-file", "--filters", "--path=" + rel, sha], env)
+        except GitFermo:
+            _chiudi(p, "il filtro %s dell'istanza non ha risposto in tempo" % filtrati[rel])
+            continue
+        if r.returncode != 0:
+            _chiudi(p, "il filtro %s dell'istanza non lo estrae" % filtrati[rel])
+            continue
+        m = os.lstat(p).st_mode
+        os.remove(p)
+        _scrivi(p, r.stdout)
+        os.chmod(p, stat.S_IMODE(m))
+
+
+def _strada(clone, istanza_reale, istanza_abs, base, testo):
+    """Dove arriva, pezzo per pezzo, un link dell'albero ricevuto che sta nella cartella `base` (dell'albero) e porta
+    `testo`, per un clone messo al posto dell'istanza. Torna (luogo, path, uscito): `luogo` e' "albero" (path
+    nell'albero ricevuto), "fuori" (path reale fuori dall'istanza) o "torna" (la strada esce dal repo e un link fuori dal
+    repo la riporta nell'istanza: dove arrivi su un clone non si sa); `uscito` dice se la strada e' passata fuori
+    dall'albero, cioe' se il clone, che sta altrove, la risolverebbe diversamente da solo.
+
+    Ogni link si segue col suo testo nell'albero ricevuto; fuori, col disco di questa macchina. Un percorso assoluto, o
+    uno che esce e rientra per nome, che porta nell'istanza arriva all'albero; uno verso un antenato dell'istanza resta
+    un antenato (la regola lessicale del prototipo sbagliava dove la strada esce passando per un altro link)."""
+    radici = {istanza_reale, istanza_abs}
+
+    def dentro(p):
+        return any(p == r or p.startswith(r + os.sep) for r in radici)
+
+    def nell_albero(p):
+        r = next(r for r in sorted(radici, key=len, reverse=True) if p == r or p.startswith(r + os.sep))
+        return clone + p[len(r):]
+
+    pezzi = [x for x in testo.split("/")]
+    cur = os.sep if testo.startswith("/") else base
+    uscito = per_link = False
+    salti = 0
+    while pezzi:
+        x = pezzi.pop(0)
+        if x in ("", "."):
+            continue
+        if x == "..":
+            if cur == clone:
+                # il genitore fisico, come lo risale il kernel: da un'istanza passata per un link a se stessa il genitore
+                # del path dato e' un altro (sweep a blocco chiuso)
+                cur, uscito = os.path.dirname(istanza_reale), True
+            elif cur != os.sep:
+                cur = os.path.dirname(cur)
+            continue
+        nxt = os.path.join(cur, x)
+        if not (nxt == clone or nxt.startswith(clone + os.sep)) and dentro(nxt):
+            if per_link:
+                return "torna", None, True
+            nxt = nell_albero(nxt)
+        if not (nxt == clone or nxt.startswith(clone + os.sep)):
+            # fuori dal repo, un pezzo dentro una cartella che non si attraversa puo' essere un link che torna
+            # nell'istanza: non si sa (la famiglia del giro 1 del gate, `os.walk` che taceva sugli errori)
+            try:
+                os.lstat(nxt)
+            except OSError as e:
+                if e.errno not in ASSENTE:
+                    return "torna", None, True
+        if os.path.islink(nxt):
+            salti += 1
+            if salti > MAX_LINK:
+                return ("albero" if nxt.startswith(clone + os.sep) else "fuori"), nxt, uscito
+            t = os.readlink(nxt)
+            fuori_albero = not nxt.startswith(clone + os.sep)
+            # un antenato dell'istanza che e' un link (una /home spostata) non porta FUORI nell'istanza: e' la sua strada
+            if fuori_albero and not (istanza_abs.startswith(nxt + os.sep) or istanza_reale.startswith(nxt + os.sep)):
+                per_link = True
+            pezzi = [p for p in t.split("/")] + pezzi
+            cur = os.sep if t.startswith("/") else os.path.dirname(nxt)
+            if t.startswith("/"):
+                uscito = True
+            continue
+        if pezzi and not os.path.isdir(nxt):
+            # un pezzo che non c'e', o non e' una cartella, seguito da altri pezzi: la strada e' rotta, come per il kernel.
+            # Applicare il `..` dopo alla lettera faceva arrivare un link rotto (seconda review a blocco chiuso)
+            return "rotto", None, uscito or not (nxt == clone or nxt.startswith(clone + os.sep))
+        cur = nxt
+        if not (cur == clone or cur.startswith(clone + os.sep)):
+            uscito = True
+    if cur == clone or cur.startswith(clone + os.sep):
+        return "albero", cur, uscito
+    if per_link and any(cur == os.sep or r.startswith(cur + os.sep) for r in (istanza_abs, istanza_reale)):
+        # un antenato raggiunto per un link fuori dal repo: da li' si scende nell'istanza, e non si sa (seconda sweep)
+        return "torna", None, True
+    for r in (istanza_abs, istanza_reale):
+        if cur == os.sep or r.startswith(cur + os.sep):
+            # un antenato dell'istanza: l'antenato corrispondente dell'albero, cosi' resta un antenato (contiene l'albero,
+            # non il disco dell'istanza)
+            su = len(os.path.relpath(r, cur).split(os.sep))
+            dest = clone
+            for _ in range(su):
+                dest = os.path.dirname(dest)
+            return "albero", dest, True
+    if _torna_dentro(cur, radici):
+        return "torna", None, True
+    return "fuori", cur, uscito
+
+
+def _torna_dentro(dest, radici):
+    """True se dalla cartella `dest`, fuori dall'istanza, un link porta dentro l'istanza (`fuori/back -> <istanza>/...`):
+    i controlli di contenuto che seguono la strada ci arriverebbero, e leggerebbero il disco dell'istanza e non l'albero
+    ricevuto. Si seguono anche i link a cartelle, una volta per cartella reale"""
+    if not os.path.isdir(dest):
+        return False
+
+    def porta_dentro(r):
+        # dentro l'istanza, o un suo antenato, da cui si scende nell'istanza (rilettura del blocco: `up -> <antenato>`
+        # fuori dal repo restava muto, e chi seguiva il link leggeva il disco dell'istanza)
+        return any(r == x or r.startswith(x + os.sep) or x.startswith(r.rstrip(os.sep) + os.sep) for x in radici)
+
+    # voce per voce con `os.scandir`, e il tetto dentro il ciclo: `os.walk` elenca una cartella intera prima di
+    # restituirla, e una cartella sola enorme fermava lo strumento prima del tetto (gate, giro 6). Una cartella che si
+    # attraversa e non si elenca puo' contenere il link che riporta nell'istanza: non si sa (gate, giro 1)
+    viste, voci, pila = set(), 0, [dest]
+    while pila:
+        base = pila.pop()
+        reale = os.path.realpath(base)
+        if reale in viste:
+            continue
+        viste.add(reale)
+        try:
+            with os.scandir(base) as voci_di_base:
+                for v in voci_di_base:
+                    voci += 1
+                    if voci > VOCI_FUORI:
+                        # una cartella fuori troppo grande per guardarla tutta (un link a /proc/self faceva camminare il
+                        # filesystem intero, senza timeout): non si sa, come per un ritorno
+                        return True
+                    if v.is_symlink():
+                        if porta_dentro(os.path.realpath(v.path)):
+                            return True
+                        if v.is_dir():
+                            pila.append(v.path)
+                    elif v.is_dir(follow_symlinks=False):
+                        pila.append(v.path)
+        except OSError:
+            return True
+    return False
+
+
+def _riradica_i_link(istanza_reale, istanza_abs, clone, voci, tmp):
+    """Riscrive i link dell'albero ricevuto la cui strada passa fuori dall'albero, perche' arrivino dove arriverebbero da
+    un clone al posto dell'istanza: e' la sola cosa che git non decide. Uno la cui strada, fuori, torna nell'istanza per
+    un link fuori dal repo porta a una cartella chiusa: li' non si sa"""
+    incerte = 0
+    # prima tutte le strade, sui testi dell'albero, e poi le riscritture: riscrivere mentre si scorre faceva dipendere la
+    # strada di un link da quelli gia' riscritti, cioe' dall'ordine dei nomi (sweep a blocco chiuso)
+    strade = []
+    for modo, _, rel in voci:
+        if modo != b"120000":
+            continue
+        p = os.path.join(clone, *rel.split("/"))
+        if os.path.islink(p):
+            strade.append((rel, p) + _strada(clone, istanza_reale, istanza_abs, os.path.dirname(p), os.readlink(p)))
+    rotti = 0
+    for rel, p, luogo, dest, uscito in strade:
+        if not uscito:
+            continue
+        if luogo == "rotto":
+            # resta rotto anche dall'albero temporaneo: un path che non c'e'
+            rotti += 1
+            dest = os.path.join(tmp, "rotto", str(rotti))
+        if luogo == "torna":
+            incerte += 1
+            dest = os.path.join(tmp, "non-si-sa", str(incerte))
+            _chiudi(dest, "il link %s: la sua strada esce dal repo, e fuori passa per un link che la riporta nell'istanza o"
+                          " per una cartella che non si legge, e dove arrivi su un clone non si sa" % una_riga(rel))
+        os.remove(p)
+        os.symlink(dest, p)
+
+
+def _esci(segno, _):
+    # un segnale che chiude il terminale o la sessione (SIGHUP quando cade ssh, #928) come un'eccezione: il gruppo del
+    # git in corso si uccide. La destinazione di `--albero-ricevuto` resta a meta': e' di chi l'ha chiesta
+    sys.exit(128 + segno)
+
+
+def albero_per_i_banchi(dest, repo):
+    """`--albero-ricevuto <dest> <istanza>`: costruisce in `dest` (che non deve esistere) l'albero che un clone
+    dell'istanza riceve, e stampa dove. Per i banchi e la suite: i controlli di oggi non lo usano ancora (ADR 0016, passo
+    2). Esce 0 se l'albero c'e' tutto, 3 se c'e' con una Nota che conta (il commit non parte, git non risponde: l'albero e'
+    quello che un clone riceverebbe lo stesso) o con una parte che non si sa (le righe `albero (non si sa)`), 2 se un
+    albero non c'e' o gli argomenti non vanno, 128 piu' il numero del segnale se un segnale lo ferma (130 per Ctrl-C)."""
+    for s in ("SIGTERM", "SIGHUP", "SIGQUIT"):
+        if hasattr(signal, s):
+            signal.signal(getattr(signal, s), _esci)
+    # e Ctrl-C anche quando chi lancia lo ha ignorato (un job in background lo eredita ignorato): senza, il segnale non
+    # faceva niente e git restava fermo fino al timeout (rigiro del gate, giro 12; misurato nella suite in parallelo)
+    signal.signal(signal.SIGINT, signal.default_int_handler)
+    # un argomento rifiutato esce 2, come il docstring dice per un errore d'uso: con `sys.exit(<messaggio>)` usciva 1,
+    # che nell'uso normale vuol dire «divergenze» (sweep a blocco chiuso)
+    if ATTESA is None:
+        print("template-check: TEMPLATE_CHECK_TIMEOUT non e' un numero di secondi finito e positivo", file=sys.stderr)
+        sys.exit(2)
+    dest = os.path.abspath(dest)
+    if os.path.lexists(dest):
+        print("template-check: la destinazione esiste: %s" % una_riga(dest), file=sys.stderr)
+        sys.exit(2)
+    # dentro l'istanza i file di lavoro (la copia dell'indice, il deposito) li prenderebbe `git add -A`, e finirebbero
+    # nell'albero che nessun clone riceve (rilettura del blocco)
+    reale, d = os.path.realpath(repo), os.path.realpath(os.path.dirname(dest))
+    if d == reale or d.startswith(reale + os.sep):
+        print("template-check: la destinazione sta dentro l'istanza, e git add -A la prenderebbe: %s" % una_riga(dest), file=sys.stderr)
+        sys.exit(2)
+    try:
+        os.makedirs(dest)
+    except OSError as e:
+        print("template-check: la destinazione non si crea (%s)" % perche_non_si_legge(e), file=sys.stderr)
+        sys.exit(2)
+    try:
+        clone, note = albero_ricevuto(os.path.abspath(repo), dest)
+    except (NonSiSa, GitFermo) as e:
+        print("albero: non si costruisce (%s)" % e)
+        sys.exit(2)
+    except OSError as e:
+        # una scrittura o una lettura nella destinazione che il sistema rifiuta (un path troppo lungo, il disco pieno):
+        # dava una traceback (gate, giro 8)
+        print("albero: non si costruisce (%s)" % perche_non_si_legge(e))
+        sys.exit(2)
+    except KeyboardInterrupt:
+        sys.exit(130)
+    for specie, testo in note:
+        print("albero (%s): %s" % (specie, testo))
+    # le cartelle che non si sa che cosa contengano, chiuse (`chmod 0`): chi usa l'albero le deve dire «non si sa»
+    for d, causa in sorted(INCERTE.items()):
+        print("albero (non si sa): %s: %s" % (una_riga(os.path.relpath(d, os.path.realpath(clone)).replace(os.sep, "/")),
+                                              causa or "git add -A non la apre"))
+    print("albero: %s" % una_riga(clone))
+    # una parte che non si sa conta come una Nota: chi legge solo l'uscita non deve leggere 0 (gate, giro 9)
+    sys.exit(3 if INCERTE or any(specie != "avviso" for specie, _ in note) else 0)
+
+
 def main():
     # Stessa ragione di refs-audit (#153): con `-z` il nome arriva grezzo, `os.fsdecode` lo
     # consegna come surrogato se non e' UTF-8, e su uno stdout strict il `print` del
     # PLACEHOLDER? morirebbe sul file appena letto. Si stampa escapato invece di cadere.
     sys.stdout.reconfigure(errors="backslashreplace")
     args = [a for a in sys.argv[1:]]
+    if args[:1] == ["--albero-ricevuto"]:
+        if len(args) != 3:
+            # 2, come un argomento rifiutato: `sys.exit(__doc__)` uscirebbe 1, che vuol dire «divergenze» (gate, giro 13)
+            print(__doc__, file=sys.stderr)
+            sys.exit(2)
+        albero_per_i_banchi(args[1], args[2])
     tpl_name = None
     if "--template" in args:
         i = args.index("--template")
