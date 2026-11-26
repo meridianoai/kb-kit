@@ -14,6 +14,56 @@ come si verifica di essere arrivati.
 **Questo file parte dal primo rilascio di questo repository**, e non è una perdita: quello che è
 successo prima è già dentro i file che hai in mano. Le versioni sono quelle di `.kb-kit-source`,
 non le date di lavorazione del kit.
+## 2026-11-26 (centonovantatreesimo giro: il gate lanciato da un worktree, senza `--branch` e con `--merge`)
+### Il gate da un worktree: senza `--branch` si ferma invece di rivedere un altro branch, e `--merge` non esce più a metà
+
+**ISTANZE**: cambiano l'output e le uscite di `scripts/review-gate`, un blocco normativo in
+`.claude/rules/review-gate.md` e uno nella skill `org-block`.
+
+- **Senza `--branch`**, se il working tree in review (la cartella corrente, o il repo che passi come argomento) ha
+  commit che non stanno né in `main` (locale o di `origin`) né nei branch `u/**` e `agent/**` avanti che il gate
+  trova, il gate esce **2**. Vale per il branch `worktree-<nome>` che Claude Code apre in `.claude/worktrees/`, per
+  un branch dal nome qualunque e per un HEAD staccato con commit suoi. La riga è
+  `review-gate: sei sul branch <nome>, con <n> commit fuori da main e dai branch u/** e agent/** avanti:`, col
+  comando `review-gate --branch <nome>`; da un HEAD staccato è `review-gate: sei su HEAD staccato, …`, e il rimedio
+  è mettere quei commit su un branch con `git switch -c <nome>`. Prima il gate rivedeva un altro branch e usciva 0,
+  o rispondeva `nessun branch u/**|agent/** avanti a main` con uscita 4, quella di un repo senza lavoro: un `PASS`
+  letto da lì non riguardava il tuo lavoro. Un working tree senza commit suoi si comporta come prima, salvo due casi in cui adesso esce 2 dove prima
+  rispondeva 4: il lock di un altro gate, che il gate legge prima di scegliere il branch e nomina, e un `main` che
+  non risolve, per cui stampa `non so dire se HEAD ha commit…` e chiede di dichiarare il branch principale con
+  `MAIN_BRANCH`. Il gate
+  guarda il working tree in review, non la cartella da cui lo lanci: da un worktree, il clone passato come
+  argomento senza `--branch` fa guardare il clone.
+- **Con `--merge`**, se il diff è uno che il gate mergerebbe da sé e `main` è aperto in un altro worktree, il gate
+  esce **2 prima della review**: il merge lo fa nel working tree in review, e git rifiuta di aprirci `main`. Il
+  rimedio stampato è lanciarlo sul worktree che ha `main` aperto; se `git worktree list` lo segna «prunable», la
+  sua cartella non c'è più e `git worktree prune` lo toglie. Prima la review girava e il gate usciva 128 senza riga
+  d'esito, col worktree su HEAD staccato: un commit fatto lì dopo non stava su nessun branch. Un worktree fermo a
+  metà di un rebase o di un bisect su `main` il controllo non lo vede: lì il rifiuto arriva dopo la review, come
+  nel punto qui sotto.
+- **Se il merge fallisce dopo un `PASS`**, il gate esce **2** con una riga che comincia per
+  `review-gate: verdetto PASS`. Uno switch rifiutato (`main` aperto altrove nel frattempo) o un merge in conflitto
+  danno `== ESITO: MERGE NON FATTO (review PASS): …`: il merge non c'è, il gate lo annulla e rimette il working
+  tree sul branch di partenza, e se una delle due cose non riesce lo dice; se a non riuscire è stato lo switch, i
+  commit comparsi durante la review li salva prima su `gate-rescue-*`. Un push uscito con errore dà
+  `== ESITO: MERGE INCERTO (review PASS): …`: il merge c'è in locale, il working tree resta su `main`, e il gate non
+  dice se sul remote sia arrivato. Se non è arrivato, prima di rilanciare si riporta `main` dov'era col comando che
+  il gate stampa, o il giro dopo calcolerebbe il diff contro un `main` che contiene già il branch. Tolta la causa,
+  il gate si rilancia; un merge in conflitto, o `main` sul remote andato avanti, chiedono prima di portare `main`
+  aggiornato nel branch, perché quel contenuto nessuno l'ha rivisto insieme al branch. Prima usciva 128 sullo
+  switch, e 1, cioè come un `FAIL` di review, sul merge in conflitto e sul push respinto; e un merge in conflitto
+  lasciava il clone a metà merge.
+- **`.claude/rules/review-gate.md`**, sezione «Quando il gate ha finito»: un paragrafo nuovo dice che da un worktree
+  `--branch` si dà sempre, e che `--merge` da un worktree si ferma quando `main` è aperto nel clone e il diff è uno
+  che il gate mergerebbe da sé; la forma già scritta lì, il gate lanciato sul clone nell'umbrella, serve anche a
+  questo. **Skill `org-block`**, passo sul verdetto: una voce nuova per l'uscita 2 con una riga
+  `review-gate: verdetto PASS`, che vuol dire verdetto dato e merge non fatto, o fatto in locale e incerto sul
+  remote. `template-check` segnala i due blocchi finché la copia non li
+  riprende. **Verifica**: se un tuo script lancia il gate e legge l'uscita, un `2` adesso può arrivare dopo un
+  `PASS`: con `MERGE NON FATTO` il merge non c'è, con `MERGE INCERTO` c'è in locale e va guardato sul remote. Il filtro dell'output che la skill di blocco prescrive pesca la prima
+  riga di ciascun messaggio nuovo, perché comincia per `review-gate: `; il rimedio sta nelle righe sotto, che si
+  leggono per intero, come la skill dice di fare sull'uscita 2.
+
 ## 2026-11-26 (centonovantunesimo giro: il settings locale nel `.gitignore`, e il gate che da un worktree non trova la politica)
 ### Il settings locale e i worktree di Claude Code sono nel `.gitignore`, e il gate da un worktree
 

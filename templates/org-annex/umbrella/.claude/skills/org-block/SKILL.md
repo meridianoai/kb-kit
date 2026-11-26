@@ -183,8 +183,18 @@ grep -e '\[FAIL\]' -e '\[WARN\]' -e '\[UPSTREAM\]' -e 'VERDICT' -e 'COPERTURA' -
   guardati». Se ti serve la copertura piena, rilancia.
 - Uscita 2, senza `VERDICT:` → il gate non ha giudicato: si legge il messaggio, che nomina la
   causa.
+- Uscita 2 con una riga `review-gate: verdetto PASS`, solo con `--merge` → il verdetto c'è e il
+  merge no (`MERGE NON FATTO`), o c'è in locale e non si sa se sul remote (`MERGE INCERTO`, push
+  uscito con errore): il filtro qui sopra ne mostra solo la prima riga, e il messaggio per intero,
+  che si legge nell'output, dice quale passo non è riuscito, dove è rimasto il working tree e il
+  comando da eseguire. Con `MERGE INCERTO`, se il merge sul remote non c'è, prima si riporta `main` dov'era
+  col comando che il gate stampa, e se `main` sul remote è andato avanti lo si aggiorna dal remote
+  prima di portarlo nel branch. Tolta la causa, il gate si rilancia; se toglierla cambia il
+  contenuto (un merge in conflitto, `main` sul remote andato avanti), prima si porta `main`
+  aggiornato nel branch, perché quel contenuto nessuno l'ha rivisto insieme al branch.
 - Uscita 4, senza `VERDICT:` → non c'era niente da riesaminare: nessun branch avanti a `main`,
-  oppure diff vuoto. Capita lanciandolo prima di committare o dal branch sbagliato. Un
+  oppure diff vuoto. Capita lanciandolo prima di committare o da `main`; da un branch con commit
+  suoi fuori da `u/**` e `agent/**` il gate esce invece 2 e chiede `--branch`. Un
   controllo che legge l'exit code deve distinguerla da un `PASS`: non è un giudizio.
 <!-- /kit:normativo -->
 

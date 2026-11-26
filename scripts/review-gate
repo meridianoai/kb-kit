@@ -10,10 +10,14 @@
 # script non verifica (vedi il ramo `codex` piu' sotto). E copre i COMANDI: gli strumenti nativi
 # della CLI, ricerca web compresa, restano fuori (#358).
 # Stadio C (--merge): se tutto tier-auto, livello 1 e VERDICT PASS, merge --no-ff in main + push
-# (con REVIEW_GATE_OK=1 per superare il guard pre-push di main).
+# (con REVIEW_GATE_OK=1 per superare il guard pre-push di main). Il merge si fa nel working tree
+# in review, quindi main non dev'essere aperto in un altro worktree: lo si controlla prima della
+# review (#917).
 #
 # Uso: review-gate [--merge] [--branch <nome>] [<repo-path>]
-# Exit: 0 PASS (mergiato se --merge), 1 FAIL review, 2 uso/ambiente,
+# Exit: 0 PASS (mergiato se --merge), 1 FAIL review, 2 uso/ambiente (anche dopo un PASS, con
+#       --merge, se il merge non riesce: riga d'esito MERGE NON FATTO, o MERGE INCERTO se il
+#       merge e' fatto in locale e il push e' uscito con errore),
 #       3 richiede merge umano (file tier-human nel diff, o livello 2-3 dalla politica del
 #       gate letta da triage.json, #571), 4 niente da riesaminare.
 set -euo pipefail
@@ -300,6 +304,40 @@ fi
 
 git fetch -q origin 2>/dev/null || true
 
+# Il controllo del lock sta PRIMA della scelta del branch, e non dopo l'intestazione: un gate in
+# corso, o ucciso, tiene il working tree su HEAD staccato sul branch che rivede, e la scelta del
+# branch letta da li' rispondeva con una causa sbagliata - «nessun branch avanti» (uscita 4), o i
+# commit di quel branch presi per lavoro nascosto (rilievo della rilettura indipendente). Il
+# lock non dipende dal branch, quindi qui vale per ogni caso.
+# Il gate lavora in-place (vedi il commento allo stadio B): finche' gira, il repo e' su
+# HEAD staccato. Chi committa in quella finestra scrive su un HEAD che nessuno seguira'.
+# Il lock e' anche il segnale che legge hooks/gate-lock-precheck.sh per rifiutare quei
+# commit: percio' non si assume `.git/`, si chiede a git dov'e' davvero, come fa l'hook.
+LOCK="$(git rev-parse --absolute-git-dir)/review-gate.lock"
+if [[ -e "$LOCK" ]]; then
+  read -r _pid _host _when < "$LOCK" 2>/dev/null || true
+  # Il rimedio e' un comando da incollare, e la risoluzione del path la fa git quando il
+  # comando gira, non il gate quando stampa: cosi' vale da qualunque directory del repo e
+  # dai worktree collegati, e non porta a schermo utente e disposizione del filesystem di
+  # chi esegue, che e' la famiglia della #18. E' la stessa riga che stampa
+  # hooks/gate-lock-precheck.sh, che legge questo stesso lock: chi vede i due messaggi
+  # vede lo stesso rimedio. Apici singoli, cioe' letterale.
+  # "Da dentro il repo" e' l'unica differenza dall'hook, e non e' cortesia: il gate accetta
+  # <repo> come argomento, quindi chi legge puo' non essere dentro il repo di cui si parla,
+  # mentre un hook gira sempre dalla root del working tree su cui sta committando. (#40)
+  rimedio='rm "$(git rev-parse --git-path review-gate.lock)"'
+  echo "review-gate: c'e' il lock di un altro gate su questo repo, dal ${_when:-?}." >&2
+  if [[ -n "${_pid:-}" && -z "${_pid//[0-9]/}" && "${_host:-}" == "$(hostname)" ]] \
+     && ! kill -0 "$_pid" 2>/dev/null; then
+    echo "  Il processo $_pid non esiste piu': lock abbandonato. Controlla con git status" >&2
+    echo "  di non essere su HEAD staccato, poi rimuovilo da dentro il repo e rilancia:" >&2
+  else
+    echo "  Se sai che non e' vero (kill, reboot), rimuovilo da dentro il repo e rilancia:" >&2
+  fi
+  echo "    $rimedio" >&2
+  exit 2
+fi
+
 # --- individua il branch in review ---
 if [[ -z "$BRANCH" ]]; then
   # niente mapfile: non esiste su bash 3.2 (macOS di serie)
@@ -313,13 +351,66 @@ if [[ -z "$BRANCH" ]]; then
     { git for-each-ref --format='%(refname:short)' 'refs/heads/u/**' 'refs/heads/agent/**';
       git for-each-ref --format='%(refname:short)' 'refs/remotes/origin/u/**' 'refs/remotes/origin/agent/**' | sed 's|^origin/||'; } \
     | sort -u)
-  ahead=()
+  ahead=(); ahead_neg=()
   for b in "${cands[@]:-}"; do
     [[ -z "$b" ]] && continue
     ref="refs/heads/$b"; git show-ref -q --verify "$ref" || ref="refs/remotes/origin/$b"
     n=$(git rev-list --count "$MAIN".."$ref" 2>/dev/null || echo 0)
-    [[ "$n" -gt 0 ]] && ahead+=("$b")
+    [[ "$n" -gt 0 ]] && { ahead+=("$b"); ahead_neg+=("^$ref"); }
   done
+  # Il lavoro del working tree in review (la cartella corrente, o il `<repo>` dato), se la
+  # ricerca qui sopra lo lascia fuori (#918). La ricerca guarda i soli nomi `u/**` e `agent/**`, e i worktree condividono i
+  # branch del clone: lanciato da un worktree di Claude Code (`.claude/worktrees/<nome>`, su un
+  # branch `worktree-<nome>`) il gate sceglieva il branch di un ALTRO worktree, lo rivedeva e
+  # usciva 0, mentre il lavoro del worktree da cui era partito non lo guardava nessuno; e senza
+  # nessun `u/**` avanti rispondeva «nessun branch avanti», cioe' l'uscita 4 di un repo senza
+  # lavoro. Il difetto non e' dei worktree: un clone su un branch dal nome qualunque fa lo
+  # stesso, e lo fa un HEAD staccato con commit suoi.
+  # Il predicato e' quindi sui COMMIT e non sul nome: quelli raggiungibili da HEAD che non
+  # stanno ne' in main (locale o di origin) ne' nei branch che la ricerca ha trovato. Zero vuol dire che quello che
+  # c'e' qui lo rivede il branch scelto (o non c'e' niente: HEAD su main, un worktree appena
+  # aperto), e la ricerca resta quella di prima. Un HEAD che sta su uno dei candidati da' zero
+  # per costruzione: se e' l'unico e' lui che si rivede, se non lo e' il gate chiede gia'
+  # `--branch` qui sotto.
+  # Il gate si ferma e non sceglie lui il branch corrente: rivederlo d'ufficio cambierebbe
+  # quale branch si rivede proprio dove oggi la scelta e' univoca, e con `--merge` porterebbe in
+  # main da se' un branch fuori dalla convenzione dei nomi che nessuno ha nominato.
+  # Il conteggio decide sull'esito del comando e non sul suo output: un `|| echo 0` qui direbbe
+  # «niente di nascosto» proprio quando la domanda non ha avuto risposta.
+  # Anche `origin/$MAIN` si toglie, quando c'e': con il `main` locale indietro, un worktree aperto
+  # su `origin/main` senza commit suoi risultava avere «lavoro» - i commit che il `main` locale
+  # non ha ancora preso - e il gate lo rifiutava. Rilievo della rilettura indipendente, riprodotto.
+  cur=$(git symbolic-ref --quiet --short HEAD || true)
+  neg_main=("^$MAIN")
+  git show-ref -q --verify "refs/remotes/origin/$MAIN" && neg_main+=("^refs/remotes/origin/$MAIN")
+  # Un HEAD senza commit (un repo appena creato) non nasconde niente: zero, e risponde l'uscita 4
+  # di sempre. Il «non so dire» resta per un HEAD che ha commit e un `$MAIN` che non risolve.
+  n_qui=0
+  ! git rev-parse -q --verify HEAD >/dev/null || \
+  n_qui=$(git rev-list --count HEAD "${neg_main[@]}" ${ahead_neg[@]+"${ahead_neg[@]}"} 2>/dev/null) || {
+    echo "review-gate: non so dire se HEAD ha commit che il gate non rivedrebbe (git rev-list non risponde: $MAIN risolve?)." >&2
+    echo "  Se il branch principale di questo repo non si chiama $MAIN, dichiaralo:  MAIN_BRANCH=<nome> review-gate ..." >&2
+    exit 2; }
+  if [[ "$n_qui" -gt 0 ]]; then
+    if [[ -n "$cur" ]]; then
+      echo "review-gate: sei sul branch $cur, con $n_qui commit fuori da $MAIN e dai branch u/** e agent/** avanti:" >&2
+    else
+      echo "review-gate: sei su HEAD staccato, con $n_qui commit fuori da $MAIN e dai branch u/** e agent/** avanti:" >&2
+    fi
+    if [[ ${#ahead[@]} -eq 0 ]]; then
+      echo "  senza --branch cerca solo i branch u/** e agent/**, e nessuno di quelli e' avanti a $MAIN." >&2
+    else
+      echo "  senza --branch cerca solo i branch u/** e agent/**, e avanti a $MAIN trova: ${ahead[*]}" >&2
+    fi
+    if [[ -n "$cur" ]]; then
+      # `%q` e non il nome nudo: un rimedio si incolla, e un nome di branch con `;` o un backtick
+      # incollato cosi' com'e' eseguirebbe un altro comando (passata avversariale a blocco chiuso).
+      printf "  Di' quale rivedere:  review-gate --branch %q\n" "$cur" >&2
+    else
+      echo "  Il gate rivede un branch: metti questi commit su uno (git switch -c <nome>) e passalo con --branch." >&2
+    fi
+    exit 2
+  fi
   if [[ ${#ahead[@]} -eq 0 ]]; then echo "review-gate: nessun branch u/**|agent/** avanti a $MAIN"; exit 4; fi
   if [[ ${#ahead[@]} -gt 1 ]]; then echo "review-gate: più branch candidati (${ahead[*]}): specifica --branch" >&2; exit 2; fi
   BRANCH="${ahead[0]}"
@@ -361,34 +452,6 @@ fi
 
 echo "== review-gate: $(basename "$top") · branch $BRANCH =="
 
-# Il gate lavora in-place (vedi il commento allo stadio B): finche' gira, il repo e' su
-# HEAD staccato. Chi committa in quella finestra scrive su un HEAD che nessuno seguira'.
-# Il lock e' anche il segnale che legge hooks/gate-lock-precheck.sh per rifiutare quei
-# commit: percio' non si assume `.git/`, si chiede a git dov'e' davvero, come fa l'hook.
-LOCK="$(git rev-parse --absolute-git-dir)/review-gate.lock"
-if [[ -e "$LOCK" ]]; then
-  read -r _pid _host _when < "$LOCK" 2>/dev/null || true
-  # Il rimedio e' un comando da incollare, e la risoluzione del path la fa git quando il
-  # comando gira, non il gate quando stampa: cosi' vale da qualunque directory del repo e
-  # dai worktree collegati, e non porta a schermo utente e disposizione del filesystem di
-  # chi esegue, che e' la famiglia della #18. E' la stessa riga che stampa
-  # hooks/gate-lock-precheck.sh, che legge questo stesso lock: chi vede i due messaggi
-  # vede lo stesso rimedio. Apici singoli, cioe' letterale.
-  # "Da dentro il repo" e' l'unica differenza dall'hook, e non e' cortesia: il gate accetta
-  # <repo> come argomento, quindi chi legge puo' non essere dentro il repo di cui si parla,
-  # mentre un hook gira sempre dalla root del working tree su cui sta committando. (#40)
-  rimedio='rm "$(git rev-parse --git-path review-gate.lock)"'
-  echo "review-gate: c'e' il lock di un altro gate su questo repo, dal ${_when:-?}." >&2
-  if [[ -n "${_pid:-}" && -z "${_pid//[0-9]/}" && "${_host:-}" == "$(hostname)" ]] \
-     && ! kill -0 "$_pid" 2>/dev/null; then
-    echo "  Il processo $_pid non esiste piu': lock abbandonato. Controlla con git status" >&2
-    echo "  di non essere su HEAD staccato, poi rimuovilo da dentro il repo e rilancia:" >&2
-  else
-    echo "  Se sai che non e' vero (kill, reboot), rimuovilo da dentro il repo e rilancia:" >&2
-  fi
-  echo "    $rimedio" >&2
-  exit 2
-fi
 
 # --- la politica: tre livelli per classe di file, letta da triage.json (#571) ---
 # Il livello dice QUANTO costa arrivare al merge (la persona resta se un file e' tier human,
@@ -1209,6 +1272,47 @@ if [[ ${#auto[@]} -eq 0 && ${#human[@]} -eq 0 ]]; then echo "review-gate: diff v
 # (niente worktree linkati: git-crypt non trova la chiave nel GIT_DIR separato e lo
 # smudge fallisce; la review in-place da' al reviewer le fonti decrittate)
 [[ -z "$(git status --porcelain)" ]] || { echo "review-gate: working tree sporco, annullo" >&2; exit 2; }
+
+# --- con --merge, main dev'essere libero di aprirsi QUI (#917) ---
+# Lo stadio C fa `git switch "$MAIN"` nel working tree da cui il gate e' partito, e git rifiuta
+# di aprire un branch che un altro worktree tiene gia' aperto: lanciato da un worktree
+# collegato con `main` aperto nel clone principale, cioe' il caso normale, il gate usciva 128
+# DOPO la review, senza riga d'esito e col worktree su HEAD staccato. Si domanda prima della
+# review, e solo quando il merge ci sarebbe davvero: un diff che finisce in uscita 3 (tier
+# human, o livello 2-3) non arriva allo switch, e rifiutarlo qui costerebbe la review a chi non
+# perde niente. Sta dopo il controllo del working tree sporco, che ferma qualunque giro lanciato
+# da qui, con o senza --merge: prima la causa che vale sempre, poi quella che vale solo per il
+# merge (rilievo della rilettura indipendente).
+# Il merge non si fa nell'altro worktree al posto suo: il gate non scrive in un working tree su
+# cui non e' stato lanciato. Lanciato li', come dice il rimedio, ne controlla anche che sia
+# pulito, e chi lo lancia sa se ci sta lavorando qualcuno.
+# Quello che il conteggio NON vede: un worktree fermo a meta' di un rebase o di un bisect su
+# `main`, che `git worktree list` mostra staccato mentre git rifiuta lo stesso lo switch. Li' la
+# review si fa, e il rifiuto lo prende il ramo dello switch allo stadio C: uscita 2, merge non
+# fatto, working tree rimesso dov'era (rilievo della rilettura indipendente).
+# Si contano le voci, non si confrontano path: un path letto da `git worktree list` e uno letto
+# da `--show-toplevel` possono differire per un symlink mentre il working tree e' lo stesso. Un
+# branch sta in un working tree solo, quindi se `main` e' aperto QUI la voce e' la nostra e si
+# toglie. Conta anche un worktree la cui cartella non c'e' piu' («prunable»): misurato, git
+# rifiuta lo switch anche per quello.
+if [[ "$MERGE" -eq 1 && ${#human[@]} -eq 0 && $livello_diff -lt 2 ]]; then
+  _wl=$(git worktree list --porcelain 2>/dev/null) || {
+    echo "review-gate: con --merge, non so dire se $MAIN e' aperto in un altro worktree (git worktree list non risponde): mi fermo prima della review." >&2
+    exit 2; }
+  _main_altrove=0
+  while IFS= read -r _l; do [[ "$_l" == "branch refs/heads/$MAIN" ]] && _main_altrove=$((_main_altrove + 1)); done <<<"$_wl"
+  [[ "$(git symbolic-ref --quiet --short HEAD || true)" == "$MAIN" ]] && _main_altrove=$((_main_altrove - 1))
+  if [[ "$_main_altrove" -gt 0 ]]; then
+    echo "review-gate: con --merge il gate apre $MAIN in questo working tree, e $MAIN e' gia' aperto in un altro worktree:" >&2
+    echo "  git rifiuterebbe lo switch a review finita. Mi fermo prima della review." >&2
+    echo "  Lancialo sul worktree che ha $MAIN aperto (quale, lo dice: git worktree list):" >&2
+    printf '    review-gate --branch %q --merge <quel worktree>\n' "$BRANCH" >&2
+    echo "  oppure senza --merge, e il merge lo fai tu. Se git worktree list lo segna «prunable», la sua" >&2
+    echo "  cartella non c'e' piu': git worktree prune lo toglie, e poi rilanci." >&2
+    exit 2
+  fi
+fi
+
 orig_ref=$(git symbolic-ref --quiet --short HEAD || git rev-parse HEAD)
 # "<pid> <host> <data ora>": il pid e l'host servono a chi legge il lock per sapere se il
 # gate e' ancora vivo. Una soglia sul tempo non lo direbbe: una review lunga verrebbe
@@ -2498,9 +2602,73 @@ if [[ "$MERGE" -eq 1 ]]; then
   # bloccherebbe se stesso. (Un merge automatico non passa da pre-commit ma da
   # pre-merge-commit; questo ordine tiene anche se un domani si aggiunge quello.)
   rm -f "${PF:-}" "$LOCK" 2>/dev/null || true
-  git switch -q "$MAIN"
-  git merge --no-ff "$REF" -m "merge ${BRANCH}: review-gate PASS ($(date +%F))"
-  REVIEW_GATE_OK=1 git push -q
+  # Rilasciato, il lock non e' piu' nostro: un altro gate puo' prenderlo da qui in avanti, e il
+  # `restore` che il ramo dello switch fallito chiama piu' sotto lo cancellerebbe di nuovo,
+  # spegnendo il controllo sui commit di quell'altro gate (rilievo del gate, giro 5).
+  LOCK=""
+  # I tre passi del merge possono fallire tutti e tre, e sotto `set -e` uscivano con il codice
+  # di git: 128 da uno switch rifiutato, 1 da un merge in conflitto o da un push respinto, cioe'
+  # un'uscita che non e' fra quelle documentate o, peggio, la 1 di un FAIL di review dopo un
+  # PASS. E col trap gia' tolto, il working tree restava su HEAD staccato (#917). Ognuno ha qui
+  # il suo ramo, con uscita 2 e la riga d'esito: il verdetto c'e' stato, il merge no o non si sa. La riga
+  # d'esito NON comincia per `PASS`: chi la pesca con un grep su `ESITO: PASS` la leggerebbe come
+  # un merge fatto. E ognuno stampa anche una riga che comincia per `review-gate: `: e' una delle
+  # forme che il filtro dell'output prescritto alle istanze pesca, mentre `== ESITO` non lo e', e
+  # senza quella riga dal filtro uscirebbe solo `VERDICT: PASS`.
+  # Dove il merge non e' avvenuto (switch o merge falliti) il working tree torna al ref di
+  # partenza; dove e' avvenuto e il push e' uscito con errore resta su `$MAIN` col merge, come
+  # dopo un merge riuscito, e l'esito e' incerto (vedi il ramo del push).
+  # `dove` dice dove il working tree e' rimasto quando non e' dove il gate l'aveva preso: il
+  # ritorno puo' fallire (il ramo di partenza aperto altrove nel frattempo, per esempio), e una
+  # frase che dica «com'era» sopra un working tree spostato e' la specie che questo blocco toglie.
+  torna() { git switch -q "$orig_ref" 2>/dev/null || git switch -q --detach "$orig_ref" 2>/dev/null || true; }
+  dove() {
+    local ora; ora=$(git symbolic-ref --quiet --short HEAD || git rev-parse HEAD)
+    [[ "$ora" == "$orig_ref" ]] || echo "   Questo working tree NON e' tornato su $orig_ref: e' su $ora." >&2
+  }
+  if ! git switch -q "$MAIN"; then
+    # Qui si e' ancora sull'HEAD staccato della review, quindi il ritorno e' quello di `restore`,
+    # che prima mette al sicuro su `gate-rescue-*` i commit comparsi durante la review: un ritorno
+    # nudo li lascerebbe su nessun branch (rilievo della rilettura indipendente).
+    restore
+    echo "review-gate: verdetto PASS, ma il merge non e' partito: $MAIN non si apre in questo working tree." >&2
+    esito "MERGE NON FATTO (review PASS): $MAIN non si apre in questo working tree"
+    echo "   Il controllo prima della review non l'aveva visto aperto altrove: e' cambiato nel frattempo," >&2
+    echo "   o la causa e' un'altra (git l'ha scritta qui sopra). Il branch $BRANCH e' com'era." >&2
+    dove
+    exit 2
+  fi
+  main_prima=$(git rev-parse HEAD)
+  if ! git merge --no-ff "$REF" -m "merge ${BRANCH}: review-gate PASS ($(date +%F))"; then
+    git merge --abort 2>/dev/null || true
+    torna
+    echo "review-gate: verdetto PASS, ma il merge in $MAIN non e' riuscito." >&2
+    esito "MERGE NON FATTO (review PASS): il merge in $MAIN non e' riuscito, git ha scritto la causa qui sopra"
+    if git rev-parse -q --verify MERGE_HEAD >/dev/null 2>&1; then
+      echo "   Il merge NON si e' annullato: questo working tree e' ancora a meta' merge, su $MAIN." >&2
+    else
+      echo "   Merge annullato: $MAIN e $BRANCH sono com'erano." >&2
+    fi
+    dove
+    exit 2
+  fi
+  if ! REVIEW_GATE_OK=1 git push -q; then
+    # Un push che esce con errore non dice se sul remote il merge sia arrivato (la connessione puo'
+    # cadere dopo che il server l'ha accettato), e il gate non prova a indovinarlo: la destinazione
+    # di un push la decide la configurazione di git (pushurl, refspec, piu' URL), e ogni verifica
+    # da qui e' risultata piu' stretta di quella. Si dice cosa si sa - il merge c'e' in locale, il
+    # push e' uscito con errore - e che cosa fare prima di rilanciare: se il merge non e' arrivato,
+    # riportare `$MAIN` dov'era, o il giro dopo calcolerebbe il diff contro un `$MAIN` che contiene
+    # gia' il branch (rilievi del gate, giri 3 e 5-8 su questo blocco).
+    echo "review-gate: verdetto PASS e merge in $MAIN fatto in locale, ma il push e' uscito con errore." >&2
+    esito "MERGE INCERTO (review PASS): merge in $MAIN fatto in locale, push uscito con errore"
+    echo "   Non so dire se il merge e' arrivato sul remote: guardalo dove spingi. Se non c'e', prima di" >&2
+    echo "   rilanciare il gate riporta $MAIN dov'era, da questo working tree (e' su $MAIN):" >&2
+    echo "     git reset --keep $main_prima" >&2
+    echo "   Se $MAIN sul remote e' andato avanti, poi aggiorni $MAIN dal remote e lo porti nel branch:" >&2
+    echo "   rilanciato col solo reset, il push verrebbe respinto di nuovo." >&2
+    exit 2
+  fi
   esito "PASS, mergiato in $MAIN e pushato"
 else
   esito "PASS (usa --merge per mergiare)"

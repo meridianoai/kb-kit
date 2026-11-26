@@ -159,6 +159,17 @@ dall'umbrella o con un altro nome, vale solo questa seconda strada: il clone nel
 branch di un altro clone non li condivide, e se ne ha uno locale con lo stesso nome il gate
 rivede quello, anche quando è più vecchio del branch spinto.
 
+**Da un worktree `--branch` si dà sempre**, anche quando il branch di lavoro è uno solo: senza, il
+gate cerca i soli branch `u/**` e `agent/**`, e se il worktree ha commit che quella ricerca lascia
+fuori (il branch `worktree-<nome>` di Claude Code, un nome qualunque, un HEAD staccato) si ferma
+con uscita 2 invece di rivederne un altro; e passare il clone come argomento senza `--branch` fa
+guardare l'HEAD del clone, non il worktree. **E `--merge` da un worktree si ferma prima della
+review**, con uscita 2, quando `main` è aperto nel clone, cioè quasi sempre, e il diff è uno che il
+gate mergerebbe da sé (con un file tier human, o a livello 2 o 3, la review si fa, e con un `PASS`
+esce 3): il merge il gate lo fa nel working tree da cui parte. Il gate lanciato sul clone
+nell'umbrella, la prima delle due strade, serve anche a questo; con `REVIEW_GATE_MANIFEST`
+`--merge` da un worktree resta fermo per la stessa ragione.
+
 **L'umbrella stesso è un caso a parte**, e il rilancio lì non serve: il gate cerca nella cartella
 sopra l'umbrella, dove `triage.json` non sta, e quello che l'umbrella tiene dentro di sé lo
 rifiuta anche passato con la variabile, perché lo scriverebbe il branch in review. La politica

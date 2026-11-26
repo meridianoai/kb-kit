@@ -433,6 +433,22 @@ review-gate [--merge] [--branch <nome>] [<repo>]
 Senza `--branch` cerca l'unico branch `u/**` o `agent/**` avanti rispetto a `main`; se ce ne
 sono più d'uno chiede di specificarlo. Senza `<repo>` lavora sulla directory corrente.
 
+**Senza `--branch` si ferma, con uscita 2, se il working tree su cui lavora (la cartella corrente,
+o il `<repo>` dato) ha commit che quella ricerca lascerebbe fuori**, cioè commit che non stanno né in `main` (locale o di `origin`) né nei
+branch che ha trovato:
+il branch `worktree-<nome>` di un worktree di Claude Code, un branch dal nome qualunque, un HEAD
+staccato con commit suoi. Lì il branch si nomina con `--branch`. Prima il gate rivedeva un altro
+branch, e i worktree condividono i branch del clone: da un worktree di Claude Code rivedeva quello
+di un altro worktree e usciva 0, mentre il lavoro del worktree da cui era partito non lo guardava
+nessuno; e se nessun `u/**` era avanti rispondeva «nessun branch avanti», l'uscita 4 di un repo
+senza lavoro. Un working tree senza commit suoi, su `main` o appena aperto, non cambia niente,
+salvo due casi in cui il gate esce 2 dove prima rispondeva 4: il lock di un altro gate, che si
+legge prima della scelta del branch e si nomina, e un `main` che non risolve, per cui il gate dice
+di non poter concludere e chiede di dichiarare il branch principale con `MAIN_BRANCH`.
+Guarda il working tree in review, non la cartella da cui lanci: da un worktree, `review-gate
+<clone>` senza `--branch` guarda l'HEAD del clone, e il lavoro del worktree resta fuori. Da un
+worktree il branch si nomina sempre.
+
 **La doppia stella non è un dettaglio**: il glob di `for-each-ref` non attraversa la barra,
 quindi con `u/*` un branch `u/<username>/<slug>` è invisibile e il gate risponde «nessun branch
 avanti a `main`», cioè la stessa frase di un repo senza lavoro da rivedere. Le due forme del
@@ -479,7 +495,7 @@ non sta nella cartella sopra il repo. Indicare il file non basta: il gate ci cer
 |---|---|---|
 | 0 | PASS, e con `--merge` il branch è stato mergiato | niente, salvo gli eventuali `[UPSTREAM]` |
 | 1 | FAIL: la review ha trovato qualcosa di sostanziale | leggi i `[FAIL]`, **cerca la classe di ciascuno su tutto il diff**, correggi sul branch, rilancia. Gli `[UPSTREAM]` non sono fra quelli |
-| 2 | Problema d'uso o d'ambiente (politica del gate malformata in `triage.json`, branch assente, working tree sporco, CLI non trovata, lock presente, clone del kit non allineato, file dello strumento diversi fra `HEAD` e il branch in review, provider non fra i due misurati, python3 assente sul ramo `claude` o davanti a un `triage.json` da leggere, reviewer che esce con codice diverso da zero, output del reviewer non interpretabile o che dichiara un errore, reviewer che non emette la riga di verdetto) | il messaggio dice quale |
+| 2 | Problema d'uso o d'ambiente (politica del gate malformata in `triage.json`, branch assente, working tree sporco, CLI non trovata, lock presente, clone del kit non allineato, file dello strumento diversi fra `HEAD` e il branch in review, provider non fra i due misurati, python3 assente sul ramo `claude` o davanti a un `triage.json` da leggere, reviewer che esce con codice diverso da zero, output del reviewer non interpretabile o che dichiara un errore, reviewer che non emette la riga di verdetto, commit del working tree che la ricerca senza `--branch` lascerebbe fuori, `--merge` con `main` aperto in un altro worktree, merge dello stadio C non riuscito o push uscito con errore dopo un `PASS`, con la riga `== ESITO: MERGE NON FATTO` o `MERGE INCERTO`) | il messaggio dice quale |
 | 3 | PASS, ma il diff tocca file **tier human**, o la politica del gate gli assegna livello 2 o 3: il merge è dell'owner | rivedi tu e mergia a mano, e smista gli eventuali `[UPSTREAM]`; a livello 3 prima il rigiro con l'altro provider |
 | 4 | Niente da riesaminare (nessun branch avanti, o diff vuoto) | niente |
 
@@ -740,6 +756,46 @@ cifrati e lo **strato curato**: è la regola, non una limitazione dello script. 
 all'owner anche una **cancellazione dentro** i domini, che non ne esce ma è tier human lo
 stesso: `_raw/` è append-only per natura, quindi lì una cancellazione è un'anomalia. È l'unico
 punto in cui lo stato del file nell'indice conta ancora.
+
+**Il merge si fa nel working tree da cui il gate parte**, aprendoci `main`, e git rifiuta di aprire
+un branch che un altro worktree tiene aperto. Lanciato con `--merge` da un worktree collegato
+mentre `main` è aperto nel clone, cioè quasi sempre, il gate si ferma **prima della review** con
+uscita 2, ma solo quando il merge ci sarebbe davvero (diff tier auto, livello 1): un diff che
+finisce in uscita 3 si rivede come prima. Il merge non lo fa nell'altro worktree al posto suo,
+perché il gate non scrive in un working tree su cui non è stato lanciato: lanciato lì, ne controlla
+anche che sia pulito, e chi lo lancia sa se ci sta lavorando qualcuno. Si lancia sul worktree che
+ha `main` aperto, quello che dice `git worktree list` (se lo segna «prunable» la sua cartella non c'è
+più, e `git worktree prune` lo toglie):
+
+```sh
+review-gate --branch <branch> --merge <worktree con main aperto>
+```
+
+Il controllo non vede un worktree fermo a metà di un rebase o di un bisect su `main`, che
+`git worktree list` mostra staccato: lì la review si fa, e il rifiuto arriva allo stadio C.
+
+Se uno dei tre passi del merge fallisce dopo un `PASS`, il gate esce 2 con una riga che comincia
+per `review-gate: verdetto PASS`:
+
+- **switch** (`main` aperto altrove nel frattempo, o fermo in un rebase o un bisect) o **merge in
+  conflitto**: la riga d'esito è `== ESITO: MERGE NON FATTO (review PASS): …`. Il merge non c'è:
+  il gate lo annulla e rimette il working tree sul branch di partenza; se una delle due cose non
+  riesce lo dice (merge ancora a metà, working tree rimasto altrove). Se a non riuscire è stato lo
+  switch, i commit comparsi durante la review li salva prima su `gate-rescue-*`;
+- **push uscito con errore**: la riga d'esito è `== ESITO: MERGE INCERTO (review PASS): …`. Il merge
+  c'è in locale e il working tree resta su `main`, come dopo un merge riuscito. Il gate non dice se
+  sul remote sia arrivato, perché un push può uscire con errore dopo che il server l'ha accettato e
+  la sua destinazione la decide la configurazione di git: si guarda dove si spinge. Se non è
+  arrivato, **prima di rilanciare** si riporta `main` dov'era, col comando che il gate stampa
+  (`git reset --keep <sha>`): un merge lasciato su `main` farebbe calcolare al giro dopo il diff
+  contro un `main` che contiene già il branch. Se `main` sul remote è andato avanti, poi `main` si
+  aggiorna dal remote e va nel branch: col solo reset il push verrebbe respinto di nuovo.
+
+Tolta la causa, il gate si rilancia; **se toglierla cambia il contenuto**, cioè un merge in
+conflitto o `main` sul remote andato avanti, prima `main` aggiornato va nel branch, perché quel
+contenuto nessuno l'ha rivisto insieme al branch. Il push del gate porta già `REVIEW_GATE_OK=1`,
+quindi la causa di un push respinto non è il guard su `main`. Prima usciva con il codice di git:
+128, senza riga d'esito e col worktree su HEAD staccato, oppure 1, cioè l'uscita di un `FAIL`.
 
 **Il tier non guarda se il file è nuovo, guarda dove sta.** Fino al 2026-08-10 un file
 *aggiunto* che non fosse harness, meta, cifrato o una cancellazione finiva in tier auto come
