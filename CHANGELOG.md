@@ -14,6 +14,66 @@ come si verifica di essere arrivati.
 **Questo file parte dal primo rilascio di questo repository**, e non è una perdita: quello che è
 successo prima è già dentro i file che hai in mano. Le versioni sono quelle di `.kb-kit-source`,
 non le date di lavorazione del kit.
+## 2026-11-26 (centonovantacinquesimo giro: il settings locale tolto da git, negli altri cloni)
+### Il settings locale tolto da git: il gesto per gli altri cloni, e il passo 1 che non lo cancella più
+
+**ISTANZE**: cambiano `onboarding.md` (versione `2026-11-26.1`) e `clone-update.md` (versione `2026-11-26.1`).
+`template-check` segnala i due footer finché la copia non li riprende.
+
+- **`onboarding.md`, passo 8, paragrafo «Se il file è già versionato»**: il gesto per gli altri cloni fa il pull con
+  `--no-edit`, perché da un terminale il merge di un branch con commit propri apriva l'editor, e chi lo chiudeva col
+  messaggio vuoto lasciava il merge aperto. La verifica adesso è un blocco di due comandi,
+  `git ls-files .claude/settings.local.json` e `git rev-parse -q --verify MERGE_HEAD`, e nessuno dei due deve
+  rispondere niente. Se risponde il secondo, il merge è ancora aperto: se il conflitto è sul settings locale (chi
+  l'aveva modificato in un commit del proprio branch), si chiude con `git rm --cached .claude/settings.local.json`,
+  e non con `git add`, che `git status` propone insieme a `git rm` e che lo lascerebbe versionato; poi
+  `git commit --no-edit`. Se risponde solo il primo, le ragioni sono tre: il pull ha stampato una riga `error:` o
+  `fatal:`, e il gesto si ripete dopo averne tolto la causa;
+  `git ls-tree --name-only origin/main -- .claude/settings.local.json` risponde il path, cioè il gesto è stato eseguito prima che il commit che toglie il file
+  arrivasse su `main`, e si ripete quando c'è (con il nome del branch, `u/<nome>`, dove il comando dice `main`, se il
+  gesto si è fatto col pull di quel branch); o non risponde niente, cioè il file l'ha rimesso nell'indice un merge
+  concluso con `git add`, e si toglie col blocco che lo toglie dall'indice, il primo del paragrafo, e un commit sul tuo
+  branch. Se in `.local/` c'è già una copia del file, da un gesto fatto prima su un altro branch, il passo dice di
+  spostarla prima del gesto e di confrontarla dopo: il `mv` del gesto la sovrascriverebbe con la copia versionata che
+  un `git switch` ha rimesso sul disco. Un ciclo nuovo elenca i branch locali che il file lo tracciano ancora: `main`,
+  lasciato indietro dal gesto fatto da `u/<nome>`, si porta avanti con `git fetch origin main:main`, o, se è aperto
+  in un altro worktree, col gesto eseguito là; per gli altri, prima di passarci, si rinfresca la copia in `.local/`,
+  altrimenti al ritorno si rimetteva la copia di prima del gesto e le modifiche fatte dopo erano perse. E il passo
+  dice che uno `git stash pop` di una modifica al file messa da parte prima del gesto lo riscrive e lo rimette
+  nell'indice, e che dopo un errore del pull causato da un altro file modificato si mette da parte quel file da solo,
+  `git stash push -- <file>`, perché uno stash intero prenderebbe anche il settings locale. **Verifica**, se nella tua istanza il settings locale era versionato e qualcuno l'ha tolto: su ogni
+  clone di un repo che lo versionava, dalla radice del repo, `.claude/settings.local.json` c'è (se non c'è, il passo dà
+  il recupero dalla storia),
+  i due comandi della verifica non rispondono niente, e il ciclo dei branch non stampa `main`, salvo nei casi che il
+  passo nomina: un `main` locale con commit suoi, un `main` aperto in un altro worktree finché lì non si esegue il
+  gesto, e chi il file l'ha tolto, finché il suo commit non è su `main` nel remoto.
+- **`clone-update.md`, passo 1**: il ciclo che aggiorna i repo fa il `git pull --ff-only` in due tempi: `git fetch`,
+  poi lo sha di `@{upstream}` fissato una volta, e `git merge --ff-only` di quello sha. In mezzo chiede se
+  l'aggiornamento cancellerebbe `.claude/settings.local.json` versionato: in quel caso non lo fa e stampa
+  `pull NON fatto: cancellerebbe .claude/settings.local.json, che qui è versionato (passo 8 di onboarding.md)`.
+  Prima il pull lo cancellava dal disco senza un avviso a chi non l'aveva modificato, e lo rifiutava a chi l'aveva
+  modificato. Il merge applica proprio il commit che il controllo ha guardato: un secondo pull avrebbe scaricato di
+  nuovo, e rileggere `@{upstream}` lo avrebbe visto spostato da un `fetch` partito nel frattempo altrove. Quando
+  qualcosa prima del merge non riesce, il repo si ferma con una riga `pull NON fatto` che lo dice (`il fetch non è
+  riuscito`, `l'upstream non si risolve`, `il confronto col remoto non è riuscito`), e va letta anche senza
+  `behind`: dopo un `fetch` fallito la verifica confronta con l'ultimo `fetch` riuscito. Il passo 2 non dice più che
+  `ORIG_HEAD` resta quello di un'operazione precedente su un repo già aggiornato: un merge che non porta niente lo
+  riscrive uguale a `HEAD`. Un repo clonato vuoto il controllo non lo guarda, e il merge lo aggiorna. Se la cancellazione
+  arriva dall'upstream del branch, per esempio `origin/u/<nome>` sul secondo nodo di chi il file l'ha tolto, il passo
+  dice di fare il gesto col pull di quel branch al posto di `main`; e dopo il gesto il primo blocco si rilancia dalla
+  cartella dell'umbrella, perché da dentro il repo scriverebbe un registro nuovo. Un repo il cui `HEAD`
+  il file non lo versiona più non viene fermato. Effetto collaterale, voluto: con `pull.rebase` acceso un file
+  modificato che il commit in arrivo non tocca non ferma più l'aggiornamento. Il testo dopo la verifica distingue le
+  cause più comuni di un `behind`: `Not possible to fast-forward`, con `ahead` insieme, sono commit che divergono;
+  `Your local changes to the following files would be overwritten by merge`, con `behind` da solo, è un file che hai
+  modificato e che un commit in arrivo cambia o cancella, e il rimedio scritto è `stash`, il primo blocco rilanciato,
+  `stash pop`, con quello che succede se il commit in arrivo ha cambiato le stesse righe o cancellato il file;
+  `The following untracked working tree files would be overwritten by merge` è un file mai versionato col nome di
+  uno in arrivo, che si sposta fuori dal repo; `pull NON fatto` per il settings locale manda al gesto del passo 8.
+  Prima ogni `behind` era «commit locali che divergono». **Verifica**: `template-check` non segnala più
+  `clone-update.md` come `VECCHIO`. Il blocco del passo 1 non serve a verificare: aggiorna i repo, e se il registro
+  del passo non c'è lo scrive.
+
 ## 2026-11-26 (centonovantatreesimo giro: il gate lanciato da un worktree, senza `--branch` e con `--merge`)
 ### Il gate da un worktree: senza `--branch` si ferma invece di rivedere un altro branch, e `--merge` non esce più a metà
 
@@ -104,8 +164,9 @@ non le date di lavorazione del kit.
   della politica deve dire `manifest:` e non `default del kit:`, per un repo la cui voce dichiara `gate`.
 - **`.refs-allow` dell'umbrella**: una riga nuova, `.claude/worktrees/`, perché la regola del gate ora nomina quella
   cartella. `template-check` questo file non lo confronta, quindi la riga va copiata a mano dal template: senza,
-  `refs-audit` sull'umbrella esce con un avviso `path fuori perimetro: .claude/worktrees/` su
-  `.claude/rules/review-gate.md`.
+  `refs-audit` sull'umbrella esce con due avvisi `path fuori perimetro: .claude/worktrees/`, su
+  `.claude/rules/review-gate.md` e su `onboarding.md` (corretto il 2026-11-26 nel centonovantacinquesimo giro: qui
+  c'era scritto un avviso, su `.claude/rules/review-gate.md` soltanto).
 - **`clone-update.md`, passo 9**: porta il confronto che dice se il clone del plugin e il plugin sono alla stessa
   versione, e che anche `claude plugin marketplace update kb-kit`, come un `git pull`, porta avanti il solo clone.
 - **`setup-instance --add-function`**: non stampa più il comando che teneva fuori da git il settings locale del repo

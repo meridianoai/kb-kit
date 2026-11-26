@@ -57,15 +57,44 @@ nell'umbrella non li tocca.
 ```sh
 PRIMA="$(git rev-parse --git-dir)/clone-update-prima.txt"
 if [ -f "$PRIMA" ] && [ -s "$PRIMA" ]; then
-  echo "-- registro gia' scritto da un giro interrotto: NON lo sovrascrivo --"
+  echo "-- registro già scritto da un giro interrotto: NON lo sovrascrivo --"
   cat "$PRIMA"
 else
   find . -maxdepth 2 -name .git | sed 's|/\.git$||' | sort | while IFS= read -r d; do
     printf '%s\t%s\n' "$d" "$(git -C "$d" rev-parse HEAD)"; done > "$PRIMA"
 fi
 find . -maxdepth 2 -name .git | sed 's|/\.git$||' | sort | while IFS= read -r d; do
-  printf '%s ' "$d"; git -C "$d" pull --ff-only; done
+  printf '%s ' "$d"; del=
+  if ! git -C "$d" fetch -q; then
+    echo "pull NON fatto: il fetch non è riuscito"
+  elif ! u=$(git -C "$d" rev-parse -q --verify '@{upstream}' 2>/dev/null); then
+    echo "pull NON fatto: l'upstream non si risolve (un branch senza upstream, HEAD staccato, o il branch remoto non c'è più)"
+  elif git -C "$d" rev-parse -q --verify HEAD >/dev/null &&
+      ! del=$(git -C "$d" diff --no-renames --name-only --diff-filter=D \
+      HEAD..."$u" -- .claude/settings.local.json); then
+    echo "pull NON fatto: il confronto col remoto non è riuscito"
+  elif [ -n "$del" ] && git -C "$d" cat-file -e HEAD:.claude/settings.local.json 2>/dev/null; then
+    echo "pull NON fatto: cancellerebbe .claude/settings.local.json, che qui è versionato (passo 8 di onboarding.md)"
+  else
+    git -C "$d" merge --ff-only "$u"
+  fi
+done
 ```
+
+È un `git pull --ff-only` in due tempi, e c'è un controllo in mezzo. Il controllo c'è per un file
+solo, il settings locale di Claude Code, e per un caso solo: un repo che lo versionava per sbaglio e
+da cui qualcuno, a monte, l'ha tolto. Per git quel commit è una cancellazione, e il pull lo
+toglierebbe anche dal tuo disco, se non l'avevi modificato, senza un avviso: lo direbbe solo una riga
+`delete mode` nel riepilogo. Il gesto che porta a casa quel commit tenendo il file sta nel passo 8 di
+`onboarding.md`, e la voce del changelog che lo annuncia la leggeresti solo al passo 9, dopo il
+pull. Il resto dei repo il controllo non lo tocca. I due tempi non sono un vezzo: il commit che il
+`fetch` ha portato si fissa una volta, in `u`, e il controllo e il merge guardano quello. Un `pull`
+scaricherebbe di nuovo, e anche rileggere `@{upstream}` per il merge non basterebbe, perché un
+`fetch` partito nel frattempo da un altro terminale o da un editor lo sposta: in tutti e due i casi
+un commit arrivato dopo il controllo passerebbe senza. E se qualcosa prima del merge non riesce, il
+ciclo salta quel repo, senza aggiornarlo, e passa al successivo. Un repo clonato quando era ancora
+vuoto, senza commit, il controllo non lo guarda: lì non c'è nessun file da perdere, e il merge lo
+aggiorna.
 
 Il file sta dentro la directory di git di questo clone, non in `.local/` e non in `/tmp`, e
 sono due scelte con un motivo ciascuna: il passo 2 lo rilegge, quindi deve sopravvivere a un
@@ -101,14 +130,51 @@ Ogni riga deve avere questa forma, **senza** la parola `behind`:
 ./admin ## main...origin/main
 ```
 
-Un `ahead` è il tuo lavoro e non è un problema. Se un repo è rimasto indietro, il `--ff-only`
-ha rifiutato: hai commit locali che divergono, e quel repo va sistemato prima di proseguire.
+Un `ahead` è il tuo lavoro e non è un problema. Un `behind` dice che quel repo non è stato
+aggiornato, ma non perché: la causa la dice la riga che il primo blocco ha stampato accanto a quel
+repo, e le più comuni sono queste. **Le righe `pull NON fatto` che non nominano il settings
+locale** vanno lette anche senza `behind`. Con `il fetch non è riuscito` la verifica confronta con
+quello che il remoto diceva all'ultimo `fetch` riuscito, quindi non può dire che il repo è indietro:
+la causa la dice la riga di `git` che la precede, e tolta quella si rilancia il primo blocco. Con
+`l'upstream non si risolve`, se la riga della verifica finisce con `[gone]` il branch remoto che quel
+branch seguiva è stato cancellato, e il branch va riagganciato a un altro o lasciato (lo si vede
+solo con `fetch.prune` acceso: senza, il ref del branch cancellato resta, e il repo risulta a posto
+su quello); se non nomina
+`origin`, vale il paragrafo in fondo a questo passo. Con `il confronto col remoto non è riuscito` la
+causa la dice la riga di `git` che la precede.
+
+- **`fatal: Not possible to fast-forward, aborting.`**, e la verifica dice `ahead` insieme a
+  `behind`: hai commit locali che divergono, e quel repo va sistemato prima di proseguire.
+- **`error: Your local changes to the following files would be overwritten by merge:`**, coi file
+  sotto, e la verifica dice `behind` da solo: non sono commit, è un file che hai modificato e che
+  un commit in arrivo cambia o cancella. La modifica si mette da parte con
+  `git -C <repo> stash`, poi il primo blocco rilanciato aggiorna il repo, e
+  `git -C <repo> stash pop` la riprende. Se il commit in arrivo ha cambiato le stesse righe, o ha
+  cancellato il file, `stash pop` si ferma su un conflitto in quel file, che si risolve come quello
+  di un merge, e la modifica resta anche nello stash (`The stash entry is kept`) finché non la togli
+  con `git -C <repo> stash drop`.
+- **`error: The following untracked working tree files would be overwritten by merge:`**, e la
+  verifica dice `behind` da solo: un file che non hai mai versionato ha il nome di uno in arrivo, e
+  `stash` non lo vede (`No local changes to save`). Lo sposti fuori dal repo, e il primo blocco
+  rilanciato aggiorna.
+- **`pull NON fatto: cancellerebbe .claude/settings.local.json`**: è il controllo qui sopra, e il
+  pull non è partito. Su quel repo si esegue il gesto per gli altri cloni del passo 8 di
+  `onboarding.md`, nel paragrafo «Se il file è già versionato», con la sua verifica e con quello che
+  dice per una copia che c'è già in `.local/`, e poi si torna nella cartella dell'umbrella e si
+  rilancia il primo blocco di questo passo, che da lì non riscrive il registro. Il gesto prende
+  `main` dal remoto: se la riga della verifica di quel repo segue un altro branch, per esempio
+  `## u/<nome>...origin/u/<nome>`, la cancellazione arriva da lì, di solito da un tuo commit fatto
+  su un altro nodo, e nel gesto il pull si scrive con quel branch al posto di `main`,
+  `git pull --no-rebase --ff --no-edit origin u/<nome>`.
+
+Una riga diversa da queste è un'altra causa, e la dice lei: quel repo va sistemato prima di
+proseguire.
 
 **Se non stampa nessuna riga** non vuol dire «niente da aggiornare»: vuol dire che nessuna
 cartella qui dentro contiene un `.git`, cioè che non sei nella cartella dell'umbrella.
 
-**Se una riga non nomina `origin` affatto**, quel clone non ha un upstream configurato: il
-`pull` non ha aggiornato niente e il confronto non è stato fatto.
+**Se una riga della verifica non nomina `origin` affatto**, quel clone non ha un upstream configurato: il
+primo blocco non ha aggiornato niente e il confronto non è stato fatto.
 
 ## 2. Rileggi ciò che il pull ha cambiato nell'handbook
 
@@ -156,9 +222,10 @@ fi
   altro repo, e il registro dell'umbrella sta nella directory di git dell'umbrella, non in
   quella del repo in cui sei.
 
-Si usa lo sha registrato al passo 1 e non `ORIG_HEAD`: `ORIG_HEAD` lo scrive un `pull` che ha
-mosso `HEAD`, quindi su un repo già aggiornato resta quello di un'operazione precedente e il
-confronto esce contro un punto qualunque del passato.
+Si usa lo sha registrato al passo 1 e non `ORIG_HEAD`, che non dice da dove il passo 1 è partito.
+Un merge che non porta niente lo riscrive uguale a `HEAD`, quindi un passo 1 rilanciato lo azzera e
+il confronto esce vuoto; e su un repo che il passo 1 ha saltato resta quello di un'operazione
+precedente, e il confronto esce contro un punto qualunque del passato.
 
 **Il registro viene rimosso qui**, e non è pulizia: esiste solo nella finestra fra il passo 1 e
 questo. Lasciarlo lì farebbe ripartire il giro successivo da un punto di settimane fa e farebbe
@@ -784,7 +851,7 @@ niente, sopra l'umbrella non c'è niente da escludere.
 ---
 Questo documento è la copia, dentro questo repo, del template
 `org-annex/umbrella/clone-update.md` del kit di architettura dell'org, che è documentazione
-interna e non viaggia con questi repo. Versione **2026-11-26**: la data è quella della revisione
+interna e non viaggia con questi repo. Versione **2026-11-26.1**: la data è quella della revisione
 del template, il suffisso distingue più revisioni nello stesso giorno.
 
 Serve a chi mantiene la copia per sapere da dove viene; a te che leggi non chiede niente.

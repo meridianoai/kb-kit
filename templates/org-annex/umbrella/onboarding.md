@@ -474,8 +474,8 @@ detiene le chiavi, e finché non è fatto quel materiale non entra in quel repo.
    **Se il file è già versionato**, cioè `git ls-files .claude/settings.local.json` risponde il
    path, qualcuno l'ha committato, e il `.gitignore` non vale per lui: ogni tua modifica lo mostra
    come cambiato. Si toglie dall'indice, e chi lo fa ne tiene prima una copia in `.local/`, che
-   questi repo ignorano. Il `cp` qui sotto, come il `mv` del blocco più avanti, sovrascrive una
-   copia che ci fosse già in `.local/`: se c'è, guardala e spostala prima. Dalla radice del clone,
+   questi repo ignorano. Il `cp` qui sotto sovrascrive una copia che ci fosse già in `.local/`: se
+   c'è, guardala e spostala prima. Dalla radice del clone,
    e poi un commit sul tuo branch:
 
    ```sh
@@ -491,22 +491,62 @@ detiene le chiavi, e finché non è fatto quel materiale non entra in quel repo.
    rebase: You have unstaged changes` se ha `pull.rebase` a `true`. Quindi avvisa chi ha un clone di
    quel repo prima che il commit arrivi su `main`: ciascuno, prima del pull che lo porta, sposta il
    file in `.local/` e dopo ne rimette una copia, dalla radice del clone e dal branch su cui lavora,
-   `main` o un suo `u/<nome>`: il pull prende `main` dal remoto in tutti e due i casi.
+   `main` o un suo `u/<nome>`: il pull prende `main` dal remoto in tutti e due i casi. Il passo 1 di
+   `clone-update.md` il pull che porterebbe questa cancellazione non lo fa, e manda qui. **Se in
+   `.local/` c'è già `settings.local.json`**, perché il gesto l'hai fatto prima da un altro branch,
+   il `mv` qui sotto la sovrascrive con il file sul disco, che dopo un `git switch` può essere la
+   copia versionata: spostala prima, con
+   `mv .local/settings.local.json .local/settings.local.json.prima`, e dopo il gesto confrontala con
+   `diff .local/settings.local.json.prima .claude/settings.local.json`. Se la tua è quella di prima,
+   la rimette `cp .local/settings.local.json.prima .claude/settings.local.json`. Fatto il confronto, la
+   copia `.prima` non serve più, e si toglie. Se la copia `.prima` c'è già prima di cominciare, viene
+   da un giro interrotto e può essere l'unica che hai: quel `mv` la sovrascriverebbe, quindi prima
+   guardale tutte e due e tieni da parte, con un altro nome, quella che vuoi.
 
    ```sh
    mkdir -p .local
    mv .claude/settings.local.json .local/settings.local.json
-   git pull --no-rebase --ff origin main
+   git pull --no-rebase --ff --no-edit origin main
    mkdir -p .claude
    cp .local/settings.local.json .claude/settings.local.json
    ```
 
-   **La verifica**, dalla stessa cartella: `git ls-files .claude/settings.local.json` non deve
-   rispondere niente, e `git status` non deve dire `You have unmerged paths`. Se `git ls-files`
-   risponde il path, il pull non è riuscito, e il blocco non lo dice se non con una riga d'errore:
-   il clone è com'era prima del gesto, con il tuo file ancora versionato, e il gesto si ripete dopo
-   averne tolto la causa. Se `git status` lo dice, il merge si è fermato su un conflitto in un altro
-   file, e si conclude come `git status` stesso spiega.
+   **La verifica**, dalla stessa cartella. Il blocco non dice se il pull è riuscito, se non con le
+   righe che il pull stesso stampa, e nessuno dei due comandi qui sotto deve rispondere niente:
+
+   ```sh
+   git ls-files .claude/settings.local.json
+   git rev-parse -q --verify MERGE_HEAD
+   ```
+
+   - **Se il secondo risponde**, il merge è ancora aperto, e il gesto non è finito: senza una
+     conclusione, il merge si chiude da solo dentro il tuo prossimo commit, insieme a quello che ci
+     metti. I file su cui si è fermato li elenca
+     `git diff --name-only --diff-filter=U`. Se c'è `.claude/settings.local.json`, sul tuo branch
+     avevi committato una modifica al file, e quel conflitto si chiude togliendolo dall'indice,
+     con `git rm --cached .claude/settings.local.json`, che lo lascia sul disco. **Non con
+     `git add`**, che `git status` propone insieme a `git rm` e che concluderebbe il merge tenendo
+     il file versionato sul tuo branch. Gli altri file si sistemano come `git status` spiega. Poi
+     `git commit --no-edit` conclude il merge, e la verifica si rifà.
+   - **Se risponde solo il primo**, il pull non ha portato la cancellazione, e il tuo file è ancora
+     versionato. Le ragioni sono tre, e si distinguono in quest'ordine:
+     - il pull ha stampato una riga che comincia con `error:` o `fatal:`: il clone è com'era prima
+       del gesto, e il gesto si ripete dopo averne tolto la causa. Se la causa è un altro file che
+       hai modificato, mettilo da parte da solo, con `git stash push -- <file>`: un `git stash`
+       intero prenderebbe anche il tuo settings locale, e il gesto ripetuto metterebbe in `.local/`
+       la copia versionata al posto della tua;
+     - `git ls-tree --name-only origin/main -- .claude/settings.local.json` risponde il path: su
+       `main` nel remoto il file c'è ancora, cioè il gesto l'hai eseguito prima che arrivasse il
+       commit che lo toglie, e il pull ha risposto `Already up to date.` o ha portato soltanto
+       altri commit. Il gesto si ripete quando quel commit è su `main`. Se il gesto l'hai fatto col
+       pull di un altro branch, come il passo 1 di `clone-update.md` dice quando la cancellazione
+       arriva da lì, il comando e la condizione valgono per quel branch, e nel comando si scrive il
+       suo nome, `u/<nome>`, dove c'è `main`;
+     - non risponde niente: la cancellazione il tuo branch la contiene già, e il file l'ha rimesso
+       nell'indice un merge concluso con `git add`, di questo gesto o di uno precedente (rieseguito,
+       il pull risponde `Already up to date.` o porta altri commit, e il file resta versionato). Lo
+       togli tu come chi l'ha tolto per primo, col blocco che lo toglie dall'indice, il primo di
+       questo paragrafo, e un commit sul tuo branch.
 
    Il pull non tocca `.local/`. `--no-rebase --ff` fissa come il pull concilia, qualunque cosa
    dicano `pull.rebase`, `pull.ff` e `merge.ff` nella tua configurazione di git: un fast-forward
@@ -514,13 +554,42 @@ detiene le chiavi, e finché non è fatto quel materiale non entra in quel repo.
    dove il branch ha commit propri. Senza, con `pull.rebase` impostato il pull rifiuta la
    cancellazione che il `mv` lascia, senza nessuna impostazione un branch con commit propri si vede
    chiedere come conciliare, e con `merge.ff=only` si rifiuta di fare il merge: sono i casi che la
-   verifica prende.
-   La copia in `.local/` serve **finché esiste un branch che il file lo traccia ancora**: `main`
-   prima del merge, per chi l'ha tolto, o un branch nato prima di quel commit. Un `git switch` su
-   quel branch riscrive il file con la copia versionata, senza avvisare, e il ritorno lo cancella;
-   dopo il ritorno, lo rimettono gli ultimi due comandi del blocco qui sopra. **Il gesto, una volta
-   che la verifica è passata, non si riesegue**: rieseguito dopo un `git switch` su un branch
-   vecchio, il `mv` metterebbe in `.local/` la copia versionata al posto della tua. Il gesto vale
+   verifica prende. `--no-edit` c'è per quel merge: da un terminale il pull aprirebbe l'editor per
+   il messaggio, e chi lo chiude col messaggio vuoto, o con un editor che esce con un errore, lascia
+   il merge aperto.
+
+   La copia in `.local/` serve **finché esiste un branch locale che il file lo traccia ancora**, e
+   li elenca questo ciclo, dalla stessa cartella e in `sh`, `bash` o `zsh`:
+
+   ```sh
+   git for-each-ref --format='%(refname)' refs/heads | while IFS= read -r b; do
+     if git cat-file -e "${b}:.claude/settings.local.json" 2>/dev/null; then printf '%s\n' "${b#refs/heads/}"; fi
+   done
+   ```
+
+   Un `git switch` su uno di quei branch riscrive il file con la copia versionata, senza avvisare,
+   e il ritorno lo cancella. Se il ciclo stampa `main`, è il tuo `main` locale: il gesto fatto da
+   `u/<nome>` lo lascia indietro, e chi il file l'ha tolto lo ha indietro finché il suo commit non
+   arriva su `main` nel remoto. Da lì in poi, dal tuo branch, lo porta avanti senza passarci sopra
+   `git fetch origin main:main`, e rifatto il ciclo `main` non c'è più. Se lo rifiuta con
+   `non-fast-forward`, il tuo `main` ha commit suoi, e vale quello che segue per gli altri branch.
+   Se lo rifiuta con `refusing to fetch into branch`, `main` è aperto in un altro worktree, che ha
+   una copia sua del file: il gesto si esegue anche là, dalla sua cartella, ed è il suo pull a
+   portare avanti `main`. Prima di passare su uno degli altri branch rinfresca la copia, con
+   `cp .claude/settings.local.json .local/settings.local.json`, e dopo il ritorno la rimettono gli
+   ultimi due comandi del gesto. Senza quel `cp`, rimetterebbero la copia di prima del gesto, e
+   quello che hai cambiato dopo, per esempio le esclusioni che questo stesso passo fa aggiungere,
+   sarebbe perso. Lo stash non è un branch e il ciclo non lo guarda: se prima del gesto avevi messo
+   da parte una modifica al file con `git stash`, `git stash pop` riscrive il file col contenuto
+   dello stash e lo rimette nell'indice in conflitto, con una riga `CONFLICT (modify/delete)` che non
+   dice che il contenuto di dopo il gesto è stato sovrascritto. Si chiude con
+   `git rm --cached .claude/settings.local.json`, e lo stash resta finché non lo togli con
+   `git stash drop`; se il contenuto che vuoi è quello di dopo il gesto, rinfresca la copia in
+   `.local/` prima del `pop` e rimettila dopo con gli ultimi due comandi del gesto. **Il gesto, una volta
+   che la verifica è passata, non si riesegue così com'è**: rieseguito dopo un `git switch` su un
+   branch vecchio, il `mv` metterebbe in `.local/` la copia versionata al posto della tua. Se te lo
+   chiede il passo 1 di `clone-update.md`, vale quello che questo paragrafo dice, prima del gesto,
+   per una copia che c'è già in `.local/`. Il gesto vale
    anche per chi aveva nascosto le proprie modifiche con `git update-index --skip-worktree` o
    `--assume-unchanged`, e per loro va eseguito **prima di qualunque pull**: senza, il pull viene
    rifiutato, ma con `--assume-unchanged` un pull che fa un merge vero, cioè su un branch con commit
@@ -977,7 +1046,7 @@ cloni.
 ---
 Questo documento è la copia, dentro questo repo, del template
 `org-annex/umbrella/onboarding.md` del kit di architettura dell'org, che è documentazione
-interna e non viaggia con questi repo. Versione **2026-11-26**: la data è quella della
+interna e non viaggia con questi repo. Versione **2026-11-26.1**: la data è quella della
 revisione del template, il suffisso distingue più revisioni nello stesso giorno.
 
 Serve a chi mantiene la copia per sapere da dove viene; a te che leggi non chiede niente.
