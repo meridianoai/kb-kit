@@ -1185,9 +1185,7 @@ def stampa_coda_aggiunta(cfg, dest, radice):
         print("3. Su questo nodo, una sessione aperta nel repo carica anche file direttivi che "
               "non sono dell'org. Per escluderli, in `.claude/settings.local.json` del clone:")
         print("     %s" % json.dumps({"claudeMdExcludes": sopra}, ensure_ascii=False))
-        print("   e il file resta fuori da git solo su questo clone:")
-        print("     echo .claude/settings.local.json >> %s"
-              % shlex.quote(os.path.join(radice, ".git", "info", "exclude")))
+        print("   Il file resta fuori da git per il `.gitignore` del repo, che lo ignora.")
     else:
         print("3. Nessun file direttivo sopra l'umbrella su questo nodo: niente da escludere.")
     print("4. La cifratura non e' accesa. Se questo repo deve tenere qualcosa da proteggere, "

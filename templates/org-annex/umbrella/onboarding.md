@@ -420,10 +420,10 @@ detiene le chiavi, e finché non è fatto quel materiale non entra in quel repo.
    while [ "$d" != / ]; do
      d=$(dirname "$d")
      for f in "${d%/}/CLAUDE.md" "${d%/}/CLAUDE.local.md"; do
-       if [ -f "$f" ]; then echo "$f"; fi
+       if [ -f "$f" ]; then printf '%s\n' "$f"; fi
      done
      if [ "$(cd "${d%/}/.claude" 2>/dev/null && pwd -P)" != "$c" ]; then
-       if [ -f "${d%/}/.claude/CLAUDE.md" ]; then echo "${d%/}/.claude/CLAUDE.md"; fi
+       if [ -f "${d%/}/.claude/CLAUDE.md" ]; then printf '%s\n' "${d%/}/.claude/CLAUDE.md"; fi
        if [ -d "${d%/}/.claude/rules" ]; then find "${d%/}/.claude/rules" -type f -name '*.md'; fi
      fi
    done
@@ -449,21 +449,93 @@ detiene le chiavi, e finché non è fatto quel materiale non entra in quel repo.
    { "claudeMdExcludes": ["/home/<tu>/note/CLAUDE.md", "/home/<tu>/note/CLAUDE.local.md"] }
    ```
 
+   Nel JSON una barra rovescia di un path si scrive doppia: `a\b` diventa `"a\\b"`.
+
    Se il file c'è già, aggiungi la chiave a quelle che porta invece di sostituirlo, e se porta già
-   `claudeMdExcludes` aggiungi i path alla sua lista. Il file è del
-   tuo nodo e non va committato, e il `.gitignore` di questi repo non lo copre: se non lo copre
-   nemmeno un tuo ignore globale, da non tracciato sporca il clone, e il review gate non parte.
-   Dalla radice di ciascun clone, e il comando aggiunge la riga solo se nessuna regola lo
-   ignora già:
+   `claudeMdExcludes` aggiungi i path alla sua lista. Il file è del tuo nodo e non va committato,
+   e il `.gitignore` di questi repo lo ignora, con la riga che Claude Code scrive nel tuo ignore
+   globale la prima volta che scrive lui quel file, e che manca finché il file l'hai solo creato
+   a mano. Dalla radice di ciascun clone:
 
    ```sh
-   git check-ignore -q .claude/settings.local.json || echo .claude/settings.local.json >> "$(git rev-parse --git-path info/exclude)"
+   git check-ignore -v --no-index .claude/settings.local.json
    ```
 
-   L'esclusione non vale per un file già versionato: se `git ls-files .claude/settings.local.json`
-   risponde il path, qualcuno l'ha committato, e ogni tua modifica lo mostra come cambiato. Toglilo
-   dall'indice con `git rm --cached .claude/settings.local.json` e un commit sul tuo branch: il
-   file resta sul tuo disco, e da lì vale il comando qui sopra.
+   La riga che stampa deve cominciare con `.gitignore:`, e il pattern dopo il numero di riga non
+   deve cominciare con `!`: con `-v` git stampa anche una riga che il file lo riprende, ed esce 0 lo
+   stesso, e quella riga va tolta dal `.gitignore` con un commit sul tuo branch. Se non stampa
+   niente, o nomina un altro file, il `.gitignore` di quel repo è più vecchio di questa pagina: lo
+   strumento di confronto col kit, `template-check`, lanciato come dice `clone-update.md`, lo
+   segnala, e le righe che segnala, `**/.claude/settings.local.json` e `.claude/worktrees/`, vanno
+   aggiunte con un commit sul tuo branch. Senza, il file da non tracciato sporca il clone, e il
+   review gate non parte, salvo che un ignore del tuo nodo lo copra già: è il caso in cui la riga
+   nomina un altro file, e lì il commit serve ai colleghi.
+
+   **Se il file è già versionato**, cioè `git ls-files .claude/settings.local.json` risponde il
+   path, qualcuno l'ha committato, e il `.gitignore` non vale per lui: ogni tua modifica lo mostra
+   come cambiato. Si toglie dall'indice, e chi lo fa ne tiene prima una copia in `.local/`, che
+   questi repo ignorano. Il `cp` qui sotto, come il `mv` del blocco più avanti, sovrascrive una
+   copia che ci fosse già in `.local/`: se c'è, guardala e spostala prima. Dalla radice del clone,
+   e poi un commit sul tuo branch:
+
+   ```sh
+   mkdir -p .local
+   cp .claude/settings.local.json .local/settings.local.json
+   git rm --cached .claude/settings.local.json
+   ```
+
+   Il file resta sul tuo disco. **Sul tuo, non su quello degli altri**: quando quel commit arriva in
+   un altro clone, per git è una cancellazione. Chi non aveva toccato il file lo perde al pull; chi
+   l'aveva modificato, cioè chi ha già eseguito questo passo, si vede rifiutare il pull con `Your
+   local changes to the following files would be overwritten by merge`, o con `cannot pull with
+   rebase: You have unstaged changes` se ha `pull.rebase` a `true`. Quindi avvisa chi ha un clone di
+   quel repo prima che il commit arrivi su `main`: ciascuno, prima del pull che lo porta, sposta il
+   file in `.local/` e dopo ne rimette una copia, dalla radice del clone e dal branch su cui lavora,
+   `main` o un suo `u/<nome>`: il pull prende `main` dal remoto in tutti e due i casi.
+
+   ```sh
+   mkdir -p .local
+   mv .claude/settings.local.json .local/settings.local.json
+   git pull --no-rebase --ff origin main
+   mkdir -p .claude
+   cp .local/settings.local.json .claude/settings.local.json
+   ```
+
+   **La verifica**, dalla stessa cartella: `git ls-files .claude/settings.local.json` non deve
+   rispondere niente, e `git status` non deve dire `You have unmerged paths`. Se `git ls-files`
+   risponde il path, il pull non è riuscito, e il blocco non lo dice se non con una riga d'errore:
+   il clone è com'era prima del gesto, con il tuo file ancora versionato, e il gesto si ripete dopo
+   averne tolto la causa. Se `git status` lo dice, il merge si è fermato su un conflitto in un altro
+   file, e si conclude come `git status` stesso spiega.
+
+   Il pull non tocca `.local/`. `--no-rebase --ff` fissa come il pull concilia, qualunque cosa
+   dicano `pull.rebase`, `pull.ff` e `merge.ff` nella tua configurazione di git: un fast-forward
+   dove si può, cioè su `main` finché nessuno ci committa, come queste regole chiedono, e un merge
+   dove il branch ha commit propri. Senza, con `pull.rebase` impostato il pull rifiuta la
+   cancellazione che il `mv` lascia, senza nessuna impostazione un branch con commit propri si vede
+   chiedere come conciliare, e con `merge.ff=only` si rifiuta di fare il merge: sono i casi che la
+   verifica prende.
+   La copia in `.local/` serve **finché esiste un branch che il file lo traccia ancora**: `main`
+   prima del merge, per chi l'ha tolto, o un branch nato prima di quel commit. Un `git switch` su
+   quel branch riscrive il file con la copia versionata, senza avvisare, e il ritorno lo cancella;
+   dopo il ritorno, lo rimettono gli ultimi due comandi del blocco qui sopra. **Il gesto, una volta
+   che la verifica è passata, non si riesegue**: rieseguito dopo un `git switch` su un branch
+   vecchio, il `mv` metterebbe in `.local/` la copia versionata al posto della tua. Il gesto vale
+   anche per chi aveva nascosto le proprie modifiche con `git update-index --skip-worktree` o
+   `--assume-unchanged`, e per loro va eseguito **prima di qualunque pull**: senza, il pull viene
+   rifiutato, ma con `--assume-unchanged` un pull che fa un merge vero, cioè su un branch con commit
+   propri, il file l'ha già sovrascritto con la copia versionata quando lo rifiuta, e il tuo
+   contenuto la storia non ce l'ha. Chi il pull l'ha già fatto e ha perso il file, non avendolo
+   toccato, aveva la copia versionata, e la riprende dalla storia:
+
+   ```sh
+   c=$(git log -1 --format=%H --diff-filter=D -- .claude/settings.local.json)
+   mkdir -p .claude
+   if [ -n "$c" ] && [ ! -e .claude/settings.local.json ]; then git show "${c}^:.claude/settings.local.json" > .claude/settings.local.json; fi
+   ```
+
+   La condizione c'è perché il comando non tocchi niente dove non serve: se il file c'è già, o la
+   storia del clone non ha il commit che l'ha tolto, il file non viene scritto.
 
    **La verifica, e deve poter dire di no**: dalla radice di ciascun clone, `claude -p "/context"`
    stampa la tabella `Memory Files` con i path di ciò che la sessione carica. Nessuno dei path
@@ -905,7 +977,7 @@ cloni.
 ---
 Questo documento è la copia, dentro questo repo, del template
 `org-annex/umbrella/onboarding.md` del kit di architettura dell'org, che è documentazione
-interna e non viaggia con questi repo. Versione **2026-11-25.3**: la data è quella della
+interna e non viaggia con questi repo. Versione **2026-11-26**: la data è quella della
 revisione del template, il suffisso distingue più revisioni nello stesso giorno.
 
 Serve a chi mantiene la copia per sapere da dove viene; a te che leggi non chiede niente.

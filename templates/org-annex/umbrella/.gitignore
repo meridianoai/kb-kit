@@ -8,12 +8,20 @@ _triage/
 CLAUDE.local.md
 .local/
 
+# File per-clone di Claude Code. La prima riga è quella che Claude Code scrive nel tuo ignore
+# globale la prima volta che scrive lui il settings locale, e che manca finché il file l'hai solo
+# creato a mano, come chiede il passo 8 dell'onboarding. La seconda: i worktree che
+# Claude Code apre stanno di default in .claude/worktrees/<nome>, dentro il clone. Da untracked
+# sporcano il working tree, e il review gate si rifiuta di partire.
+**/.claude/settings.local.json
+.claude/worktrees/
+
 # Hook generato per-clone da install-main-guard. Con core.hooksPath impostato atterra qui
 # dentro, e da untracked sporca il working tree: il review gate si rifiuta di partire.
 hooks/pre-push
 
 # Denylist privata per-clone del privacy guard, fallback per i cloni non ancora migrati
-# al path canonico (`.local/privacy-denylist.txt`, gia' coperto sopra da `.local/`). Stesso
+# al path canonico (`.local/privacy-denylist.txt`, già coperto sopra da `.local/`). Stesso
 # motivo della riga qui sopra: da untracked sporca il working tree e il review gate si
 # rifiuta di partire.
 hooks/privacy-patterns.local

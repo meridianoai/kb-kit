@@ -23,3 +23,4 @@ hooks/pre-push       # guard su main, generato per-clone dall'installer e gitign
 .git/git-crypt       # chiave locale di git-crypt, per-clone: dalla 0.6 sta qui e non in .git-crypt/
 .git/info/exclude    # file interno di git, per-clone: non è un file di questo repo
 .claude/settings.local.json  # impostazioni di Claude Code per-clone, tenute fuori da git: non è un file tracciato di questo repo
+.claude/worktrees/   # dove Claude Code apre i suoi worktree, dentro il clone e ignorata dal .gitignore: non è un file tracciato di questo repo

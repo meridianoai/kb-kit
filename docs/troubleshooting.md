@@ -243,11 +243,16 @@ manifest dell'istanza, `triage.json`, che cerca nella cartella sopra il repo, ci
 dell'umbrella. L'istanza non lo ha scritto, o lo tiene altrove, oppure il repo non sta
 nell'umbrella: un worktree o un clone in un'altra cartella non ha `triage.json` sopra di sé.
 
-**Rimedio.** Se l'istanza lo tiene altrove, o il repo non sta nell'umbrella, lo stesso comando
-con `--manifest <percorso>`, cioè col percorso del `triage.json` dell'istanza.
-Altrimenti lo scrive chi possiede l'istanza, nella radice dell'umbrella: come, lo dice il passo 3
-di `templates/org-annex/README.md`, e le chiavi stanno in `triage/references/manifest.md`. A
-chi lavora su un clone resta chiederlo all'owner.
+**Rimedio.** Se l'istanza lo tiene altrove, o il repo è un clone fuori dall'umbrella in una
+cartella che ha il nome che la sua voce dichiara, lo stesso comando con `--manifest <percorso>`,
+cioè col percorso del `triage.json` dell'istanza. Se l'istanza non l'ha scritto, lo scrive chi
+la possiede, nella radice dell'umbrella: come, lo dice il passo 3 di
+`templates/org-annex/README.md`, e le chiavi stanno in `triage/references/manifest.md`. A chi
+lavora su un clone resta chiederlo all'owner.
+
+Da un worktree, o da un clone in una cartella con un altro nome, il primo rimedio esce di nuovo
+2, con ``curate-page: il manifest non conosce nessun repo con `path` `<nome della cartella>` ``:
+vale quello del paragrafo «Lo stesso messaggio esce da un worktree», qui sotto.
 
 Su una kb personale senza umbrella il rimedio è un altro, se il repo è il tier che tiene
 `triage.json` nella propria radice, o un tier che non sta in una sottocartella diretta di quella

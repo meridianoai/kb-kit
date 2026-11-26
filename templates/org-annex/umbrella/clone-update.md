@@ -640,7 +640,18 @@ copia di un documento che il kit rigenera.
 Se ce l'hai: aggiornalo, con `claude plugin update kb@kb-kit` se è quello del plugin e con
 `git pull` se è un clone tuo. Sul clone del plugin un `git pull` porta avanti il clone e non la
 copia che le sessioni caricano, quindi lanceresti gli strumenti di una versione e le skill di
-un'altra. Poi lancia lo strumento di confronto col template su ciascun repo dell'org,
+un'altra; lo stesso fa `claude plugin marketplace update kb-kit`. Se i due sono allineati lo dice
+un confronto: la versione che `claude plugin list` mostra per `kb@kb-kit` deve essere quella
+nell'oggetto dell'ultimo commit del clone, `kb-kit <versione> - generato da <commit>`, che stampa
+questo comando, dove `<config>` è la cartella di configurazione di Claude Code, di solito
+`~/.claude`:
+
+```sh
+git -C <config>/plugins/marketplaces/kb-kit log -1 --format=%s
+```
+
+Se le due versioni non coincidono, il gesto è `claude plugin update kb@kb-kit`, e poi il confronto
+si rifà. Poi lancia lo strumento di confronto col template su ciascun repo dell'org,
 perché sulla radice guarda solo l'umbrella e non dice di non aver guardato gli altri,
 e leggi le voci `ISTANZE` del suo changelog. Sono **due** cose, e la seconda si dimentica: il
 changelog **e il tracker del kit**. Il changelog dice cosa è cambiato e cosa rifare; il tracker
@@ -764,7 +775,7 @@ Claude Code carica anche file direttivi», dalla radice dell'umbrella. Poi, in `
 di ogni clone, aggiungi i path che stampa e che mancano, e togli quelli delle cartelle sopra
 l'umbrella che non stampa più; le voci che ci hai messo tu per altro restano. Su un clone che
 quella parte non l'ha mai fatta, compreso un function repo clonato dopo, si fa per intera, anche
-il comando che tiene il file fuori da git.
+la verifica che il `.gitignore` tenga il file fuori da git.
 
 **Verifica**: quella della stessa parte del passo 8 di `onboarding.md`, per intero, compreso il
 caso che `claude -p "/context"` non vede, cioè le regole con `paths:`. Se il ciclo non stampa
@@ -773,7 +784,7 @@ niente, sopra l'umbrella non c'è niente da escludere.
 ---
 Questo documento è la copia, dentro questo repo, del template
 `org-annex/umbrella/clone-update.md` del kit di architettura dell'org, che è documentazione
-interna e non viaggia con questi repo. Versione **2026-11-25.2**: la data è quella della revisione
+interna e non viaggia con questi repo. Versione **2026-11-26**: la data è quella della revisione
 del template, il suffisso distingue più revisioni nello stesso giorno.
 
 Serve a chi mantiene la copia per sapere da dove viene; a te che leggi non chiede niente.

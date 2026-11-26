@@ -105,8 +105,10 @@ fortunato lo sfora il ramo sfortunato, che quello stesso paragrafo descrive, e a
 misurare proprio quando servirebbe. Con `n = 2` si dichiara **sei**. Se il gate stampa **livello
 1 o 2**, quel paragrafo non rende dovuto nessun giro, e il tetto onesto è `n + 1`: i giri di
 merito più quello pulito. Il livello si sa prima del primo giro, perché dipende dalle classi dei
-file toccati, dai blocchi normativi che portano e dalla politica in `triage.json`; nel dubbio, o
-se una correzione può toccare un blocco, si dichiara il tetto del livello 3.
+file toccati, dai blocchi normativi che portano e dalla politica in `triage.json` che il gate
+trova, che da un worktree può non essere quella dell'istanza (vedi «La politica il gate la trova
+per nome» qui sotto); nel dubbio, o se una correzione può toccare un blocco, si dichiara il tetto
+del livello 3.
 E se invece a essere
 sbagliata è la stima di `n`, lo sforamento è un multiplo del tetto e dice quello che deve dire:
 il blocco era troppo grande.
@@ -127,9 +129,41 @@ per cui il kit ha misurato sono due: quali siano lo dice il gate stesso, che rif
 valore nominando quelle che conosce.
 
 **Vale per i diff di livello 3.** Il livello lo stampa il gate, dalla politica che questa istanza
-dichiara nella chiave `gate` di `triage.json`: a livello 1 e 2 l'istanza ha deciso che quella
+dichiara nella chiave `gate` di `triage.json`, quando la trova (vedi «La politica il gate la trova per nome»): a livello 1 e 2 l'istanza ha deciso che quella
 classe di file vale un revisore solo, e un `PASS` chiude. Senza politica dichiarata ogni diff che
 esce dai domini di scrittura degli agenti, o che dentro i domini cancella un file, è di livello 3.
+
+**La politica il gate la trova per nome.** Cerca `triage.json` nella cartella sopra la radice del
+repo in review, e ne prende la voce il cui `path` è il **nome della cartella** di quel repo. Da un
+worktree, compresi quelli che Claude Code apre in `.claude/worktrees/<nome>`, o da un clone fuori
+dall'umbrella o con un altro nome, e senza un manifest passato con la variabile qui sotto, non
+trova il file o la voce, e usa il default del kit senza fermarsi: `dominio` torna a 1, e con
+`--merge` il gate prova a mergiare da sé un diff che l'istanza voleva far guardare a una persona.
+Lo dice soltanto la riga della politica, che in quel caso è
+`-- politica del gate: default del kit: …`, e il livello che quel giro stampa non è quello
+dell'istanza. Quindi da un worktree, se questa istanza una politica l'ha dichiarata, il gate si
+lancia fin dal primo giro sul clone che sta nell'umbrella, che vede lo stesso branch perché i
+worktree condividono i branch del clone:
+
+```sh
+<kit>/scripts/review-gate --branch <branch> <clone nell'umbrella>
+```
+
+Il clone nell'umbrella dev'essere pulito, e un worktree aperto dentro di lui lo sporca finché il
+suo `.gitignore` non porta la riga `.claude/worktrees/`: senza, il gate si rifiuta di partire.
+
+L'altra strada è `REVIEW_GATE_MANIFEST` col path di un secondo file fuori dal repo, nello stesso
+formato di `triage.json`, con la voce di quel repo e `path` uguale al nome della cartella del
+worktree: va riscritto per ogni worktree che ha un nome nuovo. Da un clone separato, fuori
+dall'umbrella o con un altro nome, vale solo questa seconda strada: il clone nell'umbrella i
+branch di un altro clone non li condivide, e se ne ha uno locale con lo stesso nome il gate
+rivede quello, anche quando è più vecchio del branch spinto.
+
+**L'umbrella stesso è un caso a parte**, e il rilancio lì non serve: il gate cerca nella cartella
+sopra l'umbrella, dove `triage.json` non sta, e quello che l'umbrella tiene dentro di sé lo
+rifiuta anche passato con la variabile, perché lo scriverebbe il branch in review. La politica
+dell'umbrella il gate la trova solo con `REVIEW_GATE_MANIFEST` e un file fuori dall'umbrella, con
+una voce il cui `path` è il nome della cartella dell'umbrella.
 
 **Quanto la regola ti obbliga dipende da quante di quelle CLI hai sul nodo**, e le due frasi
 non sono la stessa:

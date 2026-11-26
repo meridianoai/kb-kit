@@ -157,7 +157,14 @@ grep -e '\[FAIL\]' -e '\[WARN\]' -e '\[UPSTREAM\]' -e 'VERDICT' -e 'COPERTURA' -
   apposta: senza, spariscono. Le voci `COPERTURA` e `^review-gate: ` cercano la
   **copertura** e le righe che il gate stampa di suo, e le voci `politica del gate` e
   `livello del diff` la politica che sta usando e il livello che ne esce: marcatore non ne
-  hanno, e senza sparirebbero uguale, per la stessa ragione. Quello che il filtro ti dà sono le righe col marcatore; i
+  hanno, e senza sparirebbero uguale, per la stessa ragione. Della politica conta la **fonte**:
+  se la riga è `-- politica del gate: default del kit: …` il gate non ha usato la politica
+  dell'istanza, e il resto della riga dice perché. Se la voce di questo repo la politica la
+  dichiara, il gate non l'ha trovata, perché gira da un worktree, da un clone fuori dall'umbrella
+  o con un altro nome, perché il repo è l'umbrella stesso, o perché `REVIEW_GATE_MANIFEST` indica
+  un file che quella voce non ce l'ha, e il livello che stampa non è quello
+  dell'istanza: come si rilancia lo dice `.claude/rules/review-gate.md`, sezione «Quando il gate
+  ha finito». Quello che il filtro ti dà sono le righe col marcatore; i
   conteggi e gli elenchi completi stanno nelle sezioni del gate e nelle note sotto
   `== ESITO`, che si leggono per intero.
 - `[FAIL]` → un `[FAIL]` nomina **un'occorrenza**, non l'inventario della sua classe: prima di

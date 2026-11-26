@@ -711,12 +711,16 @@ cartella del repo in review, quindi `REVIEW_GATE_MANIFEST` col `triage.json` del
 solo se quella cartella ha lo stesso nome del clone nell'umbrella. Per un worktree o un clone in
 una cartella con un altro nome serve un secondo file nello stesso formato, fuori dal repo in
 review, con la voce di quel repo e `path` uguale al nome della cartella: è la forma del passo 7 di
-`docs/adoption.md`. L'umbrella stesso ha un limite in più: il gate cerca nella cartella sopra di
+`docs/adoption.md`. Da un worktree c'è una strada che non chiede nessun file: lanciare il gate sul
+clone che sta nell'umbrella, che vede lo stesso branch, passandolo come argomento:
+`scripts/review-gate --branch <branch> <clone nell'umbrella>`. L'umbrella stesso ha un limite in più: il gate cerca nella cartella sopra di
 lui, dove il suo `triage.json` non sta, e passato con la variabile lo rifiuterebbe perché sta
 dentro il repo in review, quindi la sua politica può venire solo da un manifest esterno, con una
-voce il cui `path` è il nome della cartella dell'umbrella: `.` non combacia. In ogni caso il gate
-lo stampa nella riga della politica, `-- politica del gate: default del kit: …`, che dice anche
-perché. Quella riga è il solo segnale, e va letta. Sul clone del kit, che di `triage.json` non ne
+voce il cui `path` è il nome della cartella dell'umbrella: `.` non combacia. Quando il gate ricade
+sul default lo stampa nella riga della politica, `-- politica del gate: default del kit: …`, che
+dice anche perché. Quella riga è il solo segnale, e va letta. Quando invece rifiuta il manifest,
+come col `triage.json` dell'umbrella passato con la variabile, la riga non esce: il gate esce `2`
+prima della review, con ``review-gate: politica del gate non valida: …`` su stderr. Sul clone del kit, che di `triage.json` non ne
 ha, il livello è il default finché nella cartella sopra non ce n'è uno con una voce il cui `path` è
 il nome della cartella del clone e che dichiara `gate`, o finché `REVIEW_GATE_MANIFEST` non indica
 un manifest fuori dal clone con quella voce.

@@ -14,6 +14,53 @@ come si verifica di essere arrivati.
 **Questo file parte dal primo rilascio di questo repository**, e non è una perdita: quello che è
 successo prima è già dentro i file che hai in mano. Le versioni sono quelle di `.kb-kit-source`,
 non le date di lavorazione del kit.
+## 2026-11-26 (centonovantunesimo giro: il settings locale nel `.gitignore`, e il gate che da un worktree non trova la politica)
+### Il settings locale e i worktree di Claude Code sono nel `.gitignore`, e il gate da un worktree
+
+**ISTANZE**: cambiano `.gitignore` dell'umbrella e di ogni function repo, `onboarding.md` (versione `2026-11-26`),
+`clone-update.md` (versione `2026-11-26`) e `.refs-allow` dell'umbrella, e un blocco normativo ciascuno in
+`.claude/rules/review-gate.md` e nella skill `org-block`.
+
+- **`.gitignore`, umbrella e function repo**: due righe nuove nella parte dei file per-clone,
+  `**/.claude/settings.local.json` e `.claude/worktrees/`, con un commento che dice da dove vengono.
+  `template-check` le segnala come `DIVERGE` su ogni repo finché non le riprende. **Verifica**, dalla radice di
+  ciascun clone: `git check-ignore -v --no-index .claude/settings.local.json` stampa una riga che comincia con
+  `.gitignore:` e il cui pattern non comincia con `!`. Se avevi eseguito il comando che il passo 8 prescriveva prima, la riga che aveva aggiunto in
+  `.git/info/exclude` resta, ed è innocua.
+- **`onboarding.md`, passo 8**: il comando per-clone che scriveva in `.git/info/exclude` non c'è più, al suo posto la
+  verifica qui sopra. Per un settings locale **già versionato** il passo diceva solo che chi lo toglie dall'indice lo
+  tiene sul disco; adesso dice che negli altri cloni quel commit è una cancellazione, cioè chi non aveva toccato il
+  file lo perde al pull e chi l'aveva modificato si vede rifiutare il pull. Dà il gesto per ciascuno prima del pull,
+  con `git pull --no-rebase --ff origin main`, che regge qualunque cosa dicano `pull.rebase`, `pull.ff` e `merge.ff`
+  nella configurazione di git, e da un branch `u/<nome>`, con dopo una verifica (`git ls-files` del file non risponde
+  niente, `git status` non dice `You have unmerged paths`) che dice se il pull non è riuscito,
+  e il recupero per chi l'ha già perso. Chi toglie il file, e chi esegue il gesto, ne tiene una copia in `.local/`: finché esiste un branch che il
+  file lo traccia ancora, un `git switch` su quel branch lo riscrive con la copia versionata e il ritorno lo
+  cancella. Nello stesso passo, il ciclo che trova i file direttivi sopra l'umbrella stampa con `printf '%s\n'`
+  invece che con `echo`: sotto `sh` e `zsh` un nome di cartella con una barra rovescia usciva cambiato, e quel path
+  nell'esclusione non escludeva niente; e il passo dice che nel JSON quella barra si scrive doppia.
+- **`.claude/rules/review-gate.md`**, sezione «Quando il gate ha finito», e **skill `org-block`**, passo sul verdetto:
+  il gate riconosce la voce di `triage.json` dal nome della cartella del repo in review, quindi da un worktree, anche
+  quelli che Claude Code apre in `.claude/worktrees/`, o da un clone fuori dall'umbrella o con un altro nome usa il
+  default del kit, e
+  `dominio` torna al livello 1: con `--merge` il gate prova a mergiare da sé un diff che la tua politica voleva far
+  guardare a una persona. Lo dice soltanto la riga della politica, che lì è `-- politica del gate: default del kit: …`.
+  Il rimedio scritto, da un worktree, è lanciare il gate fin dal primo giro sul clone che sta nell'umbrella,
+  `--branch <branch> <clone nell'umbrella>`, che vede lo stesso branch; da un clone separato vale invece il manifest
+  esterno, perché lì il gate può rivedere un branch locale omonimo e più vecchio. Sull'umbrella stesso quel rimedio non serve: la sua politica il gate la trova solo con
+  `REVIEW_GATE_MANIFEST` e un file fuori dall'umbrella. Il rimedio vuole il clone pulito, quindi la riga
+  `.claude/worktrees/` del `.gitignore` qui sopra. **Verifica**, se la tua istanza dichiara una politica e qualcuno
+  lavora da worktree: al prossimo giro del gate lanciato sul clone nell'umbrella, come il rimedio dice, la riga
+  della politica deve dire `manifest:` e non `default del kit:`, per un repo la cui voce dichiara `gate`.
+- **`.refs-allow` dell'umbrella**: una riga nuova, `.claude/worktrees/`, perché la regola del gate ora nomina quella
+  cartella. `template-check` questo file non lo confronta, quindi la riga va copiata a mano dal template: senza,
+  `refs-audit` sull'umbrella esce con un avviso `path fuori perimetro: .claude/worktrees/` su
+  `.claude/rules/review-gate.md`.
+- **`clone-update.md`, passo 9**: porta il confronto che dice se il clone del plugin e il plugin sono alla stessa
+  versione, e che anche `claude plugin marketplace update kb-kit`, come un `git pull`, porta avanti il solo clone.
+- **`setup-instance --add-function`**: non stampa più il comando che teneva fuori da git il settings locale del repo
+  nuovo, che il `.gitignore` del template ora copre.
+
 ## 2026-11-25 (centonovantesimo giro: quale voce del manifest il gate riconosce, e il clone della marketplace che non sempre è alla versione del plugin)
 ### Da un worktree il gate può usare il default, e il clone del plugin può essere avanti
 
