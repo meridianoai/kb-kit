@@ -168,7 +168,13 @@ review**, con uscita 2, quando `main` è aperto nel clone, cioè quasi sempre, e
 gate mergerebbe da sé (con un file tier human, o a livello 2 o 3, la review si fa, e con un `PASS`
 esce 3): il merge il gate lo fa nel working tree da cui parte. Il gate lanciato sul clone
 nell'umbrella, la prima delle due strade, serve anche a questo; con `REVIEW_GATE_MANIFEST`
-`--merge` da un worktree resta fermo per la stessa ragione.
+`--merge` da un worktree resta fermo per la stessa ragione. **Mentre gira sul clone, sul branch
+dal worktree non si committa**: il blocco dei commit durante la review vale solo nel working tree
+in review, quindi lì il commit passa. Con `--merge` e un diff che il gate mergerebbe da sé il gate
+se ne accorge e non mergia (uscita 2, `MERGE NON FATTO`, il branch si è mosso); con un'uscita 3
+stampa la riga `review-gate: ATTENZIONE, <branch> si e' mosso durante la review`, e chi mergia a
+mano mergia lo sha che quella riga nomina, oppure rilancia il gate, che rivede il branch com'è
+adesso. Con l'uscita 2 il giro va rifatto.
 
 **L'umbrella stesso è un caso a parte**, e il rilancio lì non serve: il gate cerca nella cartella
 sopra l'umbrella, dove `triage.json` non sta, e quello che l'umbrella tiene dentro di sé lo

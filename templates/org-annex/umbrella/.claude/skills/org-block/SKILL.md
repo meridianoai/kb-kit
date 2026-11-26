@@ -191,7 +191,22 @@ grep -e '\[FAIL\]' -e '\[WARN\]' -e '\[UPSTREAM\]' -e 'VERDICT' -e 'COPERTURA' -
   col comando che il gate stampa, e se `main` sul remote è andato avanti lo si aggiorna dal remote
   prima di portarlo nel branch. Tolta la causa, il gate si rilancia; se toglierla cambia il
   contenuto (un merge in conflitto, `main` sul remote andato avanti), prima si porta `main`
-  aggiornato nel branch, perché quel contenuto nessuno l'ha rivisto insieme al branch.
+  aggiornato nel branch, perché quel contenuto nessuno l'ha rivisto insieme al branch. Il gate
+  mergia lo stesso commit che il reviewer ha visto, quindi `MERGE NON FATTO` esce anche quando
+  durante la review si è mosso il branch o il working tree della review, o `main` in un modo che
+  cambia il diff: lì basta rilanciarlo, e i commit comparsi sull'HEAD staccato li ha salvati su
+  `gate-rescue-*`. Esce anche quando `main` ha commit che il remote non ha, che il push del gate
+  porterebbe sul remote senza review: lì prima si mettono su un branch da rivedere e si riporta
+  `main` dove sta sul remote. Le righe che cominciano per `!!`, vicino alla riga d'esito, che il filtro qui
+  sopra non pesca, dicono dove li ha salvati e che cosa farne: per i commit fatti sull'HEAD staccato il
+  comando che li porta nel branch e il working tree da cui lanciarlo, per quelli fatti e poi
+  lasciati il branch da guardare, e se un salvataggio non è riuscito lo sha da salvare a mano. Si
+  leggono per intero prima di rilanciare. Con il reflog di HEAD spento i commit fatti e poi
+  lasciati il gate non li vede, e lo dichiara con una riga `-- reflog di HEAD spento`, che il
+  filtro non pesca: si cerca nell'output.
+- Una riga `review-gate: ATTENZIONE, <branch> si e' mosso durante la review`, sotto ogni esito in
+  cui il merge non lo fa il gate → il verdetto vale per lo sha che la riga nomina, non per la punta di adesso: chi
+  mergia a mano mergia quello sha, o si rilancia il gate.
 - Uscita 4, senza `VERDICT:` → non c'era niente da riesaminare: nessun branch avanti a `main`,
   oppure diff vuoto. Capita lanciandolo prima di committare o da `main`; da un branch con commit
   suoi fuori da `u/**` e `agent/**` il gate esce invece 2 e chiede `--branch`. Un

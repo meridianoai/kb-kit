@@ -404,7 +404,8 @@ capo.
    tiene nella sua cartella `hooks/` **tranne `pre-commit`** (che è lo slot: sotto) e
    committali, è così che arrivano a chi clona.
    Sono tre controlli con rimedi diversi: il **privacy guard** sul contenuto staged, il
-   **rifiuto dei commit mentre un review gate tiene il repo su HEAD staccato** (in quella
+   **rifiuto dei commit mentre un review gate tiene il repo su HEAD staccato**, nel working
+   tree che il gate sta rivedendo e non negli altri worktree dello stesso clone (in quella
    finestra un commit atterra dove nessun branch lo seguirà, e il push del branch riesce
    senza portarlo), e il **rifiuto di un file dichiarato cifrato il cui blob staged è in
    chiaro**, che è ciò che rende sicuro il primo stadio del passo 4 sui cloni dove gira.

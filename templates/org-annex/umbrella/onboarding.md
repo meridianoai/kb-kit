@@ -267,8 +267,9 @@ detiene le chiavi, e finché non è fatto quel materiale non entra in quel repo.
    committata: quei file arrivano con il clone, ma **committati non vuol dire attivi**. Git
    esegue gli hook di una directory sola, e finché nessuno gliela indica su quel clone non
    gira nessuno dei tre controlli che ci sono dentro: il **privacy guard** sul contenuto che
-   stai per committare, il **rifiuto dei commit mentre una review è in corso** (in quella
-   finestra il repo è su HEAD staccato, e un commit atterra dove nessun branch lo seguirà), e
+   stai per committare, il **rifiuto dei commit mentre una review è in corso**, nel working tree
+   che il gate sta rivedendo (in quella finestra è su HEAD staccato, e un commit atterra dove
+   nessun branch lo seguirà; un altro worktree dello stesso clone non è bloccato), e
    il **rifiuto di un file dichiarato cifrato** (dal suffisso `.secret.` o da un pattern di
    dominio) **su un clone dove la cifratura non è accesa**, perché entrerebbe in chiaro.
 
@@ -1046,7 +1047,7 @@ cloni.
 ---
 Questo documento è la copia, dentro questo repo, del template
 `org-annex/umbrella/onboarding.md` del kit di architettura dell'org, che è documentazione
-interna e non viaggia con questi repo. Versione **2026-11-26.1**: la data è quella della
+interna e non viaggia con questi repo. Versione **2026-11-26.2**: la data è quella della
 revisione del template, il suffisso distingue più revisioni nello stesso giorno.
 
 Serve a chi mantiene la copia per sapere da dove viene; a te che leggi non chiede niente.

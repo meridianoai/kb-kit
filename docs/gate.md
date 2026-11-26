@@ -162,8 +162,13 @@ insieme — sul kit il presidio non manca, cambia solo quale dei due lo fa.
 E vale a una condizione, che il gate verifica: **il branch in review dev'essere quello su cui
 sta `HEAD`**, o almeno non differire nei file dello strumento. Se differiscono, il verdetto lo
 produce la versione di `HEAD` mentre il diff in review ne contiene un'altra, cioè la frase qui
-sopra lì è falsa e si ricade nel caso della provenienza dentro il kit. Il gate esce 2 e chiede
-di lanciarlo dal branch in review. Riguarda solo il kit: su un altro repo lo switch avviene nel
+sopra lì è falsa e si ricade nel caso della provenienza dentro il kit. Il gate esce 2 e stampa
+il comando che lo rilancia dal branch in review, `git switch <branch> && scripts/review-gate
+--branch <branch>` col nome quotato; se il branch lo tiene un altro worktree, dove `git switch`
+lo rifiuterebbe, dice di lanciare `scripts/review-gate --branch <branch>` dalla radice di quel
+worktree, con la sua copia dello strumento. Se la cartella di quel worktree non c'è più, il comando
+torna quello dalla radice del kit con davanti `git worktree prune`, con l'avviso che il prune toglie
+ogni worktree senza cartella (e se il worktree è bloccato dice di sbloccarlo prima). Riguarda solo il kit: su un altro repo lo switch avviene nel
 repo in review, e i file del kit non li tocca nessuno.
 
 **Quello che non succede, e vale la pena saperlo perché è controintuitivo**: lo switch non
@@ -495,7 +500,7 @@ non sta nella cartella sopra il repo. Indicare il file non basta: il gate ci cer
 |---|---|---|
 | 0 | PASS, e con `--merge` il branch è stato mergiato | niente, salvo gli eventuali `[UPSTREAM]` |
 | 1 | FAIL: la review ha trovato qualcosa di sostanziale | leggi i `[FAIL]`, **cerca la classe di ciascuno su tutto il diff**, correggi sul branch, rilancia. Gli `[UPSTREAM]` non sono fra quelli |
-| 2 | Problema d'uso o d'ambiente (politica del gate malformata in `triage.json`, branch assente, working tree sporco, CLI non trovata, lock presente, clone del kit non allineato, file dello strumento diversi fra `HEAD` e il branch in review, provider non fra i due misurati, python3 assente sul ramo `claude` o davanti a un `triage.json` da leggere, reviewer che esce con codice diverso da zero, output del reviewer non interpretabile o che dichiara un errore, reviewer che non emette la riga di verdetto, commit del working tree che la ricerca senza `--branch` lascerebbe fuori, `--merge` con `main` aperto in un altro worktree, merge dello stadio C non riuscito o push uscito con errore dopo un `PASS`, con la riga `== ESITO: MERGE NON FATTO` o `MERGE INCERTO`) | il messaggio dice quale |
+| 2 | Problema d'uso o d'ambiente (politica del gate malformata in `triage.json`, branch assente, branch principale che non risolve (o che con `--merge` non è un branch locale), working tree sporco, HEAD staccato con commit che nessun branch, remote o tag contiene con `--merge`, `main` con commit che il remote non ha con `--merge`, stacco sul commit da rivedere non riuscito, CLI non trovata, lock presente, clone del kit non allineato, file dello strumento diversi fra `HEAD` e il branch in review, provider non fra i due misurati, python3 assente sul ramo `claude` o davanti a un `triage.json` da leggere, reviewer che esce con codice diverso da zero, output del reviewer non interpretabile o che dichiara un errore, reviewer che non emette la riga di verdetto, commit del working tree che la ricerca senza `--branch` lascerebbe fuori, `--merge` con `main` aperto in un altro worktree, branch, HEAD del working tree in review o (cambiando il diff) `main` che si sono mossi durante la review, merge dello stadio C non riuscito o push uscito con errore dopo un `PASS`, con la riga `== ESITO: MERGE NON FATTO` o `MERGE INCERTO`) | il messaggio dice quale |
 | 3 | PASS, ma il diff tocca file **tier human**, o la politica del gate gli assegna livello 2 o 3: il merge è dell'owner | rivedi tu e mergia a mano, e smista gli eventuali `[UPSTREAM]`; a livello 3 prima il rigiro con l'altro provider |
 | 4 | Niente da riesaminare (nessun branch avanti, o diff vuoto) | niente |
 
@@ -749,6 +754,10 @@ git merge --no-ff <branch> -m "merge <branch>: <cosa> (gate PASS, <n> giri su te
 REVIEW_GATE_OK=1 git push
 ```
 
+Se l'esito del gate porta la riga `review-gate: ATTENZIONE, <branch> si e' mosso durante la
+review`, al posto di `<branch>` si mergia lo sha che quella riga nomina, o si rilancia il gate: la
+punta di adesso contiene commit che nessuno ha rivisto.
+
 `--merge` mergia da solo **solo** se tutto il diff è tier auto, il verdetto è PASS e il livello
 del diff è 1. Ogni diff
 che esce dai domini di scrittura degli agenti resta all'owner — harness, credenziali, file
@@ -774,6 +783,71 @@ review-gate --branch <branch> --merge <worktree con main aperto>
 Il controllo non vede un worktree fermo a metà di un rebase o di un bisect su `main`, che
 `git worktree list` mostra staccato: lì la review si fa, e il rifiuto arriva allo stadio C.
 
+**Il merge porta in `main` il commit che il reviewer ha visto, o non si fa.** Il gate fissa lo sha
+della punta del branch e quello di `main` prima di classificare il diff: su quegli sha calcola il
+diff e fa la review, e mergia lo sha rivisto del branch nel `main` di adesso, alle condizioni qui
+sotto. Con
+`--merge` il merge non si fa, uscita 2 con una riga `review-gate: verdetto PASS, ma …` e la riga
+d'esito `== ESITO: MERGE NON FATTO (review PASS): …`, in cinque casi:
+
+- il branch si è mosso o è stato riscritto durante la review (un commit da un worktree collegato,
+  un amend, un fetch che aggiorna un branch solo remoto): `<branch> si e' mosso durante la review`;
+- sono comparsi commit sull'HEAD staccato della review, che il gate salva su `gate-rescue-*`:
+  `commit nuovi sull'HEAD staccato durante la review`;
+- l'HEAD del working tree in review si è mosso senza lasciare commit nuovi sull'HEAD finale (uno
+  switch, un checkout, commit fatti e poi lasciati anche tornando sullo sha rivisto, che il gate
+  legge nelle voci del reflog di HEAD nate dopo lo stacco, contate e riconosciute dal loro timestamp): `l'HEAD
+  del working tree in review si e' mosso durante la review`. Se
+  il reflog di HEAD di quel working tree è spento, il gate lo dice con una riga `-- reflog di HEAD
+  spento …` e vede solo l'HEAD finale: un commit fatto e poi lasciato lì non lo salva;
+- `main` si è mosso **e** il punto da cui il branch se ne stacca è cambiato (`main` ha preso commit
+  del branch, o è stato riscritto): `main si e' mosso durante la review e il diff non e' piu' quello
+  rivisto`. Il reviewer vede `main...<branch>`, il diff da quel punto: se `main` va avanti con
+  commit che il remote ha già (un fetch) il diff che entra è lo stesso, e il merge si fa, come per
+  un `main` andato avanti prima del giro. Rifiutare anche lì farebbe rivedere lo stesso diff
+  identico, e su un'istanza dove `main` si muove spesso il merge potrebbe non arrivare mai;
+- `main` ha commit che il remote non ha, cioè che la destinazione del suo push (`main@{push}`) non contiene: `main ha commit che il remote non ha`. Il push
+  del gate porta `REVIEW_GATE_OK=1`, cioè scavalca il guard pre-push di `main`, e li spingerebbe
+  sul remote sotto questo `PASS` senza che nessuno li abbia rivisti, anche un commit su `main`
+  fatto da un hook, o un branch non rivisto già spinto con un altro nome e portato in `main` in
+  locale. Il confronto è col ref di tracciamento di `main@{push}`, che aggiorna il fetch: con un
+  `pushurl` che punta a un repository diverso da quello del fetch, il gate non sa che cosa il
+  repository di push abbia davvero, e lì il controllo non vale. Lo stesso controllo il gate lo fa
+  prima della review, e lì si ferma anche se
+  `main@{push}` non risolve (niente upstream, o il suo ref remoto sparito): non sa che cosa il push
+  porterebbe. Il merge del gate gira senza hook (un `post-merge` dell'istanza non parte: poteva
+  committare sopra il merge, o cambiarne il contenuto con un amend), mentre il push li tiene, per il
+  guard pre-push. Dopo il merge, prima del push, il gate controlla anche che `main` sia il merge che
+  ha fatto, con per genitori `main` di prima e lo sha rivisto: se qualcosa lo ha mosso da fuori esce
+  `MERGE NON FATTO (review PASS): main e' cambiato dopo il merge, niente e' stato spinto`. Vede un
+  `main` con altri genitori, non un commit sostituito con gli stessi genitori e un altro contenuto:
+  contro un processo che riscrive `main` fra il merge e il push il gate non è un presidio, perché
+  il push spinge il ref e non uno sha.
+
+Se il branch si muove dopo i controlli e il merge riesce, in `main` entra lo sha rivisto e l'esito
+lo dice con una riga `review-gate: ATTENZIONE, <branch> si e' mosso dopo i controlli del gate`.
+Il gate rimette il working tree dov'era e si rilancia con gli stessi argomenti, salvo il quinto caso:
+lì prima i commit di `main` vanno su un branch da rivedere e `main` torna dove sta sul remote, o il
+rilancio si ferma di nuovo prima della review. Fra mergiare lo
+sha rivisto ignorando il branch mosso e rifiutare, rifiuta perché dopo un amend e un force push
+quello sha è la versione che chi lavora sul branch ha ritirato, e il giro in più è la review che ai
+commit nuovi manca. **Lo vede solo se il movimento arriva nel ref che il gate legge**: il branch
+locale se c'è (anche se lo ha creato un worktree durante la review), altrimenti quello di `origin`
+com'era all'ultimo fetch. Un force push sul remote
+che nessun fetch ha portato qui non lo vede, e il merge porta lo sha rivisto. Prima il merge
+prendeva il branch com'era **dopo** la review, e quello che vi era stato spinto nel frattempo
+entrava in `main` sotto un `PASS` che non l'aveva visto.
+
+Con `--merge`, e un diff che il gate mergerebbe da sé (tier auto, livello 1), si ferma **prima
+della review** anche in tre casi in cui il merge non potrebbe chiudersi bene: `main` con commit che
+il remote non ha (qui sopra), `MAIN_BRANCH` che non è un branch locale (un'espressione come `<merge>^1`
+va bene per un giro di sola review, ma lo stadio C deve aprire `main`), e un working tree su HEAD
+staccato con commit che nessun branch, remote o tag contiene, che dopo il merge resterebbero nel solo reflog.
+
+**Quando il merge non lo fa il gate** (uscita 3, un `PASS` senza `--merge`, e anche un `FAIL`) e il
+branch si è mosso durante la review, l'esito porta la riga `review-gate: ATTENZIONE, <branch> si e' mosso durante la
+review. Il verdetto vale per <sha>, …`: chi mergia mergia quello sha, o rilancia il gate.
+
 Se uno dei tre passi del merge fallisce dopo un `PASS`, il gate esce 2 con una riga che comincia
 per `review-gate: verdetto PASS`:
 
@@ -787,7 +861,7 @@ per `review-gate: verdetto PASS`:
   sul remote sia arrivato, perché un push può uscire con errore dopo che il server l'ha accettato e
   la sua destinazione la decide la configurazione di git: si guarda dove si spinge. Se non è
   arrivato, **prima di rilanciare** si riporta `main` dov'era, col comando che il gate stampa
-  (`git reset --keep <sha>`): un merge lasciato su `main` farebbe calcolare al giro dopo il diff
+  (`git reset --keep <sha>`, con davanti la condizione di stare su `main` e che l'HEAD sia il merge del gate): un merge lasciato su `main` farebbe calcolare al giro dopo il diff
   contro un `main` che contiene già il branch. Se `main` sul remote è andato avanti, poi `main` si
   aggiorna dal remote e va nel branch: col solo reset il push verrebbe respinto di nuovo.
 
@@ -1038,21 +1112,49 @@ illeggibili. Conseguenza: per tutta la durata il repo è su HEAD staccato e **no
 committare in quella finestra**, perché quel commit non sarebbe raggiungibile da nessun
 branch e il push del branch riuscirebbe senza portarlo. Tre cose reggono la regola:
 
-- Un lock in `.git/review-gate.lock` impedisce due esecuzioni sullo stesso repo. Contiene
+- Un lock in `review-gate.lock`, nel GIT_DIR del working tree in review (`.git/` per il clone,
+  `.git/worktrees/<nome>/` per un worktree collegato), impedisce due esecuzioni sullo stesso working
+  tree; due worktree dello stesso clone possono avere un gate ciascuno. Contiene
   `<pid> <host> <data ora>`, così chi lo legge può stabilire se quel gate è ancora vivo
   invece di dedurlo da quanto tempo il file è lì. Se una esecuzione è stata uccisa il lock
   resta e va rimosso a mano; il gate lo dice, dice anche se il processo è sparito, e dà il
   comando per rimuoverlo, da eseguire da dentro il repo.
 - Il pre-commit del kit (cartella `hooks/`, attiva con `core.hooksPath hooks`) **rifiuta il
-  commit** finché il lock risulta vivo: è il blocco a monte, il commit non avviene. Se il
+  commit nel working tree in review** finché il lock risulta vivo: è il blocco a monte, il commit
+  non avviene. Il lock sta nel GIT_DIR di quel working tree, quindi un commit da un altro worktree
+  collegato dello stesso clone non lo incontra e passa, anche sul branch in review: lì a fermarlo è
+  il merge, che con `--merge` rifiuta un branch che si è mosso durante la review quando il diff è
+  uno che il gate mergerebbe da sé; altrimenti la riga `review-gate: ATTENZIONE` dice a chi mergia
+  a mano quale sha mergiare. Se il
   lock è abbandonato e sei su un branch, il commit passa con un avviso; se sei su HEAD
   staccato no, perché lì il commit è esattamente l'incidente. Se invece il lock non è
   attribuibile a nessun processo di questo nodo (l'ha scritto un altro host, il pid non si
   legge) il commit è rifiutato lo stesso, ma il messaggio non dice di aspettare: lì non c'è
   niente che finisca, quindi dà il comando per rimuoverlo dopo aver controllato.
 - Se il commit avviene lo stesso, il gate se ne accorge e salva quei commit su un branch
-  `gate-rescue-<timestamp>` prima di ripristinare, dicendo se sono avanti (basta spostare
-  il branch) o divergenti (serve un rebase).
+  `gate-rescue-<timestamp>` prima di ripristinare, anche con `--merge`, che in quel caso non
+  mergia. Salva i commit che nessun branch, remote o tag contiene: uno switch o un checkout fatto
+  nella finestra non crea niente da salvare, e un commit fatto e poi lasciato (uno switch dopo il
+  commit) lo trova nel reflog di HEAD e lo salva a parte, dicendo come guardarlo; con il reflog
+  spento non lo trova, e lo dice. Se il nome è già
+  preso (due gate finiti nello stesso secondo) prova un suffisso, e se nessun nome regge stampa lo
+  sha da salvare a mano. A ripristino fatto stampa il comando che li porta nel branch, dice da quale
+  working tree lanciarlo (quello su cui il gate ha girato, un altro worktree che tiene il branch, o
+  uno qualunque se nessuno lo tiene; se il worktree che lo tiene ha perso la cartella, prima lo
+  toglie), e lo sceglie da dove il branch è aperto: `git merge --ff-only gate-rescue-…` stando sul
+  branch, o `git branch -f <branch> gate-rescue-…` se non lo apre nessuno, quando sono avanti; `git
+  reset --keep gate-rescue-…` (o `git branch -f`) quando sostituiscono il commit rivisto, come un
+  amend fatto sull'HEAD staccato; `git cherry-pick <sha>..gate-rescue-…` quando il branch nel
+  frattempo si è mosso (o `git merge --no-edit gate-rescue-…`, se fra i commit salvati c'è un merge). I comandi da lanciare stando sul branch portano davanti la propria
+  condizione, `[ "$(git branch --show-current)" = <branch> ] &&`: incollati in un altro working
+  tree non fanno niente. Se sostituiscono il commit rivisto **e** il branch si è mosso, nessun
+  comando li porta nel branch senza scegliere fra le due versioni, e il gate stampa solo il `git
+  log` che mostra le differenze.
+
+Fuori dall'elenco, perché non regge la regola ma dice quando il gate la lascia scoperta: se il
+ritorno non riesce a riaprire il branch di partenza (un altro worktree lo ha aperto nel frattempo)
+ricade su HEAD staccato, e lo dice con una riga `!! Questo working tree NON e' tornato su …`: lì
+non si committa finché non si apre un branch.
 
 Il blocco a monte non sostituisce il rescue e il rescue non rende superfluo il blocco. Gli
 hook vivono nel working tree, quindi durante la review vale la copia presente **nel branch
