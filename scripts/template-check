@@ -70,14 +70,19 @@ controllano, e valgono «se il commit parte»: la firma (`commit.gpgsign`), l'id
 temporanea: lo strumento segue il git di chi lo lancia, e non ne imita un altro. Misurate due differenze con i git
 vecchi: sotto la 2.35 un file nuovo fuori dai pattern della sparse checkout entra nell'albero, perché quel git lo mette
 nel commit (2.30.9; la 2.35.8 e la 2.43 no); sotto la 2.41 i file filtrati dall'istanza sono «non si sa» (2.35.8).
-Lanciato da root, il «non si sa» non regge: le cartelle chiuse dell'albero si aprono, e lì escono `MANCA` falsi
-(#939). Versione minima di git, dalla documentazione (misurate la 2.30.9, la 2.35.8 e la 2.43): la 2.15, che porta
+Lanciato da root (o con CAP_DAC_OVERRIDE), su Linux lo strumento toglie per i soli controlli sull'albero, a sé e ai git
+che lancia, le capability che scavalcano i permessi, e le cartelle chiuse restano chiuse (#939); dove non le può togliere
+(un altro sistema, o senza CAP_SETPCAP), o senza non legge il template del kit o l'indice dell'istanza (un kit o
+un'istanza di un altro utente in 0700), e l'albero ha una parte che non si sa, il contenuto non si confronta, e lo dice
+una Nota che conta. Un link che esce dal repo verso una cartella di un altro utente che solo lui legge, senza le
+capability, dà una Nota in più che conta, nella direzione dell'allarme. Versione minima di git, dalla documentazione (misurate la 2.30.9, la 2.35.8 e la 2.43): la 2.15, che porta
 `GIT_OPTIONAL_LOCKS`, senza la quale `git add -A` riscriverebbe l'indice vero di un submodule toccato.
 
 Cosa verifica (le regole qui sotto sono quelle con cui lo strumento guarda il disco: dai passi 2 e 3 dell'ADR 0016 il
 verdetto lo da' l'albero che un clone riceve, e queste regole decidono solo il testo e il rimedio di una riga che anche
 l'albero dice; dove parlano di bit, di pattern della sparse checkout o di un file mai aggiunto, a decidere e' il prossimo
-`git add -A`, come detto sopra, e il passo 4 togliera' quelle che non servono piu'):
+`git add -A`, come detto sopra; il passo 4 ne ha tolta una sola, e le altre restano perche' cambiano il testo o il rimedio
+di una riga):
   MANCA    un file che il template spedisce e l'istanza non ha (anche un `SKILL.md` che c'e' e non e'
            un file regolare, perche' Claude Code quella skill non la carica, se nessun'altra skill
            c'e': le skill si rinominano, e con un'altra presente lo dice il MANCA BLOCCO); o che ha
@@ -793,7 +798,8 @@ def apri(path, modo="r", **kw):
             raise rifiuta(m)
         os.close(fd)
         b = io.BytesIO(dati)
-        return b if "b" in modo else io.TextIOWrapper(b, encoding=kw.get("encoding"), errors=kw.get("errors"))
+        return b if "b" in modo else io.TextIOWrapper(b, encoding=kw.get("encoding"), errors=kw.get("errors"),
+                                                              newline=kw.get("newline"))
     except BaseException:
         try:
             os.close(fd)
@@ -2363,7 +2369,8 @@ IDENTITA = {"GIT_AUTHOR_NAME": "albero-ricevuto", "GIT_AUTHOR_EMAIL": "albero-ri
             "GIT_AUTHOR_DATE": "@0 +0000", "GIT_COMMITTER_DATE": "@0 +0000"}
 # Le cartelle dell'albero ricevuto che non si devono leggere perche' cio' che c'e' dentro non si sa, con la causa: chiuse
 # (`chmod 0`), cosi' i controlli di contenuto ci passano come per una cartella dell'istanza che non si attraversa
-# (lanciato da root, `chmod 0` non chiude: #939). La causa None vuol dire che la cartella e' chiusa anche sull'istanza, e git l'ha saltata
+# (lanciato da root, `chmod 0` chiude solo senza le capability che scavalcano i permessi: `_togli_dac`, #939). La causa
+# None vuol dire che la cartella e' chiusa anche sull'istanza, e git l'ha saltata
 INCERTE = {}
 # I link dell'albero ricevuto riscritti da `_riradica_i_link`, col testo che portavano: il confronto col template e' sul
 # testo che un clone riceve, non sulla riscrittura (un `.agents/skills` relativo usciva «un link con un percorso assoluto»)
@@ -2388,6 +2395,100 @@ def bersaglio_nell_albero(testo, radice):
 
 _GIA_FERMO = False   # un git lanciato da qui e' gia' rimasto fermo fino al timeout
 _RADICE = None   # la cartella temporanea dell'albero ricevuto (path reale): `_chiudi` e `_riapri` non escono di li'
+_ALBERO_DEL_DISCO = None   # durante il passaggio sul disco, l'albero ricevuto: chi lo spiega chiede li' che forma consegna
+                           # il prossimo commit, invece di dedurlo dalle regole (#938, punto 3)
+_COMMIT_NON_PARTE = False   # l'albero e' HEAD o l'indice di adesso (un lucchetto, `git add -A` che esce con errore o si
+                            # ferma, il repo in sola lettura): una differenza non viene da un bit o dalla sparse checkout
+_SENZA_DAC = False   # #939: i git lanciati adesso partono senza CAP_DAC_OVERRIDE e CAP_DAC_READ_SEARCH (vedi `_togli_dac`)
+_CAP_DAC = (1, 2)   # CAP_DAC_OVERRIDE, CAP_DAC_READ_SEARCH
+
+
+def _chiusura_regge(base, figlio=False):
+    """Se una cartella a `chmod 0` sotto `base` non si legge davvero, da qui o (`figlio`) da un processo lanciato come i
+    git: lanciato da root, o con CAP_DAC_OVERRIDE, si legge, e le cartelle «non si sa» dell'albero si leggevano come vuote
+    (#939). False anche se la prova non si fa"""
+    try:
+        prova = tempfile.mkdtemp(prefix="chiusa-", dir=base)
+    except OSError:
+        return False
+    try:
+        os.chmod(prova, 0)
+        if figlio:
+            p = esegui([sys.executable, "-I", "-S", "-c", "import os,sys; os.listdir(sys.argv[1])", prova], env=None)
+            return p.returncode != 0
+        try:
+            os.listdir(prova)
+        except PermissionError:
+            return True
+        return False
+    except (OSError, GitFermo):
+        return False
+    finally:
+        try:
+            os.chmod(prova, 0o700)
+            os.rmdir(prova)
+        except OSError:
+            pass
+
+
+def _legge_senza_dac(tpl, istanza):
+    """Rilettura del passo 4 (#939): senza le capability root legge come il proprietario dei file, e un kit o un'istanza di
+    un altro utente in 0700 non si leggevano piu': un rifiuto falso della copia del kit (uscita 2), o una divergenza vera
+    sparita dietro una Nota. Prima di fidarsi, il template si cammina e si apre, e l'indice dell'istanza lo chiede un git
+    lanciato come i controlli: True se tutto si legge"""
+    fallite = []
+    for base, dirs, files in os.walk(tpl, onerror=fallite.append):
+        for f in files:
+            p = os.path.join(base, f)
+            if os.path.isfile(p):
+                try:
+                    with apri(p, "rb"):
+                        pass
+                except OSError:
+                    return False
+    if fallite:
+        return False
+    try:
+        os.listdir(istanza)
+        return esegui(["git", "-C", istanza, "ls-files", "-z"], _ambiente_domande()).returncode == 0
+    except (OSError, GitFermo):
+        return False
+
+
+def _togli_dac():
+    """#939: lanciato da root `chmod 0` non chiude, e le cartelle «non si sa» dell'albero ricevuto si leggevano come vuote
+    (`MANCA` falsi, uscita 1, dove da utente esce la Nota). Per i soli controlli sull'albero, Linux toglie a questo processo
+    le due capability che scavalcano i permessi (dall'insieme effettivo: si rimettono dopo) e ai git che lancia (dal loro
+    insieme limite, prima dell'exec, che a root le ridarebbe): li' root legge l'albero come lo legge chi ne e' il
+    proprietario, e la cartella chiusa non si apre. Torna la funzione che le rimette, o None se non si tolgono"""
+    try:
+        import ctypes
+        libc = ctypes.CDLL(None, use_errno=True)
+
+        class Testa(ctypes.Structure):
+            _fields_ = [("version", ctypes.c_uint32), ("pid", ctypes.c_int)]
+
+        class Dati(ctypes.Structure):
+            _fields_ = [("effective", ctypes.c_uint32), ("permitted", ctypes.c_uint32), ("inheritable", ctypes.c_uint32)]
+
+        testa, dati = Testa(0x20080522, 0), (Dati * 2)()   # _LINUX_CAPABILITY_VERSION_3
+        if libc.capget(ctypes.byref(testa), dati) != 0:
+            return None
+        prima = dati[0].effective
+        dati[0].effective = prima & ~sum(1 << c for c in _CAP_DAC)
+        if libc.capset(ctypes.byref(testa), dati) != 0:
+            return None
+    except (OSError, AttributeError, ImportError, ValueError):
+        return None
+    global _SENZA_DAC
+    _SENZA_DAC = True
+
+    def rimetti():
+        global _SENZA_DAC
+        _SENZA_DAC = False
+        dati[0].effective = prima
+        libc.capset(ctypes.byref(testa), dati)
+    return rimetti
 
 
 class GitFermo(Exception):
@@ -2557,6 +2658,15 @@ def esegui(cmd, env, input=None):
         _al_guardiano(b"+", os.getpid())
         signal.signal(signal.SIGPIPE, signal.SIG_DFL)
         _tetto_di_memoria()
+        if _SENZA_DAC:
+            # #939: dall'insieme limite, o l'exec di un processo di root le ridarebbe; se non si tolgono, la prova di
+            # `_chiusura_regge` sul figlio lo vede
+            try:
+                import ctypes
+                for c in _CAP_DAC:
+                    ctypes.CDLL(None, use_errno=True).prctl(24, c)   # PR_CAPBSET_DROP
+            except (OSError, AttributeError, ImportError):
+                pass
     p = subprocess.Popen(cmd, stdin=subprocess.PIPE if input is not None else subprocess.DEVNULL,
                          stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=env, start_new_session=True,
                          preexec_fn=prima_dell_exec)
@@ -2863,7 +2973,14 @@ def albero_ricevuto(repo, tmp, add_fermo=None):
             voci.append((modo, resto.split(b" ")[-1].decode(), os.fsdecode(path)))
     _smudge_dell_istanza(repo, clone, voci, deposito, albero, note)
     for rel in chiuse:
-        _chiudi(os.path.join(clone, *rel.split("/")), None)
+        # #938, punto A: la cartella e' del disco, e nell'albero la sua strada puo' passare per un link (`x -> .` col bit,
+        # e sul disco una cartella `x`): li' il path porta altrove nell'albero (la `.claude/` vera), che si chiudeva, e
+        # una divergenza diventava «non si sa». Dietro un link dell'indice git add -A non aggiunge niente: l'albero li' e'
+        # cio' che il link dice, e non c'e' niente da chiudere
+        pezzi = rel.split("/")
+        if any(os.path.islink(os.path.join(clone, *pezzi[:i])) for i in range(1, len(pezzi))):
+            continue
+        _chiudi(os.path.join(clone, *pezzi), None)
     for modo, _, rel in voci:
         if modo == b"160000":
             # questione aperta 1: chi clona puo' farlo con o senza --recurse-submodules, e lo strumento non lo sa
@@ -3144,8 +3261,8 @@ def _esci(segno, _):
 
 def albero_per_i_banchi(dest, repo):
     """`--albero-ricevuto <dest> <istanza>`: costruisce in `dest` (che non deve esistere) l'albero che un clone
-    dell'istanza riceve, e stampa dove. Per i banchi e la suite: i controlli di oggi non lo usano ancora (ADR 0016, passo
-    2). Esce 0 se l'albero c'e' tutto, 3 se c'e' con una Nota che conta (il commit non parte, git non risponde: l'albero e'
+    dell'istanza riceve, e stampa dove. Per i banchi e la suite: e' lo stesso albero su cui l'uso normale fa i controlli
+    di contenuto (ADR 0016, passo 2). Esce 0 se l'albero c'e' tutto, 3 se c'e' con una Nota che conta (il commit non parte, git non risponde: l'albero e'
     quello che un clone riceverebbe lo stesso) o con una parte che non si sa (le righe `albero (non si sa)`), 2 se un
     albero non c'e' o gli argomenti non vanno, 128 piu' il numero del segnale se un segnale lo ferma (130 per Ctrl-C)."""
     for s in ("SIGTERM", "SIGHUP", "SIGQUIT"):
@@ -3268,6 +3385,118 @@ def _bit_sulla_voce(istanza, rel):
     return lettera.islower() or lettera == "S"
 
 
+def _disco_gia_nell_indice(istanza, rel):
+    """True se il file `rel` del disco, coi filtri `clean` dell'istanza (come lo prenderebbe `git add`), e' l'oggetto che
+    l'indice porta gia'; False se no; None se git non lo sa dire"""
+    try:
+        idx = git("--literal-pathspecs", "-C", istanza, "ls-files", "-s", "-z", "--", rel)
+        h = git("-C", istanza, "hash-object", "--path=" + rel, "--", os.path.join(os.path.abspath(istanza), rel))
+    except GitFermo:
+        return None
+    if idx.returncode != 0 or h.returncode != 0:
+        return None
+    voce = next((v for v in idx.stdout.split(b"\0") if v.partition(b"\t")[2] == os.fsencode(rel)), None)
+    if voce is None:
+        return False
+    return voce.split(b" ")[1] == h.stdout.strip()
+
+
+def _sotto_incerte(p):
+    """Se `p` (dell'albero ricevuto) sta in una cartella chiusa da qui perche' cio' che c'e' dentro non si sa"""
+    try:
+        r = os.path.join(os.path.realpath(os.path.dirname(p)), os.path.basename(p))
+    except OSError:
+        return False
+    return any(r == d or r.startswith(d + os.sep) for d in INCERTE)
+
+
+def _bit_della_voce(istanza, rel):
+    """I bit (skip-worktree, assume-unchanged) che la voce `rel` dell'indice dell'istanza porta, [] se nessuno o se la voce
+    non c'e', None se git non lo sa dire"""
+    try:
+        # il nome come path e non come pattern: `k?` prendeva prima la voce di `k0` (review a blocco chiuso)
+        r = git("--literal-pathspecs", "-C", istanza, "ls-files", "-v", "-z", "--", rel)
+    except GitFermo:
+        return None
+    if r.returncode != 0:
+        return None
+    voce = next((v for v in r.stdout.split(b"\0") if os.fsdecode(v[2:]) == rel), None)
+    if voce is None:
+        return []
+    lettera = voce[:1].decode("ascii", "replace")
+    return [b for b, c in (("skip-worktree", lettera.upper() == "S"), ("assume-unchanged", lettera.islower())) if c]
+
+
+def _sparse_accesa(istanza):
+    """True se l'istanza ha la sparse checkout accesa, None se git non lo sa dire"""
+    try:
+        r = git("-C", istanza, "config", "--bool", "core.sparseCheckout")
+    except GitFermo:
+        return None
+    return os.fsdecode(r.stdout).strip() == "true"
+
+
+def _opzione_sparse():
+    """`--sparse ` se il git di chi lancia la conosce (dalla 2.34 secondo le sue note di rilascio, non misurato su un git
+    piu' vecchio: arriva insieme al rifiuto dei path fuori dalla sparse checkout
+    che serve a scavalcare), se no niente: prima di quella versione `git add` non rifiuta, e l'opzione lo farebbe uscire
+    con errore (gate, giro 1)"""
+    try:
+        r = git("version")
+    except GitFermo:
+        return "--sparse "
+    m = re.search(rb"(\d+)\.(\d+)", r.stdout)
+    return "--sparse " if not m or (int(m.group(1)), int(m.group(2))) >= (2, 34) else ""
+
+
+def _riga_del_bit(istanza, rel, verdetto, clone=None):
+    """#938, punti B e 15: una riga che solo l'albero dice, su un file che sul disco e' regolare e la cui voce porta un bit
+    (o, senza bit, che sta fuori dai pattern della sparse checkout accesa).
+    Il rimedio della riga e' scritto per il disco, che qui la riga non la da': eseguito alla lettera duplicava il blocco
+    sul disco (MANCA BLOCCO), o trovava la voce gia' li' e `git add` rifiutava il file (DIVERGE), o diceva di rigenerare un
+    file gia' rigenerato (VECCHIO). La causa e' il bit (o il pattern), e il rimedio lo toglie (o mette il file in staging
+    con `--sparse`). None dove il file sul disco non e' regolare, dove non c'e' ne' l'uno ne' l'altro, dove il disco passato
+    dai filtri e' gia' l'oggetto dell'indice, col commit che non parte, o se git non sa dire il bit"""
+    try:
+        if not stat.S_ISREG(os.lstat(os.path.join(istanza, rel)).st_mode):
+            return None
+    except OSError:
+        return None
+    if _COMMIT_NON_PARTE:
+        return None   # gate, giro 2: col commit che non parte la causa e' quella, e la dice la sua Nota
+    if _disco_gia_nell_indice(istanza, rel) is True:
+        # se il disco, passato dai filtri dell'istanza, e' gia' l'oggetto dell'indice (un filtro clean che toglie cio' che
+        # manca, per esempio), togliere il bit non cambia niente e la causa e' un'altra (review a blocco chiuso). Solo un
+        # si' certo la tace: se git non lo sa dire (un filtro che fallisce o non risponde) la riga resta, e il suo rimedio
+        # porta alla causa vera, dove tacerla rimetteva il rimedio scritto per il disco (secondo giro di review)
+        return None
+    bit = _bit_della_voce(istanza, rel)
+    if bit is None:
+        return None
+    if not bit:
+        # rilettura del passo 4: con la sparse checkout accesa git nasconde il bit skip-worktree di un file che c'e' sul
+        # disco (`ls-files -v` dice `H`), e `git add -A` non prende lo stesso un path fuori dai pattern. Lo dice la
+        # domanda a git sulla configurazione, e il rimedio che arriva e' `git add --sparse`
+        if not _sparse_accesa(istanza) or clone is None:
+            return None
+        testi, citati = passi_o_parole([("`git %sadd %s-- %%s`" % (letterale([rel]), _opzione_sparse()), [rel],
+                                         "aggiungilo" + (" con --sparse" if _opzione_sparse() else ""))])
+        return ("%s sta fuori dai pattern della sparse checkout, e il prossimo commit consegna l'indice, non il disco: sul"
+                " disco %s. Se il disco e' giusto, %s, e committa%s.\n"
+                % (una_riga(rel), "questa riga non esce" if verdetto != "RESIDUO" else "quel testo e' gia' diverso",
+                   testi[0], "" if citati else " (qui il comando non si stampa: un nome porta %s)" % NON_CITABILE))
+    passi = [("`git update-index --no-%s -- %%s`" % b, [rel], "togli il bit " + b) for b in bit]
+    # `--sparse` solo dove serve: tolto il bit, senza sparse checkout un `git add` semplice prende il file su ogni git
+    sparse = _opzione_sparse() if _sparse_accesa(istanza) else ""
+    testi, citati = passi_o_parole(passi + [("`git %sadd %s-- %%s`" % (letterale([rel]), sparse), [rel], "aggiungilo")])
+    return ("la voce di %s nell'indice porta il bit %s, e il prossimo commit consegna l'indice, non il disco: sul disco %s."
+            " Se il disco e' giusto, %s, e committa%s.\n"
+            % (una_riga(rel), " e il bit ".join(bit),
+               "questa riga non esce" if verdetto != "RESIDUO" else "quel testo e' gia' diverso",
+               ", poi ".join(testi),
+               "" if citati else " (qui i comandi non si stampano: un nome porta %s)" % NON_CITABILE))
+
+
 def _conta(testo):
     """Le divergenze, i segnaposto e le note di forma delle righe di verdetto di `testo`, come le conta `controlla`"""
     p = r = f = 0
@@ -3300,13 +3529,15 @@ def _forma_sul_disco(p):
 
 
 def _uguali(a, b):
-    """Se `a` e `b` sono la stessa cosa senza seguire un link: lo stesso tipo, e lo stesso testo o lo stesso bersaglio"""
+    """Se `a` (sul disco) e `b` (nell'albero ricevuto) sono la stessa cosa senza seguire un link: lo stesso tipo, e lo
+    stesso testo o lo stesso bersaglio. Il bersaglio di `b` e' quello che un clone riceve, non la riscrittura dell'albero
+    (un link assoluto del disco uguale a quello dell'indice si diceva diverso: rilettura del passo 4)"""
     try:
         sa, sb = os.lstat(a), os.lstat(b)
         if stat.S_IFMT(sa.st_mode) != stat.S_IFMT(sb.st_mode):
             return False
         if stat.S_ISLNK(sa.st_mode):
-            return os.readlink(a) == os.readlink(b)
+            return os.readlink(a) == testo_del_link(b)
         if stat.S_ISREG(sa.st_mode):
             with apri(a, "rb") as fa, apri(b, "rb") as fb:
                 return fa.read() == fb.read()
@@ -3315,12 +3546,77 @@ def _uguali(a, b):
         return False
 
 
-def _unisci(albero, disco, clone, istanza, disco_letto=True):
+def _ignorati_consegnati(clone, istanza, tpl):
+    """#938, punto 5: i file che il prossimo commit aggiunge (nell'albero ricevuto e non nell'ultimo commit) e che il
+    `.gitignore` del template ignora, cioe' quelli che entrano perche' il `.gitignore` dell'istanza non ne ha piu' la
+    regola. Lo chiede a git, in un repo vuoto accanto all'albero dove vale solo il `.gitignore` del template (nell'albero
+    valevano anche i suoi, e un `*.log` dell'istanza si attribuiva al template: rilettura del passo 4); un file che l'ultimo
+    commit porta gia' non entra adesso, e il rimedio sul `.gitignore` non lo toglie. None se git non lo sa dire"""
+    regole = os.path.join(tpl, ".gitignore")
+    if not os.path.isfile(regole):
+        return []
+    if not _RADICE:
+        return None
+    vuoto = os.path.join(_RADICE, "ignorati")
+    try:
+        ls = git("-C", clone, "ls-files", "-z")
+        # gia' versionato vuol dire nell'ultimo commit, non nell'indice: un file appena messo in staging entra adesso, e
+        # toglierlo dall'elenco lo taceva (gate, giro 3). Senza commit non c'e' niente di gia' versionato
+        if ls.returncode != 0:
+            return None
+        if git("-C", istanza, "rev-parse", "-q", "--verify", "HEAD^{commit}").returncode != 0:
+            # nessun commit solo se HEAD nomina un ramo che non esiste ancora; ogni altro errore non lo e' (gate, giro 6)
+            ramo = git("-C", istanza, "symbolic-ref", "-q", "HEAD")
+            if ramo.returncode != 0 or git("-C", istanza, "show-ref", "--verify", "-q",
+                                             os.fsdecode(ramo.stdout).strip()).returncode != 1:
+                return None
+            gia = set()   # niente e' gia' versionato
+        else:
+            r = git("-C", istanza, "ls-tree", "-r", "-z", "--name-only", "HEAD")
+            if r.returncode != 0:
+                return None   # un errore non e' «nessun commit» (gate, giro 4)
+            gia = set(r.stdout.split(b"\0"))
+        nuovi = set(ls.stdout.split(b"\0")) - gia - {b""}
+        if not nuovi:
+            return []
+        # senza il modello di chi lancia: un `info/exclude` di `init.templateDir` vi aggiungeva regole sue (secondo giro)
+        if not os.path.isdir(vuoto) and esegui(["git", "-c", "core.hooksPath=/dev/null", "-c", "init.templateDir=", "init",
+                                                "-q", vuoto],
+                                               _ambiente_domande()).returncode != 0:
+            return None
+        r = git("-C", vuoto, "-c", "core.excludesFile=" + regole, "check-ignore", "--no-index", "-z", "--stdin",
+                input=b"\0".join(sorted(nuovi)) + b"\0")
+    except (GitFermo, OSError):
+        return None
+    if r.returncode not in (0, 1):
+        return None
+    del_template = [x for x in r.stdout.split(b"\0") if x]
+    if not del_template:
+        return []
+    # un file che il .gitignore dell'istanza ignora ancora ci entra per un `git add -f`, non per una regola tolta: sistemare
+    # il .gitignore non lo toglie, e la riga mandava a farlo (review a blocco chiuso)
+    try:
+        # con le regole che `git add -A` ha usato, quelle del disco dell'istanza, non quelle dell'albero: col `.gitignore`
+        # tolto dal disco e il bit, l'albero porta ancora quello dell'indice
+        # e con la configurazione dell'ambiente di chi lancia, che `git add -A` usa e `git()` toglie (secondo giro)
+        ancora = esegui(["git", "-C", istanza, "check-ignore", "--no-index", "-z", "--stdin"], _ambiente_utente(),
+                        input=b"\0".join(del_template) + b"\0")
+    except GitFermo:
+        return None
+    if ancora.returncode not in (0, 1):
+        return None
+    ancora = set(ancora.stdout.split(b"\0"))
+    return sorted(os.fsdecode(x) for x in del_template if x not in ancora)
+
+
+def _unisci(albero, disco, clone, istanza, disco_letto=True, tpl=None):
     """ADR 0016, passo 3: i verdetti sono quelli dell'albero ricevuto, e il disco serve solo a spiegarli. Una voce che
     il passaggio sul disco dice uguale (stesso tipo, stesso path) si stampa col testo del disco, che porta la causa e il
     rimedio delle regole di sempre; una che solo l'albero ha prende una riga sulla differenza fra disco e albero; una
     che solo il disco ha si tace, perche' un clone riceve altro, salvo il `MANCA` di un file che c'e' sul disco e
-    nell'albero no (un markdown che il disco carica e nessun clone riceve). Torna il testo e i `MANCA` aggiunti"""
+    nell'albero no (un markdown che il disco carica e nessun clone riceve). Sotto una riga che solo l'albero dice, la
+    causa se e' un bit o la sparse checkout (`_riga_del_bit`); sotto la prima riga sul `.gitignore`, i file privati che il
+    prossimo commit consegna (`_ignorati_consegnati`). Torna il testo e i `MANCA` aggiunti"""
     dal_disco = {}   # la stessa chiave puo' tornare (due segnaposto uguali su righe diverse): si appaiano in ordine
     for testa, coda in _voci(disco):
         k = _chiave(testa)
@@ -3339,10 +3635,18 @@ def _unisci(albero, disco, clone, istanza, disco_letto=True):
             d_testa, d_coda = dal_disco[k].pop(0)
             out.append(d_testa + "".join(d_coda))
             continue
-        out.append(testa + "".join(coda))
-        solo_albero.add(len(out) - 1)
+        solo_albero.add(len(out))
         if not spiega:
+            out.append(testa + "".join(coda))
             continue
+        rel_k = k[1] if k[0] in ("RESIDUO", "PLACEHOLDER?") else k[1].partition(": ")[0].partition(" (")[0]
+        bit = _riga_del_bit(istanza, _da_riga(rel_k).rstrip("/"), k[0], clone) \
+            if k[0] not in ("FORMA?", "PLACEHOLDER?") else None   # una nota da verificare non ha un rimedio da correggere
+        if bit and k[0] == "MANCA BLOCCO":
+            # il rimedio rientrato (il blocco da ricopiare dal template) e' scritto per il disco, che il blocco lo ha gia'
+            out.append(testa + "              " + bit)
+            continue
+        out.append(testa + "".join(coda))
         if k[0] in ("MANCA", "DIVERGE"):
             # il path, anche dove la chiave e' la riga intera (la riga di un dotfile): fino ai primi due punti o parentesi
             fine = [i for i in (k[1].find(": "), k[1].find(" (")) if i >= 0]
@@ -3359,6 +3663,8 @@ def _unisci(albero, disco, clone, istanza, disco_letto=True):
             out[-1] += ("         sul disco %s, ma il prossimo commit non lo consegna: un clone riceve ancora il blocco"
                        " vecchio.\n" % ("quel testo e' gia' diverso" if os.path.lexists(os.path.join(istanza, _da_riga(k[1])))
                                          else "il file non c'e'"))
+        if bit:
+            out[-1] += "         " + bit
     aggiunti = 0
     # Una riga che solo il disco dice e che e' la causa di un MANCA che solo l'albero dice ne prende il posto, come lo
     # strumento la diceva prima del passo 2, invece di dire due volte la stessa assenza: la skill o il profilo rinominati
@@ -3455,6 +3761,20 @@ def _unisci(albero, disco, clone, istanza, disco_letto=True):
             out.append(testa + "".join(coda))
         aggiunti += 1
     out = [v for i, v in enumerate(out) if i not in tolte]
+    righe_gi = [i for i, v in enumerate(out) if (_chiave(v.partition("\n")[0]) or ("",))[0] in ("MANCA", "DIVERGE")
+                and _da_riga(_chiave(v.partition("\n")[0])[1]).partition(":")[0].partition(" (")[0] == ".gitignore"]
+    if righe_gi and tpl and not _COMMIT_NON_PARTE:   # col commit che non parte non entra niente (gate, giro 2)
+        # #938, punto 5: il `.gitignore` tolto o senza una riga del kit non dice che cosa costa: i file che ignorava
+        # entrano nel prossimo commit, e ogni clone li riceve. Una volta, sotto la prima riga sul `.gitignore`
+        ign = _ignorati_consegnati(clone, istanza, tpl)
+        if ign is None:
+            # gate, giro 4: una ricerca che non risponde non e' un elenco vuoto
+            out[righe_gi[0]] += ("         e git non ha saputo dire quali file, fra quelli che il prossimo commit consegna, il"
+                                 " .gitignore del template ignora: guardali prima di committare.\n")
+        elif ign:
+            out[righe_gi[0]] += ("         e il prossimo commit consegna file che il .gitignore del template ignora: %s%s:"
+                                 " sistema il .gitignore prima di committare.\n"
+                                 % (", ".join(map(una_riga, ign[:5])), " e altri %d" % (len(ign) - 5) if len(ign) > 5 else ""))
     return "".join(out), aggiunti
 
 
@@ -6591,6 +6911,22 @@ def controlla(repo, tpl, tpl_name, passo):
                           " lascia"))
         return passi_o_parole(passi)[0]
 
+    def chi_riceve(pezzi):
+        """#938, punto 3: «un clone riceve quella dell'indice» lo diceva la regola, e senza un bit il prossimo commit
+        consegna il disco. Lo dice l'albero ricevuto, se c'e': la forma del disco se ogni pezzo vi e' uguale al disco"""
+        if _COMMIT_NON_PARTE:
+            # l'albero e' HEAD o l'indice di adesso, e lo dice la Nota sul commit che non parte (review a blocco chiuso)
+            return "un clone riceve quella dell'albero che dice la Nota sul commit che non parte"
+        if _ALBERO_DEL_DISCO and any(_sotto_incerte(os.path.join(_ALBERO_DEL_DISCO, *p.split("/"))) for p in pezzi):
+            # nell'albero al suo posto c'e' una cartella «non si sa», che `_uguali` darebbe uguale a qualunque cartella:
+            # il prossimo commit puo' consegnare il disco (un repo annidato) o togliere la voce (una cartella chiusa), e
+            # la frase non sceglie (review a blocco chiuso, due giri)
+            return "che cosa il prossimo commit consegni li' non si sa (lo dice la Nota sulla cartella)"
+        if _ALBERO_DEL_DISCO and pezzi and all(_uguali(os.path.join(repo, *p.split("/")),
+                                                       os.path.join(_ALBERO_DEL_DISCO, *p.split("/"))) for p in pezzi):
+            return "il prossimo commit consegna quella del disco"
+        return "un clone riceve quella dell'indice"
+
     def nota_forma(forma, giusta=None, annidato=None):
         """#680: la strada e' quella dell'indice, e sul disco un pezzo ha un'altra forma: il rimedio
         della riga puo' essere metterlo in staging. Ogni riga che giudica una strada lo dice (rilievo
@@ -6625,9 +6961,10 @@ def controlla(repo, tpl, tpl_name, passo):
         elif not citati:
             add += " (%s)" % non_stampati
         return ("; nell'indice %s %s che sul disco (un link al posto di un file o di una cartella, il"
-                " contrario, o un link a un altro bersaglio), e un clone riceve quella dell'indice: %s"
+                " contrario, o un link a un altro bersaglio), e %s: %s"
                 % (", ".join(map(una_riga, forma)),
                    "e' diversa" if len(forma) == 1 else "sono diverse",   # #684: il plurale
+                   chi_riceve(forma),
                    "quella giusta e' sul disco, mettila in staging con %s" % add if giusta == "disco"
                    else "quella giusta e' nell'indice, dove e' un repo annidato: %s" % annidato
                    if giusta == "indice" and annidato else
@@ -7322,8 +7659,6 @@ def controlla(repo, tpl, tpl_name, passo):
                                   else os.path.normpath(os.path.join(sopra, b)).replace(os.sep, "/"))
                 giusto = norm(atteso)
                 if not os.path.lexists(p):
-                    if escluso_dalla_sparse(rel):
-                        continue   # #716: `git checkout -- <link>` git lo rifiutava; lo dice la Nota della cartella
                     if rel in link_ist and norm(bersaglio_nell_indice(repo, link_ist[rel], rel)) == giusto:
                         # tolto dal solo disco: l'indice lo porta ancora, e ricrearlo lascia niente da
                         # committare (rilievo della rilettura). Solo col bersaglio giusto: uno sbagliato,
@@ -7477,7 +7812,9 @@ def controlla(repo, tpl, tpl_name, passo):
                 esclusa = skill_escluse()
                 # solo uno `SKILL.md` escluso tace il MANCA al path del template: un altro markdown escluso di una skill
                 # il cui `SKILL.md` e' stato cancellato faceva passare la cancellazione per un controllo non eseguito
-                # (gate, giro 11)
+                # (gate, giro 11). ADR 0016, passo 4: la Nota a cui rimanda sul disco non esce piu', ma la regola resta,
+                # perche' senza il MANCA nudo del disco prendeva il posto di quello dell'albero e ne copriva la causa
+                # (rilettura del blocco)
                 if skill_md and [v for v in esclusa if v.endswith("/SKILL.md")]:
                     continue
                 if skill_md and [v for v in skill_md_cartelle() if v != rel]:
@@ -7487,7 +7824,10 @@ def controlla(repo, tpl, tpl_name, passo):
             if os.path.basename(rel) in DOTFILES and (os.path.islink(target) or rel in link_ist):
                 continue   # #715: un `.gitattributes` o un `.gitignore` che e' un link, anche rotto, lo dice la sezione 2
             if not presente(target) and escluso_dalla_sparse(rel):
-                continue   # #716: lo dice la Nota della sua cartella
+                # #716. ADR 0016, passo 4: la Nota della cartella a cui rimandava sul disco non esce, ma senza questa regola
+                # il MANCA nudo del disco prende il posto di quello dell'albero, che dice la causa (un link rotto, una
+                # cartella): la regola resta (rilettura del blocco, che l'ha misurato su stati fuori dai banchi)
+                continue
             cartella = skill_md and cartella_al_posto(rel)
             if cartella:
                 skill_md_dette.add(rel)
@@ -7662,10 +8002,10 @@ def controlla(repo, tpl, tpl_name, passo):
             da_aggiungere = list(dict.fromkeys(r for _, r, sp in voci_d if sp in ("file", "bersaglio", "link")))
             uno = len(rels) == 1
             print("MANCA    %s: sul disco %s un'altra forma che nell'indice (un link al posto di un file o di una"
-                  " cartella, il contrario, o un link a un altro bersaglio), e un clone riceve quella dell'indice;"
+                  " cartella, il contrario, o un link a un altro bersaglio), e %s;"
                   " con quella del disco %s, %s, non %s ai clone (%s), quindi un commit che prende la forma del disco"
                   " senza cio' a cui arriva %s toglierebbe: rimetti sul disco la forma dell'indice%s."
-                  % (", ".join(map(una_riga, pezzi)), "ha" if len(pezzi) == 1 else "hanno",
+                  % (", ".join(map(una_riga, pezzi)), "ha" if len(pezzi) == 1 else "hanno", chi_riceve(pezzi),
                      ", ".join(map(una_riga, rels)), da_dove(rels), "arriva" if uno else "arrivano",
                      "; ".join(dict.fromkeys(cause)), "lo" if uno else "li",
                      ", o aggiungi %s%s" % (", ".join(map(una_riga, da_aggiungere)), come_aggiungere(da_aggiungere))
@@ -7723,7 +8063,9 @@ def controlla(repo, tpl, tpl_name, passo):
                            # qui anche le sue righe raddoppierebbe l'avviso sullo stesso vuoto,
                            # che e' la scelta gia' fatta per i blocchi delle skill (#236)
             try:
-                with apri(dst, encoding="utf-8") as fh:
+                # senza tradurre gli a capo: un `\r` isolato per git sta dentro la riga, e la lettura in modo testo lo
+                # faceva un a capo (gate, giro 5)
+                with apri(dst, encoding="utf-8", newline="") as fh:
                     have = fh.read()
             except (OSError, UnicodeDecodeError) as e:
                 cartella = cartella_al_posto(rel)
@@ -7758,9 +8100,20 @@ def controlla(repo, tpl, tpl_name, passo):
             # pedanteria - li' il vincolo del kit smette di valere.
             indice = base == ".index-rules"
             righe_ist = {_riga_regola(x, indice) for x in have.splitlines()}
+            # #940: anche nei due di DOTFILES per riga intera, non per sottostringa: un commento che cita `.local/` faceva
+            # contare presente la riga tolta, e il prossimo `git add -A` consegnava `.local/`. Gli spazi si tolgono come
+            # li toglie git: in un `.gitignore` solo gli spazi in coda (un tab in coda, o uno spazio in testa, fanno parte
+            # del pattern: rilettura del passo 4), in un `.gitattributes` gli spazi bianchi da entrambi i lati
+            # E le righe come le divide git, sul solo a capo (`splitlines` divide anche su U+0085 o U+2028, e una riga
+            # `.local/` seguita da uno di loro contava presente: gate, giro 3), col ritorno a capo in coda tolto
+            # (git ne toglie uno solo, poi gli spazi: un secondo `\r` resta nel pattern, gate, giro 6). In un
+            # `.gitattributes` gli spazi bianchi di git sono spazio, tab e ritorno a capo
+            # E il BOM in testa al file git lo toglie, e qui faceva mancare la prima riga (review a blocco chiuso)
+            righe_dot = {(x[:-1] if x.endswith("\r") else x).rstrip(" ") if base == ".gitignore" else x.strip(" \t\r")
+                         for x in (have[1:] if have.startswith("\ufeff") else have).split("\n")}
             for riga in attese:
                 if tutto:
-                    manca = riga not in have
+                    manca = riga not in righe_dot
                 else:
                     atteso = _riga_regola(riga, indice)
                     manca = bool(atteso) and atteso not in righe_ist
@@ -10118,6 +10471,8 @@ def main():
                   " confrontato, solo la configurazione locale." % e)
             non_eseguiti += 1
         else:
+            global _COMMIT_NON_PARTE
+            _COMMIT_NON_PARTE = any(specie in ("lucchetto", "sola lettura", "fermo", "add") for specie, _ in note)
             for specie, testo in note:
                 # le righe di git portano il path dell'istanza, che e' un path del nodo (#320)
                 for via in (os.path.realpath(istanza), istanza):
@@ -10128,6 +10483,24 @@ def main():
                 print("Nota: %s: i controlli sono fatti su cio' che un clone riceve cosi', e i file del disco che quel"
                       " commit non porterebbe non sono stati confrontati." % testo)
                 non_eseguiti += 1
+        rimetti = None
+        if clone is not None and _RADICE and any(d.startswith(_RADICE + os.sep) for d in INCERTE) \
+                and not _chiusura_regge(tmp):
+            # #939: lanciato da root le cartelle «non si sa» dell'albero si leggerebbero come vuote. Si tolgono le
+            # capability che scavalcano i permessi per i soli controlli sull'albero; se non si tolgono (non Linux, o
+            # senza il permesso di farlo), il contenuto non si confronta, e lo dice
+            rimetti = _togli_dac()
+            if rimetti is None or not _chiusura_regge(tmp) or not _chiusura_regge(tmp, figlio=True) \
+                    or not _legge_senza_dac(tpl, istanza):
+                if rimetti is not None:
+                    rimetti()
+                    rimetti = None
+                print("Nota: lo strumento gira con i permessi di root (o con CAP_DAC_OVERRIDE), e qui non li puo' togliere"
+                      " (o, senza, non legge il kit o l'istanza): le cartelle dell'albero di cui non si sa che cosa riceve"
+                      " un clone si leggerebbero come vuote, e il contenuto non e' stato confrontato, solo la"
+                      " configurazione locale. Lancialo dall'utente che possiede il kit e l'istanza.")
+                non_eseguiti += 1
+                clone = None
         for passo, dove in (("albero", clone), ("istanza", None if fermo and not add_fermo else repo)):
             if dove is None:
                 continue
@@ -10158,18 +10531,24 @@ def main():
                 sys.stdout = out
                 if passo == "istanza":
                     out.write(buf_istanza.getvalue())
+                if rimetti is not None:
+                    rimetti()   # il disco e la configurazione locale si leggono coi permessi di chi lancia (#939)
+                    rimetti = None
             if passo == "albero":
                 # passo 3: lo stesso controllo sul disco, solo per spiegare le voci dell'albero; i suoi conteggi e le sue
                 # Nota non contano, e un git fermo lascia le voci dell'albero senza spiegazione
                 buf_disco, disco_letto = io.StringIO(), True
                 sys.stdout = buf_disco
+                global _ALBERO_DEL_DISCO
+                _ALBERO_DEL_DISCO = clone
                 try:
                     controlla(repo, tpl, tpl_name, "disco")
                 except GitFermo:
                     buf_disco, disco_letto = io.StringIO(), False
                 finally:
                     sys.stdout = out
-                testo, aggiunti = _unisci(buf_albero.getvalue(), buf_disco.getvalue(), clone, istanza, disco_letto)
+                    _ALBERO_DEL_DISCO = None
+                testo, aggiunti = _unisci(buf_albero.getvalue(), buf_disco.getvalue(), clone, istanza, disco_letto, tpl)
                 sys.stdout.write(testo)
                 problems += aggiunti
     finally:
@@ -10248,4 +10627,9 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except KeyboardInterrupt:
+        # #938, punto 13: Ctrl-C nell'uso normale usciva con una traceback (-2), dove `--albero-ricevuto` esce 130; le
+        # pulizie dei `finally` sono gia' girate
+        sys.exit(130)

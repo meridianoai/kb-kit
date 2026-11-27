@@ -14,6 +14,47 @@ come si verifica di essere arrivati.
 **Questo file parte dal primo rilascio di questo repository**, e non è una perdita: quello che è
 successo prima è già dentro i file che hai in mano. Le versioni sono quelle di `.kb-kit-source`,
 non le date di lavorazione del kit.
+## 2026-11-27 (duecentesimo giro: `template-check`, i residui dell'albero ricevuto e le regole che non decidono più)
+### Che cosa cambia nell'output di `template-check`
+
+**ISTANZE**: cambia l'output di `scripts/template-check`. Fra i file che lo strumento confronta non c'è niente da
+ricopiare; a mano va ripresa una frase di `.claude/skills/org-block/SKILL.md` dell'umbrella (nella tua istanza la
+cartella si chiama `<org>-block`), fuori dai blocchi normativi, quindi `template-check` non la segnala: nel paragrafo
+che comincia con «`template-check` confronta ciò che un clone riceve», la parentesi «(salvo un `.gitignore` …)» diventa
+«(salvo due casi: un markdown di una skill che sul disco Claude Code carica e nessun clone riceve, e un `.gitignore`
+tolto dal disco col bit assume-unchanged, o cambiato sul disco con un bit sulla sua voce, che esce perché il prossimo
+commit ne ignorerebbe le regole)». Rilancia lo strumento sui tuoi repo; che cosa può cambiare:
+
+- **Una riga del `.gitignore` o del `.gitattributes` si cerca intera, non dentro il testo.** Il `.gitignore` del kit
+  cita `.local/` in un commento, e chi aveva tolto la riga `.local/` usciva pulito mentre il prossimo commit consegnava
+  `.local/` a ogni clone. Adesso esce `DIVERGE .gitignore: manca la riga '.local/'`. Gli spazi contano come per git:
+  in coda a una riga del `.gitignore` no, ma un tab in coda o uno spazio in testa sì (è un altro pattern); in un
+  `.gitattributes` da nessuna parte; il BOM in testa al file non conta.
+- **Un `.gitignore` senza le sue regole dice quali file privati entrano nel prossimo commit**: sotto la riga sul
+  `.gitignore`, i file che il prossimo commit aggiungerebbe e che il `.gitignore` del template ignora (per esempio un
+  appunto lasciato nella cartella locale che il `.gitignore` del kit esclude); non quelli già versionati, né quelli che ignora solo il tuo, né quelli che il
+  tuo ignora ancora e hai messo in staging con `git add -f`, che sistemare il `.gitignore` non toglie.
+- **Lanciato da root, in una CI in container, lo strumento risponde come da utente.** Le parti dell'albero di cui non si
+  sa che cosa riceve un clone (un repo annidato registrato, un file che il filtro di cifratura non estrae) da root si
+  leggevano come vuote, e uscivano `MANCA` falsi con uscita 1. Su Linux lo strumento toglie per quei controlli, a sé e
+  ai git che lancia, i permessi che scavalcano quelli dei file; dove non può (un altro sistema, o un container senza il
+  permesso di farlo), o dove senza quei permessi non legge il kit o l'istanza (di un altro utente, leggibili solo da
+  lui), il contenuto non si confronta, e lo dice una Nota che conta, con l'uscita 3. Il consiglio della voce del giro prima, di
+  lanciarlo da un utente normale, non serve più.
+- **Un file sbagliato nel commit e giusto sul disco, con il bit skip-worktree o assume-unchanged sulla sua voce**: sotto
+  la riga, una seconda nomina il bit e dà i comandi che lo tolgono e mettono in staging il disco; con la sparse checkout
+  accesa e il file fuori dai suoi pattern, il comando che lo mette in staging (`git add --sparse`, o `git add` su un git più vecchio della
+  2.34, che secondo le sue note di rilascio l'opzione non la conosce). Prima il rimedio era
+  quello scritto per il disco, che qui era già giusto: ricopiare il blocco (lo duplicava), aggiungere una voce già lì,
+  rigenerare un file già rigenerato.
+- **Dove il prossimo commit consegna la forma del disco, la riga lo dice.** Una cartella diventata un link (o il
+  contrario) diceva sempre «un clone riceve quella dell'indice»; adesso lo dice solo dove è vero, e altrove «il prossimo
+  commit consegna quella del disco».
+- **Una cartella chiusa sul disco dietro un link dell'indice non nasconde più una divergenza.** Con un link nell'indice
+  (`x -> .`, col bit) e sul disco una cartella `x` con dentro una cartella che non si apre, lo strumento chiudeva la
+  cartella vera a cui il link porta, e una `MANCA BLOCCO` diventava una Nota con uscita 3.
+- **Ctrl-C esce 130**, senza una traceback.
+
 ## 2026-11-27 (centonovantanovesimo giro: `template-check` confronta ciò che un clone riceve)
 ### Che cosa dice `template-check` da oggi: ciò che riceve un clone, non il disco
 
