@@ -28,12 +28,21 @@ locali tolgono non si applica, come nel checkout dell'istanza, salvo che valga a
 applica il checkout del repo temporaneo); un filtro che vale anche per un clone si esegue due volte, nel checkout e
 nell'estrazione; su un git senza `--attr-source` un file che l'albero o l'istanza associano a un filtro è
 «non si sa». Git-lfs no: con `GIT_LFS_SKIP_SMUDGE` non scarica niente, né lo smudge
-dell'istanza né il checkout, e un suo file resta il puntatore. Gli hook dell'istanza no. Nel `.git` dell'istanza
+dell'istanza né il checkout, e un suo file resta il puntatore. Non parte nessun hook: né dell'istanza né della configurazione
+globale di chi lancia (`core.hooksPath`, anche relativo, `core.fsmonitor`, e gli hook del modello di
+`init.templateDir`, che per il resto entra come in un clone). Vale per gli hook che git cerca in una cartella e per
+fsmonitor: quelli che un git recente lascia dichiarare nella configurazione (`hook.<nome>.command`, da git 2.54
+secondo la sua documentazione, non misurato qui) `core.hooksPath` non li spegne, e restano fuori. Nel `.git` dell'istanza
 restano tre tracce, nessuna nel contenuto: il mtime degli oggetti già presenti che git riscrive (i blob che `git add -A`
 rihasha, l'albero che `write-tree` ritrova: lo fa anche il commit di chi lancia), quello di un `sharedindex.*` con
 l'indice diviso (lo fa ogni lettura), e i file che un filtro `clean` come git-lfs scrive da sé. Ogni comando di git ha un gruppo di processi suo, un tetto di memoria e un timeout (60 secondi, o
-`TEMPLATE_CHECK_TIMEOUT`), e un segnale che ferma lo strumento (Ctrl-C, SIGTERM, SIGHUP, SIGQUIT; su Linux anche
-SIGKILL) ferma anche lui.
+`TEMPLATE_CHECK_TIMEOUT`), e un segnale che lo strumento intercetta (Ctrl-C, SIGTERM, SIGHUP, SIGQUIT) ferma anche lui
+e il filtro che sta eseguendo, salvo un processo che il filtro stacca dal gruppo (`setsid`, `setpgid`). Contro un
+SIGKILL dello strumento, per gradi e con la stessa eccezione: finché è vivo un processo guardiano nato da lui, muoiono
+git e il filtro; se il guardiano non nasce (un passo che fallisce, e lo strumento lo dice su stderr, se è aperto, e va
+avanti; oppure, senza avviso, un sistema senza `fork`) o è morto prima (da solo, e lo strumento continua senza; o
+insieme a lui, perché un SIGKILL mandato per nome, `pkill -KILL -f template-check`, trova anche il guardiano, che ha
+la riga di comando dello strumento), su Linux muore solo git, e altrove nemmeno git.
 Dove git non decide: un link la cui strada esce dal repo si risolve pezzo per pezzo, coi link dell'albero e poi col
 disco di questa macchina, e arriva dove arriverebbe da un clone messo al posto dell'istanza (nell'albero se rientra
 nell'istanza per un percorso assoluto o per nome; un antenato dell'istanza resta un antenato dell'albero, che contiene l'albero e non i fratelli dell'istanza; un pezzo che
@@ -2350,8 +2359,8 @@ def _tetto_di_memoria():
     except (ImportError, ValueError, OSError):
         pass
     # su Linux, git muore se muore lo strumento anche di SIGKILL, che non si intercetta: col gruppo di processi suo
-    # restava orfano e fermo per sempre su una FIFO (seconda review a blocco chiuso: 37 orfani dai banchi). Altrove resta
-    # solo la morte per un segnale che lo strumento intercetta
+    # restava orfano e fermo per sempre su una FIFO (seconda review a blocco chiuso: 37 orfani dai banchi). I figli di git
+    # (un filtro `clean`) li uccide il guardiano finche' e' vivo, e altrove anche git (#933)
     try:
         import ctypes
         ctypes.CDLL(None, use_errno=True).prctl(1, signal.SIGKILL)   # PR_SET_PDEATHSIG
@@ -2374,14 +2383,129 @@ def _uccidi(p):
                 f.close()
 
 
+# Il guardiano (#933, punto 2): PR_SET_PDEATHSIG uccide git quando lo strumento muore di SIGKILL, non i figli di git, e il
+# filtro `clean` che git stava eseguendo restava vivo, adottato da init o dal subreaper (un git-crypt fermo sull'agente
+# gpg, per sempre).
+# Un processo nato da una fork, in un gruppo di processi suo, che sopravvive allo strumento: per ogni comando gli arriva il gruppo
+# di processi che si apre (`+pid`, dal figlio prima dell'exec) e quello che si chiude (`-pid`, dallo strumento), e quando la pipe si chiude senza che un
+# gruppo sia stato chiuso (lo strumento e' morto) uccide i gruppi rimasti. Funziona anche dove PR_SET_PDEATHSIG non c'e'.
+# Un processo che il filtro stacca dal gruppo (`setsid`, `setpgid`) resta fuori, come per il timeout; e un fork senza exec ha la
+# riga di comando dello strumento, quindi un SIGKILL per nome (`pkill -KILL -f`) uccide anche il guardiano
+_GUARDIANO = []
+
+
+def _guardiano():
+    if _GUARDIANO:
+        return _GUARDIANO[0]
+    if not hasattr(os, "fork"):
+        _GUARDIANO.append(None)
+        return None
+    # tutto cio' che puo' fallire sta qui, prima della fork, dove lo strumento lo vede e lo dice (gate, giro 4 del #933:
+    # un passo fallito nel figlio lo faceva uscire in silenzio). I due lati della pipe si portano sopra il 2: con lo
+    # strumento lanciato a stdin o stderr chiusi la pipe prende lo 0 o il 2, e il `dup2` del guardiano (o quello dello
+    # stderr di un git, per la scrittura) la sostituiva: il guardiano leggeva subito la fine, e usciva (rilettura del #933)
+    aperti = []
+    try:
+        import fcntl
+        dup = getattr(fcntl, "F_DUPFD_CLOEXEC", fcntl.F_DUPFD)
+        aperti.extend(os.pipe())
+        lettura = fcntl.fcntl(aperti[0], dup, 3)
+        aperti.append(lettura)
+        scrittura = fcntl.fcntl(aperti[1], dup, 3)
+        aperti.append(scrittura)
+        pid = os.fork()
+    except (OSError, ImportError) as e:
+        for fd in aperti:
+            os.close(fd)
+        _GUARDIANO.append(None)
+        # senza guardiano lo strumento va avanti, e lo dice: un SIGKILL lascerebbe vivo il filtro (gate, giro 1 del #933).
+        # Con lo 2 chiuso all'avvio `sys.stderr` e' None, e l'avviso non ha dove andare: non ferma lo strumento (giro 2)
+        try:
+            sys.stderr.write("template-check: il guardiano non parte (%s): se lo strumento muore di SIGKILL, il filtro"
+                             " che git sta eseguendo puo' restare vivo\n" % (getattr(e, "strerror", None) or e))
+        except (AttributeError, OSError, ValueError):
+            pass
+        return None
+    for fd in aperti[:2]:
+        os.close(fd)
+    if pid:
+        # il gruppo suo il guardiano lo ha prima che lo strumento lanci un git: senza, fino al suo `setsid` stava nel gruppo
+        # dello strumento, e un SIGKILL al gruppo in quella finestra prendeva anche lui (gate, giro 8 del #933). Lo fa il
+        # padre prima di tornare, quindi prima di ogni git: un `setsid` nel figlio non aggiungerebbe niente
+        try:
+            os.setpgid(pid, pid)
+        except OSError:
+            pass
+    if pid == 0:
+        stato = 0
+        try:
+            # il lato di scrittura si chiude per nome: il `closerange` qui sotto si ferma al 65535, e una scrittura
+            # sopra quel numero teneva la pipe aperta nel guardiano stesso, che non vedeva mai la fine (gate, giro 3)
+            os.close(scrittura)
+            for s in ("SIGINT", "SIGTERM", "SIGHUP", "SIGQUIT", "SIGPIPE"):
+                if hasattr(signal, s):
+                    signal.signal(getattr(signal, s), signal.SIG_IGN)
+            nulla = os.open(os.devnull, os.O_RDWR)
+            for fd in (0, 1, 2):
+                os.dup2(nulla, fd)
+            os.closerange(3, lettura)
+            os.closerange(lettura + 1, 65536)
+            vivi, resto = set(), b""
+            while True:
+                pezzo = os.read(lettura, 4096)
+                if not pezzo:
+                    break
+                righe = (resto + pezzo).split(b"\n")
+                resto = righe.pop()
+                for riga in righe:
+                    if riga[:1] == b"+":
+                        vivi.add(int(riga[1:]))
+                    elif riga[:1] == b"-":
+                        vivi.discard(int(riga[1:]))
+            for g in vivi:
+                try:
+                    os.killpg(g, signal.SIGKILL)
+                except OSError:
+                    pass
+        except BaseException:
+            stato = 1
+        os._exit(stato)
+    os.close(lettura)
+    _GUARDIANO.append(scrittura)
+    return scrittura
+
+
+def _al_guardiano(segno, pid):
+    fd = _guardiano()
+    if fd is None:
+        return
+    try:
+        os.write(fd, b"%s%d\n" % (segno, pid))
+    except OSError:
+        pass
+
+
 def esegui(cmd, env, input=None):
     """`cmd` con un gruppo di processi suo, il tetto di memoria e il timeout `ATTESA`. Al timeout, o su un segnale che
     arriva a questo processo (Ctrl-C, SIGTERM, SIGHUP, SIGQUIT, resi eccezione da `main`), si uccide il gruppo: un git
     fermo, o il filtro `clean` che sta eseguendo, restava orfano, perche' il gruppo suo non riceve i segnali del
     terminale (#928, punto 3)"""
+    # il gruppo lo dichiara al guardiano il figlio stesso, prima dell'exec (gate, giro 1 del #933): scritto dallo strumento
+    # dopo il Popen, un SIGKILL fra i due lasciava al guardiano un git che non conosceva. Il guardiano nasce qui, prima
+    # della fork del figlio, che ne eredita la pipe e non ne fa nascere un altro
+    _guardiano()
+
+    def prima_dell_exec():
+        # `subprocess` rimette SIGPIPE al default prima di qui: con il guardiano morto da solo la scrittura uccideva il
+        # figlio prima dell'exec, e ogni git dopo usciva -13 con una causa falsa (sweep a blocco chiuso del #933). Si
+        # ignora per la sola scrittura, e git riparte col default che si aspetta
+        signal.signal(signal.SIGPIPE, signal.SIG_IGN)
+        _al_guardiano(b"+", os.getpid())
+        signal.signal(signal.SIGPIPE, signal.SIG_DFL)
+        _tetto_di_memoria()
     p = subprocess.Popen(cmd, stdin=subprocess.PIPE if input is not None else subprocess.DEVNULL,
                          stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=env, start_new_session=True,
-                         preexec_fn=_tetto_di_memoria)
+                         preexec_fn=prima_dell_exec)
     try:
         out, err = p.communicate(input=input, timeout=ATTESA)
     except subprocess.TimeoutExpired:
@@ -2390,6 +2514,8 @@ def esegui(cmd, env, input=None):
     except BaseException:
         _uccidi(p)
         raise
+    finally:
+        _al_guardiano(b"-", p.pid)
     return subprocess.CompletedProcess(cmd, p.returncode, out, err)
 
 
@@ -2602,27 +2728,36 @@ def albero_ricevuto(repo, tmp):
     # col nome dell'istanza, perche' l'intestazione e le righe lo stampano
     clone = os.path.join(tmp, "clone", os.path.basename(istanza_abs))
     envc = _ambiente_clone()
+    # nessun hook nel repo che estrae l'albero (#933, punto 1): un `core.hooksPath` globale assoluto o un `init.templateDir`
+    # con degli hook li facevano partire (`reference-transaction`, `post-index-change`), e uno relativo eseguiva quelli che
+    # l'istanza versiona, dentro l'albero appena estratto. Il modello di `init.templateDir` invece entra, come in un
+    # clone: porta anche `info/attributes` e `config`, che cambiano il checkout (rilettura del #933: con `--template=`
+    # un `eol=crlf` del modello spariva dall'albero), e i suoi hook restano dove sono senza partire. Anche
+    # `core.fsmonitor` e' un hook (githooks(5), `fsmonitor-watchman`), che `core.hooksPath` non ferma: dalla globale, o
+    # dal `config` del modello, partiva nel `reset` (sweep a blocco chiuso del #933)
+    gitc = ["git", "-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false", "-C", clone]
     r = esegui(["git", "-C", repo, "rev-parse", "--show-object-format"], env0)
     formato = os.fsdecode(r.stdout).strip() if r.returncode == 0 else ""
     if formato not in ("sha1", "sha256"):
         # un git che la domanda non la conosce ristampa l'opzione ed esce 0 (prima della 2.29): un formato solo, e il
         # default e' quello (seconda sweep a blocco chiuso: `git init --object-format=--show-object-format`)
         formato = ""
-    r = esegui(["git", "init", "-q"] + (["--object-format=" + formato] if formato else []) + [clone], envc)
+    r = esegui(["git", "-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false", "init", "-q"]
+               + (["--object-format=" + formato] if formato else []) + [clone], envc)
     if r.returncode != 0:
         raise NonSiSa("git init esce %d (%s)" % (r.returncode, _prima(r.stderr)))
     _scrivi(os.path.join(clone, ".git", "objects", "info", "alternates"),
             _riga_alternates(deposito) + _riga_alternates(oggetti))
-    r = esegui(["git", "-C", clone, "commit-tree", albero, "-m", "albero ricevuto"], envc)
+    r = esegui(gitc + ["commit-tree", albero, "-m", "albero ricevuto"], envc)
     if r.returncode != 0:
         raise NonSiSa("git commit-tree esce %d (%s)" % (r.returncode, _prima(r.stderr)))
     commit = os.fsdecode(r.stdout).strip()
     nome_ramo = ref[len("refs/heads/"):] if ref.startswith("refs/heads/") else "main"
     for a in (["update-ref", "refs/heads/" + nome_ramo, commit], ["symbolic-ref", "HEAD", "refs/heads/" + nome_ramo]):
-        r = esegui(["git", "-C", clone] + a, envc)
+        r = esegui(gitc + a, envc)
         if r.returncode != 0:
             raise NonSiSa("git %s esce %d (%s)" % (a[0], r.returncode, _prima(r.stderr)))
-    r = esegui(["git", "-C", clone, "reset", "-q", "--hard"], envc)
+    r = esegui(gitc + ["reset", "-q", "--hard"], envc)
     if r.returncode != 0:
         # #928, punto 1: in un clone parziale i blob che stanno solo sul remoto mancano qui, e un clone dal remoto li
         # riceve tutti; #884, punto 1: un link col testo vuoto (o il NUL in testa) fa fallire il checkout di ogni clone.
@@ -2632,7 +2767,7 @@ def albero_ricevuto(repo, tmp):
                           " remoto li riceve, qui non si leggono" % _prima(r.stderr))
         raise NonSiSa("il checkout dell'albero che un clone riceve esce %d (%s): fallisce anche quello di un clone"
                       % (r.returncode, _prima(r.stderr)))
-    ls = esegui(["git", "-C", clone, "ls-tree", "-r", "-z", albero], envc)
+    ls = esegui(gitc + ["ls-tree", "-r", "-z", albero], envc)
     if ls.returncode != 0:
         raise NonSiSa("git ls-tree esce %d (%s)" % (ls.returncode, _prima(ls.stderr)))
     voci = []
@@ -2680,7 +2815,8 @@ def _smudge_dell_istanza(repo, clone, voci, deposito, albero, note):
     # leggevano attributi diversi, e un file associato o tolto da `info/attributes` restava blob senza riga (gate, giro 3)
     ingresso = b"".join(os.fsencode(rel) + b"\0" for _, rel in file)
     try:
-        a = esegui(["git", "--attr-source=" + albero, "-C", repo, "check-attr", "-z", "--stdin", "filter"],
+        a = esegui(["git", "-c", "core.fsmonitor=false", "--attr-source=" + albero, "-C", repo, "check-attr", "-z",
+                    "--stdin", "filter"],
                    dict(_ambiente_domande(), GIT_OBJECT_DIRECTORY=deposito), input=ingresso)
     except GitFermo as e:
         # come ogni altro `check-attr` che non risponde: una riga che conta, non un albero che non si costruisce (sweep)
@@ -2698,8 +2834,11 @@ def _smudge_dell_istanza(repo, clone, voci, deposito, albero, note):
         # rifiuta, li rende «non si sa» uno per uno. Coi soli attributi dell'albero un filtro che solo `info/attributes`
         # associa restava fuori (gate, giri 4 e 5)
         try:
-            b = esegui(["git", "-C", clone, "check-attr", "-z", "--stdin", "filter"], _ambiente_clone(), input=ingresso)
-            c = esegui(["git", "-C", repo, "check-attr", "-z", "--stdin", "filter"], _ambiente_domande(), input=ingresso)
+            # `check-attr` legge l'indice, e con `core.fsmonitor` lo interroga: e' un hook anche lui (sweep a blocco chiuso)
+            b = esegui(["git", "-c", "core.fsmonitor=false", "-C", clone, "check-attr", "-z", "--stdin", "filter"],
+                       _ambiente_clone(), input=ingresso)
+            c = esegui(["git", "-c", "core.fsmonitor=false", "-C", repo, "check-attr", "-z", "--stdin", "filter"],
+                       _ambiente_domande(), input=ingresso)
         except GitFermo as e:
             # come nel ramo principale (seconda sweep a blocco chiuso: qui usciva 2)
             note.append(("filtri", "%s: i file filtrati sono quelli del blob" % e))
