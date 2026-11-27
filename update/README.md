@@ -17,7 +17,8 @@ e le cita invece di ricopiarle.
 - **Non è il secondo stadio della cifratura.** Aggiornare non accende la cifratura, e non tocca
   `.gitattributes`, credenziali o chiavi senza la conferma di chi aggiorna.
 - **Non è un foglio della deriva.** Il record di quanto un'istanza è indietro è l'output di
-  `template-check`, che si rifà; l'unico stato che l'istanza tiene è `.changelog-seen`.
+  `template-check`, che si rifà; gli unici stati che l'istanza tiene sono `.changelog-seen` e
+  l'oggetto del commit di allineamento, che dice da quale kit vengono i file.
 
 ## Che cosa c'è qui
 

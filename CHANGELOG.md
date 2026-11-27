@@ -14,6 +14,56 @@ come si verifica di essere arrivati.
 **Questo file parte dal primo rilascio di questo repository**, e non è una perdita: quello che è
 successo prima è già dentro i file che hai in mano. Le versioni sono quelle di `.kb-kit-source`,
 non le date di lavorazione del kit.
+## 2026-11-27 (duecentotreesimo giro: le correzioni della skill di aggiornamento)
+### La skill `llm-wiki-update` guarda davvero dove prima rispondeva vuoto, e non sostituisce più un file senza chiedere
+
+**ISTANZE (manuale).** Le correzioni riguardano chi aggiorna un'istanza con la skill, e le prendi
+aggiornando il plugin; chi ha già aggiornato con la versione precedente trova in fondo a questa voce
+che cosa controllare. Che cosa cambia:
+
+- le due verifiche che lanciate dalla radice dell'umbrella rispondevano vuoto senza errore (la
+  ricerca dei segnaposto nelle righe arrivate dal kit, e il controllo di non aver tolto righe tue)
+  adesso usano il path del file dentro il suo repo, e quindi guardano;
+- l'ancora, cioè il commit del kit da cui vengono i file, si chiede repo per repo: dalla radice
+  dell'umbrella rispondeva quella dell'umbrella anche per un function repo che ne ha una sua, come
+  uno aggiunto dopo, e la lettura del changelog partiva dal commit sbagliato, e così la fusione se
+  riusava quell'ancora invece di ricalcolarla con la riga della ricetta. Per un repo aggiunto dopo
+  l'umbrella quel commit è più vecchio del suo, quindi ha fatto leggere voci e mostrare conflitti in
+  più, non in meno;
+- un file regolare trovato dove il template vuole un link (per esempio `.agents/skills`) ti viene
+  mostrato col suo contenuto, e si sostituisce solo dopo il tuo sì: prima lo sovrascriveva;
+- la ricerca dei segnaposto prende anche quelli con gli spazi (`<descrizione dei domini dati>`) e
+  quelli che vanno a capo, che `template-check` non segnala;
+- le voci di questo changelog che chiedono un gesto a una persona, manuali o no, finiscono nel
+  rapporto finale col loro testo, e quelle che chiedono un comando sugli altri cloni arrivano a chi
+  ce li ha;
+- dopo il merge il passo 2 di `clone-update.md` si esegue anche sul tuo clone, perché è lui a
+  togliere il registro scritto dal passo 1.
+
+**Che cosa controllare se hai già aggiornato con la versione precedente della skill**, su ogni
+clone dove l'hai eseguita, dalla radice dell'umbrella:
+
+```sh
+ls "$(git rev-parse --git-dir)/clone-update-prima.txt"
+```
+
+se il file c'è e non hai un giro di `clone-update.md` a metà, è il registro che la skill ha
+lasciato: lancia il blocco del passo 2 di `clone-update.md`, che lo consuma e lo toglie. Poi, in
+ogni repo che la skill ha toccato, cerca i segnaposto rimasti, con la stessa forma che la skill usa,
+nei markdown e nei dotfile (il `.gitignore` dell'umbrella ne porta uno per function repo); gli hook
+restano fuori, perché il kit li spedisce byte per byte. Dalla radice dell'umbrella, con `-C` per
+ciascun repo, perché i function repo sono cloni a sé e senza `-C` non si guardano:
+
+```sh
+git -C <repo> grep -nE '<[^<>!/[:space:]][^<>]*(>|$)' -- ':!hooks/' ':!.claude/hooks/'
+```
+
+Stampa anche i segnaposto che non hanno spazi, uno che va a capo troncato a fine riga, e qualche
+riga di codice che non è un segnaposto: si leggono, e si sostituiscono quelli che sono
+dell'istanza (uno di una persona che legge, come `<la tua email dell'org>`, resta). Se in un repo
+`.agents/skills` era un file tuo e adesso è un link, il testo che portava sta nella storia:
+`git -C <repo> log -p -- .agents/skills`.
+
 ## 2026-11-27 (duecentoduesimo giro: la skill che aggiorna un'istanza, e due risposte di `template-check` che sbagliavano)
 ### Aggiornare un'istanza è una skill, `llm-wiki-update`
 

@@ -84,7 +84,10 @@ persona. Questa pagina resta la procedura che la skill esegue e cita:
    vecchio come se fosse tuo. `<template>` è la cartella del template nel kit
    (`templates/org-annex/umbrella`, `templates/org-annex/function-repo` o `templates/personal-tier`);
    `<path>` il path dentro di lei; `<copia>` quello nel tuo repo (la cartella della
-   skill rinominata, `community-profile.md` per una community):
+   skill rinominata, `community-profile.md` per una community), scritto **dalla cartella da cui
+   lanci la ricetta**: dalla radice dell'umbrella, `<function>/CLAUDE.md` per il `CLAUDE.md` di un
+   function repo. Il `<path nel repo>` della ricerca dei segnaposto più sotto è invece lo stesso
+   file visto dalla radice del suo repo, `CLAUDE.md`:
 
    ```sh
    H=$(mktemp -d)
@@ -96,7 +99,7 @@ persona. Questa pagina resta la procedura che la skill esegue e cita:
    if [ -f <copia> ] && [ ! -L <copia> ] && git -C "$K" ls-tree "$N" -- "$f" | grep -qE '^100(644|755) '; then
      if [ -n "$A" ] && git -C "$K" cat-file -e "$A:$f" 2>/dev/null; then B=$A; else
        B=$(git -C "$K" log --reverse --format=%H "$N" -- "$f" | while read -r c; do
-             printf '%s %s\n' "$(git -C "$K" show "$c:$f" | diff - <copia> | grep -c '^[<>]')" "$c"
+             printf '%s %s\n' "$(git -C "$K" show "$c:$f" 2>/dev/null | diff - <copia> | grep -c '^[<>]')" "$c"
            done | sort -n -s -k1,1 | head -1 | cut -d' ' -f2)
      fi
      test -n "$B" && git -C "$K" show "$B:$f" > "$H/base" && git -C "$K" show "$N:$f" > "$H/nuovo" &&
@@ -105,7 +108,7 @@ persona. Questa pagina resta la procedura che la skill esegue e cita:
          *) git merge-file --diff3 -L istanza -L base -L kit <copia> "$H/base" "$H/nuovo" ;;
        esac
    else
-     echo "<copia>: non è un file regolare nella copia o nel template, non si fonde"
+     echo "<copia>: non si fonde: non è un file regolare nella copia o nel template, o \$K non ha \$N"
    fi
    ```
 
@@ -115,14 +118,16 @@ persona. Questa pagina resta la procedura che la skill esegue e cita:
    cartella `.claude/skills`, non si fonde: `git merge-file` su un link a una cartella esce con un
    errore, e su un link a un file scrive attraverso il link, nel file a cui punta. Quei path, e ogni
    altro che non sia un file regolare, li confronta `template-check` al passo 2, e il gesto è quello
-   della riga che stampa.
+   della riga che stampa. Lo stesso messaggio esce se la storia clonata non ha `N`: prima della prima
+   fusione, `git -C "$K" cat-file -e "$N^{commit}"` deve uscire 0.
 
    **`.gitattributes` il blocco non lo scrive nella copia**: decide che cosa si cifra e come si
    normalizza, quindi la ricetta lo fonde in un file a parte, `$H/gitattributes`, e quello si guarda
    contro la tua copia (`diff <copia> "$H/gitattributes"`) prima di scriverlo al suo posto.
 
    Se hai già un clone del kit con la storia, salta solo la riga del clone: `H` serve lo stesso, per
-   i file di lavoro, e `K` lo metti a quel clone, con `N` alla sua `HEAD`. `N` è la versione che hai installato, non la punta del remoto: se nel frattempo ne è uscita
+   i file di lavoro, e `K` lo metti a quel clone, mentre `N` resta la riga della ricetta, cioè la
+   `HEAD` del clone del kit che hai installato, e quel clone la deve contenere. `N` è la versione che hai installato, non la punta del remoto: se nel frattempo ne è uscita
    un'altra, il testo fuso resta quello degli strumenti con cui lo confronti. `git merge-file`
    scrive il risultato nella tua copia ed esce col numero dei conflitti. Un conflitto resta solo
    dove il kit e la tua copia hanno cambiato la stessa riga: se la tua parte è il testo vecchio del
@@ -134,13 +139,19 @@ persona. Questa pagina resta la procedura che la skill esegue e cita:
    per togliere prima di toglierlo. Su tutti i template o sulla storia dopo la base la stessa riga
    si può trovare altrove, e ti farebbe buttare una tua aggiunta. Le righe nuove del kit arrivano coi
    segnaposto che l'istanziazione aveva sostituito, e non tutti il passo 2 li trova: si cercano
-   nelle righe aggiunte (`git -C <repo> diff -- <copia> | grep '^+' | grep -o '<[^<> ]*>' | sort -u`, nel repo della copia), e
-   ciascuno si sostituisce, si chiede, o resta se è del lettore. Se `B` esce vuoto (la storia non
+   nelle righe aggiunte (`git -C <repo> diff HEAD -- <path nel repo> | grep '^+' | grep -oE '<[^<>!/[:space:]][^<>]*(>|$)' | sort -u`,
+   col path del file dentro il repo della copia: un path scritto da un'altra cartella risponde vuoto
+   senza errore, e così senza `HEAD` un file già passato da `git add`). La ricerca prende anche un segnaposto con gli spazi (`<descrizione dei domini
+   dati>`) e uno che va a capo, che esce troncato a fine riga, e che il passo 2 non segnala; lascia
+   fuori i marcatori di commento e i tag di chiusura, e porta qualche riga di codice che non è un
+   segnaposto. Ciascuno si sostituisce, si chiede, o resta se è del lettore. Se `B` esce vuoto (la storia non
    ha nessuna versione di quel file) o la storia non si può clonare, la fusione non si fa: il
    derivato si rigenera dal template di adesso e le tue aggiunte si riportano a mano,
    confrontando la tua copia con quella nuova. Dillo, perché lì nessuno strumento ti avvisa di
    averne persa una.
-4. `scripts/refs-audit <istanza>`: fino a `0 avvisi` e `0 voci inutili`.
+4. `scripts/refs-audit <istanza>`: fino a `0 avvisi` e `0 voci inutili`. Un avviso o una voce
+   inutile che c'era già prima di aggiornare non l'ha portato l'aggiornamento: puoi toglierlo in questo giro o in uno a
+   parte, ma lo decidi tu e lo dici, invece di lasciarlo senza che nessuno lo sappia.
 5. Se il repo ha un workflow a branch, passa dal gate prima di mergiare (`docs/gate.md`).
 
 I passi 2 e 4 sono deterministici e gratuiti: falli anche quando pensi di non aver toccato
