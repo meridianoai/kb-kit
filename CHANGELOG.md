@@ -14,6 +14,75 @@ come si verifica di essere arrivati.
 **Questo file parte dal primo rilascio di questo repository**, e non è una perdita: quello che è
 successo prima è già dentro i file che hai in mano. Le versioni sono quelle di `.kb-kit-source`,
 non le date di lavorazione del kit.
+## 2026-11-27 (centonovantanovesimo giro: `template-check` confronta ciò che un clone riceve)
+### Che cosa dice `template-check` da oggi: ciò che riceve un clone, non il disco
+
+**ISTANZE**: cambia l'output di `scripts/template-check`, e in uno stato su cui prima rispondeva può
+rispondere un'altra cosa. Fra i file che lo strumento confronta non c'è niente da ricopiare: rilancialo sui tuoi repo, e
+leggi qui perché una riga è cambiata. A mano va ripreso un paragrafo solo: cambia anche `.claude/skills/org-block/SKILL.md` dell'umbrella (nella tua istanza la cartella si chiama `<org>-block`),
+fuori dai blocchi normativi, quindi `template-check` non lo segnala: il paragrafo nuovo, dopo quello sulle tre `Nota`
+che non contano, si ricopia a mano dalla stessa skill del template del kit, e comincia con «`template-check` confronta
+ciò che un clone riceve».
+
+Fino a ieri lo strumento deduceva che cosa arriva a un clone con regole scritte per ogni caso: un bit skip-worktree o
+assume-unchanged, un pattern della sparse checkout, un link cambiato sul disco, un `git add -A` che non può partire. Le
+regole si scontravano fra loro, e in stati rari dicevano il falso. Adesso lo chiede a git: fa `git add -A` su una
+copia dell'indice (il tuo indice non si tocca), costruisce l'albero che il prossimo commit consegnerebbe, e confronta
+quello col template. Che cosa vedi di diverso:
+
+- **Un file giusto sul disco che il prossimo commit non consegna resta una divergenza**, e sotto una riga `MANCA`,
+  `DIVERGE`, `MANCA BLOCCO` o `RESIDUO` una seconda dice la differenza («sul disco ..., ma il prossimo commit non lo consegna così»). Prima, con un bit o fuori dai
+  pattern della sparse checkout, a volte usciva pulito.
+- **Un file sbagliato solo sul disco, che un clone riceve giusto, non esce più**, salvo il `.gitignore` detto sotto. Il caso tipico: un file col bit
+  skip-worktree cambiato a mano, o un link cambiato sul disco e non ancora in un commit che un clone riceve. Per lo
+  stesso motivo molte `Nota` «sotto `.claude/` c'è un file da confrontare» e «forse» spariscono, sostituite dal
+  verdetto vero (spesso un `RESIDUO` che prima non usciva).
+- **Un file nuovo non ignorato non esce più `MANCA`**: il prossimo `git add -A` lo prende, e un clone lo riceve dopo il
+  commit (i suoi blocchi vecchi escono `RESIDUO`, come prima).
+- **Dove una riga la dice anche il disco, il testo resta quello di prima**, col suo rimedio; dove la causa è sul disco
+  (un link o una cartella sulla strada di un file spedito, una skill o un profilo rinominati), la riga del disco prende
+  il posto di quella dell'albero, una sola. L'ordine delle righe può cambiare: prima quelle dell'albero, poi quelle che
+  solo il disco dice.
+- **Un markdown di una skill che qui Claude Code carica e nessun clone riceve** (ignorato, una FIFO, uno che un clone
+  riceve come link rotto) esce `MANCA`, anche se un clone, che quel file non lo vede, non direbbe niente: è la differenza fra il tuo disco e ciò
+  che gli altri ricevono. Lo stesso, come prima, per un `.gitignore` tolto dal disco col bit assume-unchanged sulla
+  sua voce, o cambiato sul disco con un bit: un clone lo riceve dall'indice, ma il prossimo `git add -A` non ne applica le regole e prende file che il
+  repo ignora. Una FIFO al posto di un markdown ha il rimedio di rimetterla come file
+  regolare: `git add` di una FIFO non mette niente in staging.
+- **Il commit che non parte lo dice una `Nota` che conta** (uscita 3, o 1 se c'è anche una divergenza), e i verdetti sono quelli dell'albero che un
+  clone riceverebbe lo stesso: un lucchetto lasciato da un git ucciso (`index.lock`, `HEAD.lock`, quello del branch),
+  una cartella di git in cui non scrivi, un repo annidato senza commit, un file che non si apre, git che si ferma su un
+  file speciale (una FIFO al posto di un `.gitignore` o di un `.gitattributes`). Prima un lucchetto vecchio faceva uscire
+  `MANCA BLOCCO` falsi senza dire che il commit non poteva partire.
+- **«Non si sa», con uscita 3** (o 1 se c'è anche una divergenza), dove git non decide: un submodule o un repo annidato registrato (un clone lo riceve
+  vuoto o pieno secondo come clona: la `Nota` lo dice, invece di un `MANCA` sui file là dentro), una cartella che `git
+  add -A` non apre, un link che fuori dal repo passa per un altro link che lo riporta nell'istanza, un file che il filtro
+  dell'istanza non estrae, un checkout che fallisce (un link col testo vuoto, o che comincia con un byte NUL: prima lo
+  strumento usciva 0, e il checkout di ogni clone falliva).
+- **Un link col NUL nel testo** si segue troncato al NUL, come lo scrive git in un clone.
+- **Un'istanza che è una cartella di un repo** la consegna quel repo: lo strumento ne costruisce l'albero e guarda la
+  cartella.
+- **Git che non risponde** non ferma più lo strumento: ogni comando di git ha un timeout (60 secondi, o
+  `TEMPLATE_CHECK_TIMEOUT`) e un gruppo di processi suo, e dopo il primo che non risponde gli altri aspettano al
+  massimo 10 secondi. Un valore di `TEMPLATE_CHECK_TIMEOUT` che non è un numero di secondi esce 2.
+- **Il `settings.json` del kit che non è un file regolare** (una cartella, una FIFO, o tolto dalla copia del kit) esce
+  2, come gli altri file del template rotti: prima il confronto del tuo `settings.json` saltava in silenzio.
+- **Le righe di git nelle `Nota` non portano il path della tua istanza**, e la causa di una cartella che lo strumento
+  non apre è quella vera (un repo annidato registrato, un filtro che non risponde), non «PermissionError».
+
+Che cosa esegue in più: i filtri `clean` che l'istanza configura (git-crypt, git-lfs), come il tuo `git add -A`, e per
+un file filtrato lo `smudge` dell'istanza. La risposta è quella del git di chi lancia lo strumento, che non ne imita un
+altro: con un git più vecchio della 2.35 un file nuovo fuori dai pattern della sparse checkout entra nell'albero, perché
+quel git lo mette nel commit (misurato sulla 2.30.9); con uno più vecchio della 2.41 i file filtrati dall'istanza sono
+«non si sa» (misurato sulla 2.35.8). Lanciato da root (una CI in un container, per esempio) il «non si sa» non regge
+ancora, e lì possono uscire `MANCA` falsi: lancialo da un utente normale. Costa qualche decimo di secondo in più su
+un'istanza normale.
+
+Nel kit: `scripts/template-check` (il docstring dice i due passi e la versione di git), `docs/updating.md` e la skill
+`org-block` del template, una frase ciascuno. I test riportati al clone hanno tenuto il nome del difetto; quelli nuovi
+lo portano (`test_dopo_un_git_fermo_gli_altri_aspettavano_il_timeout_pieno_e_l_istanza_passava_i_due_minuti`, e quelli
+delle correzioni trovate dalle lenti), ciascuno provato per mutazione.
+
 ## 2026-11-26 (centonovantasettesimo giro: il gate mergia il commit che ha rivisto)
 ### Il gate mergia il commit che ha rivisto, o non mergia; e i rimedi che stampa si eseguono come sono scritti
 

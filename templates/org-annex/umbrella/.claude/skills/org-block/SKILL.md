@@ -68,6 +68,11 @@ al kit. Tre `Nota` restano fuori dal conto ed escono anche con uscita 0, e il lo
 perché: una cartella `hooks/` assente anche dall'indice di git, una skill che è un link a una cartella fuori dal repo che si legge e un
 markdown cifrato su un clone senza la chiave.
 
+`template-check` confronta ciò che un clone riceve al prossimo commit, non il disco: un file
+sistemato sul disco che quel commit non consegna (un bit, un pattern della sparse checkout, un
+lucchetto lasciato da un git ucciso) resta una divergenza, e la riga dice la differenza; uno
+sbagliato solo sul disco, che un clone riceve giusto, non esce (salvo un `.gitignore` tolto dal disco col bit assume-unchanged, o cambiato sul disco con un bit sulla sua voce, che esce perché il prossimo commit ne ignorerebbe le regole).
+
 Il terzo, il quarto e il quinto leggono le regole che il repo dichiara di sé, non le portano dentro: le trovano
 in `.frontmatter-rules`, `.index-rules` e `.deixis-rules` nella radice, e la regola
 `repo-declarations` sotto `.claude/rules/` del function repo dice cosa ci va. Come si

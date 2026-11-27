@@ -43,7 +43,12 @@ Il kit cambia; le istanze non si aggiornano da sole. Il giro è sempre lo stesso
    che registra un hook assente, `paths:` di una regola di `.claude/rules/` ristretto, blocco
    normativo residuo in un file da cui il kit lo ha spostato o riscritto, o in una skill.
    Residuo è anche un blocco scritto da te fra i marcatori del kit: lì si tolgono i marcatori e
-   il testo resta. Fino a `0 divergenze` e `0 controlli non eseguiti`, su ciascuno: un'uscita
+   il testo resta. **Confronta ciò che un clone riceve al prossimo commit, non il disco**: lo
+   chiede a git (`git add -A` su una copia dell'indice, che resta com'è) e usa il disco solo per
+   spiegare una riga. Un file sistemato sul disco che il prossimo commit non consegna (un bit
+   skip-worktree, un pattern della sparse checkout, un lucchetto lasciato da un git ucciso)
+   resta una divergenza, con una riga che dice la differenza; uno sbagliato solo sul disco, che
+   un clone riceve giusto, non esce (salvo un `.gitignore` tolto dal disco col bit assume-unchanged, o cambiato sul disco con un bit sulla sua voce, che esce perché il prossimo commit ne ignorerebbe le regole). Fino a `0 divergenze` e `0 controlli non eseguiti`, su ciascuno: un'uscita
    **3** vuol dire che non ha trovato divergenze ma non ha guardato tutto, e che cosa lo dicono
    le `Nota` sopra il riepilogo che dicono di non aver confrontato, cercato o eseguito qualcosa.
    Non tutte le `Nota` contano: tre restano fuori ed escono anche con uscita 0, cioè una cartella
