@@ -15,7 +15,7 @@ le fasi si incontrano.
 
 ### `Unknown command: /kb:llm-wiki-setup`
 
-Lo stesso messaggio esce per ognuna delle quattro skill, con o senza il prefisso `kb:`.
+Lo stesso messaggio esce per ognuna delle cinque skill, con o senza il prefisso `kb:`.
 
 **Causa.** Questa sessione di Claude Code non ha caricato il plugin `kb`: è stata aperta prima
 che il plugin fosse installato o aggiornato da un terminale, oppure il plugin non è installato.

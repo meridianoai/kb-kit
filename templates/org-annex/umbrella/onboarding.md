@@ -740,8 +740,8 @@ detiene le chiavi, e finché non è fatto quel materiale non entra in quel repo.
     invece l'indice delle app di quella funzione ed è il primo file da leggere per sapere
     come si parla a un servizio.
 
-    Le skill engine sono quattro (istanziazione, triage, cura, ingest) e arrivano dal kit, che
-    non viaggia con questi repo. **Se lavori con Claude Code la strada è il suo plugin**: due
+    Le skill engine sono cinque (istanziazione, aggiornamento, triage, cura, ingest) e arrivano dal
+    kit, che non viaggia con questi repo. **Se lavori con Claude Code la strada è il suo plugin**: due
     comandi da un terminale, con la sorgente che ti dà chi ti ha onboardato, perché questi
     repo non la possono nominare. `kb@kb-kit` invece è scritto: è il nome del plugin e della sua
     marketplace, che il secondo comando chiede, e anche se `kb-kit` è pure il nome del repository
@@ -759,7 +759,7 @@ detiene le chiavi, e finché non è fatto quel materiale non entra in quel repo.
     lettura di quel repository.
 
     **Le skill compaiono col prefisso del plugin**: `kb:llm-wiki-triage`, `kb:llm-wiki-curate`,
-    `kb:llm-wiki-ingest`, `kb:llm-wiki-setup`. Il nome senza prefisso funziona lo stesso:
+    `kb:llm-wiki-ingest`, `kb:llm-wiki-setup`, `kb:llm-wiki-update`. Il nome senza prefisso funziona lo stesso:
     digitando `/llm-wiki-setup` Claude Code propone e invoca `/kb:llm-wiki-setup`. Si vedono nella **prossima sessione** che apri, o in
     una già aperta dopo `/reload-plugins`: una sessione aperta prima non le vede. La verifica:
 
@@ -774,8 +774,9 @@ detiene le chiavi, e finché non è fatto quel materiale non entra in quel repo.
     **Se lavori con un altro agente** (Codex, per esempio), il plugin di Claude Code non ti
     serve: la strada è un clone del kit e un link per ogni skill che ti serve, nella forma del
     punto **b** del passo qui sotto, che collega la cartella `triage` del kit col nome
-    `llm-wiki-triage`. Le altre tre stanno nelle cartelle `curation`, `ingestion` e `setup`, e
-    il nome del link è `llm-wiki-curate`, `llm-wiki-ingest` e `llm-wiki-setup`. Codex le mostra
+    `llm-wiki-triage`. Le altre quattro stanno nelle cartelle `curation`, `ingestion`, `setup` e
+    `update`, e il nome del link è `llm-wiki-curate`, `llm-wiki-ingest`, `llm-wiki-setup` e
+    `llm-wiki-update`. Codex le mostra
     col prefisso `kb:` anche da lì.
 12. **Il materiale in ingresso**, se questa istanza fa triage. Due cose che nessun `git pull`
     ti porta e che nessun errore ti segnala: la cartella di staging non arriva col clone, e la
@@ -1047,7 +1048,7 @@ cloni.
 ---
 Questo documento è la copia, dentro questo repo, del template
 `org-annex/umbrella/onboarding.md` del kit di architettura dell'org, che è documentazione
-interna e non viaggia con questi repo. Versione **2026-11-26.2**: la data è quella della
+interna e non viaggia con questi repo. Versione **2026-11-27**: la data è quella della
 revisione del template, il suffisso distingue più revisioni nello stesso giorno.
 
 Serve a chi mantiene la copia per sapere da dove viene; a te che leggi non chiede niente.

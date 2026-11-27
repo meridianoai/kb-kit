@@ -48,8 +48,13 @@ viaggiano fin qui, e da questo repository non c'è modo di dedurne l'esistenza.
   partizione, un manifest che una persona legge e conferma, poi `scripts/setup-instance`
   costruisce umbrella e function repo in locale, committa nell'ordine giusto, esegue i sei
   strumenti e si ferma prima del forge, che si tocca un comando alla volta. È la prima delle
-  quattro in ordine d'uso: le altre tre presuppongono un'istanza che esiste. Con `--add-function`
+  cinque in ordine d'uso: le altre quattro presuppongono un'istanza che esiste. Con `--add-function`
   lo stesso strumento aggiunge un function repo a un'istanza che esiste.
+- `update/` (skill `llm-wiki-update`) — l'aggiornamento di un'istanza che esiste, di org o tier
+  personale, al kit che hai installato adesso: riconosce da quale versione viene, verifica che il
+  kit sia aggiornato, legge le voci del changelog da lì in poi, fonde i file del template tenendo
+  ciò che l'istanza ha scritto di suo, e porta ogni repo a zero divergenze con `template-check`.
+  Si invoca dopo `claude plugin update kb@kb-kit`, dicendo «aggiorna questa kb al kit nuovo».
 - `.kb-kit-source` — da quale commit del kit di sviluppo e con quale versione questo repository è
   stato generato, e quali file spedisce in `hooks/`.
 
@@ -108,8 +113,8 @@ claude plugin details  kb@kb-kit
 ```
 
 **Con che nome compaiono le skill.** Il plugin si chiama `kb`, e Claude Code ne prefissa le skill
-col nome del plugin: le quattro skill compaiono come `kb:llm-wiki-setup`, `kb:llm-wiki-triage`,
-`kb:llm-wiki-curate` e `kb:llm-wiki-ingest`, e in una sessione si invocano con `/kb:llm-wiki-triage`
+col nome del plugin: le cinque skill compaiono come `kb:llm-wiki-setup`, `kb:llm-wiki-update`,
+`kb:llm-wiki-triage`, `kb:llm-wiki-curate` e `kb:llm-wiki-ingest`, e in una sessione si invocano con `/kb:llm-wiki-triage`
 e così via. Il nome senza prefisso funziona lo stesso: digitando `/llm-wiki-setup` Claude Code
 propone e invoca `/kb:llm-wiki-setup` (misurato con la CLI 2.1.322). Senza prefisso le skill
 compaiono, su Claude Code, solo dal canale 2, sotto. `claude plugin details kb@kb-kit` le elenca
@@ -180,7 +185,7 @@ che la copia non è un clone git.
 ```sh
 git clone git@github.com:meridianoai/kb-kit.git
 # Codex e gli host dello standard aperto: nessun gesto, se si lavora dentro il clone.
-# Per averle disponibili ovunque, il gesto per-utente, con tutte e quattro le skill:
+# Per averle disponibili ovunque, il gesto per-utente, con tutte e cinque le skill:
 KIT=~/percorso/del/clone-kb-kit
 for r in ~/.claude/skills ~/.agents/skills; do
   mkdir -p "$r"
@@ -188,10 +193,11 @@ for r in ~/.claude/skills ~/.agents/skills; do
   ln -sfn "$KIT/skills/llm-wiki-triage" "$r/llm-wiki-triage"
   ln -sfn "$KIT/skills/llm-wiki-curate" "$r/llm-wiki-curate"
   ln -sfn "$KIT/skills/llm-wiki-setup" "$r/llm-wiki-setup"
+  ln -sfn "$KIT/skills/llm-wiki-update" "$r/llm-wiki-update"
 done
 # La verifica: che l'agente la TROVI, non che il link ci sia.
 for r in ~/.claude/skills ~/.agents/skills; do
-  for s in llm-wiki-ingest llm-wiki-triage llm-wiki-curate llm-wiki-setup; do
+  for s in llm-wiki-ingest llm-wiki-triage llm-wiki-curate llm-wiki-setup llm-wiki-update; do
     [ -r "$r/$s/SKILL.md" ] && echo "$r/$s: trovata" || echo "$r/$s: NON trovata"
   done
 done
@@ -201,8 +207,8 @@ Su un clone con `core.symlinks=false` (tipicamente Windows senza il permesso per
 i percorsi di scoperta di sopra si rompono: è un limite noto, non misurato oltre a questo.
 
 Un effetto che vale la pena sapere: **.claude-plugin/plugin.json** non è inerte per Codex, che lo
-legge e usa il suo `name` come spazio dei nomi — le quattro skill compaiono come `kb:llm-wiki-ingest`,
-`kb:llm-wiki-triage`, `kb:llm-wiki-curate` e `kb:llm-wiki-setup` da qualunque cwd, anche fuori dal clone, per il solo
+legge e usa il suo `name` come spazio dei nomi — le cinque skill compaiono come `kb:llm-wiki-ingest`,
+`kb:llm-wiki-triage`, `kb:llm-wiki-curate`, `kb:llm-wiki-setup` e `kb:llm-wiki-update` da qualunque cwd, anche fuori dal clone, per il solo
 fatto che il clone esista e il gesto sopra sia stato fatto. Su Claude Code, che le carica come
 skill utente, restano senza prefisso.
 

@@ -205,6 +205,7 @@ watermark. Un triage che scrivesse `ingest` mentirebbe al conteggio di copertura
 | fase | skill spedita dal kit | dove vive |
 |---|---|---|
 | istanziazione, prima di tutte | `llm-wiki-setup` | skill engine, installata per-utente |
+| aggiornamento, quando il kit cambia | `llm-wiki-update` | skill engine, installata per-utente |
 | acquisizione | nessuna | — |
 | triage | `llm-wiki-triage` | skill engine, installata per-utente |
 | cura | `llm-wiki-curate` | skill engine, installata per-utente |
@@ -216,13 +217,13 @@ watermark. Un triage che scrivesse `ingest` mentirebbe al conteggio di copertura
 **Due specie di skill, e si installano diversamente.** Una **skill engine** è multi-tenant: opera
 su più istanze, quindi si installa per-utente e **non** si copia dentro un repo — un fork per org
 sarebbero N copie dello stesso motore, che divergono al primo caso particolare. Una **skill di
-template** è legata all'harness di un repo e viaggia col clone. Le quattro skill engine arrivano
+template** è legata all'harness di un repo e viaggia col clone. Le cinque skill engine arrivano
 per una di due strade, e il README di kb-kit, il repository di distribuzione, le descrive tutte e
 due nella sezione «Installazione»:
 
 - **il plugin di Claude Code** (sezione «Canale 1»): due comandi, senza clonare niente a mano, e le skill
-  compaiono col prefisso del plugin, `kb:llm-wiki-setup`, `kb:llm-wiki-triage`,
-  `kb:llm-wiki-curate` e `kb:llm-wiki-ingest`. È la strada di chi usa la kb;
+  compaiono col prefisso del plugin, `kb:llm-wiki-setup`, `kb:llm-wiki-update`,
+  `kb:llm-wiki-triage`, `kb:llm-wiki-curate` e `kb:llm-wiki-ingest`. È la strada di chi usa la kb;
 - **il clone diretto** (sezione «Canale 2»): un clone git di kb-kit e un link per-utente per
   ogni skill, che su Claude Code compaiono senza prefisso. È la strada di chi usa Codex.
 
@@ -237,8 +238,8 @@ Il nome che leggi in questa tabella è quello senza prefisso: dal plugin, e su C
 clone, la stessa skill compare col prefisso davanti.
 
 **Tre delle quattro fasi hanno una skill spedita dal kit**, e l'acquisizione resta l'unica senza;
-la quarta skill, quella di istanziazione, viene prima di tutte le fasi: lo dice già la tabella
-qui sopra.
+le altre due skill stanno fuori dalle fasi, ed è la tabella qui sopra a dirlo: quella di
+istanziazione viene prima di tutte, quella di aggiornamento torna ogni volta che il kit cambia.
 
 ## Dove sta il perché
 

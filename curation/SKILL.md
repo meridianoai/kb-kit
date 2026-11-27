@@ -344,6 +344,6 @@ un diff che contiene un file tier human è tier human.
   **E la promessa vale per gradi**: sui commit che produce, il gate presidia il **registro** — il
   reviewer ha il testo della pagina, e il path gli dice da che lato del confine sta — e **non il
   nome**, il cui criterio è inerte senza l'originale nel diff.
-- **Non enumera i tenant e non si annuncia da sola.** Come le altre tre skill engine del kit,
+- **Non enumera i tenant e non si annuncia da sola.** Come le altre quattro skill engine del kit,
   arriva a chi si onboarda per una via che nessun documento dichiara, e i tenant su cui opera
   non sono enumerati da nessuna parte.

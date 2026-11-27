@@ -262,7 +262,7 @@ escono senza `-f`, che sovrascriverebbe le glosse di quelle che esistono già.
 - **non invoca il forge da dentro uno strumento**, e non crea niente di irreversibile prima
   di una conferma esplicita sull'albero già costruito;
 - **non aggiorna un'istanza che esiste**: costruisce da zero, un'istanza in una cartella vuota
-  o un function repo in più dentro un umbrella, e per il resto c'è `template-check` con il
-  changelog del kit;
+  o un function repo in più dentro un umbrella, e per il resto c'è la skill di aggiornamento,
+  `llm-wiki-update`, che porta un'istanza al kit nuovo con `template-check` e il changelog;
 - **non riscrive il testo del template**: ricompone solo i paragrafi in cui una sostituzione
   è atterrata, e le righe oltre misura che il template già porta restano sue.

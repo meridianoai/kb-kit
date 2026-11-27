@@ -7,7 +7,10 @@ rotto. **Lo stesso vale per un numero nella forma `#NNN`**: è una segnalazione 
 quel repository, e sta qui per dire che il punto è aperto e ha una casa, non per mandarti a
 leggerla.
 
-Il kit cambia; le istanze non si aggiornano da sole. Il giro è sempre lo stesso:
+Il kit cambia; le istanze non si aggiornano da sole. Il giro è sempre lo stesso, e la skill
+`llm-wiki-update` lo esegue al posto tuo, da una sessione aperta nella radice dell'istanza: dopo
+aver aggiornato il kit le dici «aggiorna questa kb al kit nuovo», e si ferma solo dove serve una
+persona. Questa pagina resta la procedura che la skill esegue e cita:
 
 1. **Aggiorna il kit col gesto del canale da cui l'hai**: `claude plugin update kb@kb-kit` se
    l'hai installato come plugin di Claude Code, `git pull` se è un clone tuo. Il clone che il
@@ -33,10 +36,15 @@ Il kit cambia; le istanze non si aggiornano da sole. Il giro è sempre lo stesso
 
    ```sh
    scripts/template-check <istanza> --template umbrella
-   for d in <istanza>/*/; do
-     [ -f "$d/index.md" ] && scripts/template-check "$d" --template function-repo
+   find <istanza> -mindepth 2 -maxdepth 2 -name index.md | while read -r f; do
+     [ -e "$(dirname "$f")/.git" ] && scripts/template-check "$(dirname "$f")" --template function-repo
    done
    ```
+
+   I function repo si enumerano con `find` e non con un `for` su un glob, che in zsh muore su
+   un'istanza senza sottocartelle; una sottocartella con un `index.md` è un function repo solo se
+   ha il proprio `.git`. Un tier personale è un repo solo:
+   `scripts/template-check <tier> --template personal-tier`.
 
    File mancanti, righe normative dei dotfile assenti, documento derivato da una versione
    precedente, copia di `hooks/` o di `.claude/hooks/` indietro, voce di `.claude/settings.json`
@@ -58,6 +66,80 @@ Il kit cambia; le istanze non si aggiornano da sole. Il giro è sempre lo stesso
 3. Rigenera i file derivati che il changelog indica e risostituisci i placeholder. Quali
    siano non è scritto qui: sono i markdown del template che portano un footer di versione,
    e si chiedono con `grep -rlE '[Vv]ersione[^*]*\*\*[0-9]{4}-[0-9]{2}-[0-9]{2}' templates/`.
+
+   **Il modo che non perde ciò che hai scritto tu è una fusione a tre vie**, e vale per ogni
+   file che il template spedisce e che la tua istanza ha già, non solo per i derivati: la tua
+   copia, il template alla versione da cui la tua copia viene (la **base**), il template della
+   versione del kit che hai installato. È ciò che fanno gli strumenti che aggiornano un progetto
+   nato da un template (`copier update`, `cruft update`). Serve la storia del kit: il clone del
+   plugin è superficiale e non ce l'ha, e se ne fa uno a parte, in una cartella temporanea.
+
+   **La base**, in quest'ordine. Se il repo nomina il commit del kit da cui è stato costruito o
+   allineato l'ultima volta, è quello: `setup-instance` lo scrive nel commit di nascita
+   (`Istanza dal template ... del kit (<commit>)`), e la skill di aggiornamento nel commit con cui
+   chiude (`Allineamento al kit (<commit>)`). Se non lo nomina, o la storia che hai non lo
+   contiene, è la versione del template **più vicina alla tua copia** fra quelle che la storia del
+   kit ha avuto: una data non basta, perché un'istanza nata da un kit non aggiornato porta un testo
+   più vecchio della data, e una base più nuova del testo vero fa tenere in silenzio il testo
+   vecchio come se fosse tuo. `<template>` è la cartella del template nel kit
+   (`templates/org-annex/umbrella`, `templates/org-annex/function-repo` o `templates/personal-tier`);
+   `<path>` il path dentro di lei; `<copia>` quello nel tuo repo (la cartella della
+   skill rinominata, `community-profile.md` per una community):
+
+   ```sh
+   H=$(mktemp -d)
+   git clone -q "$(git -C <clone del kit> remote get-url origin)" "$H/kit"
+   K="$H/kit"
+   N=$(git -C <clone del kit> rev-parse HEAD)
+   A=$(git -C <repo> log --format=%s | grep -oE 'kit \([0-9a-f]{7,40}\)$' | head -1 | sed -E 's/.*\((.*)\)/\1/')
+   f="<template>/<path>"
+   if [ -f <copia> ] && [ ! -L <copia> ] && git -C "$K" ls-tree "$N" -- "$f" | grep -qE '^100(644|755) '; then
+     if [ -n "$A" ] && git -C "$K" cat-file -e "$A:$f" 2>/dev/null; then B=$A; else
+       B=$(git -C "$K" log --reverse --format=%H "$N" -- "$f" | while read -r c; do
+             printf '%s %s\n' "$(git -C "$K" show "$c:$f" | diff - <copia> | grep -c '^[<>]')" "$c"
+           done | sort -n -s -k1,1 | head -1 | cut -d' ' -f2)
+     fi
+     test -n "$B" && git -C "$K" show "$B:$f" > "$H/base" && git -C "$K" show "$N:$f" > "$H/nuovo" &&
+       case "$f" in
+         */.gitattributes) git merge-file -p --diff3 -L istanza -L base -L kit <copia> "$H/base" "$H/nuovo" > "$H/gitattributes" ;;
+         *) git merge-file --diff3 -L istanza -L base -L kit <copia> "$H/base" "$H/nuovo" ;;
+       esac
+   else
+     echo "<copia>: non è un file regolare nella copia o nel template, non si fonde"
+   fi
+   ```
+
+   **Si fondono solo i file regolari**, ed è la prima condizione della ricetta: la copia è un file
+   regolare e non un link, e il template alla versione installata lo spedisce come file (modo
+   `100644` o `100755`). Un link, come `.agents/skills`, che il template spedisce come link alla
+   cartella `.claude/skills`, non si fonde: `git merge-file` su un link a una cartella esce con un
+   errore, e su un link a un file scrive attraverso il link, nel file a cui punta. Quei path, e ogni
+   altro che non sia un file regolare, li confronta `template-check` al passo 2, e il gesto è quello
+   della riga che stampa.
+
+   **`.gitattributes` il blocco non lo scrive nella copia**: decide che cosa si cifra e come si
+   normalizza, quindi la ricetta lo fonde in un file a parte, `$H/gitattributes`, e quello si guarda
+   contro la tua copia (`diff <copia> "$H/gitattributes"`) prima di scriverlo al suo posto.
+
+   Se hai già un clone del kit con la storia, salta solo la riga del clone: `H` serve lo stesso, per
+   i file di lavoro, e `K` lo metti a quel clone, con `N` alla sua `HEAD`. `N` è la versione che hai installato, non la punta del remoto: se nel frattempo ne è uscita
+   un'altra, il testo fuso resta quello degli strumenti con cui lo confronti. `git merge-file`
+   scrive il risultato nella tua copia ed esce col numero dei conflitti. Un conflitto resta solo
+   dove il kit e la tua copia hanno cambiato la stessa riga: se la tua parte è il testo vecchio del
+   kit coi segnaposto sostituiti, o soltanto ricomposto, prendi quella del kit e risostituisci i
+   segnaposto; se porta testo che la base non ha, cercalo nello stesso file del template e nella
+   storia fino alla base (`git -C "$K" log -S'<una sua riga>' --oneline "$B" -- "$f"`): se tutto
+   il testo c'è, è probabilmente kit più vecchio, se non c'è è tuo e lo tieni. La storia orienta e
+   non prova (una riga tua può essere uguale a una del kit), quindi guarda ogni testo tuo che stai
+   per togliere prima di toglierlo. Su tutti i template o sulla storia dopo la base la stessa riga
+   si può trovare altrove, e ti farebbe buttare una tua aggiunta. Le righe nuove del kit arrivano coi
+   segnaposto che l'istanziazione aveva sostituito, e non tutti il passo 2 li trova: si cercano
+   nelle righe aggiunte (`git -C <repo> diff -- <copia> | grep '^+' | grep -o '<[^<> ]*>' | sort -u`, nel repo della copia), e
+   ciascuno si sostituisce, si chiede, o resta se è del lettore. Se `B` esce vuoto (la storia non
+   ha nessuna versione di quel file) o la storia non si può clonare, la fusione non si fa: il
+   derivato si rigenera dal template di adesso e le tue aggiunte si riportano a mano,
+   confrontando la tua copia con quella nuova. Dillo, perché lì nessuno strumento ti avvisa di
+   averne persa una.
 4. `scripts/refs-audit <istanza>`: fino a `0 avvisi` e `0 voci inutili`.
 5. Se il repo ha un workflow a branch, passa dal gate prima di mergiare (`docs/gate.md`).
 

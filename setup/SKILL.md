@@ -4,11 +4,11 @@ description: >-
   Istanzia un'organizzazione su questo kit: un umbrella e i suoi function repo, costruiti in
   locale da un manifest che una persona ha letto e confermato, con gli hook del kit attivi, i
   primi commit nell'ordine giusto, i sei strumenti del kit nello stato atteso al primo giro,
-  e il forge toccato solo dopo, un comando alla volta. È la quarta skill del kit e la prima in
-  ordine d'uso: le altre tre presuppongono un'istanza che esiste già, e nel momento in cui si
+  e il forge toccato solo dopo, un comando alla volta. È una delle cinque skill del kit e la prima in
+  ordine d'uso: le altre quattro presuppongono un'istanza che esiste già, e nel momento in cui si
   istanzia l'unica cosa installata è questa. Non decide la partizione (la chiede), non accende
   la cifratura (è il secondo stadio), non invoca mai il forge da dentro uno script.
-when_to_use: Quando un'organizzazione nuova deve avere i suoi repo costruiti su questo kit; quando qualcuno dice «crea i repo per questa azienda» o «per questa community»; quando si vuole una prova a secco dell'istanziazione prima di farla sul serio. Anche quando un'istanza che esiste apre un function repo in più. NON per aggiornare un'istanza che esiste già (quella è la procedura di aggiornamento, con template-check e il changelog), NON per accendere la cifratura su un repo (secondo stadio), NON per far entrare materiale (quella è la skill di triage).
+when_to_use: Quando un'organizzazione nuova deve avere i suoi repo costruiti su questo kit; quando qualcuno dice «crea i repo per questa azienda» o «per questa community»; quando si vuole una prova a secco dell'istanziazione prima di farla sul serio. Anche quando un'istanza che esiste apre un function repo in più. NON per aggiornare un'istanza che esiste già (quella è la skill di aggiornamento, `llm-wiki-update`, che esegue la procedura con template-check e il changelog), NON per accendere la cifratura su un repo (secondo stadio), NON per far entrare materiale (quella è la skill di triage).
 ---
 
 # llm-wiki-setup
@@ -275,7 +275,7 @@ escono senza `-f`, che sovrascriverebbe le glosse di quelle che esistono già.
 - **non invoca il forge da dentro uno strumento**, e non crea niente di irreversibile prima
   di una conferma esplicita sull'albero già costruito;
 - **non aggiorna un'istanza che esiste**: costruisce da zero, un'istanza in una cartella vuota
-  o un function repo in più dentro un umbrella, e per il resto c'è `template-check` con il
-  changelog del kit;
+  o un function repo in più dentro un umbrella, e per il resto c'è la skill di aggiornamento,
+  `llm-wiki-update`, che porta un'istanza al kit nuovo con `template-check` e il changelog;
 - **non riscrive il testo del template**: ricompone solo i paragrafi in cui una sostituzione
   è atterrata, e le righe oltre misura che il template già porta restano sue.

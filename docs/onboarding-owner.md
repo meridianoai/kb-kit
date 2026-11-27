@@ -66,7 +66,7 @@ Ciao <nome>, ti ho aggiunto ai repo della kb di <org> che servono al tuo ruolo.
 2. Le skill del kit (passo 11), se usi Claude Code, da un terminale:
      claude plugin marketplace add <sorgente del plugin>
      claude plugin install kb@kb-kit
-   In una sessione nuova compaiono come /kb:llm-wiki-triage e le altre tre.
+   In una sessione nuova compaiono come /kb:llm-wiki-triage e le altre quattro.
 3. L'installer del guard su main (passo 9): con il plugin installato è
      ~/.claude/plugins/marketplaces/kb-kit/scripts/install-main-guard
    (se hai spostato la configurazione di Claude Code, sotto quella cartella).
@@ -143,7 +143,7 @@ qui sotto.
     non viaggia con i repo dell'istanza. Quei passi non possono dargliele: la regola di audience
     vieta a un file dell'istanza di nominare un repo che l'istanza non possiede. Plugin e clone
     vengono dallo stesso repository, e la sorgente gliela dai tu, col messaggio della fase 1.
-    Il plugin porta tutte e quattro le skill, quindi vale anche per un'istanza che non fa ancora
+    Il plugin porta tutte e cinque le skill, quindi vale anche per un'istanza che non fa ancora
     triage né cura.
 
     **Prima di mandare il messaggio verifichi che possa leggere quel repository**, invece di

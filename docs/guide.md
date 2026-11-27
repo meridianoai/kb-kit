@@ -25,7 +25,7 @@ installata, e se non sa che cosa il kit spedisce in `hooks/` esce 3 invece di da
 pulito. La sezione «Installazione» di quel README porta il dettaglio.
 
 **E una sui nomi delle skill.** La guida le nomina senza prefisso, `llm-wiki-setup`,
-`llm-wiki-triage`, `llm-wiki-curate`, `llm-wiki-ingest`; dal plugin di Claude Code compaiono col
+`llm-wiki-update`, `llm-wiki-triage`, `llm-wiki-curate`, `llm-wiki-ingest`; dal plugin di Claude Code compaiono col
 prefisso del plugin, `kb:llm-wiki-setup` e così via, e si invocano con quel nome.
 
 ## Che cosa costruisce questo kit
@@ -99,6 +99,7 @@ e il file che cita dicono cose diverse ha ragione il file.
 | Voler interrogare le relazioni già promosse, o ritirarne una | `ingestion/scripts/wiki-links.py`, sottocomandi `list` e `retire` | il `--help` dello script per i sottocomandi, `ingestion/references/pipeline-contract.md` per la semantica del fold e del retire |
 | Voler far partire i giri da soli su un server | `cron`, e lo script del job | `docs/hosting.md` |
 | Chiederti se un'istanza è indietro rispetto al kit | `scripts/template-check` | `docs/updating.md`, e il changelog di questo repository per il perché |
+| Avere aggiornato il kit e dover portare un'istanza che esiste, di org o tier personale, alla versione nuova | la skill di aggiornamento `llm-wiki-update`, che esegue `docs/updating.md` e chiude con `template-check` a zero | `docs/updating.md` per la procedura, `update/README.md` per partire |
 | Stare per committare in un'istanza | `scripts/refs-audit` e il privacy guard | `templates/org-annex/README.md` per `refs-audit`, e il passo 8 dell'`onboarding.md` che l'istanza ha materializzato per il guard |
 | Stare per mergiare un branch `u/**` o `agent/**` | `scripts/review-gate` | `docs/gate.md` |
 | Avere un clone nuovo di un repo con `main` protetto | `scripts/install-main-guard` | `templates/org-annex/umbrella/onboarding.md`, passo 9 |

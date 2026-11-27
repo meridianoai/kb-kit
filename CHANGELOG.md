@@ -14,6 +14,75 @@ come si verifica di essere arrivati.
 **Questo file parte dal primo rilascio di questo repository**, e non è una perdita: quello che è
 successo prima è già dentro i file che hai in mano. Le versioni sono quelle di `.kb-kit-source`,
 non le date di lavorazione del kit.
+## 2026-11-27 (duecentoduesimo giro: la skill che aggiorna un'istanza, e due risposte di `template-check` che sbagliavano)
+### Aggiornare un'istanza è una skill, `llm-wiki-update`
+
+**ISTANZE (manuale).** Fino a oggi un'istanza costruita con una versione vecchia del kit si portava
+avanti a mano, seguendo `docs/updating.md` e il `clone-update.md` dell'umbrella. Adesso il plugin
+porta una quinta skill, `llm-wiki-update` (`kb:llm-wiki-update`), che esegue quella procedura al
+posto tuo, per un'istanza di org (umbrella e function repo) e per un tier personale. Per usarla:
+
+1. aggiorna il kit col gesto del tuo canale: `claude plugin update kb@kb-kit`, poi una sessione
+   nuova (o `/reload-plugins`); se hai un clone, `git pull` e un link `llm-wiki-update` alla
+   cartella `update` del clone, accanto agli altri quattro;
+2. apri la sessione nella radice dell'istanza, cioè l'umbrella o il repo del tier;
+3. dille «aggiorna questa kb al kit nuovo».
+
+La skill verifica che il kit sia aggiornato e legge di questo changelog due elenchi di voci, senza
+calcolare nessuna data: le voci manuali che `template-check` ti elenca (quelle sopra il tuo
+`.changelog-seen`, o tutte se non ce l'hai) e le voci `ISTANZE` entrate nel kit dopo il commit da cui
+vengono i file della tua istanza (tutte, se l'istanza non lo nomina). Poi fonde i file del template
+**a tre vie** (la tua copia, il template da cui la tua copia viene, il template della versione
+installata), lascia allo strumento i link come `.agents/skills`, che non si fondono, e porta ogni
+repo a `0 divergenze` e `0 controlli non eseguiti`. Si ferma dove serve una persona: una voce
+manuale che chiede un gesto tuo, un conflitto fra una riga del kit e una tua, una dichiarazione
+come chi possiede il contenuto di un repo, una modifica di `.gitattributes`, che la skill fonde a
+parte e scrive solo dopo un sì, la cifratura, il merge su `main`, che dopo il gate
+resta tuo perché un aggiornamento tocca file che l'istanza riserva a una persona.
+
+Il template da cui la tua copia viene lo dice il tuo repo stesso, quando lo nomina: `setup-instance`
+scrive il commit del kit nel commit di nascita, e la skill lo scrive nel commit con cui chiude
+(`Allineamento al kit (<commit>)`), così l'aggiornamento dopo riparte da lì. Un tier fatto a mano
+non lo nomina, e allora la skill cerca nella storia del kit la versione di ogni file più vicina
+alla tua copia: una data non basterebbe, perché un'istanza nata da un plugin non aggiornato porta un
+testo più vecchio della data.
+
+**Che cosa le serve**: la storia del kit, che il clone del plugin non ha (è superficiale). La skill
+ne fa un clone a parte, in una cartella temporanea, dal remoto del clone del plugin: serve la rete
+e la lettura di quel repository. Senza, la fusione non si fa e la skill lo dice.
+
+La fusione a tre vie è anche nel passo 3 di `docs/updating.md`, per chi aggiorna a mano: è il modo
+in cui un documento derivato si rigenera senza perdere ciò che ci hai scritto tu.
+
+### `onboarding.md` nomina la quinta skill
+
+**ISTANZE.** Il passo 11 dell'`onboarding.md` dell'umbrella conta le skill del plugin, le elenca e dice i link
+del canale clone: adesso sono cinque, con `llm-wiki-update`. Versione **2026-11-27**: `template-check` la
+segnala `VECCHIO`, e la skill di aggiornamento la rigenera con la fusione.
+
+### Che cosa risponde `template-check` da oggi
+
+**ISTANZE (manuale).** Due risposte cambiano, tutte e due verso il silenzio giusto.
+
+- **Una riga del `.gitignore` con lo stesso effetto di quella del kit non esce più `DIVERGE`.** Se
+  al posto di `.local/` hai scritto `.local`, `\.local/` o un pattern più largo, lo strumento usciva
+  `DIVERGE .gitignore: manca la riga '.local/'` e ti mandava a scrivere una riga che git non
+  distingue dalla tua. Adesso, per una riga che manca alla lettera, chiede a git che cosa ignorano
+  i `.gitignore` del tuo repo su alcuni path campione che quella riga copre, e se l'esito è lo
+  stesso la riga c'è. Una riga più stretta (`/.local/`, che vale solo alla radice) esce ancora
+  `DIVERGE`, e così una riga che c'è solo nella tua configurazione locale o globale di git, che un
+  clone non riceve. **Vale solo dove i `.gitignore` del repo non portano nessuna negazione** (una
+  riga che comincia con `!`): lì pochi campioni non dicono l'effetto, e il confronto resta alla
+  lettera, come prima. È il caso del tier personale, che versiona per eccezione. E i campioni sono
+  pochi path: una riga scritta apposta per combaciare con loro e non col resto passerebbe. Se avevi
+  aggiunto la riga del kit accanto alla tua solo per far tacere lo strumento, adesso puoi
+  toglierla. **Resta scoperto il caso opposto**: una riga aggiunta dopo quella del kit che la
+  annulla (`!.local/`) lo strumento non la vede ancora, e lì esce pulito.
+- **Un tier personale non esce più `MANCA README.md`.** Il README di `templates/personal-tier/` è
+  la guida di istanziazione e resta nel kit, come dice la sua prima riga, e il suo passo 1 non lo
+  copia: lo strumento lo contava fra i file spediti, e ogni tier usciva 1 per sempre. Se l'avevi
+  copiato nel tuo tier per far tacere lo strumento, puoi toglierlo.
+
 ## 2026-11-27 (duecentesimo giro: `template-check`, i residui dell'albero ricevuto e le regole che non decidono più)
 ### Che cosa cambia nell'output di `template-check`
 

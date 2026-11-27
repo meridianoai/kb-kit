@@ -13,8 +13,9 @@ passo 0 di quella guida dice di invocare questa.
 
 ## Non è
 
-- **Non è la procedura di aggiornamento.** Un'istanza che esiste già si confronta col
-  template con `scripts/template-check`, e il changelog del kit dice cosa rifare. Questa
+- **Non è la procedura di aggiornamento.** Un'istanza che esiste già la porta al kit nuovo la
+  skill di aggiornamento, `llm-wiki-update` (`update/`), che confronta col template con
+  `scripts/template-check` e legge il changelog del kit. Questa
   skill costruisce da zero: un'istanza in una cartella vuota, o un function repo in più dentro un
   umbrella che esiste (`--add-function`), senza toccare l'umbrella.
 - **Non è il secondo stadio della cifratura.** Un'istanza nasce con i pattern dichiarati e la

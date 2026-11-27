@@ -127,7 +127,7 @@ capo.
 
 ## Passi di istanziazione
 
-0. **Invoca la skill `llm-wiki-setup`**, che il kit spedisce accanto alle altre tre ed è
+0. **Invoca la skill `llm-wiki-setup`**, che il kit spedisce accanto alle altre quattro ed è
    l'unica cosa installata nel momento in cui si istanzia: niente di quello che segue esiste
    ancora. La skill fa le domande (quanti repo, con quali nomi, con quale perimetro), scrive
    un manifest che leggi e confermi, e passa la parte meccanica a `scripts/setup-instance`,

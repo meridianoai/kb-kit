@@ -588,6 +588,92 @@ def _riga_regola(s, indice=False):
     return " ".join(campi)
 
 
+def _campioni_gitignore(riga):
+    """#944, punto 1: i path su cui chiedere a git l'effetto di una riga del `.gitignore` del kit, con l'esito atteso.
+
+    Torna (ignorati, path), dove `ignorati` e' l'esito che la riga da' ai suoi path (no per una negazione), o None se la
+    riga non ha un campione che la rappresenti: una classe di caratteri o un escape, e una negazione di sole cartelle
+    (`!*/`), su cui `check-ignore` non risponde per una cartella che non esiste (misurato con git 2.43). Per una riga di
+    sole cartelle il campione e' un file DENTRO la cartella, che git giudica guardando le cartelle sopra di lui; per una
+    riga senza barra in mezzo, che git applica a ogni profondita', anche lo stesso nome in una sottocartella.
+
+    Un `?` diventa una lettera sola, e un `**` in mezzo o in coda si prova a zero e a due livelli (`a/**/b` su `a/b` e
+    `a/x/y/b`), perche' un campione a un livello solo darebbe equivalente `a/*/b`, che di quei path ne copre uno.
+
+    Contro chi vale: i campioni sono un numero finito di path, quindi una riga dell'istanza che combacia con loro e non
+    con gli altri path della riga del kit passa per equivalente. Il caso che lo fa succedere senza volerlo e' una
+    negazione (`!*.md` riammette i `.md` dentro una cartella che i campioni senza estensione dicono ignorata), e per
+    questo `_effetto_gitignore` non si pronuncia su un repo i cui `.gitignore` ne portano una (rilettura del blocco)."""
+    neg = riga.startswith("!")
+    p = riga[1:] if neg else riga
+    if not p or "[" in p or "\\" in p:
+        return None
+    cartella = p.endswith("/")
+    if cartella and neg:
+        return None
+    p = p.rstrip("/")
+    ancorata = "/" in p
+    p = p[1:] if p.startswith("/") else p
+    if p.startswith("**/"):
+        p, ancorata = p[3:], False   # a ogni profondita', anche con una barra in mezzo
+    if not p:
+        return None
+    forme = [p]
+    if "/**/" in p:
+        forme = [p.replace("/**/", "/", 1), p.replace("/**/", "/x/y/", 1)]
+    elif p.endswith("/**"):
+        forme = ["/".join((p[:-3], "campione")), "/".join((p[:-3], "x/y/campione"))]
+    nomi = [re.sub(r"\*\*|\*", "campione", f.replace("?", "x")) for f in forme]
+    path = nomi if ancorata else nomi + ["/".join(("cartella", n)) for n in nomi]
+    if cartella:
+        path = ["/".join((x, "campione")) for x in path]
+    return not neg, path
+
+
+def _effetto_gitignore(repo, riga):
+    """#944, punto 1: se i `.gitignore` di `repo` danno ai path della riga del kit l'esito che darebbe lei, anche senza
+    portarla alla lettera (`.local` al posto di `.local/`, un pattern piu' largo). True, False, o None se non si sa (la
+    riga non ha campioni, o git non risponde come atteso). Si chiede a git con `check-ignore`, senza l'elenco globale di
+    chi lancia (`core.excludesFile`), che un clone non riceve; `.git/info/exclude` ha precedenza piu' bassa di ogni
+    `.gitignore`, quindi un esito che viene da li' vuol dire che nessun `.gitignore` lo prende."""
+    campioni = _campioni_gitignore(riga)
+    if campioni is None:
+        return None
+    # Su un repo i cui `.gitignore` portano una negazione l'effetto di una riga non si legge da pochi campioni: nel tier
+    # personale, che versiona per eccezione (`*` e poi `!*.md`), senza `.local/` il campione `.local/campione` restava
+    # ignorato da `*` mentre `.local/note.md` entrava nel commit, e lo strumento usciva pulito (rilettura del blocco). Li'
+    # vale il confronto alla lettera, che sbaglia nella direzione dell'allarme
+    ls = git("-C", repo, "ls-files", "-z", "-c", "-o", "--exclude-standard", "--", ":(glob)**/.gitignore")
+    if ls.returncode != 0:
+        return None
+    for rel in ls.stdout.split(b"\0"):
+        if not rel:
+            continue
+        try:
+            with apri(os.path.join(os.fsencode(repo), rel), "rb") as fh:
+                dati = fh.read()
+            # il BOM in testa git lo toglie, e una negazione sulla prima riga restava nascosta (gate, giro 7)
+            if any(r.startswith(b"!") for r in (dati[3:] if dati.startswith(b"\xef\xbb\xbf") else dati).split(b"\n")):
+                return None
+        except OSError:
+            return None
+    atteso, path = campioni
+    r = git("-C", repo, "-c", "core.excludesFile=/dev/null", "check-ignore", "--no-index", "-v", "-n", "-z", "--stdin",
+            input=b"".join(os.fsencode(x) + b"\0" for x in path))
+    if r.returncode not in (0, 1):
+        return None
+    campi = r.stdout.split(b"\0")
+    record = [campi[i:i + 4] for i in range(0, len(campi) - 1, 4)]
+    if len(record) != len(path):
+        return None
+    for fonte, _, pattern, _ in record:
+        ignorato = (os.path.basename(fonte) == b".gitignore" and not fonte.startswith(b".git/")
+                    and not pattern.startswith(b"!"))
+        if ignorato != atteso:
+            return False
+    return True
+
+
 # Le due forme dell'italiano ridotte a una sola: `perché` e `perche'` sono lo stesso testo,
 # e i blocchi normativi vivono ormai sia in documenti accentati (l'access matrix) sia in
 # file direttivi in apostrofi ASCII (i `CLAUDE.md`), quindi un'istanza che uniforma il
@@ -1574,11 +1660,21 @@ def shipped(tpl_dir):
     template, `.agents/skills`, non e' nessuno di questi, e uno nuovo che lo fosse va guardato anche
     li'."""
     out = []
+    resta = RESTANO_NEL_KIT.get(os.path.basename(os.path.normpath(tpl_dir)), ())
     for base, dirs, files in os.walk(tpl_dir, onerror=_template_illeggibile):
         dirs[:] = [d for d in dirs if d != ".git"]
         for f in files + [d for d in dirs if os.path.islink(os.path.join(base, d))]:
-            out.append(os.path.relpath(os.path.join(base, f), tpl_dir))
+            rel = os.path.relpath(os.path.join(base, f), tpl_dir)
+            if rel not in resta:
+                out.append(rel)
     return sorted(out)
+
+
+# I file di un template che restano nel kit e non viaggiano nell'istanza. Uno solo: la guida di istanziazione del tier
+# personale sta dentro la cartella del template, dice di se' nella prima riga «resta nel kit» e il suo passo 1 non la
+# copia, e ogni tier personale usciva `MANCA README.md` per sempre (prova del blocco della skill di aggiornamento). La
+# guida dell'org sta invece fuori dalle cartelle che si copiano, e il README dell'umbrella e del function repo viaggiano.
+RESTANO_NEL_KIT = {"personal-tier": ("README.md",)}
 
 
 def skills_presenti(repo):
@@ -8085,8 +8181,9 @@ def controlla(repo, tpl, tpl_name, passo):
                 non_eseguiti += 1   # e conta (#605): accanto a `0 controlli non eseguiti` era un verde
                 continue
             # Due predicati, e la differenza e' del file non dello strumento. In `.gitattributes`
-            # e `.gitignore` una riga e' un pattern, e il confronto resta quello di sempre:
-            # letterale, per sottostringa. In un file di REGOLE si confronta cio' che il PARSER di
+            # e `.gitignore` una riga e' un pattern, e si confronta la riga intera come la divide
+            # git (#940); una riga del `.gitignore` che manca alla lettera si chiede a git per il
+            # suo effetto (#944). In un file di REGOLE si confronta cio' che il PARSER di
             # quel file legge: senza il commento in coda, che li' e' legale, e con lo spazio interno
             # normalizzato, perche' i campi sono separati da spazi bianchi qualunque e il template
             # li allinea in colonne - un'istanza che riallinea o annota le proprie righe fa due cose
@@ -8114,6 +8211,11 @@ def controlla(repo, tpl, tpl_name, passo):
             for riga in attese:
                 if tutto:
                     manca = riga not in righe_dot
+                    if manca and base == ".gitignore" and _effetto_gitignore(os.path.dirname(dst), riga):
+                        # #944, punto 1: una riga equivalente (`.local` al posto di `.local/`, un pattern piu' largo) da'
+                        # lo stesso effetto, e il DIVERGE mandava a scrivere una riga che git non distingue. Si chiede a
+                        # git l'effetto sui `.gitignore` del repo, quelli che il controllo sta guardando
+                        manca = False
                 else:
                     atteso = _riga_regola(riga, indice)
                     manca = bool(atteso) and atteso not in righe_ist

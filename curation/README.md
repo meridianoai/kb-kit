@@ -88,7 +88,7 @@ di `ingestion/`, e per lo stesso motivo.
   reimplementa, e il guard sull'albero sporco dello strumento ha senso proprio perché dopo
   `--apply` ciò che è in staging è esattamente ciò che ha scritto lui.
 - **La via con cui una skill engine arriva a chi si onboarda** non è dichiarata da nessun
-  documento, e i tenant su cui opera non sono enumerati da nessuna parte. Vale per tutte e quattro
+  documento, e i tenant su cui opera non sono enumerati da nessuna parte. Vale per tutte e cinque
   le skill engine del kit, e questo componente non lo risolve.
 
 ## Dove sta il perché
