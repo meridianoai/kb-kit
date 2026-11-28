@@ -32,22 +32,42 @@ persona. Questa pagina resta la procedura che la skill esegue e cita:
    stampando `Restart to apply changes`. Poi **`CHANGELOG.md`**: dice cosa è cambiato e quali voci
    richiedono un'azione (marcate ISTANZE).
 2. `scripts/template-check`, **su ogni repo dell'istanza**: lanciato sulla radice guarda solo
-   l'umbrella e non dice di non aver guardato i function repo, che vivono sotto. Quindi:
+   quella e non dice di non aver guardato i repo che vivono sotto. Prima si chiede quali sono e da
+   quale template vengono: senza `--template` lo strumento lo deduce, e la prima riga che stampa
+   è `(template dedotto: <template>; ...)`.
 
    ```sh
-   scripts/template-check <istanza> --template umbrella
-   find <istanza> -mindepth 2 -maxdepth 2 -name index.md | while read -r f; do
-     [ -e "$(dirname "$f")/.git" ] && scripts/template-check "$(dirname "$f")" --template function-repo
+   printf '%s: ' <istanza>; scripts/template-check <istanza> 2>&1 | sed -n 1p
+   find <istanza> -mindepth 2 -maxdepth 2 -name .git | while read -r g; do
+     d=$(dirname "$g"); printf '%s: ' "$d"; scripts/template-check "$d" 2>&1 | sed -n 1p
    done
    ```
 
-   I function repo si enumerano con `find` e non con un `for` su un glob, che in zsh muore su
-   un'istanza senza sottocartelle; una sottocartella con un `index.md` è un function repo solo se
-   ha il proprio `.git`. Un tier personale è un repo solo:
-   `scripts/template-check <tier> --template personal-tier`.
+   I repo si enumerano con `find` e non con un `for` su un glob, che in zsh muore su un'istanza
+   senza sottocartelle, e per il loro `.git`, non per un `index.md`: un tier senza overlay
+   l'`index.md` non ce l'ha, ed è un repo da aggiornare come gli altri. Un repo è della radice
+   solo se la radice lo dichiara, nel `.gitignore` dell'umbrella di un'org o in `triage.json`
+   di una radice personale: lo strumento deduce dalla posizione, e un repo qualunque clonato lì
+   sotto risponderebbe come uno dei suoi. La radice è l'umbrella
+   di un'org («org-annex/umbrella», i suoi repo rispondono «org-annex/function-repo»), la radice
+   di una kb personale (`personal-umbrella`, i suoi repo rispondono `personal-tier`; le
+   organizzazioni che stanno sotto di lei hanno il proprio aggiornamento), o un tier da solo
+   (`personal-tier`, compreso il capofila di una kb senza radice: i tier affiancati hanno ciascuno
+   il proprio giro; un tier da solo con un `index.md` fa fermare lo strumento, che senza una radice
+   sopra non lo distingue da un function repo, e si confronta con `--template personal-tier`).
+   Una radice personale nata prima del suo template non ha l'hook di avvio da cui lo strumento la
+   riconosce, e risponde `personal-tier` o si ferma: il segno che non è un tier sono i repo
+   clonati sotto di lei, e che non è un umbrella di un'org a cui mancano `onboarding.md` e
+   `clone-update.md` è che nessuno di loro risponde «org-annex/function-repo»; allora la si
+   confronta con `--template personal-umbrella`, e i tier sotto si richiedono dopo che l'hook è
+   arrivato nella radice. Poi il confronto su ciascuno,
+   col template dedotto o confermato:
+   `scripts/template-check <repo> --template <template>`, dove `<template>` è `umbrella`,
+   `function-repo`, `personal-umbrella` o `personal-tier`.
 
    File mancanti, righe normative dei dotfile assenti, documento derivato da una versione
-   precedente, copia di `hooks/` o di `.claude/hooks/` indietro, voce di `.claude/settings.json`
+   precedente, copia di `hooks/` (anche su una kb personale, dove però un repo senza la cartella
+   `hooks/` non viene segnalato) o di `.claude/hooks/` indietro, voce di `.claude/settings.json`
    che registra un hook assente, `paths:` di una regola di `.claude/rules/` ristretto, blocco
    normativo residuo in un file da cui il kit lo ha spostato o riscritto, o in una skill.
    Residuo è anche un blocco scritto da te fra i marcatori del kit: lì si tolgono i marcatori e
@@ -68,7 +88,9 @@ persona. Questa pagina resta la procedura che la skill esegue e cita:
    e si chiedono con `grep -rlE '[Vv]ersione[^*]*\*\*[0-9]{4}-[0-9]{2}-[0-9]{2}' templates/`.
 
    **Il modo che non perde ciò che hai scritto tu è una fusione a tre vie**, e vale per ogni
-   file che il template spedisce e che la tua istanza ha già, non solo per i derivati: la tua
+   file che il template spedisce e che la tua istanza ha già, non solo per i derivati, salvo
+   `triage.json` della radice di una kb personale, che è il manifest della tua kb e del template
+   prende solo la forma (`template-check` ne verifica la presenza): la tua
    copia, il template alla versione da cui la tua copia viene (la **base**), il template della
    versione del kit che hai installato. È ciò che fanno gli strumenti che aggiornano un progetto
    nato da un template (`copier update`, `cruft update`). Serve la storia del kit: il clone del
@@ -82,7 +104,8 @@ persona. Questa pagina resta la procedura che la skill esegue e cita:
    kit ha avuto: una data non basta, perché un'istanza nata da un kit non aggiornato porta un testo
    più vecchio della data, e una base più nuova del testo vero fa tenere in silenzio il testo
    vecchio come se fosse tuo. `<template>` è la cartella del template nel kit
-   (`templates/org-annex/umbrella`, `templates/org-annex/function-repo` o `templates/personal-tier`);
+   (`templates/org-annex/umbrella`, `templates/org-annex/function-repo`,
+   `templates/personal-umbrella` o `templates/personal-tier`);
    `<path>` il path dentro di lei; `<copia>` quello nel tuo repo (la cartella della
    skill rinominata, `community-profile.md` per una community), scritto **dalla cartella da cui
    lanci la ricetta**: dalla radice dell'umbrella, `<function>/CLAUDE.md` per il `CLAUDE.md` di un

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""setup-instance - la parte meccanica dell'istanziazione di un'org, da un manifest che una
-persona ha letto, e che si ferma invece di decidere.
+"""setup-instance - la parte meccanica dell'istanziazione di un'org o di una kb personale, da un
+manifest che una persona ha letto, e che si ferma invece di decidere.
 
   setup-instance <manifest.json> <destinazione> [--apply] [--kit <clone del kit>]
   setup-instance <manifest.json> <umbrella esistente> --add-function [--apply] [--kit <clone>]
@@ -56,12 +56,75 @@ JSON, un oggetto. Chiavi sconosciute si rifiutano, cosi' un refuso non sparisce 
     visibility        (opzionale, «private» o «public», default «private»): la visibilita' dei
                       repo sul forge, nei comandi `gh repo create` stampati in coda
     kind              (opzionale, «company» o «community», default «company»): il profilo
+                      dell'org. Il terzo valore, «personal», costruisce una kb personale e
+                      vuole un altro manifest: la sezione qui sotto
     profile           (opzionale) righe del profilo: legal_name, legal_form, vat,
                       registered_office, pec, representative, founded; cio' che manca
                       esce «da compilare», che e' uno stato dichiarato e non un segnaposto
     roles             (opzionale) righe dell'access matrix oltre all'owner: role, access
                       (`{"<function>": "rw"|"r"|"-"}`, le funzioni non nominate escono
                       `-`), services
+
+## Una kb personale (`kind: personal`, #953)
+
+La radice dal template `personal-umbrella` nella destinazione, e un tier dal template
+`personal-tier` per voce di `repos`, clonato sotto di lei come cartella che la radice ignora. Le
+guide di istanziazione dei due template restano nel kit (il loro `README.md`, che lo strumento non
+copia: l'elenco e' `RESTANO_NEL_KIT` di `template-check`, letto da li').
+
+    kind              «personal»
+    kb_name           il nome della kb, nei titoli di `CLAUDE.md` e `access-matrix.md`
+    primary_node      slug del nodo primario (la skill `<tier>-ops` di ogni tier)
+    repos             lista non vuota di tier; per ciascuno:
+        name              slug: la cartella del tier, la skill `<name>-ops`, la voce di
+                          `triage.json`. Non `hooks`, `writing` ne' `orgs_dir`, cartelle
+                          della radice
+        audience          chi lo legge: completa «lo legge ...» nel `CLAUDE.md` del tier
+        covers            che cosa ci va: completa «ci va ...»
+        signs             (opzionale) i segni che fanno riconoscere un suo materiale, nell'access
+                          matrix; senza, «da compilare»
+        overlay           (opzionale, true o false, default false): con l'overlay il tier nasce
+                          con `index.md`; ogni tier nasce con `log.md`, il journal che
+                          `triage.json` gli dichiara
+        branch            (opzionale) il prefisso del branch su cui il triage committa; senza, la
+                          voce di `triage.json` non lo porta, e un default scriverebbe una
+                          convenzione che nessuno ha scelto
+    date              (opzionale, YYYY-MM-DD, default oggi)
+    tier              (opzionale, «private» o «public», default «private»): il `.kit-tier`
+    orgs_dir          (opzionale) la cartella sotto la radice che contiene istanze di
+                      organizzazioni, ignorata dalla radice; senza, la riga si toglie
+    voice             (opzionale) il rimando alla voce di scrittura, in `writing/voices.md`
+
+I nomi, con la provenienza. `personal` e' quello che il kit da' gia' a questo caso («kb
+personale», ADR 0017) e ai due template; il mestiere fa la stessa distinzione fra un account o uno
+spazio personale e uno di un'organizzazione (gli account di GitHub, gli spazi di Confluence). Non
+`consumer`, che nel kit e' il ruolo di chi legge senza clone (ADR 0017, «Il nome»). `repos` e' il
+nome che `triage.json` da' agli stessi tier, non `tiers`, che un refuso confonderebbe con `tier`, il
+regime del privacy guard: le due chiavi sono entrambe note, quindi il refuso non uscirebbe come
+chiave sconosciuta. `audience` e `covers` sono i nomi delle funzioni di un'org per le stesse due
+domande.
+
+Le chiavi di un'org (`functions`, `roles`, `profile`, `owner`, `github_org`, `visibility`, ...) con
+`kind: personal` si rifiutano dicendo perche', e quelle personali senza `kind: personal` anche:
+ignorate, uscirebbe costruita una kb con meta' delle scelte. Gli hook del kit si attivano in ogni
+repo come per un'org, e nei tier, che versionano per eccezione, si versionano con `git add -f`;
+nessun guard su `main` (un solo scrittore, nessun review gate prescritto) e nessun comando del
+forge, che per una kb personale non e' obbligatorio. Su una kb personale `template-check` gli hook
+li confronta come per un'org, salvo che un repo senza la cartella `hooks/` non lo segnala, e che in
+un tier un file nuovo di `hooks/`, ignorato dal `.gitignore`, risulta presente anche se nessun
+clone lo riceve.
+`--add-function` non vale con questo `kind`, e pretende come destinazione l'umbrella di un'org
+riconosciuto dalla regola di `template-check` (`_umbrella`, letta da li': `onboarding.md` o
+`clone-update.md`), quindi rifiuta anche una radice personale nata prima del suo template.
+
+Lo stato atteso di una kb personale appena nata, radice e tier:
+
+    template-check      0 divergenze, 0 controlli non eseguiti (`--template personal-umbrella`
+                        sulla radice, `--template personal-tier` sui tier)
+    refs-audit          0 errori, 0 avvisi, 0 voci inutili
+    frontmatter-audit, index-audit, deixis-audit, rules-audit
+                        3, «NON HO GUARDATO: nessun» file di regole: i template personali non
+                        ne spediscono, e la cura li scrive alla prima pagina curata
 
 **La variante a overlay cifrato non e' una scelta del primo stadio, e il manifest la
 rifiuta.** `.gitattributes-encrypted-overlay` dichiara cifrati `index.md` e `log.md`, e su un
@@ -264,6 +327,16 @@ CHIAVI_FUNZIONE = {"name", "description", "covers", "excludes", "audience", "tea
 CHIAVI_PROFILO = {"legal_name", "legal_form", "vat", "registered_office", "pec",
                   "representative", "founded"}
 CHIAVI_RUOLO = {"role", "access", "services"}
+# `kind: personal` (#953): una kb personale ha altre chiavi, e quelle di un'org si rifiutano invece
+# di essere ignorate. I tier stanno in `repos`, il nome che `triage.json` da' agli stessi tier, e
+# non in `tiers`, che un refuso confonderebbe con `tier`, il regime del privacy guard.
+KIND = ("company", "community", "personal")
+CHIAVI_PERSONALE = {"kind", "kb_name", "primary_node", "date", "tier", "orgs_dir", "voice",
+                    "repos"}
+CHIAVI_TIER = {"name", "audience", "covers", "signs", "overlay", "branch"}
+# `hooks/` e `writing/` sono cartelle della radice personale: un tier con quel nome ci finirebbe
+# dentro
+RISERVATI_PERSONALE = ("hooks", "writing")
 
 
 def _stringa(m, chiave, dove="il manifest"):
@@ -309,6 +382,15 @@ def leggi_manifest(path):
         esci_uso("il manifest %s non si legge: %s" % (una_riga(path), e))
     if not isinstance(m, dict):
         esci_uso("il manifest non e' un oggetto JSON")
+    kind = _stringa(m, "kind") if "kind" in m else "company"
+    if kind not in KIND:
+        esci_uso("`kind` vale «company», «community» o «personal», non %r" % kind)
+    if kind == "personal":
+        return leggi_manifest_personale(m)
+    solo_personali = sorted(set(m) & (CHIAVI_PERSONALE - CHIAVI))
+    if solo_personali:
+        esci_uso("%s vale solo con `kind: personal`, cioe' per una kb personale: un'org dichiara i "
+                 "suoi repo in `functions`" % ", ".join("`%s`" % k for k in solo_personali))
     ignote = sorted(set(m) - CHIAVI)
     if ignote:
         esci_uso("chiavi sconosciute nel manifest: %s" % ", ".join(ignote))
@@ -344,8 +426,6 @@ def leggi_manifest(path):
         esci_uso("`tier` vale «private» o «public», non %r" % cfg["tier"])
     if cfg["visibility"] not in ("private", "public"):
         esci_uso("`visibility` vale «private» o «public», non %r" % cfg["visibility"])
-    if cfg["kind"] not in ("company", "community"):
-        esci_uso("`kind` vale «company» o «community», non %r" % cfg["kind"])
     if "clones_path" in m:
         cfg["clones_path"] = _stringa(m, "clones_path").strip("/")
     elif cfg["path_umbrella"].startswith("~/"):
@@ -421,6 +501,75 @@ def leggi_manifest(path):
                              "access": {n: acc.get(n, "-") for n in noti},
                              "services": _stringa(r, "services", dove) if "services" in r
                              else "nessuno ancora"})
+    return cfg
+
+
+def leggi_manifest_personale(m):
+    """Il manifest di una kb personale (#953): la radice e un tier per voce di `repos`. Le chiavi di
+    un'org si rifiutano dicendo perche' non si applicano, e non si ignorano: un manifest scritto per
+    un'org e passato con `kind: personal` uscirebbe altrimenti costruito, senza meta' delle
+    scelte."""
+    org = sorted(set(m) & (CHIAVI - CHIAVI_PERSONALE))
+    if org:
+        esci_uso("con `kind: personal` non si applicano %s: sono chiavi del manifest di un'org, e "
+                 "in nessun file dei template personali atterrano. I tier di una kb personale "
+                 "stanno in `repos`" % ", ".join("`%s`" % k for k in org))
+    ignote = sorted(set(m) - CHIAVI_PERSONALE)
+    if ignote:
+        esci_uso("chiavi sconosciute nel manifest: %s" % ", ".join(ignote))
+    cfg = {
+        "kind": "personal", "kb_name": _stringa(m, "kb_name"),
+        "primary_node": _stringa(m, "primary_node"),
+        "date": _stringa(m, "date") if "date" in m else datetime.date.today().isoformat(),
+        "tier": _stringa(m, "tier") if "tier" in m else "private",
+        "orgs_dir": _stringa(m, "orgs_dir") if "orgs_dir" in m else None,
+        "voice": _stringa(m, "voice") if "voice" in m else None,
+        "dichiarate": set(m),
+    }
+    if not SLUG.match(cfg["primary_node"]):
+        esci_uso("`primary_node` e' uno slug di nodo (minuscole, cifre, trattini): %r"
+                 % cfg["primary_node"])
+    if not _data_vera(cfg["date"]):
+        esci_uso("`date` non e' una data YYYY-MM-DD del calendario: %r" % cfg["date"])
+    if cfg["tier"] not in ("private", "public"):
+        esci_uso("`tier` vale «private» o «public», non %r" % cfg["tier"])
+    if cfg["orgs_dir"] is not None and (not SLUG.match(cfg["orgs_dir"])
+                                        or cfg["orgs_dir"] in RISERVATI_PERSONALE):
+        # niente barre ne' punti in testa: l'hook di avvio della radice cerca le organizzazioni
+        # due livelli sotto e salta le cartelle che cominciano con un punto o un trattino basso
+        esci_uso("`orgs_dir` e' il nome di una cartella sotto la radice (minuscole, cifre, "
+                 "trattini; non %s): %r" % (" ne' ".join("`%s`" % r for r in RISERVATI_PERSONALE),
+                                            cfg["orgs_dir"]))
+    voci = m.get("repos")
+    if not isinstance(voci, list) or not voci:
+        esci_uso("`repos` manca, non e' una lista o e' vuota: una kb personale ha almeno un tier")
+    cfg["repos"] = []
+    for i, t in enumerate(voci):
+        dove = "`repos[%d]`" % i
+        if not isinstance(t, dict):
+            esci_uso("%s non e' un oggetto" % dove)
+        ignote = sorted(set(t) - CHIAVI_TIER)
+        if ignote:
+            esci_uso("chiavi sconosciute in %s: %s" % (dove, ", ".join(ignote)))
+        nome = _stringa(t, "name", dove)
+        if not SLUG.match(nome) or nome in RISERVATI_PERSONALE or nome == cfg["orgs_dir"]:
+            esci_uso("%s: `name` non e' uno slug di tier, o e' una cartella della radice (%s%s): %r"
+                     % (dove, ", ".join("`%s`" % r for r in RISERVATI_PERSONALE),
+                        ", `%s`" % cfg["orgs_dir"] if cfg["orgs_dir"] else "", nome))
+        if any(x["name"] == nome for x in cfg["repos"]):
+            esci_uso("%s: il tier `%s` compare due volte" % (dove, nome))
+        overlay = t.get("overlay", False)
+        if not isinstance(overlay, bool):
+            # una stringa «false» e' vera per Python: senza questo controllo il tier nascerebbe
+            # con l'overlay che il manifest diceva di non volere
+            esci_uso("%s: `overlay` vale true o false, non %r" % (dove, overlay))
+        cfg["repos"].append({
+            "name": nome, "audience": _stringa(t, "audience", dove).rstrip("."),
+            "covers": _stringa(t, "covers", dove).rstrip("."),
+            "signs": _stringa(t, "signs", dove) if "signs" in t else None,
+            "overlay": overlay,
+            "branch": _stringa(t, "branch", dove) if "branch" in t else None,
+        })
     return cfg
 
 
@@ -655,6 +804,140 @@ def rendi_function_repo(cfg, f, tpl, files):
     return out
 
 
+# --- la kb personale (#953): la radice dal template personal-umbrella, i tier da personal-tier ---
+
+def _leggi_template(tpl, rel):
+    """(testo, None), oppure (None, contenuto da copiare com'e'): un link o un file non UTF-8."""
+    src = os.path.join(tpl, rel)
+    if os.path.islink(src):
+        return None, ("link", os.readlink(src))
+    with open(src, "rb") as fh:
+        raw = fh.read()
+    try:
+        return raw.decode("utf-8"), None
+    except UnicodeDecodeError:
+        return None, raw
+
+
+def triage_personale(cfg):
+    """Il manifest delle skill del kit, una voce per tier, nella forma dello scheletro del template.
+    `curated` resta vuota: alla nascita uno strato curato non c'e', e la cura si ferma finche' non
+    se ne dichiara uno. `branch` c'e' solo se il manifest di istanziazione lo dichiara: un default
+    scriverebbe una convenzione che nessuno ha scelto."""
+    voci = []
+    for t in cfg["repos"]:
+        voce = {"name": t["name"], "path": t["name"], "curated": [], "archetypes": {},
+                "agent_writable": ["_raw/", "index.md", "log.md"] if t["overlay"] else ["_raw/"]}
+        if t["branch"]:
+            voce["branch"] = t["branch"]
+        voce["journal"] = "log.md"
+        voci.append(voce)
+    return json.dumps({"repos": voci}, ensure_ascii=False, indent=2) + "\n"
+
+
+def rendi_umbrella_personale(cfg, tpl, files):
+    """{rel: testo | bytes | ('link', target)} per la radice della kb personale."""
+    out = {}
+    for rel in files:
+        testo, com_e = _leggi_template(tpl, rel)
+        if testo is None:
+            out[rel] = com_e
+            continue
+        if rel == ".gitignore":
+            testo = replace_once(testo, "<tier-1>/\n<tier-2>/\n",
+                                 "".join("%s/\n" % t["name"] for t in cfg["repos"]),
+                                 "radice/.gitignore tier")
+            testo = replace_once(testo, "<orgs>/\n",
+                                 "%s/\n" % cfg["orgs_dir"] if cfg["orgs_dir"] else "",
+                                 "radice/.gitignore organizzazioni")
+        elif rel == "CLAUDE.md":
+            testo = replace_once(testo, "# CLAUDE.md (<kb>, radice",
+                                 "# CLAUDE.md (%s, radice" % cfg["kb_name"],
+                                 "radice/CLAUDE.md titolo")
+        elif rel == "access-matrix.md":
+            testo = replace_once(testo, "# Access matrix — <kb>\n",
+                                 "# Access matrix — %s\n" % cfg["kb_name"],
+                                 "radice/access-matrix.md titolo")
+            testo = replace_once(
+                testo,
+                "| <tier-1> | `<tier-1>/` | solo chi scrive | <materia del tier> | <mittenti, "
+                "chat, clienti, progetti> |\n| <tier-2> | `<tier-2>/` | chi scrive, <altri "
+                "lettori> | <materia del tier> | <segni> |\n",
+                "".join("| %s | `%s/` | %s | %s | %s |\n"
+                        % (t["name"], t["name"], t["audience"], t["covers"],
+                           t["signs"] or "da compilare") for t in cfg["repos"]),
+                "radice/access-matrix.md tier")
+            testo = replace_once(testo, "| <tier-2> | `<FPR>` | <persona> | <YYYY-MM-DD> |\n",
+                                 "| — | nessuno ancora: la cifratura non è accesa | — | — |\n",
+                                 "radice/access-matrix.md chiavi")
+        elif rel == "triage.json":
+            testo = triage_personale(cfg)
+        elif rel == "writing/voices.md":
+            testo = replace_once(
+                testo, "<rimando alla voce personale, nella forma che lo strumento di scrittura "
+                "usa>",
+                cfg["voice"] or "nessuna voce dichiarata ancora", "radice/writing/voices.md")
+        out[rel] = testo
+    return out
+
+
+def rendi_tier(cfg, t, tpl, files):
+    """{rel: ...} per un tier: i file del template piu' `log.md`, e `index.md` se ha l'overlay."""
+    out = {}
+    nome = t["name"]
+    for rel in files:
+        testo, com_e = _leggi_template(tpl, rel)
+        if testo is None:
+            out[rel] = com_e
+            continue
+        dest = rel
+        if rel == ".gitattributes":
+            testo = replace_once(
+                testo, "<domain>/** filter=git-crypt diff=git-crypt -text\n",
+                "# Nessuna cartella di dominio cifrata ancora: la sua riga si aggiunge nel "
+                "commit che\n# la crea, mai prima, perché un pattern su una cartella che non "
+                "esiste non protegge\n# niente.\n", nome + "/.gitattributes")
+        elif rel == "CLAUDE.md":
+            testo = replace_once(testo, "<chi lo legge, e che cosa ci va, in una riga>",
+                                 "lo legge %s; ci va %s" % (t["audience"], t["covers"]),
+                                 nome + "/CLAUDE.md riga del tier")
+            testo = replace_once(
+                testo, "<le aree del tier che stanno cifrate per intero, per esempio finanza e\n"
+                "  salute>", "nessuna ancora; un'area si aggiunge qui nel commit che crea la sua "
+                "cartella, insieme al suo pattern in `.gitattributes`",
+                nome + "/CLAUDE.md soglia per area")
+            testo = replace_once(testo, "<il materiale che chi legge il tier tratta in chiaro>",
+                                 "da compilare, cioè il materiale che chi legge il tier tratta in "
+                                 "chiaro", nome + "/CLAUDE.md soglia in chiaro")
+            testo = testo.replace("<tier>", nome)
+        elif rel == ".claude/skills/tier-ops/SKILL.md":
+            testo = replace_once(testo, "name: tier-ops\n", "name: %s-ops\n" % nome,
+                                 nome + " skill name")
+            testo = togli_nota_di_istanziazione(testo, nome + " skill")
+            testo = testo.replace("<tier>", nome).replace("<nodo>", cfg["primary_node"])
+            dest = ".claude/skills/%s-ops/SKILL.md" % nome
+        out[dest] = testo
+    out["log.md"] = ("# Log — %s\n\n## [%s] init | Tier istanziato dal kit%s\n"
+                     % (nome, cfg["date"], ", con l'overlay LLM-wiki" if t["overlay"] else ""))
+    if t["overlay"]:
+        out["index.md"] = (
+            "---\ntype: index\ntitle: \"Overlay index — %s\"\nupdated: %s\n---\n\n# Index — %s\n\n"
+            "Catalogo dell'overlay: una riga per pagina, con il link e una sintesi. Si legge "
+            "prima di ogni\nricerca e di ogni ingest.\n\n## Pagine\n\n(vuoto: overlay "
+            "inizializzato il %s, in attesa del primo ingest)\n"
+            % (nome, cfg["date"], nome, cfg["date"]))
+    return out
+
+
+# Segnaposto dei template personali che lo strumento sostituisce: uno sopravvissuto e' un testo del
+# template cambiato sotto lo strumento. `<tier>` vale solo nei file del tier: nella radice compare
+# in un blocco normativo come segnaposto del lettore («`/cd <tier>`»), e li' resta.
+PROPRI_PERSONALE = ("<kb>", "<tier-1>", "<tier-2>", "<orgs>", "<chi lo legge, e che cosa ci va",
+                    "<materia del tier>", "<mittenti, chat", "<altri lettori>", "<segni>", "<FPR>",
+                    "<persona>", "<rimando alla voce personale", "<prefisso del branch",
+                    "<area curata>", "<le aree del tier", "<il materiale che chi legge", "<nodo>")
+
+
 # --- la ricomposizione dei paragrafi toccati -----------------------------------------------
 
 LISTA = re.compile(r"^(\s*)([-*+]|\d+[.)])\s+")
@@ -803,7 +1086,7 @@ PROPRI = ("<nodi mirror>", "<function-1>", "<function-2>", "<path-dei-cloni-org>
           "<ciò che appartiene a un'altra funzione")
 
 
-def residui(reso, originali, prima_specie):
+def residui(reso, originali, prima_specie, propri=PROPRI):
     """I segnaposto di prima specie sopravvissuti, per file e riga. Un file identico al
     template non e' stato istanziato ma copiato, e i suoi segnaposto sono contenuto del kit:
     stesso salto della sezione 4 di `template-check`. Qui si elenca sempre riga per riga: subito
@@ -813,7 +1096,7 @@ def residui(reso, originali, prima_specie):
         if not isinstance(testo, str) or testo == originali.get(rel):
             continue
         for n, riga in enumerate(testo.split("\n"), 1):
-            for ph in tuple(prima_specie) + PROPRI:
+            for ph in tuple(prima_specie) + tuple(propri):
                 if ph in riga:
                     trovati.append("%s:%d  %s" % (rel, n, ph))
     return trovati
@@ -947,6 +1230,21 @@ def verifica(kit, radice, umbrella):
 
 # --- il piano e la coda -------------------------------------------------------------------
 
+def stampa_identita(dest):
+    """L'identita' che i commit dell'istanza porteranno: quella che git risolve FUORI dal kit
+    (ambiente e configurazione globale), non quella per-clone del kit, che l'istanza non ha."""
+    # la cartella esistente piu' vicina: la destinazione e il suo genitore possono non esserci
+    # ancora, e `cwd` su una cartella che non esiste usciva con un traceback invece del piano
+    cwd = os.path.dirname(os.path.abspath(dest))
+    while not os.path.isdir(cwd) and cwd != os.path.dirname(cwd):
+        cwd = os.path.dirname(cwd)
+    r = subprocess.run(["git", "var", "GIT_COMMITTER_IDENT"], capture_output=True, text=True,
+                       cwd=cwd)
+    ident = r.stdout.strip().rsplit(">", 1)[0] + ">" if r.returncode == 0 and ">" in r.stdout else ""
+    print("identita' dei commit, dall'ambiente di chi esegue: %s"
+          % (ident or "NESSUNA: git si rifiutera' di committare (%s)" % r.stderr.strip()))
+
+
 def stampa_piano(cfg, dest, kit, n_umb, n_fun, hooks):
     print("== setup-instance: piano per %s ==" % una_riga(dest))
     print("org: %s (slug `%s`, sul forge `%s`); umbrella in %s; nodo primario %s; mirror: %s"
@@ -955,13 +1253,7 @@ def stampa_piano(cfg, dest, kit, n_umb, n_fun, hooks):
     print("firma dei commit: %s; tier: %s; repo sul forge: %s; profilo: %s; data: %s"
           % (cfg["commit_signature"], cfg["tier"], cfg["visibility"], cfg["kind"], cfg["date"]))
     print("kit: %s (hook spediti: %s)" % (una_riga(kit), ", ".join(hooks)))
-    # l'identita' che i commit dell'istanza porteranno: quella che git risolve FUORI dal kit
-    # (ambiente e configurazione globale), non quella per-clone del kit, che l'istanza non ha
-    r = subprocess.run(["git", "var", "GIT_COMMITTER_IDENT"], capture_output=True, text=True,
-                       cwd=os.path.dirname(os.path.abspath(dest)) or ".")
-    ident = r.stdout.strip().rsplit(">", 1)[0] + ">" if r.returncode == 0 and ">" in r.stdout else ""
-    print("identita' dei commit, dall'ambiente di chi esegue: %s"
-          % (ident or "NESSUNA: git si rifiutera' di committare (%s)" % r.stderr.strip()))
+    stampa_identita(dest)
     print("repo: kb-meta (%d file dal template umbrella) + %d function repo (%d file ciascuno):"
           % (n_umb, len(cfg["functions"]), n_fun))
     for f in cfg["functions"]:
@@ -1039,9 +1331,190 @@ def stampa_coda(cfg, dest):
     print("   sessione aperta in %s, come le regole spedite prescrivono." % una_riga(dest))
 
 
+# --- la kb personale: verifica, piano, coda, costruzione (#953) ----------------------------
+
+# I template personali non spediscono nessun file di regole: i quattro controlli che li leggono
+# escono 3 a ragione, e il 3 si pretende con la sua causa, non un 3 qualunque (un file illeggibile,
+# un repo che non risponde a git escono 3 anche loro, per un'altra ragione).
+SENZA_REGOLE = (("frontmatter-audit", "NON HO GUARDATO: nessun `.frontmatter-rules`"),
+                ("index-audit", "NON HO GUARDATO: nessun `.index-rules`"),
+                ("deixis-audit", "NON HO GUARDATO: nessun `.deixis-rules`"),
+                ("rules-audit", "NON HO GUARDATO: nessuno dei tre file di regole"))
+
+
+def verifica_personale(kit, radice, umbrella):
+    """I sei strumenti su un repo della kb personale, contro lo stato atteso. Torna le righe
+    inattese."""
+    inattese = []
+    rc, out = strumento(kit, "template-check", radice,
+                        "--template", "personal-umbrella" if umbrella else "personal-tier")
+    if rc != 0 or [r for r in out.split("\n") if r.startswith(("MANCA", "DIVERGE", "VECCHIO"))]:
+        inattese.append("template-check: uscita %d, atteso 0 con 0 divergenze\n%s"
+                        % (rc, textwrap.indent(out.strip(), "    ")))
+    rc, out = strumento(kit, "refs-audit", radice)
+    r = riepilogo(out, "refs-audit")
+    if rc != 0 or " 0 errori, 0 avvisi," not in r or ", 0 voci inutili (" not in r:
+        inattese.append("refs-audit: uscita %d, atteso 0 errori, 0 avvisi e 0 voci inutili\n%s"
+                        % (rc, textwrap.indent(out.strip(), "    ")))
+    for nome, causa in SENZA_REGOLE:
+        rc, out = strumento(kit, nome, radice)
+        if rc != 3 or causa not in out:
+            inattese.append("%s: uscita %d, atteso 3 con «%s»: il template non spedisce file di "
+                            "regole\n%s" % (nome, rc, causa, textwrap.indent(out.strip(), "    ")))
+    return inattese
+
+
+def stampa_piano_personale(cfg, dest, kit, n_umb, hooks):
+    print("== setup-instance: piano per %s ==" % una_riga(dest))
+    print("kb personale: %s; nodo primario %s; tier: %s; data: %s"
+          % (cfg["kb_name"], cfg["primary_node"], cfg["tier"], cfg["date"]))
+    print("kit: %s (hook spediti: %s)" % (una_riga(kit), ", ".join(hooks)))
+    stampa_identita(dest)
+    print("repo: la radice (%d file dal template personal-umbrella) + %d tier dal template "
+          "personal-tier:" % (n_umb, len(cfg["repos"])))
+    for t in cfg["repos"]:
+        print("  %-16s lo legge %s; %s" % (t["name"], t["audience"],
+                                         "con overlay (index.md e log.md)" if t["overlay"]
+                                         else "senza overlay (log.md, niente index.md)"))
+    print("organizzazioni sotto la radice: %s"
+          % ("nella cartella `%s/`, ignorata dalla radice" % cfg["orgs_dir"] if cfg["orgs_dir"]
+             else "nessuna, la riga del `.gitignore` si toglie"))
+    print("per ogni repo: git init -b main, core.hooksPath hooks, i %d hook del kit, un commit "
+          "con il solo .kit-tier, un commit con il resto, poi i sei strumenti. Nessun guard su "
+          "`main` e nessun review gate: la kb ha un solo scrittore." % len(hooks))
+    print("Il forge non e' obbligatorio, e qui non si tocca.")
+
+
+def stampa_coda_personale(cfg, dest):
+    print("\n== cosa resta, e tocca a una persona ==")
+    print("1. Il forge non e' obbligatorio: una kb personale vive anche solo su questo nodo.")
+    print("   Se vuoi un remoto per un repo, crealo vuoto sul forge che usi e, dopo aver riletto")
+    print("   l'albero, un repo alla volta:")
+    for nome, radice in [("della radice", dest)] + [("del tier " + t["name"],
+                                                     os.path.join(dest, t["name"]))
+                                                    for t in cfg["repos"]]:
+        print("   git -C %s remote add origin <url del remoto %s>" % (shlex.quote(radice), nome))
+        print("   git -C %s push -u origin main" % shlex.quote(radice))
+    print("2. `access-matrix.md`: i segni che fanno riconoscere il materiale di ogni tier, dove")
+    print("   dicono «da compilare»; la tabella delle chiavi quando un tier con altri lettori")
+    print("   accende la cifratura.")
+    print("3. La cifratura: NON e' accesa, per decisione. Si accende tier per tier quando esiste")
+    print("   qualcosa da proteggere, e fino ad allora il pre-commit rifiuta ogni file che un")
+    print("   pattern cifrato prende.")
+    senza = [t["name"] for t in cfg["repos"] if not t["branch"]]
+    print("4. `triage.json`: `curated` e' vuota in ogni tier, e la cura si ferma finche' non vi")
+    print("   dichiari la prima area curata (con il suo `archetypes`).%s"
+          % ("" if not senza else " `branch` manca per %s: il triage committa sul branch che il "
+             "manifest dichiara, e senza non sa dove." % ", ".join("`%s`" % n for n in senza)))
+    if not cfg["voice"]:
+        print("   `writing/voices.md`: il rimando alla voce di scrittura, se ne usi una.")
+    print("5. In ogni tier, fuori dai blocchi del kit: la soglia (le aree cifrate, il materiale in")
+    print("   chiaro), le regole d'ingresso, e l'App registry della skill operativa (%s)."
+          % ", ".join("`%s-ops`" % t["name"] for t in cfg["repos"]))
+    print("6. La disposizione della kb sul nodo, le chiavi e i nodi stanno nel `CLAUDE.local.md`")
+    print("   di un tier, mai in quello della radice, che arriva anche alle organizzazioni sotto")
+    print("   di lei.")
+    print("7. Da dove si lavora: dalla radice %s sui suoi file, sul triage e sull'aggiornamento;"
+          % una_riga(dest))
+    print("   il lavoro dentro un tier da una sessione nel tier (`/cd <tier>` dalla radice).")
+
+
+def costruisci_personale(cfg, dest, apply, kit, tc, hooks):
+    """La kb personale: radice e tier resi in memoria, poi scritti, committati e misurati."""
+    tpl_umb = os.path.join(kit, "templates", "personal-umbrella")
+    tpl_tier = os.path.join(kit, "templates", "personal-tier")
+    # le guide di istanziazione restano nel kit: l'elenco e' quello di `template-check`, non una
+    # copia
+    files_umb = [f for f in versionati(kit, "templates/personal-umbrella/")
+                 if f not in tc.RESTANO_NEL_KIT["personal-umbrella"]]
+    files_tier = [f for f in versionati(kit, "templates/personal-tier/")
+                  if f not in tc.RESTANO_NEL_KIT["personal-tier"]]
+    try:
+        orig_umb = originali(tpl_umb, files_umb)
+        orig_tier = originali(tpl_tier, files_tier)
+        resi = {}
+        reso = rendi_umbrella_personale(cfg, tpl_umb, files_umb)
+        for rel, t in list(reso.items()):
+            if isinstance(t, str) and rel.endswith(".md") and rel in orig_umb:
+                reso[rel] = ricomponi(t, orig_umb[rel], "radice/" + rel)
+        resi[dest] = (reso, orig_umb, PROPRI_PERSONALE)
+        for t in cfg["repos"]:
+            reso = rendi_tier(cfg, t, tpl_tier, files_tier)
+            for rel, testo in list(reso.items()):
+                src = ".claude/skills/tier-ops/SKILL.md" \
+                    if rel == ".claude/skills/%s-ops/SKILL.md" % t["name"] else rel
+                if isinstance(testo, str) and rel.endswith(".md") and src in orig_tier:
+                    reso[rel] = ricomponi(testo, orig_tier[src], "%s/%s" % (t["name"], rel))
+            resi[os.path.join(dest, t["name"])] = (reso, orig_tier, PROPRI_PERSONALE + ("<tier>",))
+        resid = []
+        for radice, (reso, orig, propri) in resi.items():
+            resid += ["%s/%s" % (os.path.relpath(radice, dest) if radice != dest else "radice", r)
+                      for r in residui(reso, orig, tc.FIRST_SPECIES, propri)]
+        if resid:
+            raise Fermo("segnaposto sopravvissuti alla sostituzione:\n"
+                        + "\n".join("  " + una_riga(r) for r in resid))
+    except Fermo as e:
+        print("setup-instance: FERMO, niente scritto. %s" % e)
+        sys.exit(1)
+
+    stampa_piano_personale(cfg, dest, kit, len(resi[dest][0]), hooks)
+    if not apply:
+        stampa_coda_personale(cfg, dest)
+        print("\n(piano: niente scritto. Con --apply costruisce.)")
+        return 0
+
+    print("\n== costruzione ==")
+    kit_ref = g(kit, "rev-parse", "--short", "HEAD").stdout.strip() or "?"
+    if g(kit, "status", "--porcelain", "--", "templates/", "hooks/").stdout.strip():
+        kit_ref += ", con modifiche locali non committate"
+    nome_lic = licenziante(os.path.join(kit, "templates", "org-annex", "umbrella"))
+    try:
+        for radice, (reso, _o, _p) in resi.items():
+            os.makedirs(radice, exist_ok=True)
+            scrivi(radice, reso)
+            prepara_repo(radice, kit, hooks, cfg["tier"])
+            committa(radice, "privacy: dichiara il tier del repo", nome_lic, ".kit-tier")
+            tpl = "personal-umbrella" if radice == dest else "personal-tier"
+            if radice != dest:
+                # il `.gitignore` del tier versiona per eccezione e prende anche `hooks/`: senza
+                # `-f` gli hook resterebbero solo su questo disco, e un clone non li riceverebbe
+                r = g(radice, "add", "-f", "--", "hooks")
+                if r.returncode != 0:
+                    raise Fermo("%s: git add -f hooks: %s" % (radice, r.stderr.strip()))
+            committa(radice, "Istanza dal template %s del kit (%s)" % (tpl, kit_ref), nome_lic, ".")
+            print("%s: 2 commit, hook attivi"
+                  % una_riga(os.path.relpath(radice, os.path.dirname(dest))))
+    except Fermo as e:
+        print("setup-instance: FERMO. L'albero e' sul disco in %s, nei repo gia' committati "
+              "resta committato. %s" % (una_riga(dest), e))
+        sys.exit(1)
+
+    print("\n== i sei strumenti, contro lo stato atteso di un repo appena nato ==")
+    problemi = 0
+    for radice in resi:
+        umbrella = radice == dest
+        inattese = verifica_personale(kit, radice, umbrella)
+        nome = "radice" if umbrella else os.path.basename(radice)
+        if inattese:
+            problemi += len(inattese)
+            print("%s: INATTESO" % nome)
+            for r in inattese:
+                print(textwrap.indent(r, "  "))
+        else:
+            print("%s: nello stato atteso (template-check 0, refs 0/0, frontmatter, index, deixis "
+                  "e rules 3: il template non spedisce file di regole)" % nome)
+    if problemi:
+        print("\nsetup-instance: FERMO, %d esiti inattesi: l'albero e' costruito e committato, "
+              "lo stato e' sopra." % problemi)
+        sys.exit(1)
+    stampa_coda_personale(cfg, dest)
+    print("\nsetup-instance: costruito in %s, nello stato atteso." % una_riga(dest))
+    return 0
+
+
 # --- un function repo in piu' su un'istanza che esiste ---------------------------------------
 
-def controlla_umbrella(cfg, dest):
+def controlla_umbrella(cfg, dest, tc):
     """Si ferma, senza scrivere, se la destinazione non e' l'umbrella che il manifest descrive."""
     if len(cfg["functions"]) != 1:
         esci_uso("--add-function vuole UNA voce in `functions`, non %d" % len(cfg["functions"]))
@@ -1056,6 +1529,22 @@ def controlla_umbrella(cfg, dest):
                  "un repo git" % una_riga(dest))
     if not g(dest, "ls-files", "--", "access-matrix.md").stdout.strip():
         esci_uso("%s non versiona `access-matrix.md`: non e' un umbrella" % una_riga(dest))
+    # l'access matrix la porta anche la radice di una kb personale: quale umbrella sia lo dice la
+    # regola di `template-check`, letta da li' e non ricopiata (#953). Si pretende l'indizio
+    # dell'org, non si esclude quello personale: una radice personale nata prima del suo template
+    # l'hook di avvio non ce l'ha, e passava (rilettura indipendente prima del gate)
+    quale = tc._umbrella(dest)
+    if quale == "personal-umbrella":
+        esci_uso("%s e' la radice di una kb personale, non l'umbrella di un'org: un function repo "
+                 "non ci nasce" % una_riga(dest))
+    if quale == "?":
+        esci_uso("%s porta sia i file dell'umbrella di un'org sia l'hook di avvio di una radice "
+                 "personale: non si sa che cosa sia, e un function repo non ci nasce" % una_riga(dest))
+    if quale != "org-annex/umbrella":
+        esci_uso("%s non porta ne' `onboarding.md` ne' `clone-update.md`, da cui si riconosce "
+                 "l'umbrella di un'org: se e' la radice di una kb personale, un function repo non "
+                 "ci nasce; se e' l'umbrella di un'org, rimetti uno dei due dal template"
+                 % una_riga(dest))
     r = g(dest, "remote", "get-url", "origin")
     if r.returncode == 0 and not re.search(r"[:/]%s/" % re.escape(cfg["github_org"]),
                                            r.stdout.strip(), re.I):
@@ -1195,6 +1684,22 @@ def stampa_coda_aggiunta(cfg, dest, radice):
           "in %s." % una_riga(radice))
 
 
+def originali(tpl, files):
+    """I testi del template, per file: il confronto da cui la ricomposizione e i residui partono."""
+    o = {}
+    for rel in files:
+        p = os.path.join(tpl, rel)
+        if os.path.islink(p):
+            continue
+        with open(p, "rb") as fh:
+            raw = fh.read()
+        try:
+            o[rel] = raw.decode("utf-8")
+        except UnicodeDecodeError:
+            pass
+    return o
+
+
 def main():
     sys.stdout.reconfigure(errors="backslashreplace")
     args = sys.argv[1:]
@@ -1216,34 +1721,27 @@ def main():
                  "[--kit <clone>]")
     manifest, dest = args
     cfg = leggi_manifest(manifest)
-    if aggiunta:
-        radice_nuova = controlla_umbrella(cfg, dest)
-    elif os.path.exists(dest) and (not os.path.isdir(dest) or os.listdir(dest)):
-        esci_uso("la destinazione %s esiste e non e' vuota: questo strumento costruisce da "
-                 "zero e non aggiorna (per un function repo in piu' su un umbrella che esiste: "
-                 "--add-function)" % una_riga(dest))
+    if aggiunta and cfg["kind"] == "personal":
+        esci_uso("--add-function costruisce un function repo dentro l'umbrella di un'org: per un "
+                 "tier in piu' in una kb personale lo strumento non ha un modo, e il tier si "
+                 "costruisce dalla guida del template del tier")
     kit = os.path.realpath(kit or os.path.dirname(QUI))
     tc = modulo("template-check", kit)
+    if aggiunta:
+        radice_nuova = controlla_umbrella(cfg, dest, tc)
+    elif os.path.exists(dest) and (not os.path.isdir(dest) or os.listdir(dest)):
+        esci_uso("la destinazione %s esiste e non e' vuota: questo strumento costruisce da "
+                 "zero e non aggiorna%s" % (una_riga(dest), "" if cfg["kind"] == "personal" else
+                 " (per un function repo in piu' su un umbrella che esiste: --add-function)"))
+    hooks = versionati(kit, "hooks/")
+    if cfg["kind"] == "personal":
+        return costruisci_personale(cfg, dest, apply, kit, tc, hooks)
     tpl_umb = os.path.join(kit, "templates", "org-annex", "umbrella")
     tpl_fun = os.path.join(kit, "templates", "org-annex", "function-repo")
     files_umb = versionati(kit, "templates/org-annex/umbrella/")
     files_fun = versionati(kit, "templates/org-annex/function-repo/")
-    hooks = versionati(kit, "hooks/")
 
     # rendering in memoria: le prime due condizioni si incontrano prima di ogni scrittura
-    def originali(tpl, files):
-        o = {}
-        for rel in files:
-            p = os.path.join(tpl, rel)
-            if os.path.islink(p):
-                continue
-            with open(p, "rb") as fh:
-                raw = fh.read()
-            try:
-                o[rel] = raw.decode("utf-8")
-            except UnicodeDecodeError:
-                pass
-        return o
     try:
         resi = {}
         if not aggiunta:

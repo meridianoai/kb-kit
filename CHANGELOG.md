@@ -14,6 +14,51 @@ come si verifica di essere arrivati.
 **Questo file parte dal primo rilascio di questo repository**, e non è una perdita: quello che è
 successo prima è già dentro i file che hai in mano. Le versioni sono quelle di `.kb-kit-source`,
 non le date di lavorazione del kit.
+## 2026-11-28 (duecentoseiesimo giro: la kb personale nelle skill di istanziazione e di aggiornamento)
+### La skill di aggiornamento vede ogni tier di una kb personale, e la skill di istanziazione ne costruisce una
+
+**ISTANZE (manuale).** Riguarda chi ha una kb personale: una radice con dentro i tier, o un tier da
+solo. Nessun file che viaggia in un'istanza cambia: cambiano le due skill, `docs/updating.md` e
+`scripts/setup-instance`.
+
+- La skill di aggiornamento, `llm-wiki-update`, decide che cosa è una cartella chiedendolo a
+  `scripts/template-check` senza `--template`: la prima riga che stampa è il template dedotto.
+  Prima prendeva per l'umbrella di un'organizzazione ogni radice con un `access-matrix.md`, e per
+  suoi repo le sole sottocartelle con un `index.md`: su una kb personale saltava, senza dirlo, ogni
+  tier senza overlay, e il rapporto finale diceva fatto l'aggiornamento con quel tier rimasto
+  indietro. Adesso i repo sono le sottocartelle con un proprio `.git` che la radice dichiara (in
+  `triage.json`, per una radice personale), con o senza `index.md`, e
+  l'aggiornamento di una kb personale con una radice gira dalla radice, per tutti i tier clonati
+  sotto. Il ciclo che li elenca sta al passo 2 di `docs/updating.md`. Un tier da solo con un
+  `index.md` fa fermare lo strumento, e si confronta con `--template personal-tier`.
+- La skill di istanziazione, `llm-wiki-setup`, con `scripts/setup-instance`, costruisce una kb
+  personale da zero: `"kind": "personal"` nel manifest, la radice dal template della radice
+  personale e un tier per ogni voce di `repos`, con o senza overlay. Il forge non è obbligatorio.
+  Gli hook del kit nascono attivi e versionati in ogni repo. Su una kb personale
+  `scripts/template-check` li confronta come per un'organizzazione, con due differenze: un repo
+  senza la cartella `hooks/` non lo segnala, e in un tier un file nuovo di `hooks/`, che il
+  `.gitignore` del tier ignora, risulta presente anche se nessun clone lo riceve: lo si mette
+  nell'indice per nome, `git add -f -- hooks/<file>`.
+- `scripts/setup-instance --add-function` pretende come destinazione l'umbrella di
+  un'organizzazione, riconosciuto da `onboarding.md` o `clone-update.md`: prima un function repo
+  poteva nascere dentro la radice di una kb personale.
+
+**Che cosa fai, se hai già una kb personale.** Aggiorna il kit, apri una sessione nella radice
+della kb (nel tier, se il tier non ha una radice sopra) e di' alla skill di aggiornamento «aggiorna
+questa kb al kit nuovo». Se la tua radice è nata prima del template della radice personale, non ha
+l'hook di avvio da cui lo strumento la riconosce, e il confronto la prende per un tier o si ferma:
+la skill te lo mostra e ti propone di confrontarla con `--template personal-umbrella`, che è la
+risposta giusta per una cartella che ha dei tier clonati sotto. Il confronto elenca allora quello
+che le manca (l'hook di avvio, il guard «leggi prima di scrivere» e il loro `.claude/settings.json`,
+`writing/voices.md`, i blocchi del kit nel `CLAUDE.md` e nell'access matrix), e la skill lo porta.
+Il testo che il `CLAUDE.md` della tua radice ha di suo te lo mostra prima di toglierne anche una
+riga: se sono regole di contenuto (dove va un file, come si nomina), il loro posto è il `CLAUDE.md`
+dei tier, perché quello della radice lo riceve anche ogni sessione di un'organizzazione che sta
+sotto la radice, e spostarle è una scelta tua. Il `triage.json` della radice resta il tuo: non si
+fonde con lo scheletro del template. Portata la radice, i tier sotto si riconoscono da soli, e
+ciascuno si porta al template del tier. La verifica: `scripts/template-check` esce `0 divergenze` e
+`0 controlli non eseguiti` sulla radice e su ogni tier, compresi quelli senza `index.md`.
+
 ## 2026-11-28 (duecentocinquesimo giro: i template della kb personale)
 ### Le regole comuni ai tier arrivano nel `CLAUDE.md` del tier, e una kb personale con più tier ha un template per la radice
 

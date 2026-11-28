@@ -1,6 +1,7 @@
-# setup — istanziare un'organizzazione sul kit
+# setup — istanziare un'organizzazione, o una kb personale, sul kit
 
-Come nasce un'istanza: un umbrella e i suoi function repo, costruiti in locale da un manifest
+Come nasce un'istanza: un umbrella e i suoi function repo, o, per una kb personale, la radice e i
+suoi tier (`kind: personal`), costruiti in locale da un manifest
 che una persona ha letto e confermato, con gli hook del kit attivi, i primi commit nell'ordine
 giusto, i sei strumenti del kit nello stato atteso al primo giro, e il forge toccato solo
 dopo, un comando alla volta. Conversazionale nella parte che una persona deve decidere (quanti
@@ -8,8 +9,9 @@ repo, con quali nomi, con quale perimetro) e deterministica in tutto il resto, c
 strumento `scripts/setup-instance`.
 
 La procedura a mano che questa skill esegue sta in `templates/org-annex/README.md`, la guida
-di istanziazione, che resta la specifica: questa skill la esegue e non la sostituisce, e il
-passo 0 di quella guida dice di invocare questa.
+di istanziazione (per una kb personale, le guide di `templates/personal-umbrella/` e di
+`templates/personal-tier/`), che resta la specifica: questa skill la esegue e non la sostituisce, e il
+passo 0 della guida dell'org dice di invocare questa.
 
 ## Non è
 

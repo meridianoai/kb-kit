@@ -1,14 +1,15 @@
 ---
 name: llm-wiki-setup
 description: >-
-  Istanzia un'organizzazione su questo kit: un umbrella e i suoi function repo, costruiti in
-  locale da un manifest che una persona ha letto e confermato, con gli hook del kit attivi, i
+  Istanzia un'organizzazione su questo kit, un umbrella e i suoi function repo, o una kb
+  personale, la radice e i suoi tier: costruiti in locale da un manifest che una persona ha letto
+  e confermato, con gli hook del kit attivi, i
   primi commit nell'ordine giusto, i sei strumenti del kit nello stato atteso al primo giro,
-  e il forge toccato solo dopo, un comando alla volta. È una delle cinque skill del kit e la prima in
+  e il forge, dove serve, toccato solo dopo, un comando alla volta. È una delle cinque skill del kit e la prima in
   ordine d'uso: le altre quattro presuppongono un'istanza che esiste già, e nel momento in cui si
   istanzia l'unica cosa installata è questa. Non decide la partizione (la chiede), non accende
   la cifratura (è il secondo stadio), non invoca mai il forge da dentro uno script.
-when_to_use: Quando un'organizzazione nuova deve avere i suoi repo costruiti su questo kit; quando qualcuno dice «crea i repo per questa azienda» o «per questa community»; quando si vuole una prova a secco dell'istanziazione prima di farla sul serio. Anche quando un'istanza che esiste apre un function repo in più. NON per aggiornare un'istanza che esiste già (quella è la skill di aggiornamento, `llm-wiki-update`, che esegue la procedura con template-check e il changelog), NON per accendere la cifratura su un repo (secondo stadio), NON per far entrare materiale (quella è la skill di triage).
+when_to_use: Quando un'organizzazione nuova deve avere i suoi repo costruiti su questo kit; quando qualcuno dice «crea i repo per questa azienda», «per questa community» o «crea la mia kb personale»; quando si vuole una prova a secco dell'istanziazione prima di farla sul serio. Anche quando un'istanza che esiste apre un function repo in più. NON per aggiornare un'istanza che esiste già (quella è la skill di aggiornamento, `llm-wiki-update`, che esegue la procedura con template-check e il changelog), NON per accendere la cifratura su un repo (secondo stadio), NON per far entrare materiale (quella è la skill di triage).
 ---
 
 # llm-wiki-setup
@@ -21,6 +22,10 @@ documenti disponibili era di tre repo, dopo il confronto con chi conosce l'organ
 sono diventati sette, e quattro dei sette nascevano da informazioni dette a voce. **La fase
 delle domande non si automatizza**, ed è la ragione per cui questa skill esiste accanto allo
 strumento invece di essere lo strumento.
+
+Una **kb personale** (un solo scrittore, partizionata per audience in tier) si costruisce con lo
+stesso strumento e un valore della chiave `kind`, con due guide diverse: la sezione «Una kb
+personale», in fondo, dice che cosa cambia nei passi.
 
 Le regole di merito stanno nella guida, che resta la specifica: quante case servono e come si
 decide, le due specie di segnaposto, i tre file di regole, la cifratura a due stadi. Quello che
@@ -265,6 +270,63 @@ non tocca l'umbrella né i repo accanto**: la coda dice che cosa manca lì, e qu
 branch dell'umbrella, con il suo gate. Finché la riga del `.gitignore` non è committata l'umbrella
 resta sporco, e il suo gate non parte. Poi il forge, un comando alla volta, come al passo 4: le label
 escono senza `-f`, che sovrascriverebbe le glosse di quelle che esistono già.
+
+## Una kb personale
+
+Con **`kind: personal`** nel manifest lo strumento costruisce una kb personale invece di un'org:
+la radice dal template `templates/personal-umbrella/` e un tier da `templates/personal-tier/`
+per ogni voce di `repos`, nell'ordine e coi file che le due guide di istanziazione di quei
+template elencano. Le guide restano la specifica, come quella dell'org per un'org. Il nome del
+valore è quello che il kit dà già a questo caso, «kb personale», e ai due template; il mestiere
+fa la stessa distinzione fra un account o uno spazio personale e uno di un'organizzazione (gli
+account di GitHub, gli spazi di Confluence). Non `consumer`, che nel kit è il ruolo di chi legge
+senza clone; e i tier stanno in `repos`, il nome che `triage.json` dà agli stessi tier, non in
+`tiers`, che un refuso confonderebbe con `tier`, il regime del privacy guard.
+
+Che cosa cambia nei passi:
+
+- **passo 0**: il forge non è obbligatorio, e lo strumento non stampa comandi del forge: non c'è
+  uno slug da verificare;
+- **passo 1**: le domande sono sui tier, e decide la stessa condizione, l'audience. Per ogni tier:
+  chi lo legge (`audience`, che completa «lo legge …»), che cosa ci va (`covers`, «ci va …»), i
+  segni da cui si riconosce un suo materiale (`signs`, facoltativo: senza, l'access matrix dice «da
+  compilare»), se ha un overlay LLM-wiki (`overlay`, `true` o `false`: con l'overlay il tier nasce
+  con `index.md`), e il prefisso del branch su cui il triage committa (`branch`, facoltativo: senza,
+  il triage non sa dove committare finché non lo si dichiara in `triage.json`). Chi scrive è uno
+  solo: niente content owner, ruoli né profilo della società, e un tier in cui scrivono più persone
+  è un function repo di un'org;
+- **passo 2**: le chiavi sono `kind`, `kb_name` (il nome della kb, nei titoli), `primary_node` e
+  `repos`, più `date`, `tier`, `orgs_dir` (la cartella sotto la radice che contiene le istanze di
+  organizzazioni, ignorata dalla radice; senza, la riga del `.gitignore` si toglie) e `voice` (il
+  rimando alla voce di scrittura in `writing/voices.md`), facoltative. Le chiavi di un'org si
+  rifiutano dicendo perché non si applicano, e lo schema intero sta nell'intestazione dello
+  strumento;
+- **passo 3**: gli hook del kit attivi e versionati in ogni repo, anche nei tier, che versionano
+  per eccezione; nessun guard su `main` e nessun review gate, perché scrive una persona sola. Su
+  una kb personale `template-check` gli hook li confronta come per un'org, salvo che un repo senza
+  la cartella `hooks/` non lo segnala: quella che lo strumento crea non va tolta. Lo stato
+  atteso:
+
+  | strumento | radice | tier |
+  |---|---|---|
+  | `template-check` | 0 divergenze, 0 controlli non eseguiti (`--template personal-umbrella`) | idem (`--template personal-tier`) |
+  | `refs-audit` | 0 errori, 0 avvisi, 0 voci inutili | idem |
+  | `frontmatter-audit`, `index-audit`, `deixis-audit`, `rules-audit` | 3, «NON HO GUARDATO: nessun» file di regole | idem |
+
+  Il 3 dei quattro controlli è lo stato dichiarato: i template personali non spediscono file di
+  regole, e la skill di cura li scrive quando promuove la prima pagina curata. Un tier con
+  l'overlay nasce con `index.md` e `log.md`, uno senza con il solo `log.md`, che `triage.json`
+  dichiara come journal di ogni tier;
+- **passi 4 e 5**: niente comandi del forge. La coda dice come aggiungere un remoto a un repo, se
+  la persona lo vuole, e che cosa resta: i segni nell'access matrix, la cifratura spenta, la prima
+  area curata in `triage.json`, la soglia e le regole d'ingresso di ogni tier;
+- **passo 6**: dalla radice si lavora sui suoi file, sul triage e sull'aggiornamento; il lavoro
+  dentro un tier si fa da una sessione nel tier, `/cd <tier>` dalla radice.
+
+`--add-function` non vale per una kb personale, e non fa nascere un function repo dentro una
+cartella che non porta i file da cui si riconosce l'umbrella di un'org (`onboarding.md` o
+`clone-update.md`), quindi nemmeno dentro una radice personale, vecchia o nuova: lo strumento
+esce 2 in tutti i casi.
 
 ## Che cosa questa skill non fa
 

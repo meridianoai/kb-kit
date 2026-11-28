@@ -100,7 +100,7 @@ e il file che cita dicono cose diverse ha ragione il file.
 | Voler interrogare le relazioni già promosse, o ritirarne una | `ingestion/scripts/wiki-links.py`, sottocomandi `list` e `retire` | il `--help` dello script per i sottocomandi, `ingestion/references/pipeline-contract.md` per la semantica del fold e del retire |
 | Voler far partire i giri da soli su un server | `cron`, e lo script del job | `docs/hosting.md` |
 | Chiederti se un'istanza è indietro rispetto al kit | `scripts/template-check` | `docs/updating.md`, e il changelog di questo repository per il perché |
-| Avere aggiornato il kit e dover portare un'istanza che esiste, di org o tier personale, alla versione nuova | la skill di aggiornamento `llm-wiki-update`, che esegue `docs/updating.md` e chiude con `template-check` a zero | `docs/updating.md` per la procedura, `update/README.md` per partire |
+| Avere aggiornato il kit e dover portare un'istanza che esiste, di org, kb personale o tier da solo, alla versione nuova | la skill di aggiornamento `llm-wiki-update`, che esegue `docs/updating.md` e chiude con `template-check` a zero | `docs/updating.md` per la procedura, `update/README.md` per partire |
 | Stare per committare in un'istanza | `scripts/refs-audit` e il privacy guard | `templates/org-annex/README.md` per `refs-audit`, e il passo 8 dell'`onboarding.md` che l'istanza ha materializzato per il guard |
 | Stare per mergiare un branch `u/**` o `agent/**` | `scripts/review-gate` | `docs/gate.md` |
 | Avere un clone nuovo di un repo con `main` protetto | `scripts/install-main-guard` | `templates/org-annex/umbrella/onboarding.md`, passo 9 |
@@ -112,6 +112,7 @@ e il file che cita dicono cose diverse ha ragione il file.
 | Chiederti se i tre file di regole di un repo dichiarano la stessa pagina su tutti gli assi che la riguardano | `scripts/rules-audit` | l'intestazione dello script |
 | Dover aprire un function repo in più su un'istanza che esiste | la skill `llm-wiki-setup`, e `scripts/setup-instance --add-function` | `templates/org-annex/README.md`, sezione «Un function repo in più, su un'istanza che esiste» |
 | Dover costruire da zero i repo di un'organizzazione | la skill di istanziazione `llm-wiki-setup`, e `scripts/setup-instance` | `templates/org-annex/README.md` per la specifica, `setup/README.md` per partire |
+| Dover costruire da zero una kb personale, la radice e i suoi tier | la skill `llm-wiki-setup` con `kind: personal`, e `scripts/setup-instance` | le guide di `templates/personal-umbrella/` e di `templates/personal-tier/` per la specifica, `setup/README.md` per partire |
 | Onboardare una persona, o farti onboardare | niente da eseguire | `docs/onboarding-owner.md` per chi detiene le chiavi, `templates/org-annex/umbrella/onboarding.md` per chi arriva |
 | Dover concedere o togliere a qualcuno l'accesso ai file cifrati | `git-crypt`, `gpg` | `docs/encryption.md` |
 | Avere davanti un messaggio di uno strumento del kit, o di Claude Code mentre lo usi, e non sapere che cosa voglia dire | niente da eseguire | `docs/troubleshooting.md`, che dal messaggio porta alla causa e a un rimedio, e dove serve al documento che tiene il contratto dello strumento |
