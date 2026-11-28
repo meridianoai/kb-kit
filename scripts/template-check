@@ -6,9 +6,9 @@ file che si possono copiare separatamente: uno dei due puo' sparire senza rumore
 (caso reale: `onboarding.md` materializzato senza `.gitattributes`, con il documento
 che prometteva una normalizzazione dei fine riga che nessuno faceva).
 
-  template-check <repo-istanza> [--template umbrella|function-repo|personal-tier]
+  template-check <repo-istanza> [--template umbrella|function-repo|personal-tier|personal-umbrella]
 
-Senza `--template` prova a dedurlo dal contenuto del repo.
+Senza `--template` prova a dedurlo dal contenuto del repo e da quello della cartella che lo contiene.
 
   template-check --albero-ricevuto <dest> <repo-istanza>
 
@@ -1464,11 +1464,64 @@ def kit_templates():
     return os.path.join(kit_root(), "templates")
 
 
+# I template che stanno al primo livello di `templates/` e non sotto `org-annex/`: `--template` con un nome senza `/` li
+# prende per quello che sono, e ogni altro nome diventa `org-annex/<nome>` (#952: prima l'eccezione era il solo
+# `personal-tier`, e `--template personal-umbrella` usciva «template inesistente: templates/org-annex/personal-umbrella»).
+# Un template nuovo al primo livello si aggiunge qui; la suite confronta questo insieme con le cartelle di `templates/`.
+TEMPLATE_DI_PRIMO_LIVELLO = ("personal-tier", "personal-umbrella")
+
+
+def _umbrella(repo):
+    """Quale umbrella e' `repo`, da file che solo quel template spedisce: lo script dell'hook di avvio per quello
+    personale; per quello di un'org `onboarding.md` o `clone-update.md`, cosi' che un'istanza vecchia a cui manca uno
+    dei due resti riconosciuta (review prima del merge: un umbrella senza `onboarding.md` usciva `personal-tier`). Non
+    il nome di una skill: un nome lo puo' portare chiunque, e una skill `*-block` faceva prendere un tier per un
+    umbrella (seconda passata). None se non porta nessuno dei due indizi, «?» se li porta tutti e due."""
+    personale = os.path.isfile(os.path.join(repo, ".claude", "hooks", "session-routing.py"))
+    org = os.path.isfile(os.path.join(repo, "onboarding.md")) or os.path.isfile(os.path.join(repo, "clone-update.md"))
+    if personale and org:
+        return "?"
+    return "personal-umbrella" if personale else "org-annex/umbrella" if org else None
+
+
 def guess(repo):
-    if os.path.exists(os.path.join(repo, "access-matrix.md")):
-        return "org-annex/umbrella"
-    if os.path.exists(os.path.join(repo, "index.md")):
+    """Il template da cui `repo` deriva, dedotto dal contenuto e da dove sta. Si ferma invece di indovinare.
+
+    #952: prima un `access-matrix.md` bastava a dire «umbrella di un'org» e un `index.md` «function repo», quindi
+    l'umbrella di una kb personale (che ha un'access matrix) usciva `org-annex/umbrella` e un tier con overlay
+    (che ha un `index.md`) `org-annex/function-repo`, confrontati contro il template sbagliato senza che niente lo
+    dicesse oltre la riga «template dedotto». Adesso un umbrella si riconosce da un file che solo il suo template
+    spedisce, non dall'access matrix, che porta anche un tier capofila, e un repo d'audience dall'umbrella che lo
+    contiene: un function repo sta dentro l'umbrella di un'org, un
+    tier dentro quello personale. Prima di dove sta, un function repo si riconosce da
+    `.claude/rules/repo-declarations.md`, che solo il suo template spedisce; un tier senza umbrella sopra (la forma con
+    capofila) come prima, se non ha un `index.md`; con un `index.md` e nessuno dei due indizi, lo dice e si ferma.
+    Restano due casi in cui indovina male, ed e' la ragione per cui la riga «template dedotto» si stampa sempre: un
+    function repo anteriore a `repo-declarations.md` (2026-10-31) clonato direttamente sotto la radice personale esce
+    `personal-tier`; un umbrella di un'org senza `onboarding.md` ne' `clone-update.md` esce `personal-tier` se ha
+    `.claude/skills`, e senza si ferma (secondo giro di sweep prima del merge)."""
+    quale = _umbrella(repo)
+    if quale == "?":
+        sys.exit("template-check: template non deducibile: ci sono sia un file dell'umbrella di un'org (onboarding.md"
+                 " o clone-update.md) sia .claude/hooks/session-routing.py (umbrella di una kb personale); usa"
+                 " --template umbrella o --template personal-umbrella")
+    if quale:
+        return quale
+    # un `access-matrix.md` senza nessuno dei due file non fa di un repo un umbrella: lo porta anche il tier capofila
+    # di una kb personale senza radice (giro 1 del gate), che si riconosce qui sotto come ogni tier.
+    # Una regola del kit che solo il function repo spedisce decide prima di dove sta il repo: un function repo clonato
+    # sotto la radice personale e' un function repo, non un tier (review prima del merge)
+    if os.path.isfile(os.path.join(repo, ".claude", "rules", "repo-declarations.md")):
         return "org-annex/function-repo"
+    sopra = _umbrella(os.path.dirname(os.path.abspath(repo)))
+    if sopra == "personal-umbrella":
+        return "personal-tier"
+    if sopra == "org-annex/umbrella":
+        return "org-annex/function-repo"
+    if os.path.exists(os.path.join(repo, "index.md")):
+        sys.exit("template-check: template non deducibile: c'e' un index.md, e la cartella sopra non e' riconoscibile"
+                 " come umbrella di un'org ne' di una kb personale; usa --template function-repo o --template"
+                 " personal-tier")
     if os.path.isdir(os.path.join(repo, ".claude", "skills")):
         return "personal-tier"
     sys.exit("template-check: template non deducibile, usa --template")
@@ -1674,7 +1727,7 @@ def shipped(tpl_dir):
 # personale sta dentro la cartella del template, dice di se' nella prima riga «resta nel kit» e il suo passo 1 non la
 # copia, e ogni tier personale usciva `MANCA README.md` per sempre (prova del blocco della skill di aggiornamento). La
 # guida dell'org sta invece fuori dalle cartelle che si copiano, e il README dell'umbrella e del function repo viaggiano.
-RESTANO_NEL_KIT = {"personal-tier": ("README.md",)}
+RESTANO_NEL_KIT = {"personal-tier": ("README.md",), "personal-umbrella": ("README.md",)}
 
 
 def skills_presenti(repo):
@@ -10487,7 +10540,7 @@ def main():
     repo = args[0]
     if not os.path.isdir(repo):
         sys.exit("template-check: non e' una directory: %s" % repo)
-    if tpl_name and "/" not in tpl_name and tpl_name != "personal-tier":
+    if tpl_name and "/" not in tpl_name and tpl_name not in TEMPLATE_DI_PRIMO_LIVELLO:
         tpl_name = "org-annex/" + tpl_name
     guessed = tpl_name is None
     tpl_name = tpl_name or guess(repo)

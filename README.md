@@ -33,6 +33,8 @@ viaggiano fin qui, e da questo repository non c'è modo di dedurne l'esistenza.
   (overlay, harness, skill, git-crypt). Guida di istanziazione nel suo README.
 - `templates/personal-tier/` — scheletro dell'harness di un tier mono-audience. Guida nel suo
   README.
+- `templates/personal-umbrella/` — la radice di una kb personale con più tier: instradamento delle
+  sessioni, access matrix dei tier, scheletro di `triage.json`. Guida nel suo README.
 - `scripts/` — gli strumenti che confrontano un'istanza col template, verificano i riferimenti, il
   frontmatter, i deittici, l'indice, e il review gate. Ogni strumento ha l'uso nella propria
   intestazione.
@@ -95,7 +97,8 @@ documenti di questo repository e dice in che sequenza si leggono.
 - Un **brain di org** (azienda, community, brand), con più persone che scrivono:
   `templates/org-annex/README.md` è la guida passo-passo.
 - Un **tier personale** (una sola audience, nessuna governance multi-persona):
-  `templates/personal-tier/README.md`.
+  `templates/personal-tier/README.md`; per la radice di una kb personale con più tier,
+  `templates/personal-umbrella/README.md`.
 - Solo la **pipeline di ingestion** su una kb che hai già: `ingestion/README.md`.
 - Far **entrare materiale** in un'istanza già costruita: `triage/README.md`.
 - Capire il modello prima di istanziare: `docs/model.md`; i tipi di nota e le relazioni fra

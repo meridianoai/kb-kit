@@ -1,0 +1,28 @@
+# Tier: cloni annidati, ognuno con la propria storia. Una riga per tier, uguale al suo `path` in
+# triage.json. Senza la riga, `git add -A` dalla radice aggiunge il tier come repo annidato.
+<tier-1>/
+<tier-2>/
+
+# Istanze di organizzazioni sotto questa radice, se ce ne sono: anche loro sono cloni annidati,
+# ciascuno col proprio umbrella, e vanno ignorate per la stessa ragione. Una riga per la cartella
+# che le contiene (di solito `orgs/`); senza organizzazioni, la riga si toglie.
+<orgs>/
+
+# Staging del triage: per-nodo, non si versiona.
+_triage/
+
+# Per-nodo, mai committati.
+CLAUDE.local.md
+.local/
+
+# File per-clone di Claude Code: le impostazioni locali, e i worktree che apre dentro il clone.
+**/.claude/settings.local.json
+.claude/worktrees/
+
+# OS/editor junk
+.DS_Store
+*.swp
+*~
+
+# Python caches
+__pycache__/

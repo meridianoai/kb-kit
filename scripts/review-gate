@@ -563,7 +563,7 @@ echo "== review-gate: $(basename "$top") · branch $BRANCH =="
 # cancellazione. Un file curato o cancellato che porta marcatori kit:normativo costa in piu' il
 # livello dell'harness: la regola sta accanto al calcolo del livello, piu' sotto.
 # Il default - dominio 1, tutto il resto 3 - decide il merge come prima di questo blocco. La politica si legge da `triage.json`, che
-# l'istanza scrive gia' e che il kit non spedisce, nella voce `repos[]` il cui `path` e' il
+# l'istanza scrive gia' e che il kit non spedisce compilato, nella voce `repos[]` il cui `path` e' il
 # nome di questo repo: e' lo stesso posto e la stessa regola di ricerca di `curate-page`
 # (`../triage.json` rispetto alla radice del repo), con `REVIEW_GATE_MANIFEST` per un path
 # diverso. Il manifest sta FUORI dal repo in review, quindi un branch non lo riscrive; ma il

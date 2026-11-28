@@ -41,7 +41,13 @@ qui non serve altra documentazione.
 
 Quando una nuova app entra nello stack: aggiungi una riga, colloca il segreto secondo la sua
 **specie** (non secondo il transport), dichiara nodo e landing, aggiungi
-`references/<service>.md`.
+`references/<service>.md`. Due casi che non chiedono codice nuovo:
+
+- una capability nata dentro un'istanza agente si **promuove** nel repo del tier appena la kb ha
+  bisogno di invocarla, invece di riscriverla: mai due implementazioni della stessa capability;
+- se per un servizio esiste già un server MCP ospitato, non si riscrive il client: si aggiunge una
+  riga al registry con transport `MCP`. Il server gira fuori dal tier, quindi la riga dice anche
+  quale credenziale gli si dà, e la chiave di cifratura del tier non è fra queste.
 
 ## Candidati non ancora nel registry
 

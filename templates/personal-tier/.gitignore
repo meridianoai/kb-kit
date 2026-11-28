@@ -25,6 +25,13 @@
 # committarlo, e senza questa riga il `*` lo ingoia.
 !.changelog-seen
 
+# I tre file di regole con cui il tier dichiara il perimetro dei controlli del kit sulle sue pagine:
+# la cura li scrive quando promuove una pagina, e senza queste righe il `*` li ingoia e la cura si
+# rifiuta di scriverli, quindi nessuna pagina curata di un tier risulta presidiata.
+!.index-rules
+!.deixis-rules
+!.frontmatter-rules
+
 # Per-nodo, mai committati. Vanno DOPO le eccezioni: l'ultima regola che matcha vince,
 # e `!*.md` da sola rimetterebbe dentro CLAUDE.local.md.
 CLAUDE.local.md

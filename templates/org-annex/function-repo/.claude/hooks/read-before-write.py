@@ -87,6 +87,34 @@ def state_path(session_id):
     return os.path.join(state_dir(), "s-" + quote(str(session_id), safe=""))
 
 
+def registers_guard(repo):
+    """Il repo registra questo stesso controllo: un comando di hook che nomina questo script, in `.claude/settings.json`
+    o in `.claude/settings.local.json`, che dopo `/cd` valgono tutti e due. Un file che non si legge vale come «sì»: il
+    consiglio che ne segue (aprire una sessione là) funziona in tutti e due i casi, e il messaggio lo dice."""
+    def comandi(nodo):
+        if isinstance(nodo, dict):
+            for k, v in nodo.items():
+                if k == "command" and isinstance(v, str):
+                    yield v
+                else:
+                    yield from comandi(v)
+        elif isinstance(nodo, list):
+            for v in nodo:
+                yield from comandi(v)
+    for nome in ("settings.json", "settings.local.json"):
+        try:
+            with open(os.path.join(repo, ".claude", nome), encoding="utf-8") as fh:
+                dati = json.load(fh)
+        except FileNotFoundError:
+            continue
+        except (OSError, ValueError):
+            return True
+        if any(os.path.basename(t.strip("\"'")) == "read-before-write.py"
+               for c in comandi(dati.get("hooks", {}) if isinstance(dati, dict) else {}) for t in c.split()):
+            return True
+    return False
+
+
 def agent_of(payload):
     agent = payload.get("agent_id")
     return "" if agent is None else str(agent)
@@ -228,9 +256,22 @@ def check(payload):
              "XDG_STATE_HOME) e riprova." % (target, state_dir()))
         return
     quale = os.path.join(rel, os.path.relpath(instructions, home))
-    via = ("" if agent else " Se il lavoro vive tutto là, spostati con /cd %s, che carica anche "
-           "settings, hook e skill di quella cartella; --add-dir non carica il CLAUDE.md senza la "
-           "variabile CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD=1." % rel)
+    if agent:
+        via = ""
+    elif registers_guard(home):
+        # dopo /cd la prima scrittura in un repo che registra questo controllo viene negata a torto, perché il
+        # controllo calcola la radice da CLAUDE_PROJECT_DIR, che resta la cartella di partenza: lì il consiglio è
+        # di aprire una sessione nel repo, non di spostarsi (gate del blocco della kb personale)
+        via = (" Se il lavoro vive tutto là, apri una sessione nella cartella %s: quel repo registra questo "
+               "stesso controllo (o ha un settings che non si legge), e dopo /cd la prima scrittura lì verrebbe "
+               "negata anche dopo il caricamento." % rel)
+    else:
+        # «non risulta» e non «non registra»: il riconoscimento cerca il nome di questo script nei comandi di hook, e
+        # una registrazione che lo invoca per variabile non la vede (giro 13 del gate)
+        via = (" Se il lavoro vive tutto là, spostati con /cd %s, che carica anche settings, hook e skill di "
+               "quella cartella: nei suoi settings non risulta registrato questo stesso controllo, e se lo "
+               "registra in un'altra forma apri invece una sessione lì. --add-dir non carica il CLAUDE.md senza "
+               "la variabile CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD=1." % rel)
     deny("read-before-write: scrittura in %s negata. Quel percorso sta nel repo %s, che porta un "
          "file di istruzioni proprio, e in questa sessione quel file non è entrato in contesto%s: "
          "le regole con cui scriveresti lì non sono quelle che hai. Prima leggi con lo strumento "

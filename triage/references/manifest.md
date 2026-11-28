@@ -1,8 +1,10 @@
 # Il manifest per-istanza (`triage.json`)
 
 L'engine non conosce nessuna istanza. Tutto ciò che è specifico lo inietta questo file, che
-**scrive l'host** e che il kit non spedisce: come `ingestion/` fa con la sua configurazione, e
-per lo stesso motivo — il kit spedisce il motore che legge, non il file letto.
+**scrive l'host** e che il kit non spedisce compilato: come `ingestion/` fa con la sua
+configurazione, e per lo stesso motivo — il kit spedisce il motore che legge, non il file letto.
+Il template dell'umbrella personale ne porta solo lo scheletro, coi segnaposto, perché in una kb
+personale l'elenco dei tier lo legge anche l'hook che instrada le sessioni della radice.
 
 Dove sta lo decide l'istanza. La convenzione è la root dell'umbrella, accanto allo staging.
 

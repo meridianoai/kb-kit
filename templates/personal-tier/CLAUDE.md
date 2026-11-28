@@ -1,0 +1,201 @@
+# CLAUDE.md (<tier>)
+
+Tier **<tier>** della kb personale: <chi lo legge, e che cosa ci va, in una riga>.
+
+> I blocchi marcati `kit:normativo` (i commenti che li delimitano si vedono solo nel sorgente)
+> vengono dal kit di architettura e sono uguali in ogni tier: non si riscrivono a mano, si
+> riportano aggiornati da lì, e un controllo verifica che siano arrivati. Tutto il resto di questo
+> file è di questo tier.
+
+<!-- kit:normativo -->
+## Chi può vedere
+
+Un materiale sta in questo tier solo se chi legge questo tier può vederlo: l'audience è il motivo
+per cui il tier esiste, ed è l'unica domanda che decide il repo. Se il materiale non è per
+l'audience di questo tier, non lo si deposita qui per comodità: si passa dal triage, che sceglie il
+tier secondo l'access matrix della kb. In una kb con una radice che contiene i tier l'access matrix
+sta nella radice; in una kb senza radice sta nel tier che fa da capofila; una kb di un tier solo non
+ne ha, e un materiale che non è per questo tier non entra nella kb.
+Un file entrato nel tier sbagliato si toglie dall'albero e si ricrea nel tier giusto, ma resta
+nella storia del tier sbagliato: chi legge quel tier lo può ancora recuperare, e toglierlo anche
+da lì vuol dire riscrivere la storia del repo e di ogni suo clone.
+<!-- /kit:normativo -->
+
+<!-- kit:normativo -->
+## Dove stanno gli originali
+
+Un originale (un documento ricevuto, un export, una registrazione trascritta) si conserva com'è,
+col nome e la forma con cui è arrivato. Il posto di default è `_raw/` alla radice del tier. Un
+originale che appartiene a una sottocartella di lavoro o a un'area con un regime di cifratura suo
+sta invece dentro di lei, in un suo `_raw/`, e la ragione è la cifratura: la decide il path, quindi
+un originale di un'area cifrata depositato nel `_raw/` alla radice entra con il regime di quel
+`_raw/`, cioè in chiaro se quello è in chiaro. Un tier che tiene gli originali fuori dal default lo
+dichiara in questo file, perché gli strumenti del kit li cercano in `_raw/`, e aggiunge a
+`.gitattributes`, con la conferma di chi possiede la kb, una riga `<area>/_raw/** -text` per
+ciascuno che `.gitattributes` non escluda già dalla normalizzazione dei fine riga: la riga del
+template per lo strato 0 vale solo per il `_raw/` alla radice, mentre un'area cifrata per intero
+(una riga `<domain>/**` del template) è già esclusa. Senza, un originale di testo arrivato con fine
+riga CRLF in un'area in chiaro viene riscritto al commit, cioè non si conserva com'è. Il `.gitignore` del template versiona solo testo: un
+originale binario (un PDF, una foto, un foglio di calcolo) resta sul nodo dove sta, e nel repo entra
+il testo che se ne estrae, salvo un'eccezione dichiarata in quel `.gitignore`.
+<!-- /kit:normativo -->
+
+<!-- kit:normativo -->
+## La cifratura la decide il path
+
+Se un file è cifrato lo decidono i pattern di `.gitattributes`, non il nome della cartella né
+l'intenzione di chi scrive. Prima di scrivere un materiale sensibile si chiede a git:
+
+    git check-attr filter -- <path>
+
+`unspecified` vuol dire in chiaro. `filter: git-crypt` vuol dire che il path sta sotto un pattern
+cifrato, ed è cifrato davvero solo se valgono insieme due condizioni. La prima: il tier ha acceso
+git-crypt, e lo ha acceso se `git ls-files .git-crypt` risponde qualcosa, o se lo dice chi l'ha
+impostato (un tier cifrato con la sola chiave simmetrica quella cartella non ce l'ha). La seconda:
+il clone su cui scrivi è sbloccato, cioè ha il filtro configurato, e lo ha se
+`git config --get filter.git-crypt.clean` risponde qualcosa. Se ne manca una, quel file entra in
+chiaro, salvo che i controlli del kit, dove sono attivi, lo rifiutino al commit.
+
+**In un tier che ha acceso git-crypt, da un clone sbloccato**, i due modi di mettere un file sotto
+cifratura senza toccare `.gitattributes` sono il suffisso `.secret.` nel nome, che conserva
+l'estensione vera (`contratto.secret.pdf` è coperto, `contratto.secret` no), e il file `secrets.md`
+di un'area. **In un tier che non l'ha acceso, o da un clone non sbloccato,** nessuno dei due cifra
+niente: aggiungono solo un pattern, e un materiale che la soglia vuole cifrato non entra finché le
+due condizioni non valgono. `.gitattributes` non si modifica senza la conferma di chi possiede la
+kb.
+
+**Un valore discreto non si scrive in un file in chiaro.** Una credenziale, un numero di serie, un
+token, un identificativo che non deve uscire va, in un tier cifrato e da un clone sbloccato, nel
+`secrets.md` dell'area (altrimenti non entra nel repo), e il testo in chiaro lo richiama con un
+segnaposto `<SECRET:entità.attributo>`, per esempio `<SECRET:router.password-admin>`. Il segnaposto
+non porta il nome dell'area: lo risolve il `secrets.md` più vicino. Anche in un testo citato alla
+lettera il valore si sostituisce col segnaposto. I segnaposto del tier si elencano, dalla sua
+radice, con:
+
+    git grep -ohE '<SECRET:[^>]+>' -- ':!CLAUDE.md' | sort -u
+
+dove l'esclusione toglie questo file, che porta gli esempi e il comando stesso, e che guarda i soli
+file tracciati: un file nuovo entra nell'elenco dopo `git add`. Ognuno deve avere
+una voce nel `secrets.md` più vicino, che in un tier cifrato si legge solo con la sua chiave.
+
+**I valori che ruotano non stanno nel repo**: un token di accesso, un cookie di sessione, un
+token che si rinnova vivono nello store di stato del nodo che li usa, e nessuno script li riscrive
+in un file versionato. In un file cifrato resta al più un valore iniziale.
+<!-- /kit:normativo -->
+
+<!-- kit:normativo -->
+## La chiave di questo tier
+
+**La chiave di cifratura di questo tier non si consegna a un'istanza ospitata**, come un gateway
+agente, né a uno dei suoi agenti. Su un host del genere l'ambiente è comune a tutta l'istanza,
+quindi il confine delle credenziali è l'istanza e non il singolo agente: consegnare la chiave a uno
+dei suoi agenti la consegna all'istanza, e dichiara quell'host parte del tier. La sessione di chi
+scrive, su un nodo che la chiave la detiene già, non riceve niente: sta già dentro il tier. Un'istanza
+ospitata che gira su quel nodo non ci sta per questo: la chiave non le si passa nemmeno lì.
+
+Quando un'istanza ospitata deve usare questo tier, gli accessi sono tre, in ordine di preferenza:
+una vista derivata e depurata, prodotta dal nodo che ha la chiave; uno strumento eseguito su quel
+nodo e invocato dall'istanza; un clone con la chiave solo su un host la cui superficie è accettata
+consapevolmente come parte del tier.
+<!-- /kit:normativo -->
+
+## La soglia di questo tier
+
+<!-- kit:normativo -->
+Il triage decide se un materiale entra in chiaro o sotto un pattern cifrato contro la soglia che
+questo tier dichiara qui sotto, non contro una soglia universale: quale materiale debba stare
+cifrato dipende da chi legge il tier, e lo sa chi lo dichiara. La soglia sta in questo file perché
+il tier si consegna anche da solo, senza la radice della kb. Finché il tier non ha acceso git-crypt,
+o da un clone non sbloccato, ciò che la soglia vuole cifrato non entra nel repo.
+<!-- /kit:normativo -->
+
+La soglia di questo tier (adattala quando istanzi; se la cambi, cambia questa lista e non il
+blocco qui sopra):
+
+- si cifra **sempre**: credenziali, chiavi, token, documenti d'identità;
+- si cifra **per area**: <le aree del tier che stanno cifrate per intero, per esempio finanza e
+  salute>;
+- **non** si cifra: <il materiale che chi legge il tier tratta in chiaro>.
+
+<!-- kit:normativo -->
+## Come si nomina ciò che nasce
+
+Per un file o una cartella che nasce in questo tier:
+
+- **cartelle in kebab-case minuscolo**, senza spazi, underscore o maiuscole, salvo le cartelle che
+  il kit riserva col trattino basso in testa, come `_raw/`;
+- **file con la data in testa**, `AAAA-MM-GG-descrizione.ext`, così la cartella si ordina da sola
+  nel tempo. Non la portano i file il cui nome lo detta uno strumento (`README.md`, `SKILL.md`,
+  `.gitattributes`), un documento che rappresenta la cosa e non una sua istantanea (un registro
+  che cresce), e i meta-file;
+- **i meta-file in maiuscolo sono un elenco chiuso**: `README.md`, `CLAUDE.md`, `BACKLOG.md`,
+  `CHANGELOG.md`. Maiuscolo vuol dire che il file descrive la cartella o come ci si
+  lavora, con lo stesso ruolo in qualunque cartella; un file il cui contenuto dipende dal tema
+  della cartella è contenuto, e va in minuscolo. Un nome nuovo nell'elenco si aggiunge solo se
+  passa quel test. `index.md` e `log.md` restano in minuscolo: sono file riservati che gli
+  strumenti riconoscono per nome;
+- **i nomi sono in inglese**, anche dentro testi in italiano. Un'eccezione di lingua si dichiara
+  per un ramo intero e mai per un file, nel `CLAUDE.md` di quel ramo, col motivo: un nome in
+  un'altra lingua fuori da un ramo dichiarato è un errore, non un precedente;
+- **un artefatto esterno conserva il titolo dell'originale**, nella sua lingua: un preventivo, una
+  fattura, un contratto ricevuto. Lo stesso vale per la cartella che li raccoglie quando il suo
+  nome è un tipo di documento ricevuto; una cartella di struttura resta in inglese.
+
+**Ciò che c'era già non si rinomina** per somigliare a queste regole. Dove l'albero usa un nome
+diverso da quello che il kit userebbe, vince l'albero, e lo si dichiara una volta per il
+sottoalbero in una riga del `README.md` o del `CLAUDE.md` più vicino: il nome che l'albero usa,
+quello che il kit avrebbe usato, e il motivo. Senza motivo la riga è un'osservazione, non una
+dichiarazione. Restano fuori `index.md` e `log.md`, file riservati che gli strumenti riconoscono
+per nome: un albero che li chiamasse diversamente uscirebbe dal riconoscimento dell'overlay.
+Nessuno strumento verifica questa regola.
+
+**Sui tipi di nota e sulle chiavi del frontmatter si aggiunge, non si ridefinisce.** Un tipo o una
+chiave che l'ontologia del kit non ha si aggiunge, dichiarandolo dove il tier dichiara il proprio
+frontmatter. Un tipo o una chiave che l'ontologia definisce non si usa con un altro significato o
+un'altra forma: una divergenza così non è una vittoria dell'albero da dichiarare, è una
+divergenza da segnalare al kit.
+<!-- /kit:normativo -->
+
+<!-- kit:normativo -->
+## Il README corto
+
+Un `README.md` è l'ingresso della cartella: che cosa c'è, dove andare, una sintesi minima. Resta
+sotto le 120 righe. Quando il contenuto cresce (un primer, un glossario, una tassonomia, più
+sezioni dense) si sposta in `overview.md`, in minuscolo perché è contenuto, e il README ci rimanda.
+<!-- /kit:normativo -->
+
+<!-- kit:normativo -->
+## Il controllo periodico
+
+Ogni tanto, a mano, si rilegge il tier cercando contraddizioni fra pagine, pagine che nessuno
+linka, affermazioni non più vere, rimandi mancanti o rotti. Quello che il controllo trova si
+scrive in una nota datata, e si corregge con una decisione, non in automatico: una correzione
+applicata senza rileggerla sposta l'errore invece di toglierlo.
+<!-- /kit:normativo -->
+
+<!-- kit:normativo -->
+## Il substrato dei dati
+
+Il tier decide chi vede un dato; come conservarlo lo decide la forma del dato. La verità sta dove
+un motore fa rispettare i vincoli, e un foglio di calcolo è una presentazione, mai la fonte.
+
+| forma del dato | dove sta la verità | come si verifica |
+|---|---|---|
+| prosa, decisioni, conoscenza operativa | markdown con frontmatter | il controllo periodico |
+| dati relazionali con vincoli (più tabelle, centinaia di righe e oltre) | SQLite | i vincoli del motore (`CHECK`, chiavi esterne, `UNIQUE`) |
+| analisi su file voluminosi (CSV, Parquet) | DuckDB, interrogando i file dove sono | — |
+| un foglio da consegnare a una persona | CSV versionato come sorgente, e il foglio come esportazione | il ricalcolo del foglio esportato |
+| ricerca semantica su un corpus grande | un indice sopra le fonti, mai fonte lui stesso | — |
+
+Un foglio ricevuto da qualcun altro è un originale e si conserva intatto fra gli originali; un dato
+che si scrive e si mantiene qui segue la tabella. Il `.gitignore` del template versiona solo
+markdown, `.txt` e `.rst`: un CSV o un database che fa da fonte entra nel repo solo con un'eccezione
+dichiarata in quel `.gitignore` (per esempio `!*.csv`), altrimenti resta sul nodo.
+<!-- /kit:normativo -->
+
+## Le regole d'ingresso di questo tier
+
+Le regole di questo tier che il triage del kit non conosce, e le sue divergenze dal triage, stanno
+qui o in una regola `intake.md` fra le regole di Claude Code del tier: il triage le legge prima di
+scrivere, e su questo tier hanno ragione loro. Per esempio: <un documento fiscale o legale
+ricevuto va in una cartella cifrata, non fra gli originali in chiaro>.

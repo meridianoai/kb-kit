@@ -61,9 +61,10 @@ proprietario, audience, regime — soltanto l'**audience** obbliga ad aprirlo, p
 accesso per repo. Chi decide il numero prima di sapere questo partiziona per organigramma, e ogni
 repo di troppo è un muro nel grafo.
 
-**Le tappe 5 e 6 hanno un prerequisito che il kit non spedisce.** La skill di triage legge un
-manifest per-istanza, `triage.json`, che dice quali repo esistono e che cosa ciascuno accetta: lo
-scrive l'istanza, e senza quel file la skill si ferma e chiede. Lo stesso file serve alla tappa 6:
+**Le tappe 5 e 6 hanno un prerequisito che il kit non spedisce compilato.** La skill di triage
+legge un manifest per-istanza, `triage.json`, che dice quali repo esistono e che cosa ciascuno
+accetta: lo scrive l'istanza (il template dell'umbrella personale ne porta solo lo scheletro), e
+senza quel file la skill si ferma e chiede. Lo stesso file serve alla tappa 6:
 la skill di cura e `scripts/curate-page` ci leggono lo strato curato di ogni repo, e senza quel
 file la skill si ferma e lo strumento esce 2 con `nessun manifest`. Il contratto sta in
 `triage/references/manifest.md`, `docs/flow.md` lo colloca nella fase 2, e quando scriverlo lo
@@ -151,7 +152,8 @@ skill di istanziazione; `triage/README.md` e
 `ingestion/references/pipeline-contract.md` per il motore del grafo;
 `ingestion/references/integration-openclaw.md` per il cablaggio dentro un host che ha già un agente
 residente, in inglese; `ontology/ontology.md` per i tipi di nota, le relazioni e i file riservati;
-`templates/org-annex/README.md` e `templates/personal-tier/README.md` per istanziare.
+`templates/org-annex/README.md`, `templates/personal-tier/README.md` e
+`templates/personal-umbrella/README.md` per istanziare.
 
 **Quali sono in inglese, e perché.** La cartella `ingestion/` — il motore, il suo contratto, le
 note di cablaggio — è scritta in inglese, perché è stata estratta da un repository che lo era già,

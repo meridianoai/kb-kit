@@ -51,8 +51,8 @@ record e non si ripete.
    autonomia senza uno staging condiviso.
 
 3. **Harness minimo per tier, dove manca.** Segui i passi 1-3 e 6 di
-   `templates/personal-tier/README.md`: dotfile `.gitattributes`/`.gitignore` e symlink skill
-   (passo 1), rinomina della cartella skill in `<tier>-ops` con l'allineamento del `name:` nel
+   `templates/personal-tier/README.md`: il `CLAUDE.md` con le regole comuni ai tier, i dotfile
+   `.gitattributes`/`.gitignore` e il symlink skill (passo 1), rinomina della cartella skill in `<tier>-ops` con l'allineamento del `name:` nel
    frontmatter (passo 2), compilazione dell'App registry (passo 3), sostituzione dei
    placeholder (passo 6) — senza il passo 6 l'harness arriva con i placeholder ancora dentro.
    Questo passo è indipendente dal resto: un tier può avere l'harness senza overlay e senza

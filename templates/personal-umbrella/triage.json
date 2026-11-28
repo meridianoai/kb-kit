@@ -1,0 +1,24 @@
+{
+  "repos": [
+    {
+      "name": "<tier-1>",
+      "path": "<tier-1>",
+      "curated": ["<area curata>/"],
+      "archetypes": {
+        "<area curata>/": "<come si nomina e si struttura ciò che sta qui>"
+      },
+      "agent_writable": ["_raw/", "index.md", "log.md"],
+      "branch": "<prefisso del branch di lavoro, per esempio u/>",
+      "journal": "log.md"
+    },
+    {
+      "name": "<tier-2>",
+      "path": "<tier-2>",
+      "curated": ["<area curata>/"],
+      "archetypes": {},
+      "agent_writable": ["_raw/"],
+      "branch": "<prefisso del branch di lavoro, per esempio u/>",
+      "journal": "log.md"
+    }
+  ]
+}

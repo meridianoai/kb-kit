@@ -37,3 +37,4 @@ scripts/dev/                                   # esiste nel kit di sviluppo, fuo
 scripts/tests/                                 # esiste nel kit di sviluppo, fuori dal perimetro distribuito
 tools/llm-wiki.py                              # riferimento che il kit di sviluppo dichiara accettato: non e' un file di questo repository
 wiki/sources/                                  # riferimento che il kit di sviluppo dichiara accettato: non e' un file di questo repository
+writing/voices.md                              # riferimento che il kit di sviluppo dichiara accettato: non e' un file di questo repository

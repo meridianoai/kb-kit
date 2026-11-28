@@ -14,16 +14,22 @@ scritta anche qui sarebbe una seconda casa che diverge dalla prima.
 
 Ordine alfabetico.
 
-**access matrix** — la tabella che incrocia ruoli, function repo e servizi di un'org, insieme al
-registro delle chiavi concesse. *Dove vive nel kit*: `templates/org-annex/umbrella/access-matrix.md`.
+**access matrix** — in un'org, la tabella che incrocia ruoli, function repo e servizi, insieme al
+registro delle chiavi concesse; in una kb personale con più tier, la mappa dei tier: chi legge
+ciascuno, che cosa ci va, da quali segni si riconosce un materiale che gli appartiene, e chi ha la
+chiave di un tier che ha altri lettori. In tutte e due vincola la scelta dell'audience nel triage,
+se chi lo esegue la apre: la skill di triage non dice ancora di aprirla.
+*Dove vive nel kit*: `templates/org-annex/umbrella/access-matrix.md` e
+`templates/personal-umbrella/access-matrix.md`.
 
 **access-lattice** — il criterio con cui si sceglie la casa di una credenziale usata da più
 funzioni: il repo **meno privilegiato** fra quelli la cui audience la usa. *Dove vive nel kit*:
 `templates/org-annex/umbrella/access-matrix.md`.
 
 **audience** — l'insieme di persone che può vedere un materiale. È l'unica delle tre condizioni che
-**obbliga** ad aprire un function repo, perché git concede accesso per repo. *Dove vive nel kit*:
-`templates/org-annex/README.md`, e `docs/organization.md`.
+**obbliga** ad aprire un repo a parte, un function repo in un'org o un tier in una kb personale,
+perché git concede accesso per repo. *Dove vive nel kit*: `templates/org-annex/README.md`,
+`docs/organization.md` e `templates/personal-tier/CLAUDE.md`.
 
 **blocco normativo** (`kit:normativo`) — le righe che ogni istanza porta uguali dentro un file che
 per il resto è suo. Uno strumento del kit verifica che siano arrivate, marcatori compresi. *Dove
@@ -94,7 +100,8 @@ l'associazione con la persona non esiste da nessun'altra parte. *Dove vive nel k
 e **propone** archi tipizzati attraverso una CLI validata, senza mai scrivere nel registry. *Dove
 vive nel kit*: `ingestion/README.md`, `ingestion/references/pipeline-contract.md`.
 
-**manifest** (`triage.json`) — il file che l'istanza scrive per sé e che il kit non spedisce: dice
+**manifest** (`triage.json`) — il file che l'istanza scrive per sé e che il kit non spedisce
+compilato (il template dell'umbrella personale ne porta lo scheletro): dice
 alla skill di triage quali repo esistono e che cosa ciascuno accetta, e alla skill di cura quale sia
 lo strato curato di ogni repo. *Dove vive nel kit*:
 `triage/references/manifest.md`.
@@ -160,10 +167,10 @@ destinazione, con i file entrati e quelli considerati e non entrati. *Dove vive 
 quel repo possiede. È l'altra specie rispetto alla engine skill. *Dove vive nel kit*:
 `templates/org-annex/README.md`.
 
-**soglia** (di sensibilità) — il confine, dichiarato da ciascun function repo nel proprio
+**soglia** (di sensibilità) — il confine, dichiarato da ciascun function repo o tier nel proprio
 `CLAUDE.md`, fra ciò che quel repo tiene in chiaro e ciò che tiene sotto un pattern cifrato. Non è
 universale: dipende dall'audience di quel repo. *Dove vive nel kit*:
-`templates/org-annex/function-repo/CLAUDE.md`.
+`templates/org-annex/function-repo/CLAUDE.md` e `templates/personal-tier/CLAUDE.md`.
 
 **staging** (del triage) — la cartella unica nella radice dell'umbrella, ignorata da git, in cui il
 materiale si lascia cadere prima che sia decisa la sua destinazione. *Dove vive nel kit*:
@@ -180,9 +187,9 @@ kit*: `docs/model.md`.
 **strato curato** — lo strato 1: i documenti che **affermano** qualcosa per conto del repo. È
 l'unico dei tre in cui un documento afferma. *Dove vive nel kit*: `docs/curation.md`.
 
-**tier** (della kb) — una partizione per audience, con un proprio vault e un proprio overlay. I
-confini di tier non si attraversano mai con un grafo. *Dove vive nel kit*:
-`templates/personal-tier/README.md`.
+**tier** (della kb) — una partizione per audience di una kb personale, con un solo scrittore, un
+proprio vault e, se lo ha, un proprio overlay. I confini di tier non si attraversano mai con un grafo. *Dove
+vive nel kit*: `templates/personal-tier/README.md` e `templates/personal-tier/CLAUDE.md`.
 
 **tier** (del review gate) — tutt'altra cosa: la classe di rischio di un file toccato da un diff,
 **auto** o **human**, che decide se il merge può essere automatico, insieme al **livello**.
@@ -198,9 +205,11 @@ raffinano i due tier) a un livello. *Dove vive nel kit*: `docs/gate.md`, «Quant
 strato 0, voce di journal, PR. È propose-first. *Dove vive nel kit*: `triage/README.md`, e
 `docs/flow.md`.
 
-**umbrella** — il repo handbook di un'org: struttura, convenzioni, mappa dei repo, profilo, access
-matrix. Zero segreti, e nessun overlay. *Dove vive nel kit*:
-`templates/org-annex/umbrella/README.md`.
+**umbrella** — il repo handbook che contiene gli altri repo come cloni annidati. In un'org:
+struttura, convenzioni, mappa dei repo, profilo, access matrix. In una kb personale: la radice
+della kb, con l'instradamento delle sessioni, l'access matrix dei tier, il manifest del triage e lo
+staging, e senza regole di contenuto, che stanno nei tier. Zero segreti, e nessun overlay. *Dove
+vive nel kit*: `templates/org-annex/umbrella/README.md` e `templates/personal-umbrella/README.md`.
 
 **`[UPSTREAM]`** — la marcatura con cui il review gate classifica un rilievo che riguarda materiale
 che il repo in review non possiede, cioè che viene dal kit. Non entra nel verdetto, e l'azione che

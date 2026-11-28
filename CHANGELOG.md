@@ -14,6 +14,84 @@ come si verifica di essere arrivati.
 **Questo file parte dal primo rilascio di questo repository**, e non è una perdita: quello che è
 successo prima è già dentro i file che hai in mano. Le versioni sono quelle di `.kb-kit-source`,
 non le date di lavorazione del kit.
+## 2026-11-28 (duecentocinquesimo giro: i template della kb personale)
+### Le regole comuni ai tier arrivano nel `CLAUDE.md` del tier, e una kb personale con più tier ha un template per la radice
+
+**ISTANZE.** Riguarda chi ha una kb personale: un tier costruito da `templates/personal-tier/`, e
+la radice che contiene i tier. Le organizzazioni hanno un file da ricopiare, lo script del guard
+«leggi prima di scrivere» (penultimo punto), e cambia come `scripts/template-check` deduce il
+template quando non gli si passa `--template` (ultimo punto). Che cosa cambia:
+
+- `templates/personal-tier/` spedisce un `CLAUDE.md` nuovo, `templates/personal-tier/CLAUDE.md`,
+  con le regole comuni a ogni tier in blocchi
+  normativi: chi può vedere, dove stanno gli originali, la cifratura decisa dal path e il segnaposto
+  `<SECRET:…>` per un valore discreto col comando che li elenca, la chiave del tier, la soglia di
+  sensibilità, come si nomina ciò che nasce, il README corto, il controllo periodico, il substrato
+  dei dati. Prima un tier non riceveva nessuna regola comune: le regole d'ingresso arrivavano solo
+  dalla skill di triage, quando partiva;
+- il `.gitignore` del tier, che versiona per eccezione, ammette `.index-rules`, `.deixis-rules` e
+  `.frontmatter-rules`: prima li ignorava, e la cura del kit si rifiutava di scrivere le righe con cui
+  una pagina curata del tier entra nei controlli;
+- nella skill `<tier>-ops` (`templates/personal-tier/.claude/skills/tier-ops/SKILL.md`), sotto
+  il registro delle app, due righe: una capability nata in
+  un'istanza agente si promuove nel repo del tier invece di riscriverla, e un server MCP ospitato si
+  registra con una riga di transport `MCP`, senza dargli la chiave del tier;
+- c'è un template nuovo, `templates/personal-umbrella/`, per la radice di una kb personale con più
+  tier: un `CLAUDE.md` col solo instradamento, un hook di avvio che a una sessione aperta nella
+  radice elenca i tier dichiarati in `triage.json` e le organizzazioni che trova fino a due livelli
+  sotto di lei e dice da dove si lavora, il guard «leggi prima di scrivere», un'access matrix dei
+  tier, lo scheletro di `triage.json`, un `.gitignore` che
+  esclude tier, organizzazioni e staging, e uno stub di `writing/voices.md`. I markdown che
+  spedisce sono `templates/personal-umbrella/CLAUDE.md`,
+  `templates/personal-umbrella/access-matrix.md` e `templates/personal-umbrella/writing/voices.md`;
+  la guida è il suo `README.md`, che resta nel kit;
+- lo script del guard «leggi prima di scrivere», `.claude/hooks/read-before-write.py`, nel rifiuto
+  non consiglia più `/cd` verso un repo che registra lo stesso guard: dopo `/cd` lì la prima
+  scrittura veniva negata comunque, e adesso il rifiuto dice di aprire una sessione nella cartella di
+  quel repo. Verso un repo che non lo registra, come un tier, consiglia ancora `/cd`. Che un repo lo
+  registri lo legge dai comandi di hook del suo `.claude/settings.json` e del suo
+  `.claude/settings.local.json`. Lo script è identico nell'umbrella di un'org, in ogni function repo
+  e nella radice personale: `template-check` esce `DIVERGE .claude/hooks/read-before-write.py`
+  finché non lo ricopi dal template, uguale. **In un'org il rifiuto e il `CLAUDE.md` dell'umbrella
+  adesso si contraddicono**: il blocco «Da dove si lavora» dice ancora di spostarsi con `/cd` in un
+  function repo, e il rifiuto dice di aprire una sessione lì. Vale il rifiuto, perché dopo `/cd` in
+  un function repo la prima scrittura viene negata comunque; il blocco si corregge in un giro
+  successivo del kit;
+- `scripts/template-check` riconosce la radice di una kb personale e un tier con overlay, che
+  prima confrontava contro l'umbrella e il function repo di un'org, e accetta
+  `--template personal-umbrella`. Senza `--template` un tier dentro la radice personale esce
+  `personal-tier`. Per le organizzazioni: un umbrella si riconosce da `onboarding.md` o da
+  `clone-update.md`, un function repo da `.claude/rules/repo-declarations.md` o dall'umbrella che lo
+  contiene; un repo con un `index.md` che lo strumento non sa attribuire lo fa fermare con un
+  messaggio, invece di essere confrontato contro il function repo. Con `--template` non cambia
+  niente, ed è la forma da usare: un function repo anteriore al 2026-10-31 clonato direttamente
+  sotto la radice personale, senza `--template`, esce `personal-tier`.
+
+**Che cosa vedi su un tier esistente**: `MANCA    CLAUDE.md` se il tier non ha un `CLAUDE.md` alla
+radice, oppure un `MANCA BLOCCO` per ogni blocco se ne ha uno suo, e un `DIVERGE` sul `.gitignore`
+per le tre righe nuove. **Che cosa fai**: aggiungi quelle tre righe al `.gitignore` del tier. Poi,
+se il tier non ha un `CLAUDE.md`, copia `templates/personal-tier/CLAUDE.md` e compila le parti fuori dai blocchi (chi legge il
+tier, la soglia, le regole d'ingresso); se ne ha uno, aggiungi i blocchi così come sono e togli dal
+resto del file le righe che ora dicono la stessa cosa, o la dicono in un altro modo. Le regole che
+il tuo tier ha in più restano tue, fuori dai blocchi. Le due righe nuove della skill `<tier>-ops`
+stanno fuori da ogni blocco, quindi nessuno strumento te le segnala: se vuoi, riportale a mano nella
+tua skill, sotto il registro delle app. Poi `scripts/template-check <tier> --template personal-tier`
+deve uscire senza divergenze.
+
+**Se hai una radice che contiene i tier**, la puoi costruire dal template nuovo seguendo il suo
+`README.md`. Il punto che costa se lo salti: il `CLAUDE.md` della radice lo carica anche ogni
+sessione aperta in un'organizzazione che sta sotto la stessa radice, quindi le regole di contenuto
+(dove va un file, come si nomina, che cosa si cifra) e i dati di nodo o di chiave non ci stanno più,
+né nel suo `CLAUDE.local.md`: si spostano nel `CLAUDE.md` dei tier, o nel `CLAUDE.local.md` di un
+tier. Dalla radice a un tier che non registra il guard «leggi prima di scrivere» ci si sposta con
+`/cd <tier>`; verso un'organizzazione, verso un tier che lo registra, e fra due repo, si apre una
+sessione nella cartella del repo.
+
+**La procedura di aggiornamento non riconosce ancora la radice di una kb personale**: la scambia
+per l'umbrella di un'organizzazione, perché porta un `access-matrix.md`, e salta i tier senza
+overlay. Finché il kit non la corregge, la radice si controlla con `scripts/template-check <radice>
+--template personal-umbrella` e ogni tier con `--template personal-tier`.
+
 ## 2026-11-27 (duecentotreesimo giro: le correzioni della skill di aggiornamento)
 ### La skill `llm-wiki-update` guarda davvero dove prima rispondeva vuoto, e non sostituisce più un file senza chiedere
 

@@ -77,8 +77,9 @@ prende da sola sono l'ingresso e l'audience — le propone e le fa confermare.
 ogni function repo (`CLAUDE.md` e `.claude/rules/`), che per la regola di audience è autosufficiente: chi non ha
 installato la skill non è bloccato. La skill rende il lavoro comodo e uniforme, non possibile.
 
-**Un prerequisito che il kit non spedisce**: il manifest `triage.json`, che dice alla skill quali
-repo esistono e che cosa ciascuno accetta. Lo scrive l'host, e senza quel file la skill si ferma e
+**Un prerequisito che il kit non spedisce compilato**: il manifest `triage.json`, che dice alla
+skill quali repo esistono e che cosa ciascuno accetta (il template dell'umbrella personale ne porta
+lo scheletro). Lo scrive l'host, e senza quel file la skill si ferma e
 chiede, invece di indovinare. Il contratto è in `triage/references/manifest.md`. **Lo stesso file
 serve anche alla cura**: la skill di cura lo legge per sapere quale sia lo strato curato del repo in
 cui lavora, e senza si ferma e chiede anche lei (`curation/SKILL.md`, «Come trova il manifest»).

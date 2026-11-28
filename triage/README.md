@@ -39,7 +39,8 @@ atterri (`CLAUDE.md` e `.claude/rules/intake.md`).
 - `SKILL.md` / `AGENTS.md` — gli entrypoint della skill `llm-wiki-triage` (frontmatter Claude
   Code e mirror per agenti generici; stesso corpo).
 - `references/manifest.md` — il contratto di `triage.json`, il file che ogni istanza scrive per
-  sé e che il kit non spedisce.
+  sé e che il kit non spedisce compilato (il template dell'umbrella personale ne porta lo
+  scheletro).
 
 ## Come si installa
 
