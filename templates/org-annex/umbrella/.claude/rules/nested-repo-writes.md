@@ -25,15 +25,22 @@ repo registra, nel `settings.json` sotto `.claude/`, un hook di Claude Code,
 o NotebookEdit dentro un repo annidato, cioè una cartella che porta un file di istruzioni proprio
 (`CLAUDE.md`, un `CLAUDE.md` dentro `.claude/`, o `CLAUDE.local.md`) ed è la radice di un repo
 git, finché quel file non è entrato in contesto per chi scrive: o perché ha letto un altro file
-di quella cartella, che è il modo in cui Claude Code carica un `CLAUDE.md` annidato, o perché ha
-letto per intero quel file con lo strumento Read. Una copia di un repo depositata fra gli
+di quella cartella, che è il modo in cui Claude Code carica un `CLAUDE.md` annidato, o perché lo
+strumento Read gli ha consegnato quel file intero, così com'è sul disco. Dopo una Read del
+`CLAUDE.md` leggere un altro file della cartella non lo ricarica più (misurato con la CLI
+2.1.332), quindi chi ha già letto con Read un file che Read non consegna intero, perché oltre il
+tetto dei token arriva troncato, o che non è in UTF-8 e quindi il controllo non confronta, non lo
+registra più in nessuno dei due modi: lì si lavora da una sessione aperta in quella cartella. Una copia di un repo depositata fra gli
 originali porta il suo `CLAUDE.md` senza essere la radice di un repo, e il controllo non la
-conta. Il rifiuto dice quale file leggere, e conta per agente: un subagente negato legge da sé.
+conta, e nemmeno un worktree della radice aperto da Claude Code sotto `.claude/worktrees/`, che si
+presume porti le regole della radice. Il rifiuto dice quale file leggere, e conta per agente: un
+subagente negato legge da sé.
 Dopo una compattazione del contesto i file annidati escono e si ricaricano a richiesta, e il
 controllo ricomincia da capo.
 Se lo script non parte in una sessione che lo registra, la scrittura è negata lo stesso: un
-controllo che non riesce a guardare non lascia passare. Sette cose che il controllo non vede, e
-lì la condizione vale senza nessun controllo: una scrittura fatta da Bash (`sed -i`, un heredoc,
+controllo che non riesce a guardare non lascia passare. Otto cose che il controllo non vede, e
+lì la condizione vale senza nessun controllo: le istruzioni di un worktree della radice su un altro
+branch, che possono essere diverse da quelle della radice; una scrittura fatta da Bash (`sed -i`, un heredoc,
 una redirezione), che passa senza che nessuno l'abbia guardata; un `AGENTS.md` letto attraverso
 l'impostazione delle istruzioni di
 progetto, che non produce l'evento su cui il controllo si appoggia, mentre un `CLAUDE.md` che è

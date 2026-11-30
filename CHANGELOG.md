@@ -14,6 +14,54 @@ come si verifica di essere arrivati.
 **Questo file parte dal primo rilascio di questo repository**, e non è una perdita: quello che è
 successo prima è già dentro i file che hai in mano. Le versioni sono quelle di `.kb-kit-source`,
 non le date di lavorazione del kit.
+## 2026-11-29 (duecentosettesimo giro: il controllo «leggi prima di scrivere» e il gate sulle sue copie)
+### Il controllo «leggi prima di scrivere» guarda che cosa lo strumento Read ha consegnato, e il gate tratta le sue copie come codice del kit
+
+**ISTANZE.** Riguarda ogni istanza che porta `.claude/hooks/read-before-write.py`: gli umbrella e i
+function repo di un'organizzazione (lo spediscono dalla 1.4.2), la radice di una kb personale (dalla
+1.4.77), e un tier personale che l'ha copiato come dice il suo README.
+
+- **Ricopia `.claude/hooks/read-before-write.py`** dal template, identico. Su un umbrella, un function
+  repo o la radice personale `template-check` lo segnala `DIVERGE` finché non lo fai; un tier personale
+  il file non lo riceve dal template, quindi lì nessuno strumento lo segnala e la copia si rifà a mano. Il registro della sessione e `.claude/settings.json` non cambiano.
+- **Che cosa cambia nel controllo.** La lettura di un `CLAUDE.md` con lo strumento Read vale solo se
+  il testo che lo strumento ha consegnato è il file intero, così com'è sul disco; prima si contavano
+  le righe del file. Una lettura con `offset` o `limit` che consegna tutto il file adesso vale; prima
+  non valeva mai. Una lettura troncata dallo strumento (un file oltre il tetto dei
+  token arriva con meno righe, anche sotto le 2000) o con una riga accorciata non vale più: prima
+  valeva come intera. Un `CLAUDE.md` di più di 2000 righe che lo strumento consegna intero si
+  registra: prima non si registrava mai, e il rifiuto mandava a rileggerlo senza via d'uscita. Il
+  confronto ignora il BOM in testa, che lo strumento toglie, e la differenza fra CRLF e LF, e vale per
+  un file in UTF-8: uno in un'altra codifica (UTF-16, per esempio) non si registra con una lettura. E una
+  risposta di Read senza il contenuto non vale. Un file che Read non consegna intero
+  (oltre il tetto dei token) non si registra con una lettura, e nemmeno leggendo dopo un altro file
+  della cartella, perché Claude Code non ricarica un `CLAUDE.md` già letto con Read: il rifiuto lo
+  dice, e manda a lavorare da una sessione aperta in quella cartella; lo stesso per un file non in UTF-8.
+- **Un repo annidato dentro un worktree chiede la lettura.** L'esenzione vale per un worktree della
+  radice aperto da Claude Code, cioè una cartella direttamente sotto `.claude/worktrees/` il cui `.git` è
+  un file che rimanda alla cartella dei worktree della radice; prima copriva qualunque cartella lì sotto,
+  compreso un function repo clonato dentro un worktree o un submodule messo lì, che scrivevano senza
+  che le loro regole fossero mai entrate. Un worktree della radice resta esente perché si presume porti le regole della
+  radice: se il suo branch ha un `CLAUDE.md` diverso, quelle istruzioni il controllo non le guarda,
+  ed è dichiarato fra le cose che non vede, nel file e in `.claude/rules/nested-repo-writes.md`.
+- **Il gate marca `[UPSTREAM]` un rilievo su una copia identica di un file di `.claude/hooks/`**, come
+  fa per `hooks/`: correggerla ti farebbe uscire `DIVERGE`, e l'azione è aprire una segnalazione sul
+  tracker del kit. Su un tier personale che porta lo script copiato a mano il gate lo marca allo
+  stesso modo, ma lì una correzione locale non esce `DIVERGE`, perché il template del tier non lo
+  spedisce: il difetto resta del kit, e si segnala lo stesso. Prima usciva `[FAIL]`, e un'istanza appena aggiornata restava con un verdetto che
+  non poteva risolvere. Lì conta il contenuto e non il bit di esecuzione (Claude Code invoca quegli
+  script con `python3`, e un'istanza costruita dal kit li riceve senza il bit); sotto `hooks/` il bit
+  resta parte della copia. Le cartelle che il gate considera copie del kit le chiede a `template-check`,
+  la stessa fonte che le confronta byte per byte, quindi l'output del gate cambia: la riga dello
+  stadio A dice «copie verbatim del kit» e nomina `hooks/ o .claude/hooks/`, e se quella domanda non
+  ha risposta (python3 assente) lo dice a ogni giro. Il gate rifiuta anche di concludere da un clone
+  del kit in cui `scripts/template-check` ha modifiche non committate, come per gli altri suoi file.
+- Due blocchi del kit nelle regole dell'umbrella cambiano, e si riportano col resto del blocco:
+  `.claude/rules/review-gate.md` nomina anche `.claude/hooks/` fra ciò che il kit spedisce byte per
+  byte, e dice che lì il bit di esecuzione non conta; `.claude/rules/nested-repo-writes.md` dice
+  quando una lettura vale, e che dopo una Read del `CLAUDE.md` leggere un altro file della cartella
+  non lo ricarica.
+
 ## 2026-11-28 (duecentoseiesimo giro: la kb personale nelle skill di istanziazione e di aggiornamento)
 ### La skill di aggiornamento vede ogni tier di una kb personale, e la skill di istanziazione ne costruisce una
 

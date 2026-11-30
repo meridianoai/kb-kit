@@ -254,7 +254,7 @@ PROMPT="$KIT_DIR/prompts/review-gate.md"
 #
 # I file che il gate esegue o legge per decidere. Non e' una copia di un elenco che git ha:
 # git sa quali file esistono, non quali di essi partecipano a questo verdetto.
-TOOL_FILES=(scripts/review-gate scripts/refs-audit scripts/frontmatter-audit prompts/review-gate.md)
+TOOL_FILES=(scripts/review-gate scripts/refs-audit scripts/frontmatter-audit scripts/template-check prompts/review-gate.md)
 KIT_MAIN="${KIT_MAIN_BRANCH:-main}"
 kit_sha=$(git -C "$KIT_DIR" rev-parse --short HEAD 2>/dev/null || echo '?')
 kit_head=$(git -C "$KIT_DIR" rev-parse --abbrev-ref HEAD 2>/dev/null || echo '?')
@@ -969,11 +969,12 @@ done <<<"$diff_name_status"
 echo "-- tier AUTO (${#auto[@]}) --"; printf '   %s\n' "${auto[@]:-"(nessuno)"}"
 echo "-- tier HUMAN (${#human[@]}) --"; printf '   %s\n' "${human[@]:-"(nessuno)"}"
 
-# --- stadio A: le copie byte-identiche degli hook del kit (#270) ---
+# --- stadio A: le copie verbatim del kit (#270, #588) ---
 # Nel diff di un'istanza che adotta un giro del kit ci sono file che il kit spedisce BYTE
 # PER BYTE: il passo 5 di templates/org-annex/README.md fa copiare `hooks/` dentro i repo
-# dell'istanza e committarli, e `template-check` li confronta esatto (`DIVERGE` su
-# qualunque differenza). Un `[FAIL]` su uno di quei file non e' azionabile da chi lo
+# dell'istanza e committarli, i template spediscono gli hook di Claude Code sotto
+# `.claude/hooks/`, e `template-check` li confronta esatto (`DIVERGE` su qualunque
+# differenza). Un `[FAIL]` su uno di quei file non e' azionabile da chi lo
 # riceve - la correzione produrrebbe `DIVERGE` al giro dopo, e «i controlli si copiano
 # identici» e' cio' che il kit prescrive - mentre il contratto stampato dice «correggi i
 # [FAIL], e solo quelli, poi rilancia». Per questa classe non esiste ne' la correzione ne'
@@ -982,14 +983,15 @@ echo "-- tier HUMAN (${#human[@]}) --"; printf '   %s\n' "${human[@]:-"(nessuno)
 # seconda, che sono le due uscite cattive.
 #
 # Il discriminante si VALUTA, non si giudica, ed e' quello che rende la regola
-# implementabile senza inventare niente: sotto `hooks/` e identico alla copia che il kit ha
+# implementabile senza inventare niente: in una cartella verbatim e identico alla copia che il kit ha
 # COMMITTATO -> il rilievo e' a monte; diverso -> e' codice che questo repo ha toccato (o
 # una copia indietro), l'azione e' sua e resta `[FAIL]`. Il verso in cui la regola sbaglia
 # deve essere quello sicuro: un file toccato dall'istanza non deve finire nella classe «non
 # tuo». Reggerlo costa tre scelte, e tutte e tre nascono da un caso MISURATO in cui la
 # prima stesura sbagliava nel verso cattivo:
 #
-#   1. si confronta il MODO oltre al contenuto. `cmp` sui soli byte diceva «identico» a un
+#   1. si confronta il MODO oltre al contenuto, dove la classe lo dichiara (`hooks/`; sotto
+#      `.claude/hooks/` il modo non fa parte della copia, #588). `cmp` sui soli byte diceva «identico» a un
 #      branch che aveva fatto `chmod -x hooks/pre-commit`: blob identico, modo 100644, e
 #      git salta in silenzio un hook non eseguibile. Cioe' il gate declassava il commit che
 #      SPEGNE tutti i suoi controlli.
@@ -1022,6 +1024,45 @@ echo "-- tier HUMAN (${#human[@]}) --"; printf '   %s\n' "${human[@]:-"(nessuno)
 # come una garanzia sola.
 kit_verbatim=(); kit_verbatim_stato="ok"; kit_non_confrontati=()
 _hook_paths=(); kit_hooks_cancellati=0; _diff_paths=()
+# Quali cartelle il kit spedisce verbatim, e dove sta l'originale di ciascuna, lo dice `template-check`, che quelle
+# cartelle le confronta byte per byte (#588): `hooks/` dalla radice del kit, `.claude/hooks/` dalla cartella di ogni
+# template. Una regola sola e non un secondo elenco qui: un elenco del gate avrebbe lasciato fuori `.claude/hooks/` dal
+# giorno in cui il kit ha cominciato a spedirla, ed e' esattamente cosi' che un rilievo su una copia identica usciva
+# [FAIL]. Si decide sull'ESITO del comando: 3 vuol dire che le classi ci sono e gli originali no (il kit non e' un clone),
+# ogni altra uscita che nessuna classe e' nota, e allora nessun file e' una copia e lo si dice sotto.
+# Ogni riga: il prefisso nell'istanza, `modo` o `byte` (se il bit di esecuzione fa parte della copia), le cartelle del kit.
+_cl_pref=(); _cl_modo=(); _cl_kit=(); _cl_rc=0; _cl_out=""
+if ! command -v python3 >/dev/null; then
+  _cl_rc=127
+else
+  _cl_out="$(python3 "$KIT_DIR/scripts/template-check" --classi-verbatim 2>/dev/null)" || _cl_rc=$?
+fi
+if [[ $_cl_rc -eq 0 || $_cl_rc -eq 3 ]]; then
+  while IFS= read -r _riga; do
+    [[ -z "$_riga" ]] && continue
+    _cl_pref+=("${_riga%%$'\t'*}"); _riga="${_riga#*$'\t'}"
+    _cl_modo+=("${_riga%%$'\t'*}")
+    if [[ "$_riga" == *$'\t'* ]]; then _cl_kit+=("${_riga#*$'\t'}"); else _cl_kit+=(""); fi
+  done <<<"$_cl_out"
+fi
+# le guardie sul conteggio e non l'espansione nuda: su bash 3.2 un array vuoto sotto `set -u` e' «unbound variable»
+_cl_mostra=""; _cl_tutte=()
+if [[ ${#_cl_pref[@]} -gt 0 ]]; then
+  _cl_mostra="$(printf '%s o ' "${_cl_pref[@]}")"; _cl_mostra="${_cl_mostra% o }"
+  for _k in "${_cl_kit[@]}"; do   # le cartelle del kit di tutte le classi, per chiedere se HEAD ne porta qualcuna
+    _kps=(); IFS=$'\t' read -r -a _kps <<<"$_k"
+    if [[ ${#_kps[@]} -gt 0 ]]; then _cl_tutte+=("${_kps[@]}"); fi
+  done
+fi
+# l'indice della classe di un path dell'istanza, o niente: il confronto e' su prefisso LETTERALE (fra virgolette)
+_classe_di() {
+  local _i
+  [[ ${#_cl_pref[@]} -gt 0 ]] || return 0
+  for _i in "${!_cl_pref[@]}"; do
+    [[ "$1" == "${_cl_pref[$_i]}"* ]] && { printf '%s' "$_i"; return 0; }
+  done
+  return 0
+}
 while IFS=$'\t' read -r _st _f _f2; do
   [[ -z "${_f:-}" ]] && continue
   if [[ "$_st" == D* ]]; then
@@ -1029,7 +1070,7 @@ while IFS=$'\t' read -r _st _f _f2; do
     # piu'. Si CONTA lo stesso, perche' altrimenti il denominatore stampato piu' sotto
     # escluderebbe un membro della popolazione senza dirlo, e «1 di 1» si leggerebbe come
     # «tutto cio' che il diff porta sotto hooks/ e' del kit» mentre il tier ne elenca due.
-    case "$_f" in hooks/*) kit_hooks_cancellati=$((kit_hooks_cancellati + 1));; esac
+    [[ -n "$(_classe_di "$_f")" ]] && kit_hooks_cancellati=$((kit_hooks_cancellati + 1))
     continue
   fi
   # il path che il branch PORTA: su un rename e' la destinazione, cioe' l'unico dei due
@@ -1038,7 +1079,7 @@ while IFS=$'\t' read -r _st _f _f2; do
   # stava andando.
   _p="${_f2:-$_f}"
   _diff_paths+=("$_p")
-  case "$_p" in hooks/*) _hook_paths+=("$_p");; esac
+  [[ -n "$(_classe_di "$_p")" ]] && _hook_paths+=("$_p")
 done <<<"$diff_name_status"
 kit_hooks_nel_diff=${#_hook_paths[@]}
 # `<mode> <type> <sha>\t<path>` da un albero. Una funzione sola per i due lati, cosi' la
@@ -1056,7 +1097,7 @@ albero_dice() {  # albero_dice <dir> <albero> <path>  -> "<modo> <sha>" oppure n
 # altri due usi di `top == KIT_DIR` in questo script hanno la stessa esposizione ed e'
 # preesistente: si corregge qui perche' qui il fallimento e' APERTO (declassa in silenzio)
 # e la' e' CHIUSO (rifiutano, e si vede).
-# Sta fuori dai due `if` perche' le carve-out che ne dipendono sono DUE - i file di `hooks/`
+# Sta fuori dai due `if` perche' le carve-out che ne dipendono sono DUE - le copie verbatim
 # qui sotto e i blocchi normativi piu' sotto - e la seconda ha lo stesso fallimento aperto:
 # sul kit i blocchi di `templates/` sono l'originale, quindi senza carve-out il gate
 # declasserebbe i rilievi sul testo che il blocco in review sta cambiando.
@@ -1065,7 +1106,14 @@ _id_repo="$(_dir_comune "$top")"; _id_kit="$(_dir_comune "$KIT_DIR")"
 _in_review_e_il_kit=0
 [[ -n "$_id_repo" && "$_id_repo" == "$_id_kit" ]] && _in_review_e_il_kit=1
 
-if [[ $kit_hooks_nel_diff -gt 0 ]]; then
+if [[ ${#_cl_pref[@]} -eq 0 ]]; then
+  # Nessuna classe nota: il gate non sa quali file del diff siano copie del kit, quindi non lo sa nemmeno per i file che
+  # lo sono. Si dice a ogni giro, perche' e' una configurazione rotta e non una corretta: tacere sarebbe un «nessuna copia»
+  # mai cercato.
+  if [[ $_cl_rc -eq 127 ]]; then _cl_causa="python3 assente su questo host"; else _cl_causa="template-check --classi-verbatim e' uscito $_cl_rc"; fi
+  kit_verbatim_stato="le cartelle che il kit spedisce verbatim non si leggono ($_cl_causa)"
+  echo "-- classi verbatim del kit non lette: confronto NON fatto ($kit_verbatim_stato). Nessun file del diff è trattato come copia del kit, e i rilievi sui file restano [FAIL] --"
+elif [[ $kit_hooks_nel_diff -gt 0 ]]; then
   if [[ $_in_review_e_il_kit -eq 1 ]]; then
     # Sul kit `hooks/` non e' una copia: e' l'originale, ed e' proprio il codice che il
     # blocco in review sta cambiando. Senza questo ramo la self-review declasserebbe i
@@ -1074,15 +1122,18 @@ if [[ $kit_hooks_nel_diff -gt 0 ]]; then
     # review, quindi `HEAD` del clone del kit E' il branch e ogni file uscirebbe identico a
     # se stesso. (Non lo impone il guard HEAD-contro-branch qui sopra, che confronta solo
     # `TOOL_FILES`: un branch del kit che tocca soltanto `hooks/` non lo fa scattare.)
-    kit_verbatim_stato="il repo in review è il kit stesso, e lì hooks/ è l'originale"
+    kit_verbatim_stato="il repo in review è il kit stesso, e lì gli originali delle copie verbatim sono codice in review"
   elif ! git -C "$KIT_DIR" rev-parse --git-dir >/dev/null 2>&1; then
     # Distinto dal ramo dopo: «non e' un clone git» e «e' un clone che non porta hooks/» sono
     # due stati diversi, e collassarli in un messaggio solo manda a cercare la causa sbagliata.
     kit_verbatim_stato="il clone del kit non è un repo git"
-  elif [[ -z "$(git -C "$KIT_DIR" ls-tree -r --name-only HEAD -- hooks/ 2>/dev/null || true)" ]]; then
+  elif [[ $_cl_rc -eq 3 ]]; then
+    # le classi si', gli originali no: template-check non li ha potuti chiedere a git
+    kit_verbatim_stato="template-check non dice dove stanno gli originali nel kit (è uscito 3)"
+  elif [[ ${#_cl_tutte[@]} -eq 0 || -z "$(git -C "$KIT_DIR" ls-tree -r --name-only HEAD -- "${_cl_tutte[@]}" 2>/dev/null || true)" ]]; then
     # Un confronto che non si puo' fare non risponde «nessuna copia»: lo dichiara. E' la
     # stessa regola di `kit_confronto` qui sopra.
-    kit_verbatim_stato="il commit HEAD del clone del kit non porta nessun file in hooks/"
+    kit_verbatim_stato="il commit HEAD del clone del kit non porta nessun file in $_cl_mostra"
   else
     for _p in "${_hook_paths[@]}"; do
       # Il kit spedisce questo path? Domanda per-path all'albero di HEAD. Una risposta vuota
@@ -1090,8 +1141,20 @@ if [[ $kit_hooks_nel_diff -gt 0 ]]; then
       # un clone stanno anche i file che il `.gitignore` esclude - il `pre-push` che scrive
       # install-main-guard, il junk del sistema operativo - e nessuno di quelli e' una copia
       # che il kit spedisce (regola di `shipped_hooks()`, #14).
-      _kit_dice="$(albero_dice "$KIT_DIR" HEAD "$_p")"
-      [[ -n "$_kit_dice" ]] || continue
+      # L'originale sta in una delle cartelle del kit della sua classe: per `hooks/` una sola, la radice; per
+      # `.claude/hooks/` una per template, e i test tengono identiche le copie dello stesso file nei template. Una
+      # copia vale se e' identica a una di loro.
+      _i="$(_classe_di "$_p")"; _resto="${_p#"${_cl_pref[$_i]}"}"
+      _kit_dici=(); _kps=()
+      IFS=$'\t' read -r -a _kps <<<"${_cl_kit[$_i]}"
+      if [[ ${#_kps[@]} -gt 0 ]]; then
+        for _kp in "${_kps[@]}"; do
+          _kd="$(albero_dice "$KIT_DIR" HEAD "$_kp$_resto")"
+          [[ -n "$_kd" ]] && _kit_dici+=("$_kd")
+        done
+      fi
+      [[ ${#_kit_dici[@]} -gt 0 ]] || continue
+      _kit_dice="${_kit_dici[0]}"
       _ist_dice="$(albero_dice "$top" "$REF" "$_p")"
       # Qui invece un confronto che NON si e' potuto fare, e a questo livello va dichiarato
       # come al livello dell'elenco: il path viene dal diff, quindi l'albero del branch
@@ -1102,11 +1165,20 @@ if [[ $kit_hooks_nel_diff -gt 0 ]]; then
       if [[ -z "$_ist_dice" || ${#_ist_dice} -ne ${#_kit_dice} ]]; then
         kit_non_confrontati+=("$_p"); continue
       fi
-      # Modo E sha, con un confronto solo: `albero_dice` restituisce i due campi insieme.
-      [[ "$_ist_dice" == "$_kit_dice" ]] && kit_verbatim+=("$_p")
+      # Modo E sha, con un confronto solo: `albero_dice` restituisce i due campi insieme. Il modo conta dove la classe
+      # lo dichiara (`hooks/`, che git esegue); sotto `.claude/hooks/` no: Claude Code li invoca con `python3 <path>`,
+      # template-check confronta i soli byte, e un'istanza costruita da setup-instance li porta senza il bit.
+      for _kd in "${_kit_dici[@]}"; do
+        if [[ "${_cl_modo[$_i]}" == modo ]]; then
+          [[ "$_ist_dice" == "$_kd" ]] && { kit_verbatim+=("$_p"); break; }
+        else
+          [[ "${_ist_dice#* }" == "${_kd#* }" ]] && { kit_verbatim+=("$_p"); break; }
+        fi
+      done
     done
   fi
-  # Si stampa SOLO quando il diff porta qualcosa sotto `hooks/`: una riga su ogni giro di
+  # Si stampa SOLO quando il diff porta qualcosa nelle cartelle verbatim (il ramo senza classi, sopra, e' l'eccezione,
+  # perche' li' non si sa se le porti): una riga su ogni giro di
   # ogni repo sarebbe rumore permanente su una configurazione corretta, la classe di avviso
   # che si smette di leggere. Quando invece c'e' qualcosa da dire, i rami dicono cose diverse
   # e nessuno di loro tace.
@@ -1114,14 +1186,14 @@ if [[ $kit_hooks_nel_diff -gt 0 ]]; then
   # di un verbo, perche' il caso ordinario e' N=1 (un'istanza adotta un giro che tocca un
   # hook) e «1 file sono copie» arriva sgrammaticato proprio a chi legge piu' spesso.
   _coda=""
-  [[ $kit_hooks_cancellati -gt 0 ]] && _coda="; fuori dal conto $kit_hooks_cancellati cancellazioni sotto hooks/, che restano dell'istanza"
+  [[ $kit_hooks_cancellati -gt 0 ]] && _coda="; fuori dal conto $kit_hooks_cancellati cancellazioni sotto $_cl_mostra, che restano dell'istanza"
   if [[ ${#kit_verbatim[@]} -gt 0 ]]; then
-    echo "-- copie identiche a hooks/ del kit: ${#kit_verbatim[@]} su $kit_hooks_nel_diff file sotto hooks/ che il branch porta$_coda. I rilievi su questa classe sono [UPSTREAM] --"
+    echo "-- copie verbatim del kit: ${#kit_verbatim[@]} su $kit_hooks_nel_diff file sotto $_cl_mostra che il branch porta$_coda. I rilievi su questa classe sono [UPSTREAM] --"
     printf '   %s\n' "${kit_verbatim[@]}"
   elif [[ "$kit_verbatim_stato" == "ok" ]]; then
-    echo "-- nessuna copia identica a hooks/ del kit: $kit_hooks_nel_diff file sotto hooks/ che il branch porta$_coda. I rilievi su di essi restano [FAIL] --"
+    echo "-- nessuna copia verbatim del kit: $kit_hooks_nel_diff file sotto $_cl_mostra che il branch porta$_coda. I rilievi su di essi restano [FAIL] --"
   else
-    echo "-- $kit_hooks_nel_diff file sotto hooks/ nel diff, confronto col kit NON fatto ($kit_verbatim_stato). I rilievi su di essi restano [FAIL] --"
+    echo "-- $kit_hooks_nel_diff file sotto $_cl_mostra nel diff, confronto col kit NON fatto ($kit_verbatim_stato). I rilievi su di essi restano [FAIL] --"
   fi
   if [[ ${#kit_non_confrontati[@]} -gt 0 ]]; then
     echo "   NON confrontati (${#kit_non_confrontati[@]}), il kit li spedisce ma l'interrogazione non ha concluso: ${kit_non_confrontati[*]}. Restano [FAIL]."
@@ -1149,8 +1221,8 @@ fi
 #   2. il marcatore E' la dichiarazione. Un blocco `kit:normativo` non e' un'inferenza del
 #      gate: e' il file dell'istanza che dichiara «questo testo non e' mio», ed e' la stessa
 #      dichiarazione che `template-check` legge per pretenderlo verbatim;
-#   3. non serve il clone del kit, quindi questa meta' non eredita nessuno dei quattro stati
-#      in cui il confronto di `hooks/` «non si puo' fare», e non eredita nemmeno la mappatura
+#   3. non serve il clone del kit, quindi questa meta' non eredita nessuno degli stati
+#      in cui il confronto delle copie verbatim «non si puo' fare», e non eredita nemmeno la mappatura
 #      file-istanza -> file-template, che e' proprio la parte fragile di `template-check`.
 #
 # **Contro chi vale la promessa, perche' non e' piena contro tutti.** Piena contro il caso per
@@ -2371,7 +2443,7 @@ CLASS=$(printf 'Branch: %s\nTier AUTO:\n%s\nTier HUMAN:\n%s\nCloni annidati visi
 KITVERB=""
 [[ ${#kit_verbatim[@]} -gt 0 ]] && KITVERB=$(printf '  %s\n' "${kit_verbatim[@]}")
 if [[ -z "$KITVERB" ]]; then
-  if [[ $kit_hooks_nel_diff -gt 0 && "$kit_verbatim_stato" != "ok" ]]; then
+  if [[ ( $kit_hooks_nel_diff -gt 0 || ${#_cl_pref[@]} -eq 0 ) && "$kit_verbatim_stato" != "ok" ]]; then
     KITVERB="  (confronto NON fatto: $kit_verbatim_stato; trattali come codice di questo repo)"
   else
     KITVERB="  (nessuno)"
@@ -2416,7 +2488,7 @@ PF=$(mktemp "${TMPDIR:-/tmp}/review-gate-prompt-XXXXXX")
   printf -- '---\nNUMERALI nelle righe aggiunte (estratti dal gate, NON sono rilievi).\nCercati SOLO questi termini, lista chiusa: %s.\nFuori restano le cifre, «uno» e i composti tipo «ventidue»: una sezione vuota vuol dire\nche nessuno di QUESTI termini compare, non che non ci siano conteggi.\n%s\n' "$(printf '%s' "$NUM_PAROLE" | tr '|' ' ')" "$NUMERALI";
   printf -- '---\nCIFRE accanto ai quattro termini della riga di riepilogo di refs-audit (estratte e\nconfrontate dal gate, NON sono rilievi): errori, avvisi, dichiarati, voci inutili. Il\nvalore vero è la MISURA refs-audit qui sopra, appena eseguita su questo branch. Il confronto\nè per RIGA, non per la cifra accanto al termine: se la riga ha più di una cifra e una sola\ncombacia, il gate dice "combacia" comunque, quindi ANCHE una conferma è un candidato, non\nsolo un MISMATCH. Verifica che la riga citi DAVVERO questo refs-audit (non un altro\nstrumento, non un conteggio dichiarato come storico) prima di trattare un MISMATCH come\nrilievo. Fuori da questi quattro termini le cifre restano un buco: quelle le trovi solo tu.\n%s\n' "$CIFRE";
   printf -- '---\nMISURA frontmatter-audit sul branch (la produce il gate, non la inferisci tu): il frontmatter\ncontro le regole che il repo in review dichiara nel proprio `.frontmatter-rules`. Quelle\nregole non sono di questo kit e non stanno in questo prompt: sono del repo, e crescono con\nlui. La riga di esito in coda ha SEI valori, non due: 0 ZERO RILIEVI, 1 almeno un rilievo,\n2 non ha potuto concludere, 3 NON HO GUARDATO (il repo non dichiara nessuna regola), `-` lo\nstrumento non è stato eseguito affatto su questo host, e `!` lo strumento è stato eseguito ma\nnon è arrivato in fondo. Il 2, il 3, il `-` e il `!` non sono «nessun rilievo»: sono una misura che NON ESISTE, e leggerli come uno stato pulito è\nesattamente lo sbaglio che questa sezione esiste per non far fare. E lo 0 non vuol dire\n«pulito»: il codice dipende dai soli rilievi, mentre le REGOLE INUTILI e i FILE NON LETTI\nnon lo cambiano e stanno solo nella riga di riepilogo. Un 0 accanto a un conteggio non nullo\ndi quelle due non è lo stesso verdetto di un 0 accanto a zero: la riga di riepilogo porta\nquattro cifre e vanno lette tutte.\n%s\n' "$FMAUDIT";
-  printf -- '---\nFILE DEL KIT (classificati dal gate confrontando i byte, NON sono rilievi): i file\ndel diff che sono copie BYTE-IDENTICHE di quelle che il kit spedisce in hooks/. Lista\nCHIUSA: un file sotto hooks/ che non compare qui DIFFERISCE dalla copia del kit, quindi è\ncodice di questo repo e non ricade nella categoria. Cosa farne lo dice la sezione «Quello\nche il repo in review non possiede» di questo prompt.\n%s\n' "$KITVERB";
+  printf -- '---\nFILE DEL KIT (classificati dal gate confrontando i byte, NON sono rilievi): i file\ndel diff che sono copie BYTE-IDENTICHE di quelle che il kit spedisce verbatim in %s. Lista\nCHIUSA: un file di quelle cartelle che non compare qui DIFFERISCE dalla copia del kit, quindi è\ncodice di questo repo e non ricade nella categoria. Cosa farne lo dice la sezione «Quello\nche il repo in review non possiede» di questo prompt.\n%s\n' "${_cl_mostra:-(nessuna cartella nota)}" "$KITVERB";
   printf -- '---\nBLOCCHI DEL KIT (estratti dal gate leggendo i marcatori, NON sono rilievi): gli\nintervalli di righe `<file>:<prima>-<ultima>` che nell'"'"'albero del branch cadono fra un\n`kit:normativo` di apertura e la sua chiusura, marcatori compresi. Sono righe che il repo in\nreview porta e non possiede: le numera come le vedi aprendo il file. Lista CHIUSA per i file\nche il diff tocca: un intervallo che non compare qui non è stato riconosciuto. Cosa farne lo\ndice la sezione «Quello che il repo in review non possiede» di questo prompt.\n%s\n' "$KITNORM";
   if [[ -n "$DIFFFILE" ]]; then
     # Il path sta su una riga SUA, indentato. Non e' estetica: e' l'unico pezzo di questa
@@ -2871,7 +2943,7 @@ fi
 
 KIT_NOTA=""
 if [[ ${#kit_verbatim[@]} -gt 0 ]]; then
-  KIT_NOTA="   Copie identiche a hooks/ del kit in questo diff: ${#kit_verbatim[@]}.
+  KIT_NOTA="   Copie verbatim del kit in questo diff: ${#kit_verbatim[@]}.
    [UPSTREAM] ${kit_verbatim[*]}: l'azione è aprire una issue sul tracker del kit, non
    correggere qui e non rilanciare.
    Il verdetto qui sopra non li riguarda: non dichiara puliti i file di questa classe,

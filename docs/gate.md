@@ -34,10 +34,11 @@ la politica che l'istanza dichiara in `triage.json` (vedi «Quanto costa un diff
 numerali di una lista chiusa, confronta le cifre che citano uno dei quattro termini della riga
 di riepilogo di refs-audit col valore appena misurato, esegue `scripts/frontmatter-audit`
 contro le regole che il repo in review dichiara nel proprio `.frontmatter-rules`, e riconosce i
-file del diff che sono copie **byte-identiche** di quelle che il kit spedisce in `hooks/`. Il
+file del diff che sono copie **byte-identiche** di quelle che il kit spedisce verbatim, in `hooks/` e sotto
+`.claude/hooks/` di un template. Il
 secondo è la **review LLM**: riceve la restrizione effettiva di quel giro, la classificazione,
 la misura di refs-audit, l'elenco dei numerali, il confronto sulle cifre, la misura di
-frontmatter-audit, l'elenco delle copie degli hook del kit e il
+frontmatter-audit, l'elenco delle copie verbatim del kit e il
 diff — che sopra una soglia arriva come path di un file più un manifesto, vedi «Il diff oltre
 la soglia si consegna» — e risponde con un verdetto. Quale CLI
 e quale modello lo producano si dichiarano e si stampano, e la restrizione dipende da quelli:
@@ -143,8 +144,8 @@ commit. Serve perché gli strumenti girano dal clone del kit, che è anche il re
 **si sviluppa**: ha branch e sessioni che lo modificano mentre gira.
 
 Quando il repo in review **non** è il kit, il gate rifiuta di concludere (uscita 2) in tre
-casi: i file che esegue — `scripts/review-gate`, `scripts/refs-audit`,
-`scripts/frontmatter-audit`, `prompts/review-gate.md` — hanno modifiche non committate; oppure differiscono da `main`;
+casi: i file che esegue o legge per decidere — `scripts/review-gate`, `scripts/refs-audit`,
+`scripts/frontmatter-audit`, `scripts/template-check` (da cui legge le classi verbatim), `prompts/review-gate.md` — hanno modifiche non committate; oppure differiscono da `main`;
 oppure `main` non si risolve nel clone del kit, e allora il confronto non è stato fatto e il
 gate lo dichiara invece di uscirne pulito. Fail closed verso il non-verdetto: uno strumento
 che rifiuta si nota, un verdetto da codice in volo no.
@@ -543,30 +544,51 @@ spedisce byte per byte, e gli **intervalli di righe** dentro un blocco `kit:norm
 cambiare è come il gate le riconosce — un confronto di byte con l'albero del kit la prima, i
 marcatori del file la seconda — e un diff può portarne una senza l'altra.
 
-### I file: le copie byte-identiche di `hooks/`
+### I file: le copie verbatim del kit
 
 Il passo 5 di `templates/org-annex/README.md` fa copiare `hooks/` dentro i repo di un'istanza
 e **committarli**, quindi a ogni giro del kit quei file entrano nel diff di una PR, identici
-all'originale perché è così che il kit li vuole. Un `[FAIL]` lì non è azionabile da chi lo
+all'originale perché è così che il kit li vuole. La stessa condizione vale per la seconda classe
+che il kit spedisce verbatim, gli hook di Claude Code sotto `.claude/hooks/` di un template
+(`read-before-write.py`), che `template-check` confronta byte per byte come `hooks/`. Un `[FAIL]` lì non è azionabile da chi lo
 riceve: la correzione produrrebbe `DIVERGE` al giro dopo, e «i controlli si copiano identici»
 è ciò che il kit prescrive. Prima della `#270` non c'era un ramo per quel caso, e le due
 uscite disponibili erano entrambe cattive — tenere la PR aperta finché il kit non corregge,
 o mergiare dichiarando un `FAIL` che nessuno poteva risolvere.
 
-Lo stadio A classifica quei file chiedendo a git **contenuto e modo** dalle due parti — l'albero
+Lo stadio A classifica quei file chiedendo a git il **contenuto**, e sotto `hooks/` anche il **modo**, dalle due parti — l'albero
 del branch in review da un lato, il commit `HEAD` del clone del kit dall'altro — e il reviewer
 scrive `[UPSTREAM]` invece di `[FAIL]` per i rilievi che li riguardano. Un `[UPSTREAM]` **non
 entra nel verdetto** e prescrive l'unica azione possibile: aprire una issue sul tracker del kit,
 non correggere sul branch e non rilanciare.
 
-**La regola in una riga**: sotto `hooks/` e identico alla copia che il kit ha committato → a
+**Quali cartelle sono verbatim non lo decide il gate**: lo chiede a `template-check
+--classi-verbatim`, che stampa le stesse due classi che le sue sezioni 6 e 7 confrontano byte per
+byte, con le cartelle del kit dove sta l'originale — la radice per `hooks/`, la cartella di ogni
+template per `.claude/hooks/`. Una regola sola per chi confronta e per chi giudica: con un elenco
+suo il gate aveva lasciato fuori `.claude/hooks/` dal giorno in cui il kit ha cominciato a
+spedirla, e un'istanza aggiornata usciva `FAIL` su un file che non poteva correggere (`#588`,
+`#969`). Per `.claude/hooks/` gli originali sono uno per template, e una copia vale se è identica
+a uno di loro; nel kit un test tiene identiche le copie dello stesso path nei template che lo
+spediscono. **Il limite, e va saputo**: il gate non sa di quale template sia l'istanza, quindi un
+file che un altro template spedisce, portato identico in un'istanza il cui template non lo spedisce,
+esce `[UPSTREAM]` anche se lì `template-check` non lo confronta e l'istanza potrebbe cambiarlo. Succede
+per esempio a un tier personale che porta `read-before-write.py` come gli dice il suo README: il
+template del tier non lo spedisce, quindi una correzione locale lì non uscirebbe `DIVERGE`, mentre il
+gate la tratta come una copia del kit.
+
+**La regola in una riga**: in una cartella verbatim e identico alla copia che il kit ha committato → a
 monte; **diverso** → è codice che il repo ha toccato (o una copia rimasta indietro), l'azione è
 sua e resta `[FAIL]`. Il verso in cui la regola sbaglia deve essere quello sicuro, e reggerlo ha
 chiesto tre scelte, ognuna nata da un caso in cui la prima stesura sbagliava nel verso cattivo:
 
-- **il modo conta quanto il contenuto.** Un branch che fa `chmod -x hooks/pre-commit` lascia il
+- **sotto `hooks/` il modo conta quanto il contenuto.** Un branch che fa `chmod -x hooks/pre-commit` lascia il
   blob identico e **spegne tutti i controlli del kit**, perché git salta in silenzio un hook non
-  eseguibile. Un confronto sui soli byte lo dichiarava «non codice di questo repo»;
+  eseguibile. Un confronto sui soli byte lo dichiarava «non codice di questo repo». Sotto
+  `.claude/hooks/` invece il modo non fa parte della copia, e il gate confronta i soli byte:
+  `settings.json` registra quegli script come `python3 <path>`, la sezione 7 di `template-check`
+  non guarda il bit, e `setup-instance` li scrive senza. Quale delle due regole valga per una
+  classe lo dichiara `template-check`, nella stessa riga che la definisce;
 - **si chiede all'albero, mai al disco.** Sul disco un symlink viene *dereferenziato*: due
   symlink identici uscivano «diversi», e un file regolare col contenuto dereferenziato usciva
   «identico» a un symlink del kit. E il metro sarebbe stato il *working tree* del clone del kit,
@@ -594,11 +616,14 @@ la ignora riemette `[FAIL]`, e l'unica differenza è che il verdetto porta comun
 file che non erano suoi.
 
 **Quando il confronto non si può fare, il gate lo dichiara** invece di rispondere «nessuna
-copia», e i casi sono quattro: il clone del kit non è un repo git; il suo `HEAD` non porta nulla
-in `hooks/`; il repo in review **è il kit stesso**, dove `hooks/` è l'originale; e — per singolo
-file — un path che il kit spedisce ma su cui l'interrogazione non ha concluso, per esempio
-perché i due repo usano algoritmi di hash diversi. I primi due si distinguono invece di
-collassare in un messaggio solo, perché mandano a cercare cause diverse.
+copia», e i casi sono sei: le classi non si leggono (python3 assente, o `template-check` che
+non risponde), e allora lo dice a ogni giro, perché non sa quali file del diff siano copie; il
+clone del kit non è un repo git; `template-check` conosce le classi ma non gli originali (esce
+3); il suo `HEAD` non porta nulla nelle cartelle verbatim; il repo in review **è il kit
+stesso**, dove gli originali delle copie verbatim sono il codice in review; e — per singolo file — un path che il kit
+spedisce ma su cui l'interrogazione non ha concluso, per esempio perché i due repo usano
+algoritmi di hash diversi. Si distinguono invece di collassare in un messaggio solo, perché
+mandano a cercare cause diverse.
 
 La carve-out sul kit non è teorica: lì il gate si lancia dal branch in review, quindi `HEAD` del
 clone del kit **è** il branch e ogni file uscirebbe identico a se stesso, declassando i rilievi
@@ -634,8 +659,8 @@ la scelta di disegno che la `#445` lasciava aperta. Tre ragioni, in ordine di pe
 - **il marcatore è la dichiarazione**: non è un'inferenza del gate, è il file dell'istanza che
   dice «questo testo non è mio», ed è la stessa dichiarazione che `template-check` legge per
   pretenderlo verbatim;
-- **non serve il clone del kit**, quindi questa metà non eredita nessuno dei quattro stati in
-  cui il confronto di `hooks/` «non si può fare», né la mappatura file-istanza → file-template.
+- **non serve il clone del kit**, quindi questa metà non eredita nessuno degli stati in cui il
+  confronto delle copie verbatim «non si può fare», né la mappatura file-istanza → file-template.
 
 **Contro chi vale la promessa**, perché non è piena contro tutti. Piena contro il caso per cui
 esiste: l'istanza porta il testo del kit e non può correggerlo. Solo **rilevabile** contro

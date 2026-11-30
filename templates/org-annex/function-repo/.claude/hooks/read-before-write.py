@@ -12,9 +12,14 @@ repo e distinti dal primo argomento:
            con lo strumento Read, perché quella lettura non produce l'evento di sopra (misurato:
            il caricamento annidato scatta leggendo un ALTRO file della cartella, non il
            `CLAUDE.md` stesso), mentre è la forma più diretta in cui le regole entrano in
-           contesto; una lettura parziale non vale: con `offset` o `limit`, o senza limite su un
-           file più lungo delle righe che lo strumento Read consegna per default, perché il
-           contenuto arrivato era troncato;
+           contesto; vale solo se il testo che lo strumento ha consegnato, cioè il contenuto
+           della sua risposta, è il file intero così com'è sul disco: una porzione (una lettura
+           con `offset` o `limit` che non consegna tutto il file), un file troncato dallo strumento (oltre il tetto dei token, o in una forma
+           che questo controllo non conosce) o una risposta senza contenuto non valgono, e il
+           confronto vale per un file in UTF-8: uno in un'altra codifica non si registra con una
+           lettura. Un file che lo strumento non consegna intero non si registra quindi con una lettura, e dopo
+           una Read del `CLAUDE.md` nemmeno leggere un altro file della cartella fa scattare il
+           caricamento annidato (misurato sulla CLI 2.1.332): resta una sessione aperta lì;
   check    su `PreToolUse` per `Write|Edit|NotebookEdit`: nega la scrittura dentro un repo
            annidato finché il suo `CLAUDE.md` non risulta registrato per lo stesso agente;
   forget   su `SessionEnd`: toglie il registro della sessione.
@@ -32,9 +37,14 @@ file di istruzioni proprio (`CLAUDE.md`, `.claude/CLAUDE.md` o `CLAUDE.local.md`
 radice di un repo git (ha `.git`). Le due
 condizioni insieme, perché una copia di un repo depositata fra gli originali porta il suo
 `CLAUDE.md` senza essere le regole di nessuno. Non chiedono niente: la radice della sessione e le
-cartelle sopra di lei (entrano all'avvio), un worktree del repo sotto `.claude/worktrees/` (porta
-le stesse regole della radice), e la cartella `~/.claude` dell'utente (le sue istruzioni entrano
-all'avvio in ogni sessione e in ogni subagent).
+cartelle sopra di lei (entrano all'avvio), un worktree del repo sotto `.claude/worktrees/` (si
+presume porti le regole della radice), e la cartella `~/.claude` dell'utente (le sue istruzioni entrano
+all'avvio in ogni sessione e in ogni subagent). Un worktree esente è una cartella direttamente
+sotto `.claude/worktrees/`, dove Claude Code li apre, il cui `.git` è un file che rimanda a
+`.git/worktrees/` della radice, la forma che git gli dà: un submodule o un clone lì sotto non lo
+è, e nemmeno un repo annidato DENTRO un worktree o un worktree altrove, e chiedono la lettura
+come ovunque. Che il worktree sia ancora registrato non si verifica. Se la radice non ha una
+cartella `.git` (è a sua volta un worktree o un submodule), nessun worktree è esente.
 
 Il registro è per agente, non per sessione, perché è così che si comporta il caricamento,
 misurato: un subagent non eredita il `CLAUDE.md` annidato che il main ha caricato, e il main non
@@ -42,7 +52,9 @@ eredita quello caricato da un subagent. Ciascuno lo carica alla propria prima le
 cartella, e l'evento porta l'`agent_id` di chi l'ha caricato. Dentro un subagent la lettura la fa
 il subagent stesso: il messaggio di rifiuto glielo dice.
 
-Che cosa questo hook NON vede, e va saputo: una scrittura fatta da Bash (`sed -i`, un heredoc,
+Che cosa questo hook NON vede, e va saputo: le istruzioni di un worktree della radice, che è esente
+perché si presume porti le regole della radice, mentre su un altro branch il suo `CLAUDE.md` può
+essere diverso; una scrittura fatta da Bash (`sed -i`, un heredoc,
 una redirezione) non passa da `Write|Edit`, quindi non passa da qui; un `AGENTS.md` letto
 attraverso l'impostazione delle istruzioni di progetto non produce l'evento, mentre un
 `CLAUDE.md` che è un symlink a un `AGENTS.md` sì, come un `CLAUDE.md` qualunque, quindi una
@@ -71,7 +83,6 @@ import sys
 from urllib.parse import quote
 
 APP = "read-before-write"
-READ_DEFAULT_LINES = 2000  # quante righe lo strumento Read consegna quando non gli si passa un limite
 INSTRUCTION_FILES = ("CLAUDE.md", os.path.join(".claude", "CLAUDE.md"), "CLAUDE.local.md")
 INSTRUCTION_NAMES = ("CLAUDE.md", "CLAUDE.local.md")
 
@@ -152,16 +163,36 @@ def read(payload):
     fp = tool_input.get("file_path")
     if not fp or os.path.basename(str(fp)) not in INSTRUCTION_NAMES:
         return
-    if tool_input.get("offset") or tool_input.get("limit"):
-        return  # una porzione del file non è il file: le regole non sono entrate tutte
+    if consegnato_intero(payload, absolute(fp, payload)):
+        record(dict(payload, file_path=fp))
+
+
+def consegnato_intero(payload, path):
+    """Il contenuto della risposta di Read è il file intero, lo stesso testo che sta sul disco. Fa fede la risposta e
+    non i parametri della chiamata, perché a troncare è lo strumento, con regole sue: misurato sulla CLI 2.1.332, un
+    file di 2500 righe e una riga di 9586 caratteri arrivano interi, mentre un file oltre il tetto dei token arriva con
+    meno righe del totale. Una risposta senza contenuto, un file che non si legge o un testo diverso, anche solo in
+    una riga, non valgono: un controllo che non sa che cosa è arrivato non lo dà per arrivato. Il confronto è fra i
+    due testi nella stessa forma: senza il BOM in testa, che lo strumento toglie, e con i CRLF ridotti a `\n` da
+    tutte e due le parti, perché un CRLF lo strumento può consegnarlo in una forma che qui non si dà per scontata;
+    un `\r` isolato lo consegna com'è (misurato), quindi il disco si legge senza tradurre i fine riga."""
+    risposta = payload.get("tool_response")
+    consegnato = risposta.get("file") if isinstance(risposta, dict) else None
+    testo = consegnato.get("content") if isinstance(consegnato, dict) else None
+    if not isinstance(testo, str):
+        return False
     try:
-        with open(absolute(fp, payload), "rb") as fh:
-            troppo_lungo = sum(1 for _ in fh) > READ_DEFAULT_LINES
-    except OSError:
-        return  # un file che non si legge non è entrato in contesto
-    if troppo_lungo:
-        return  # senza limite lo strumento tronca: il contenuto consegnato non era il file intero
-    record(dict(payload, file_path=fp))
+        with open(path, encoding="utf-8", newline="") as fh:   # i byte come sono: la forma la decide `stessa_forma`
+            sul_disco = fh.read()
+    except (OSError, UnicodeDecodeError):
+        return False
+    return stessa_forma(testo) == stessa_forma(sul_disco)
+
+
+def stessa_forma(testo):
+    if testo.startswith("\ufeff"):
+        testo = testo[1:]
+    return testo.replace("\r\n", "\n")
 
 
 def loaded_entries(session_id):
@@ -219,10 +250,29 @@ def inside(ancestor, descendant):
 def exempt(home, root):
     if inside(home, root):
         return True  # la radice e le cartelle sopra di lei entrano in contesto all'avvio
-    if inside(os.path.join(root, ".claude", "worktrees"), home):
-        return True  # un worktree del repo porta le stesse regole della radice
+    if worktree_della_radice(home, root):
+        return True  # si presume che un worktree porti le regole della radice; un repo annidato dentro di lui no
     user_dir = os.path.realpath(os.path.join(os.path.expanduser("~"), ".claude"))
     return inside(user_dir, home)
+
+
+def worktree_della_radice(home, root):
+    """`home` è un worktree di `root` dove Claude Code li apre: direttamente sotto `<root>/.claude/worktrees/`, col
+    `.git` che è un file `gitdir:` e rimanda a `<root>/.git/worktrees/`. Un submodule ha la stessa forma e rimanda a
+    `.git/modules/`, un clone ha una cartella `.git`, e un worktree altrove resta fuori. Un `gitdir` relativo si
+    risolve dalla cartella del worktree."""
+    if os.path.dirname(home) != os.path.join(root, ".claude", "worktrees"):
+        return False
+    try:
+        with open(os.path.join(home, ".git"), encoding="utf-8") as fh:
+            riga = fh.readline().strip()
+    except (OSError, UnicodeDecodeError):
+        return False  # una cartella `.git`, un link a una cartella, un file che non si legge: non è la forma del worktree
+    chiave, _, valore = riga.partition("gitdir:")
+    if chiave:
+        return False  # la forma che git legge comincia con `gitdir:`
+    gitdir = os.path.realpath(os.path.join(home, valore.strip()))
+    return os.path.dirname(gitdir) == os.path.realpath(os.path.join(root, ".git", "worktrees"))
 
 
 def deny(reason):
@@ -275,7 +325,11 @@ def check(payload):
     deny("read-before-write: scrittura in %s negata. Quel percorso sta nel repo %s, che porta un "
          "file di istruzioni proprio, e in questa sessione quel file non è entrato in contesto%s: "
          "le regole con cui scriveresti lì non sono quelle che hai. Prima leggi con lo strumento "
-         "Read, per intero, il file %s (lo strumento Read, non cat), poi riprova la scrittura.%s "
+         "Read, per intero, il file %s (lo strumento Read, non cat), poi riprova la scrittura. Se Read "
+         "non lo consegna intero (oltre il tetto dei token arriva troncato), o il file non è in UTF-8, una "
+         "lettura non lo registra, e "
+         "nemmeno leggere un altro file della cartella dopo averlo letto: lavora da una sessione aperta in quella "
+         "cartella.%s "
          "Una scrittura fatta da Bash non passa da questo hook: non è una via d'uscita, è una "
          "scrittura senza regole."
          % (target, rel, " per questo subagent" if agent else "", quale, via))

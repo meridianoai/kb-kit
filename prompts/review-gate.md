@@ -373,10 +373,12 @@ Due popolazioni, disgiunte: **file interi** che il kit spedisce byte per byte, e
 di righe** dentro un blocco normativo. La classe e l'azione sono le stesse; a cambiare e' come
 il gate le riconosce, e un diff puo' portarne una senza l'altra.
 
-### I file: le copie byte-identiche di `hooks/`
+### I file: le copie verbatim del kit
 
 Il gate ti passa, prima del diff, la sezione **FILE DEL KIT**: i file del diff il cui
-contenuto e il cui modo sono **identici** a quelli che il kit ha committato in `hooks/`. Non
+contenuto e' **identico** a quello che il kit ha committato nelle cartelle che spedisce verbatim,
+cioe' `hooks/` e gli hook di Claude Code sotto `.claude/hooks/`, e sotto `hooks/` anche il modo;
+quali siano le cartelle la sezione lo dice nella sua intestazione. Non
 e' un giudizio, e' un confronto fatto dal gate interrogando i due alberi, ed e' una **lista
 chiusa**: quando il confronto non si puo' fare - per l'intero elenco o per un singolo file -
 la sezione lo dice invece di rispondere «nessuno», e in quel caso quei file si trattano come
@@ -396,11 +398,13 @@ niente. Quindi, **solo per i file di quella lista**:
   agire, non per smettere di guardare: due difetti veri del kit sono stati trovati
   esattamente cosi', da un'istanza che stava adottando un giro.
 
-Fuori da quella lista non cambia niente. Un file sotto `hooks/` che **differisce** dalla
+Fuori da quella lista non cambia niente. Un file di quelle cartelle che **differisce** dalla
 copia del kit e' codice che questo repo ha toccato, o una copia rimasta indietro: in tutti e
-due i casi l'azione e' sua, e il rilievo resta `[FAIL]`. «Differisce» include il **modo**: un
-hook con lo stesso contenuto e il bit di esecuzione tolto e' una modifica di questo repo, e
-per un hook e' quella che conta, perche' git salta in silenzio un hook non eseguibile.
+due i casi l'azione e' sua, e il rilievo resta `[FAIL]`. «Differisce» include il **modo** sotto
+`hooks/`: un hook con lo stesso contenuto e il bit di esecuzione tolto e' una modifica di questo
+repo, e per un hook e' quella che conta, perche' git salta in silenzio un hook non eseguibile.
+Sotto `.claude/hooks/` il modo non conta, e il gate non lo confronta: Claude Code li invoca con
+`python3 <path>`.
 
 ### Gli intervalli: le righe dentro un blocco `kit:normativo`
 
@@ -412,8 +416,8 @@ Quel testo il repo in review lo **porta** e non lo possiede: e' testo del kit, e
 e' la dichiarazione con cui quel file lo dice. Correggerlo qui non lo corregge per nessun'altra
 istanza, e dove quel file e' confrontato col template gli fa anche uscire `MANCA BLOCCO`, perche'
 il confronto pretende il blocco verbatim. Quindi, **per i rilievi che cadono dentro uno di quegli
-intervalli**, vale parola per parola la regola della sezione «I file: le copie byte-identiche di
-`hooks/`»: si scrivono `[UPSTREAM]`, non entrano nel verdetto, l'azione e' aprire una issue sul
+intervalli**, vale parola per parola la regola della sezione «I file: le copie verbatim del
+kit»: si scrivono `[UPSTREAM]`, non entrano nel verdetto, l'azione e' aprire una issue sul
 tracker del kit, e **continua a cercarli**.
 
 **Un limite di questa sezione, e va saputo prima di fidarsene.** Gli intervalli vengono dai

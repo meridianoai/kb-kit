@@ -27,16 +27,18 @@ il rilievo successivo; quelle che *tolgono* no, e la differenza si vede in antic
 guardando se il rimedio accorcia o allunga.
 
 **Un `[UPSTREAM]` non è un rilievo su codice tuo, ed è l'unico che non chiede niente al
-branch.** Il kit spedisce `hooks/` byte per byte, quindi ogni volta che ne adotti un giro quei
-file entrano nel diff della tua PR con il contenuto che ha il kit: un difetto che il reviewer ci
+branch.** Il kit spedisce `hooks/` e gli hook di Claude Code sotto `.claude/hooks/` byte per
+byte, quindi ogni volta che ne adotti un giro quei file entrano nel diff della tua PR con il
+contenuto che ha il kit: un difetto che il reviewer ci
 trova è un difetto del kit, e per i file che il kit confronta byte per byte correggerlo qui ti
 farebbe per giunta uscire una divergenza dal template. Il gate li riconosce chiedendo a git
-contenuto e modo dalle due parti, e i rilievi che li riguardano non entrano nel verdetto.
+il contenuto dalle due parti, e sotto `hooks/` anche il modo, e i rilievi che li riguardano non entrano nel verdetto.
 L'azione è **aprire una issue sul tracker del kit**, non correggere e non rilanciare.
 
-**Un hook che hai toccato tu non è in quella classe, e «toccato» include il modo**: stesso
-contenuto con il bit di esecuzione tolto è una modifica tua, ed è quella che pesa, perché git
-salta in silenzio un hook non eseguibile.
+**Un hook che hai toccato tu non è in quella classe, e sotto `hooks/` «toccato» include il
+modo**: stesso contenuto con il bit di esecuzione tolto è una modifica tua, ed è quella che pesa,
+perché git salta in silenzio un hook non eseguibile. Sotto `.claude/hooks/` il modo non conta:
+Claude Code invoca quegli script con `python3`.
 
 **La stessa classe copre anche le righe dentro un blocco normativo**, che sono la seconda metà
 e non un caso raro: i marcatori delimitano testo che il kit ti spedisce e che tu porti

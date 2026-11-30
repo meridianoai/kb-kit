@@ -10,6 +10,14 @@ che prometteva una normalizzazione dei fine riga che nessuno faceva).
 
 Senza `--template` prova a dedurlo dal contenuto del repo e da quello della cartella che lo contiene.
 
+  template-check --classi-verbatim
+
+stampa le due classi di file che il kit spedisce verbatim, cioè che le sezioni 6 e 7 confrontano byte per byte: una riga
+per classe, il prefisso del path nell'istanza, `modo` o `byte` (se il bit di esecuzione fa parte della copia), e poi,
+separate da tabulazioni, le cartelle del kit dove sta l'originale.
+La legge `scripts/review-gate` per marcare [UPSTREAM] un rilievo su una copia identica, così la regola è una sola. Esce
+3, con le righe senza cartelle del kit, se il kit non è un clone git: lì gli originali non si chiedono a git.
+
   template-check --albero-ricevuto <dest> <repo-istanza>
 
 costruisce in `<dest>` (che non deve esistere) l'albero che un clone dell'istanza riceve al prossimo commit, e stampa
@@ -1534,6 +1542,39 @@ def kit_e_un_clone():
     return top.returncode == 0 and os.path.realpath(os.fsdecode(top.stdout.strip())) == os.path.realpath(kit_root())
 
 
+# Le due classi che il kit spedisce verbatim: si copiano identiche, nessun segnaposto, e la sezione 6 e la sezione 7 le
+# confrontano byte per byte. Il prefisso e' il path nell'istanza; l'originale sta allo stesso path nella radice del kit per
+# la prima, e nella cartella di ogni template per la seconda. `scripts/review-gate` le legge da qui (`--classi-verbatim`)
+# per riconoscere le copie su cui un rilievo e' [UPSTREAM] (#588): chi confronta e chi giudica leggono la stessa regola.
+VERBATIM_DEL_KIT = "hooks/"
+VERBATIM_DEI_TEMPLATE = ".claude/hooks/"
+# Dove il bit di esecuzione fa parte della copia: in `hooks/` git esegue i file e salta in silenzio uno slot non
+# eseguibile, che la sezione 6 segnala. Sotto `.claude/hooks/` no: `settings.json` li registra come `python3 <path>`, la
+# sezione 7 confronta i soli byte, e `setup-instance` li scrive senza il bit (rilettura del blocco della #588).
+VERBATIM_COL_MODO = (VERBATIM_DEL_KIT,)
+
+
+def classi_verbatim():
+    """Le righe di `--classi-verbatim`: (prefisso nell'istanza, [cartelle del kit dove sta l'originale]). Le cartelle dei
+    template sono quelle che spediscono qualcosa sotto `.claude/hooks/` nel commit `HEAD` del kit, cioe' lo stesso
+    albero con cui il gate confronta le copie (gate, giro 1: dall'indice, un hook tolto senza commit faceva sparire la
+    sua cartella mentre `HEAD` lo porta ancora), e un template e' uno di quelli che `--template` risolve: un nome di
+    `TEMPLATE_DI_PRIMO_LIVELLO` o `org-annex/<nome>`. None al posto delle cartelle se il kit non e' un clone o git non
+    risponde."""
+    if not kit_e_un_clone():
+        return [(VERBATIM_DEL_KIT, None), (VERBATIM_DEI_TEMPLATE, None)]
+    ls = git("-C", kit_root(), "ls-tree", "-r", "-z", "--name-only", "HEAD", "--", "templates/")
+    if ls.returncode != 0:
+        return [(VERBATIM_DEL_KIT, None), (VERBATIM_DEI_TEMPLATE, None)]
+    radici = set()
+    for x in ls.stdout.split(b"\0"):
+        rel = os.fsdecode(x)[len("templates/"):]
+        nome, sep, _ = rel.partition("/" + VERBATIM_DEI_TEMPLATE)
+        if sep and (nome in TEMPLATE_DI_PRIMO_LIVELLO or (nome.startswith("org-annex/") and nome.count("/") == 1)):
+            radici.add("templates/%s/%s" % (nome, VERBATIM_DEI_TEMPLATE))
+    return [(VERBATIM_DEL_KIT, [VERBATIM_DEL_KIT]), (VERBATIM_DEI_TEMPLATE, sorted(radici))]
+
+
 def shipped_hooks():
     """I file che il kit spedisce in `hooks/`, chiesti a git e non alla directory.
 
@@ -1557,9 +1598,9 @@ def shipped_hooks():
     # il caso identico rimasto NELLO STESSO file della sezione 4, che sembrava gia' coperto
     # dalla correzione appena fatta.
     if kit_e_un_clone():
-        out = git("-C", kit_root(), "ls-files", "-z", "hooks/")
-        return sorted(os.fsdecode(p)[len("hooks/"):] for p in out.stdout.split(b"\0")
-                      if p.startswith(b"hooks/"))
+        out = git("-C", kit_root(), "ls-files", "-z", VERBATIM_DEL_KIT)
+        return sorted(os.fsdecode(p)[len(VERBATIM_DEL_KIT):] for p in out.stdout.split(b"\0")
+                      if p.startswith(os.fsencode(VERBATIM_DEL_KIT)))
     try:
         with apri(os.path.join(kit_root(), ".kb-kit-source"), encoding="utf-8") as fh:
             # la forma esatta che scrive il generatore: togliere gli spazi cambierebbe il nome
@@ -10115,7 +10156,7 @@ def controlla(repo, tpl, tpl_name, passo):
         #    Un path dell'istanza presente ma che non e' un file regolare leggibile (una directory,
         #    un file senza permessi) non e' una copia: Claude Code non lo eseguirebbe, quindi e' un
         #    DIVERGE e non un salto silenzioso. Dal lato del kit lo stesso caso e' una Nota (#642).
-        hook_cc = sorted(r for r in shipped(tpl) if r.startswith(".claude/hooks/")
+        hook_cc = sorted(r for r in shipped(tpl) if r.startswith(VERBATIM_DEI_TEMPLATE)
                          and (versionati_tpl is None or r in versionati_tpl))
         inst_hook_cc = os.path.join(repo, ".claude", "hooks")
         inst_claude = os.path.join(repo, ".claude")
@@ -10530,6 +10571,14 @@ def main():
             print(__doc__, file=sys.stderr)
             sys.exit(2)
         albero_per_i_banchi(args[1], args[2])
+    if args[:1] == ["--classi-verbatim"]:
+        if len(args) != 1:
+            print(__doc__, file=sys.stderr)
+            sys.exit(2)
+        classi = classi_verbatim()
+        for prefisso, cartelle in classi:
+            print("\t".join([prefisso, "modo" if prefisso in VERBATIM_COL_MODO else "byte"] + (cartelle or [])))
+        sys.exit(3 if any(c is None for _, c in classi) else 0)
     tpl_name = None
     if "--template" in args:
         i = args.index("--template")
