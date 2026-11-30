@@ -619,8 +619,14 @@ opposte non è un esito.
 **Verifica**, e sono tre combinazioni:
 
 - **pattern `no`**: quel repo non dichiara file cifrati. Non c'è niente da fare, ed è normale;
-- **pattern `si`, chiave `si`**: questo clone è sbloccato. Conferma aprendo uno dei file elencati
-  e leggendolo: se lo leggi, l'accesso è completo;
+- **pattern `si`, chiave `si`**: questo clone è sbloccato. Conferma con `ls .git/git-crypt/keys`
+  dalla radice del repo: elenca le chiavi sbloccate in questo clone, `default` e il nome di ogni
+  named key, e ci devono essere tutte quelle che `access-matrix.md` dà al tuo ruolo per quel repo.
+  Vale anche per una chiave che non cifra ancora nessun file, e anche quando l'elenco qui sopra è
+  vuoto. Se su un clone che sblocchi adesso `git-crypt unlock` esce con `encrypted file has been
+  tampered with!` e `git status` mostra un file come cancellato (` D`), il blob di quel file non si
+  decifra con la chiave che il `.gitattributes` gli assegna, di solito perché è ancora cifrato con
+  quella di prima: non committare quella cancellazione, e dillo a chi ti ha onboardato;
 - **pattern `si`, chiave `no`**, e sono due stati diversi. Se quel repo **cifra già** (ha
   `.git-crypt/` versionato, oppure un file qualunque il cui blob in HEAD porta i
   dieci byte esatti dell'intestazione `\0GITCRYPT\0`: `git cat-file blob HEAD:<file> | head -c
@@ -851,7 +857,7 @@ niente, sopra l'umbrella non c'è niente da escludere.
 ---
 Questo documento è la copia, dentro questo repo, del template
 `org-annex/umbrella/clone-update.md` del kit di architettura dell'org, che è documentazione
-interna e non viaggia con questi repo. Versione **2026-11-26.1**: la data è quella della revisione
+interna e non viaggia con questi repo. Versione **2026-11-30**: la data è quella della revisione
 del template, il suffisso distingue più revisioni nello stesso giorno.
 
 Serve a chi mantiene la copia per sapere da dove viene; a te che leggi non chiede niente.

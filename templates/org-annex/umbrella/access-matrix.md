@@ -76,7 +76,9 @@ la storia la conserva sotto la chiave di prima, quindi vale anche se lo spostame
 concessione della chiave. È lo scatto da un'organizzazione snella a una più strutturata, e lo
 segna il primo key holder senza titolo, a qualunque taglia. Quando una persona esce si ruota ciò che
 la colonna «All'uscita si ruota» elenca per le chiavi che aveva, e se teneva un login di «Owner e
-break-glass» quei login si cambiano, insieme al suo accesso al password manager. Ogni key holder può dare la chiave
+break-glass» quei login si cambiano, insieme al suo accesso al password manager; una credenziale delegata
+di cui era il delegante (la tabella dei servizi lo nomina) si riautorizza da un'altra persona, e dove la
+piattaforma non documenta che cosa succede al token si pianifica come se smettesse di funzionare. Ogni key holder può dare la chiave
 ad altri, e nessuno strumento confronta queste tabelle con le chiavi registrate nei repo: valgono
 quanto sono tenute aggiornate.
 <!-- /kit:normativo -->

@@ -14,6 +14,54 @@ come si verifica di essere arrivati.
 **Questo file parte dal primo rilascio di questo repository**, e non è una perdita: quello che è
 successo prima è già dentro i file che hai in mano. Le versioni sono quelle di `.kb-kit-source`,
 non le date di lavorazione del kit.
+## 2026-11-30 (duecentodecimo giro: i rilievi della review sul blocco delle credenziali)
+### Chi esce e aveva delegato una credenziale, una named key che non prende il file già versionato, e la verifica di una chiave che non cifra ancora niente
+
+**ISTANZE.** Riguarda ogni organizzazione: l'umbrella (`access-matrix.md`, `onboarding.md`,
+`clone-update.md`), la skill operativa di ogni function repo, e ogni repo dove crei una named key.
+
+- **Ricopia il blocco normativo «Dove va una credenziale» di `access-matrix.md`**: finché non lo
+  fai, `template-check` segnala `MANCA BLOCCO` il blocco del template e `RESIDUO` la versione che
+  porti, perché un blocco cambiato non si confronta riga per riga. Ha una frase in più sull'uscita
+  di una persona: una credenziale delegata di cui era il delegante (la tabella dei servizi lo
+  nomina) si riautorizza da un'altra persona, e dove la piattaforma non documenta che cosa succede
+  al token si pianifica come se smettesse di funzionare.
+- **Ricopia `onboarding.md` (versione 2026-11-30.1) e `clone-update.md` (versione 2026-11-30)**.
+  In `onboarding.md` chi riceve la sola named key di un repo rientra nei passi 4, 5 e 7 senza
+  ambiguità: prima la condizione chiedeva che valessero «entrambe», e la seconda era scritta come
+  `rw` nella tabella dei ruoli, dove chi ha la sola named key resta `r`. Il passo 7 di
+  `onboarding.md` e il passo 7 di `clone-update.md` verificano lo sblocco con
+  `ls .git/git-crypt/keys` dalla radice del clone, che elenca le chiavi sbloccate e deve contenere
+  ogni chiave che il ruolo riceve, anche una che non cifra ancora nessun file. Non lo verificano
+  più aprendo un file: un file che i pattern prendono può essere ancora in chiaro, o cifrato con
+  un'altra chiave, nel blob versionato, e allora leggerlo non prova niente. Un `git-crypt unlock`
+  uscito senza errori non basta, perché esce 0 anche quando sblocca la sola chiave di default; e
+  se esce con `encrypted file has been tampered with!` e un file risulta cancellato, quella
+  cancellazione non si committa.
+- **Sostituisci a mano una riga che sta fuori dai blocchi** della skill operativa di ogni function
+  repo (`.claude/skills/<org>-<function>-ops/SKILL.md`, dal template `org-function-ops`), al
+  livello «Credentials»: diceva che la chiave la hanno «solo persone con titolo al suo potere», e
+  il blocco a cui rimanda conta fra i key holder anche l'host che usa la credenziale. Copiala dal
+  template; `template-check` non la segnala.
+- **Se crei una named key, la sua riga in `.gitattributes` va dopo quelle generiche.** Vince l'ultima
+  riga che corrisponde a un path, e il `.gitattributes` dei template assegna già alcuni path alla
+  chiave di default, per esempio `*.secret.*` e `secrets.md`: una riga con nome scritta prima lascia il file sotto la chiave di
+  default, quindi leggibile da chi ha quella. `git check-attr filter -- <path>` dice quale riga ha
+  vinto, non con quale chiave è cifrato il file già versionato: un file che esisteva prima della
+  riga nuova resta sotto la chiave di prima finché non fai `git add --renormalize <path>` e un
+  commit, e `git-crypt status` lo dà per `encrypted` in tutti e due i casi. Che sia passato sotto la
+  named key lo verifichi leggendolo da un clone sbloccato con la sola named key; su un clone che le
+  ha tutte e due, `git show --textconv HEAD:<path>` risponde `git-crypt: error: encrypted file has
+  been tampered with!` finché il file è sotto la chiave di prima. Se una named key l'hai già creata,
+  la verifica vale per ogni path che le hai assegnato. La versione di prima resta nella history
+  sotto la chiave di prima, quindi una credenziale spostata si ruota lo stesso.
+- **Il token di un account dell'org non è di livello owner per il solo fatto di essere dell'org**:
+  lo è solo se dà un potere che hanno titolo a esercitare i soli owner. Il token dell'account con
+  cui una funzione opera su una piattaforma sua va sotto la chiave che le altre domande della guida
+  di istanziazione scelgono, non sotto quella degli owner. Rileggi la tabella dei servizi: un token
+  del genere messo sotto la chiave degli owner solo perché l'account è dell'org lascia senza
+  credenziale chi opera quella funzione.
+
 ## 2026-11-30 (duecentonovesimo giro: dove va una credenziale, per casi d'uso)
 ### Una credenziale si colloca su una chiave, e chi ha la chiave deve avere titolo al potere che dà
 

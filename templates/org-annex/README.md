@@ -590,12 +590,15 @@ capo.
       sua credenziale prosegue alle domande 3-5.
    2. *Più persone usano un solo account?* È un login condiviso, e si scioglie: utenti per persona
       coi ruoli che la piattaforma offre. Il token dell'account resta dell'org (l'account
-      sopravvive all'uscita di chiunque), quindi sotto una chiave dei soli owner, o ridotto dove la
-      piattaforma lo permette; i token per persona che ne restano, se un lavoro li usa, sono
-      delegati. Se i ruoli della piattaforma non si restringono per sede o per progetto, ogni utente
+      sopravvive all'uscita di chiunque). Se l'account è di livello owner va sotto una chiave dei
+      soli owner, o ridotto dove la piattaforma lo permette; se no, prosegue alle domande 3-5, come
+      ogni altra credenziale. I token per persona che ne restano, se un lavoro
+      li usa, sono delegati. Se i ruoli della piattaforma non si restringono per sede o per progetto, ogni utente
       li vede tutti: è un limite della piattaforma, e la riga lo dice. Esempio: il private token
       dell'unico account dell'org su una piattaforma di eventi, usato da chi opera, che legge e
-      scrive tutte le sedi.
+      scrive tutte le sedi. Quel token non è di livello owner: dà potere sulla piattaforma con cui
+      opera una funzione, non un potere che hanno titolo a esercitare i soli owner, quindi prosegue
+      alle domande 3-5. Per il livello owner conta il potere che il token dà, non il fatto che l'account sia dell'org.
    3. *A qualcuno basta il risultato?* Se sì, lo produce un lavoro che gira dove la credenziale c'è
       già, e consegna il contenuto. Esempio: lo stile della voce in un repo di brand si nutre
       dell'export dei post pubblicati, prodotto dal lavoro di marketing, e il repo di brand resta

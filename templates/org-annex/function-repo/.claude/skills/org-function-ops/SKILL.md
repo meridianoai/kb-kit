@@ -17,8 +17,8 @@ logica delle app, punta al transport giusto.
 
 1. **Credentials** — i segreti vivono git-crypt'd in questo repo. Una home per
    segreto, nessuna duplicazione (regola access-lattice per i servizi condivisi), e sotto
-   una chiave che hanno solo persone con titolo al suo potere: lo decide il blocco «Dove va
-   una credenziale» di `access-matrix.md` nell'umbrella.
+   una chiave i cui key holder, persone e host, hanno titolo al potere che il segreto dà:
+   lo decide il blocco «Dove va una credenziale» di `access-matrix.md` nell'umbrella.
 2. **Transport** — come si parla con un'app: MCP hosted, script API locale
    (`tools/<service>/`), o browser automation per i task UI-only.
 3. **Orchestration** — questa skill: registry + playbook.

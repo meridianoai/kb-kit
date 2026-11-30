@@ -103,15 +103,17 @@ qui sotto.
      validarne altre nella tua web of trust.
 6. **Concedi**, per ogni chiave che la tabella «Chiavi» dell'access matrix assegna al suo ruolo: la
    chiave di default di un repo con `git-crypt add-gpg-user <fingerprint>`, una named key con
-   `git-crypt add-gpg-user -k <nome> <fingerprint>`. **Senza `-k` si concede la chiave di
-   default**, cioè tutto ciò che il repo cifra fuori dalle named key: a chi deve leggere solo
-   alcuni path si dà la sola named key (niente file-chiave in circolazione; l'alternativa `git-crypt export-key` +
-   unlock sul suo nodo va bene solo se cancelli il file su entrambi i lati: l'unica
-   eccezione è un processo che gira da solo su un server, e sta in `docs/encryption.md`).
+   `git-crypt add-gpg-user -k <nome> <fingerprint>` (niente file-chiave in circolazione;
+   l'alternativa `git-crypt export-key` + unlock sul suo nodo va bene solo se cancelli il file su
+   entrambi i lati: l'unica eccezione è un processo che gira da solo su un server, e sta in
+   `docs/encryption.md`). **Senza `-k` si concede la chiave di default**, cioè tutto ciò che il
+   repo cifra fuori dalle named key: a chi deve leggere solo alcuni path si dà la sola named key.
    - Il comando **crea da solo un commit su `main`**: con `scripts/install-main-guard`
      attivo serve il bypass consapevole (`REVIEW_GATE_OK=1 git push`).
    - **Decisione, non dettaglio**: da questo momento la persona decifra **tutta la
-     history** dei file che quella chiave cifra, non solo i commit successivi. Se il repo contiene materiale che non deve
+     history** dei file che quella chiave cifra, non solo i commit successivi; le versioni di
+     un file scritte prima che passasse sotto un'altra chiave restano cifrate con quella di
+     prima. Se il repo contiene materiale che non deve
      vedere, la strada è un altro repo o una named key, non la fiducia.
 7. **Registra il key holder** nella tabella dell'access matrix (fingerprint, persona, UID,
    repo e chiave, data), subito, non dopo: il repo memorizza solo il fingerprint e l'associazione
@@ -135,8 +137,9 @@ qui sotto.
    (vedi il passo che attiva gli hook in `templates/org-annex/README.md`.) Non si passa a
    `--no-verify`.
 8. **Digli di sbloccare**: dopo `add-gpg-user` il `git pull` non basta, serve `git-crypt
-   unlock` sul suo nodo perché i file già clonati compaiano in chiaro. Verificate insieme
-   che legga davvero un file cifrato: è il passo che trasforma il diritto in accesso.
+   unlock` sul suo nodo perché i file già clonati compaiano in chiaro. Verificate insieme che
+   `ls .git/git-crypt/keys`, dalla radice del suo clone, elenchi ogni chiave che gli hai concesso:
+   è il passo che trasforma il diritto in accesso.
 9. **Guard e branch**: il suo nodo è una working copy che scrive solo sul proprio branch,
    quindi `scripts/install-main-guard` sui suoi cloni (pre-push che rifiuta `main`), non un
    guard read-only, che bloccherebbe anche i commit che gli chiedi di fare.
@@ -180,14 +183,15 @@ git grep -lE "^owner: *[\"']?<Nome Cognome>"
 2. **Rotazione dei segreti presso i servizi** (API key, token, password dei portali) sotto
    ogni chiave che aveva: le sue righe nella tabella dei key holder dicono quali (colonna «Repo
    e chiave»), e per ciascuna la tabella «Chiavi» dell'access matrix dà la lista nella colonna
-   «All'uscita si ruota», named key comprese.
+   «All'uscita si ruota», named key comprese. La rotazione è l'unico passo che protegge il
+   **passato**: la history resta cifrata con la chiave che ha, e la può leggere nella copia che
+   si è portata via. Se non ruoti, l'offboarding è cosmetico.
    Se era il **delegante** di una credenziale delegata (tabella dei servizi), quella va
-   riautorizzata da un'altra persona. Se teneva un login della tabella «Owner e break-glass»
+   riautorizzata da un'altra persona, e dove la piattaforma non documenta che cosa succede al
+   token si pianifica come se smettesse di funzionare. Se teneva un login della tabella «Owner e break-glass»
    (un owner, o chi custodisce l'accesso d'emergenza), quei login si cambiano presso i servizi,
    e gli si toglie l'accesso al password manager degli owner: stanno fuori da ogni chiave, e
-   nessun'altra riga li elenca. È l'unico passo che protegge il **passato**: la
-   history resta cifrata con la chiave che ha, e la può leggere nella copia che si è
-   portata via. Se non ruoti, l'offboarding è cosmetico.
+   nessun'altra riga li elenca.
 3. **Riga del key holder rimossa dalla tabella dell'access matrix**, con la data. Il
    fingerprint serve qui e per il passo 4: è il nome del FILE da togliere, non
    l'argomento di un comando.

@@ -163,13 +163,26 @@ committa sul proprio branch e si passa dal gate. Per un **processo** che gira da
 strada, perché un commit lo deve fare davvero: è `docs/hosting.md`.
 
 **La conseguenza irreversibile, che è una decisione e non un dettaglio**: da quel momento la
-persona decifra **tutta la history** dei file che quella chiave cifra, non i soli commit successivi. Se il repo contiene materiale
+persona decifra **tutta la history** dei file che quella chiave cifra, non i soli commit successivi;
+le versioni di un file scritte prima che passasse sotto un'altra chiave restano cifrate con quella
+di prima, e le legge chi ha quella. Se il repo contiene materiale
 che non deve vedere, la strada è un altro repo o una **named key**, non la fiducia. Una named key
 cifra solo i path che un pattern le assegna e si dà solo ad alcune persone: `git-crypt init -k
-<nome>` la crea, il pattern in `.gitattributes` è `filter=git-crypt-<nome> diff=git-crypt-<nome>`,
-e `git-crypt add-gpg-user -k <nome>` registra il key holder in `.git-crypt/keys/<nome>/0/`, accanto
-a quelli della chiave di default in `.git-crypt/keys/default/0/`. Quale chiave dare a chi lo decide
-l'access matrix, nel blocco «Dove va una credenziale».
+<nome>` la crea, il pattern in `.gitattributes` è `filter=git-crypt-<nome> diff=git-crypt-<nome>
+-text`, e `git-crypt add-gpg-user -k <nome>` registra il key holder in `.git-crypt/keys/<nome>/0/`,
+accanto a quelli della chiave di default in `.git-crypt/keys/default/0/`. **La riga della named key
+va dopo quelle generiche**: in `.gitattributes` vince l'ultima riga che corrisponde a un path, e i
+template assegnano già alcuni path alla chiave di default (per esempio `*.secret.*` e
+`secrets.md`), quindi una riga con nome scritta prima lascia il file sotto la chiave di default. Quale riga ha vinto lo dice
+`git check-attr filter -- <path>`, che risponde `git-crypt-<nome>`; **non dice con quale chiave è
+cifrato il blob già versionato**. Un file che esisteva prima della riga nuova resta sotto la chiave
+di prima finché non lo si riscrive, con `git add --renormalize <path>` e un commit, e intanto
+`git-crypt status` lo dà per `encrypted` come dopo. La verifica che il blob sia passato sotto la
+named key è leggerlo da un clone sbloccato con la sola named key; su un clone che le ha tutte e due,
+`git show --textconv HEAD:<path>` risponde `git-crypt: error: encrypted file has been tampered
+with!` finché il blob è sotto la chiave di prima. Misurato su git-crypt 0.7.0. E la versione di
+prima resta nella history sotto la chiave di prima: una credenziale spostata si ruota lo stesso.
+Quale chiave dare a chi lo decide l'access matrix, nel blocco «Dove va una credenziale».
 
 **Registra il key holder subito** (passo 7), nella tabella dell'access matrix: fingerprint,
 persona, UID, repo e chiave, data. Lo UID della chiave porta un indirizzo del dominio dell'org, e con gli
@@ -183,8 +196,12 @@ abitudine è un guard che non protegge più.
 ## Sbloccare, dall'altro lato
 
 Dopo `add-gpg-user`, **`git pull` non basta**: serve `git-crypt unlock` nel clone, perché i file
-già scaricati compaiano in chiaro. La verifica è aprire un file cifrato e leggerlo: è il passo che
-trasforma il diritto in accesso.
+già scaricati compaiano in chiaro. La verifica è `ls .git/git-crypt/keys` dalla radice del clone,
+che elenca le chiavi sbloccate (`default` e il nome di ogni named key) e deve contenere ogni chiave
+concessa: è il passo che trasforma il diritto in accesso. Un `unlock` uscito senza errori non
+basta, perché esce 0 anche quando sblocca la sola chiave di default; e leggere un file non prova
+la chiave, perché un file che i pattern prendono può essere ancora in chiaro, o cifrato con
+un'altra chiave, nel blob versionato.
 
 **Prima della concessione i file cifrati sono blob illeggibili nel working tree**, ed è lo stato
 normale, non un clone rotto. **Non si modificano e non si committano**: senza chiave quello che si
@@ -290,7 +307,9 @@ L'offboarding è quindi una **sequenza**, e ogni passo protegge una cosa diversa
    chiave»), e per ciascuna la lista è la colonna «All'uscita si ruota» della tabella delle chiavi.
    È l'unico passo che protegge il **passato**, perché la history resta cifrata con la chiave che
    quella persona ha già nella copia che si è portata via. Senza, l'offboarding è cosmetico. Una
-   credenziale delegata di cui era il delegante va riautorizzata da un'altra persona; e se teneva
+   credenziale delegata di cui era il delegante va riautorizzata da un'altra persona, e dove la
+   piattaforma non documenta che cosa succede al token si pianifica come se smettesse di
+   funzionare; e se teneva
    un login della tabella «Owner e break-glass», quei login si cambiano e gli si toglie l'accesso
    al password manager degli owner, perché stanno fuori da ogni chiave;
 3. **riga del key holder tolta dalla tabella**, con la data: il fingerprint serve qui e al passo
