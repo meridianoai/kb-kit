@@ -54,6 +54,13 @@ arrivati, e va fatto prima di fidarsi di loro per il resto della giornata.
 L'umbrella e ogni function repo sono cloni indipendenti: non sono submodule, e un `pull`
 nell'umbrella non li tocca.
 
+**Se l'owner ha annunciato la rotazione della chiave di default di un repo**, il rientro del
+passo 7 (sezione «Dopo una rotazione della chiave di default») su quel repo si fa **intorno** a
+questo passo: `git-crypt lock` prima, col clone pulito, perché il merge qui sotto su un clone
+sbloccato con la chiave vecchia si ferma a metà, e su uno bloccato passa; la catena del passo 7
+subito dopo, prima del passo 2, che così rilegge anche quello che il rientro ha portato, e con lei
+gli altri branch locali, come dice lì.
+
 ```sh
 PRIMA="$(git rev-parse --git-dir)/clone-update-prima.txt"
 if [ -f "$PRIMA" ] && [ -s "$PRIMA" ]; then
@@ -626,7 +633,9 @@ opposte non è un esito.
   vuoto. Se su un clone che sblocchi adesso `git-crypt unlock` esce con `encrypted file has been
   tampered with!` e `git status` mostra un file come cancellato (` D`), il blob di quel file non si
   decifra con la chiave che il `.gitattributes` gli assegna, di solito perché è ancora cifrato con
-  quella di prima: non committare quella cancellazione, e dillo a chi ti ha onboardato;
+  quella di prima: non committare quella cancellazione, e dillo a chi ti ha onboardato. Se invece
+  a fermarsi così è il pull su un clone già sbloccato, la causa è opposta, una rotazione della
+  chiave: il rientro è nella sezione «Dopo una rotazione della chiave di default», qui sotto;
 - **pattern `si`, chiave `no`**, e sono due stati diversi. Se quel repo **cifra già** (ha
   `.git-crypt/` versionato, oppure un file qualunque il cui blob in HEAD porta i
   dieci byte esatti dell'intestazione `\0GITCRYPT\0`: `git cat-file blob HEAD:<file> | head -c
@@ -652,6 +661,127 @@ colonne restano vere — sono `grep` e una directory — ma l'elenco dei file no
 **I due casi della chiave nuova sono opposti e si confondono.** Una `.gpg` comparsa sotto
 `.git-crypt/keys/` è **un altro** key holder aggiunto, e non chiede niente a te. `unlock` serve
 solo se il key holder nuovo **sei tu**.
+
+### Dopo una rotazione della chiave di default: il rientro
+
+Quando una persona esce, l'owner può **ruotare** la chiave di default di un repo: la cambia e
+ricifra con la nuova i file già versionati. Lo annuncia prima, perché un clone sbloccato con la
+chiave vecchia non regge il pull che porta la rotazione: il merge del passo 1, come un `git pull`,
+si ferma con `encrypted file has been tampered with!`, esce 128 e lascia l'albero a metà, con file
+che risultano cancellati (` D`). **Quella cancellazione non si committa.**
+
+Il rientro è questa catena, la stessa su `main` e su qualunque altro branch, e si fa su ogni repo
+ruotato dalla radice di quel repo e col clone pulito:
+
+```sh
+{ [ ! -f "$(git rev-parse --git-dir)/git-crypt/keys/default" ] || git-crypt lock; } &&
+  git fetch origin '+refs/heads/main:refs/remotes/origin/main' &&
+  m=$(git rev-parse --verify origin/main) &&
+  d=$(git diff --no-renames --name-only --diff-filter=D HEAD..."$m" -- .claude/settings.local.json) &&
+  if [ -n "$d" ] && git cat-file -e HEAD:.claude/settings.local.json 2>/dev/null; then
+    echo "FERMO: il merge toglierebbe .claude/settings.local.json"; false
+  else git merge "$m"; fi &&
+  git-crypt unlock
+```
+
+Si ferma al primo comando che fallisce, e allora l'`unlock` non parte: un `unlock` dopo un merge
+non riuscito, su un branch, installerebbe in silenzio la chiave vecchia (qui sotto perché). Il
+`lock` lo fa solo se il clone ha la chiave, quindi la stessa catena vale anche dopo il passo 1,
+dove il clone è già bloccato. Il blocco `if` rifà, contro `main`, il controllo del passo 1 su
+`.claude/settings.local.json`, che guarda l'upstream del branch: come lì, si ferma solo se `main`
+toglie il file **e** il branch lo versiona ancora, perché un file già fuori dall'indice il merge non
+lo tocca. Controllo e merge usano lo
+stesso commit, fissato in `m` subito dopo il `fetch`: un `fetch` partito nel frattempo da un altro
+terminale sposterebbe il `main` del remoto fra i due. Il `fetch` nomina `main` perché un clone
+fatto con `--single-branch` su un altro branch non lo scaricherebbe, e un `main` rimasto a prima
+della rotazione porterebbe il merge del commit vecchio e l'`unlock` della chiave vecchia. Se la catena si ferma con
+`FERMO`, il merge toglierebbe dal disco il tuo settings locale, e al suo posto si fa il gesto del
+passo 8 di `onboarding.md` per quel file, che porta `main` tenendo la tua copia; poi
+`git-crypt unlock`, **solo se la verifica del gesto, nello stesso passo, non risponde niente**: un
+pull del gesto non riuscito può lasciare l'albero pulito, e lì `unlock` installerebbe in silenzio
+la chiave vecchia.
+
+`lock` toglie dal clone la chiave vecchia, e da lì git porta i file cifrati così come sono, senza
+decifrarli; il merge porta i file ricifrati; `unlock` installa la chiave nuova. Blocca la sola
+chiave di default: una named key resta sbloccata, e la rotazione non la tocca. Il clone di un job
+chiude la catena con `git-crypt unlock <file>`, il file della chiave esportata nuova che l'owner
+gli consegna.
+
+**Su un branch diverso da `main`** — il tuo `u/<utente>`, l'`agent/<nome>` di un job — il pull del
+branch non porta la rotazione, e i suoi file cifrati restano quelli della chiave vecchia. Lì
+`git-crypt unlock` con GPG legge le chiavi dei key holder dall'albero del branch, che sono ancora
+quelle di prima, e **installa in silenzio la chiave vecchia**: esce 0, i file si leggono, e quello
+che committi da lì lo legge chi è uscito. Con un file di chiave, come quello di un job, esce invece
+`tampered`. Per questo la catena porta il `main` del remoto sul branch con un merge, invece di tirare il
+branch. **Ogni altro branch locale che tieni** lo porti avanti
+con la stessa catena, uno alla volta, e ci passi **a clone bloccato**: `git-crypt lock && git
+switch <branch>`, poi la catena, che trova il clone già bloccato; il branch su cui lavori per
+ultimo, allo stesso modo. Un branch locale rimasto indietro e aperto dopo l'`unlock` si ferma con lo stesso
+messaggio e lascia l'albero a metà; da lì si rientra con `git reset --hard`, `git-crypt lock`,
+`git switch -f <branch>` (lo switch fallito lascia sotto `.git-crypt/keys/` un file non tracciato
+che senza `-f` lo ferma di nuovo) e la catena.
+
+**Se il branch ha cambiato o aggiunto un file cifrato prima della rotazione** e non è stato
+mergiato prima, il rientro si ferma, in due modi. Su un file **cambiato** il merge va in conflitto:
+`git merge --abort` riporta l'albero com'era prima del merge, e il clone resta **bloccato**. Su un
+file **aggiunto** il merge passa e l'`unlock` esce con `tampered`: lì `git-crypt lock` e `git reset
+--hard` rifiutano, e il clone torna pulito e bloccato con `git-crypt lock --force` e poi `git reset
+--hard`. In tutti e due i casi su quel branch **non si sblocca**, e lo dici all'owner: dopo il
+conflitto `unlock` installerebbe in silenzio la chiave vecchia, perché il merge annullato lascia
+l'albero del branch; dopo il file aggiunto installerebbe la nuova, ma uscirebbe di nuovo con
+`tampered` e lascerebbe l'albero a metà. Per questi due casi questa procedura non ha un rimedio
+misurato, ed è il motivo per cui l'owner, prima di ruotare, chiede di mergiare o chiudere i branch
+che cambiano o aggiungono file cifrati.
+
+**Se il pull si è già fermato a metà**, `git-crypt unlock` rifiuta l'albero non pulito. `git reset
+--hard` lo riporta al commit di prima e **scarta anche le modifiche non committate, comprese le
+tue**: per questo il clone si pulisce prima di tirare la rotazione, non dopo. Poi la catena.
+
+**Verifica**: dopo l'`unlock`, `git status --porcelain` non stampa niente, e la chiave del clone
+decifra i file della chiave di default del branch su cui sei, che deve contenere il `main` del remoto.
+Dalla radice del repo, in bash o in zsh:
+
+```sh
+(
+  set -o pipefail || exit
+  git fetch -q origin '+refs/heads/main:refs/remotes/origin/main' ||
+    { echo "NON CONCLUSIVA: git fetch non è riuscito"; exit; }
+  git merge-base --is-ancestor origin/main HEAD ||
+    { echo "NON CONCLUSIVA: questo branch non contiene origin/main"; exit; }
+  out=$(git ls-files -z | git check-attr -z --stdin filter | {
+    n=0; no=0
+    while IFS= read -r -d '' f && IFS= read -r -d '' a && IFS= read -r -d '' v; do
+      [ "$v" = git-crypt ] && [ ! -L "$f" ] || continue
+      n=$((n + 1))
+      b=$(git rev-parse -q --verify "HEAD:$f") &&
+        [ "$(git cat-file blob "$b" | head -c 10 | od -An -tx1 | tr -d ' \n')" = 00474954435259505400 ] &&
+        git cat-file blob "$b" | git-crypt smudge >/dev/null 2>&1 ||
+        { no=$((no + 1)); printf '%s\n' "$f"; }
+    done
+    echo "file della chiave di default in HEAD: $n, che la chiave di questo clone non decifra: $no"
+  }) || { echo "NON CONCLUSIVA: git ls-files o git check-attr non è riuscito"; exit; }
+  printf '%s\n' "$out"
+)
+```
+
+Dopo un rientro riuscito l'ultima riga conta più di zero file, e zero che la chiave non decifra.
+Guarda `HEAD`, e non il `main` del remoto, perché i pattern e i link che decidono quali file guardare
+sono quelli di questo branch, e solo su `HEAD` stanno nello stesso albero dei file. Per questo
+pretende che il branch contenga il `main` del remoto: se non lo contiene, l'ultima riga è `NON
+CONCLUSIVA`, ed è il caso in cui si è tirato il branch invece di fare il merge del `main` del remoto.
+Da lì si rifà la catena. Il `main` del remoto lo scarica prima di guardare, e se non ci riesce
+l'ultima riga è `NON CONCLUSIVA`: un `main` scaricato prima della rotazione, che il branch
+contiene, farebbe passare un clone con la chiave vecchia. Per lo stesso motivo, se nel frattempo
+qualcuno ha spinto su `main`, può chiudere `NON CONCLUSIVA` anche dopo un rientro riuscito, e
+anche lì si rifà la catena. Con la chiave vecchia su un branch che contiene il `main` del remoto li elenca
+tutti sopra l'ultima riga: anche quello è un no. Leggere un file in chiaro non basta, perché con
+la chiave vecchia i file di un branch rimasto indietro si leggono lo stesso; e la verifica non
+prova un file solo, perché `git-crypt smudge` lascia passare un blob in chiaro o un path che non
+esiste, e su un file di una named key direbbe di no anche dopo un rientro riuscito. Se `git
+ls-files` o `git check-attr` non riescono, anche dopo aver dato una parte dei file, l'ultima riga è
+`NON CONCLUSIVA` al posto del conteggio. Un'ultima riga che manca, o che conta zero file in un repo
+che ne cifra, vuol dire che non ha guardato niente: succede in una shell come dash, che non ha
+`pipefail` e si ferma con `Illegal option -o pipefail` prima di guardare.
 
 ## 8. La configurazione per-clone che il pull può aver mandato in pensione
 
@@ -857,7 +987,7 @@ niente, sopra l'umbrella non c'è niente da escludere.
 ---
 Questo documento è la copia, dentro questo repo, del template
 `org-annex/umbrella/clone-update.md` del kit di architettura dell'org, che è documentazione
-interna e non viaggia con questi repo. Versione **2026-11-30**: la data è quella della revisione
+interna e non viaggia con questi repo. Versione **2026-11-30.1**: la data è quella della revisione
 del template, il suffisso distingue più revisioni nello stesso giorno.
 
 Serve a chi mantiene la copia per sapere da dove viene; a te che leggi non chiede niente.

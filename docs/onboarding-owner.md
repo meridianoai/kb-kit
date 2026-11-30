@@ -196,28 +196,14 @@ git grep -lE "^owner: *[\"']?<Nome Cognome>"
    fingerprint serve qui e per il passo 4: è il nome del FILE da togliere, non
    l'argomento di un comando.
 4. **Solo se serve che il contenuto futuro sia illeggibile anche a chi conserva una copia
-   del repo**: rotazione della chiave del repo. È un'operazione pesante e va detta per
-   quello che è, e si fa dalla radice del repo, col clone pulito e sbloccato con la chiave
-   vecchia (da un clone bloccato i file si cifrano due volte e non li legge più nessuno): si
-   toglie con `git rm`
-   `.git-crypt/keys/default/0/<FINGERPRINT>.gpg` insieme alle `.gpg` degli altri key holder
-   nella stessa cartella, se il repo ha key holder GPG (con la sola chiave simmetrica quella
-   cartella non c'è), e si cancella la chiave locale in
-   `"$(git rev-parse --git-dir)/git-crypt/keys/default"`;
-   si rifà `git-crypt init` con una chiave nuova, si
-   riaggiungono uno per uno i key holder rimasti, e si ricifrano i file già versionati con
-   `git add --renormalize .` e un commit. **Ricommittare non basta**: con la chiave nuova git
-   non vede modificati i file cifrati, e senza `--renormalize` i file restano cifrati con la chiave
-   vecchia, che chi è uscito ha ancora. Il controllo che prova che il blob è cambiato chiede a
-   ogni file della chiave di default in `HEAD` se la chiave nuova lo decifra, si lancia da un
-   clone sbloccato con la chiave nuova e alla punta del remoto, e chiude con una riga che conta i file guardati: a
-   rotazione finita stampa solo quella riga, col numero dei file della chiave di default, e prima
-   del commit li elenca tutti. Finché gli altri key holder non sono rientrati nessuno spinge
-   commit sui file cifrati. Il comando, e l'ordine in cui gli
-   altri key holder rientrano (`git-crypt lock`, `git pull`, `git-crypt unlock`, perché un pull
-   su un clone sbloccato con la chiave vecchia si ferma a metà), stanno in
-   `docs/encryption.md`, sezione «Revocare», passo 4. Va coordinata. La history resta comunque
-   leggibile con la vecchia chiave: il passo 2 non diventa opzionale.
+   del repo**: rotazione della chiave di default del repo, con la ricifratura dei file già
+   versionati. È un'operazione pesante e va detta per quello che è: si annuncia e si coordina con
+   gli altri key holder, i branch aperti che cambiano o aggiungono file cifrati si mergiano o si chiudono
+   prima, e chi resta rientra con una sequenza precisa, perché un pull su un clone sbloccato con
+   la chiave vecchia si ferma a metà. La procedura, il controllo che prova che la chiave è
+   cambiata e che i file sono ricifrati, e il rimando alla sequenza di rientro stanno in un posto
+   solo, `docs/encryption.md`, sezione «Revocare», passo 4, e qui non si ricopiano. La history
+   resta comunque leggibile con la vecchia chiave: il passo 2 non diventa opzionale.
    **Questo passo vale per la chiave di default.** Su una named key la stessa sequenza non è mai
    stata eseguita, e qui non si prescrive: per chi aveva una named key il passo che protegge è il
    2, e la rotazione della chiave stessa resta da provare prima di scriverla.

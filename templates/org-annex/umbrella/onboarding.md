@@ -273,7 +273,11 @@ detiene le chiavi, e finché non è fatto quel materiale non entra in quel repo.
    been tampered with!` e `git status` mostra un file come cancellato (` D`), il blob di quel file
    non si decifra con la chiave che il `.gitattributes` gli assegna, di solito perché è ancora
    cifrato con quella di prima: non committare niente in quel clone, perché la cancellazione
-   entrerebbe nel commit, e dillo a chi ti ha onboardato.
+   entrerebbe nel commit, e dillo a chi ti ha onboardato. Se a fermarsi così, più avanti, è un
+   `git pull` su un clone che avevi già sbloccato, la causa è opposta: l'owner ha ruotato la
+   chiave, e il clone ha ancora quella di prima. Neanche lì si committa la cancellazione, e la
+   sequenza per rientrare, la stessa su `main` e su un altro branch, è in `clone-update.md`, passo
+   7, sezione «Dopo una rotazione della chiave di default».
 8. **Attiva i controlli sul tuo clone.** I repo dell'org portano una cartella `hooks/`
    committata: quei file arrivano con il clone, ma **committati non vuol dire attivi**. Git
    esegue gli hook di una directory sola, e finché nessuno gliela indica su quel clone non
@@ -1059,7 +1063,7 @@ cloni.
 ---
 Questo documento è la copia, dentro questo repo, del template
 `org-annex/umbrella/onboarding.md` del kit di architettura dell'org, che è documentazione
-interna e non viaggia con questi repo. Versione **2026-11-30.1**: la data è quella della
+interna e non viaggia con questi repo. Versione **2026-11-30.2**: la data è quella della
 revisione del template, il suffisso distingue più revisioni nello stesso giorno.
 
 Serve a chi mantiene la copia per sapere da dove viene; a te che leggi non chiede niente.

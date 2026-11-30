@@ -108,8 +108,9 @@ da invocare.
    La ragione è che un processo senza terminale non può usare una keyring GPG con passphrase. Il
    costo va scritto insieme alla scelta: quella chiave sblocca il repo a chiunque legga quel file,
    e **non si ritira**; la sola revoca è ruotare la chiave del repo, con la ricifratura dei file
-   (`docs/encryption.md`, sezione «Revocare», passo 4) e il rientro del clone del job con la chiave
-   esportata nuova (stesso file, sezione «I due casi della chiave»).
+   (`docs/encryption.md`, sezione «Revocare», passo 4) e il rientro del clone del job, sul suo
+   branch `agent/<nome>`, con la sequenza del passo 7 di `templates/org-annex/umbrella/clone-update.md`
+   e la chiave esportata nuova.
    È l'unica eccezione
    dichiarata alla regola del passo 6 di `docs/onboarding-owner.md`, e vale perché l'attore è un
    processo e non una persona — il resto sta in `docs/encryption.md`, sezione «I due casi della

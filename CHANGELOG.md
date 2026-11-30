@@ -14,6 +14,67 @@ come si verifica di essere arrivati.
 **Questo file parte dal primo rilascio di questo repository**, e non è una perdita: quello che è
 successo prima è già dentro i file che hai in mano. Le versioni sono quelle di `.kb-kit-source`,
 non le date di lavorazione del kit.
+## 2026-11-30 (duecentododicesimo giro: il rientro dopo una rotazione della chiave, da qualunque branch, e un controllo che sa se la chiave è cambiata)
+### Dopo una rotazione della chiave di default si rientra anche da un branch che non è `main`, e il controllo prova che la chiave è cambiata
+
+**ISTANZE.** Cambiano due documenti che l'istanza ricopia dal template, `clone-update.md` (passo 1 e
+passo 7, footer alzato) e `onboarding.md` (passo 7, footer alzato), e la procedura di uscita di una
+persona nella guida del kit: `docs/encryption.md`, `docs/onboarding-owner.md` e `docs/hosting.md`.
+
+- **La sequenza con cui un key holder rientra dopo che l'owner ha ruotato la chiave di default** era
+  `git-crypt lock`, `git pull`, `git-crypt unlock`, e reggeva solo su `main`. Su un altro branch,
+  come il branch personale `u/<utente>` o quello di un job `agent/<nome>`, il pull porta il branch e
+  non la rotazione. Lì un `unlock` con GPG **installa in silenzio la chiave vecchia**, perché legge
+  le chiavi dei key holder dall'albero del branch: esce 0, i file si leggono, e quello che si
+  committa da lì lo legge chi è uscito. Con un file di chiave, come quello di un job, esce invece
+  con `encrypted file has been tampered with!`. Il rientro adesso è una catena di comandi uniti
+  da `&&`, la stessa su `main` e su ogni altro branch, che si ferma al primo che fallisce: blocca
+  il clone, scarica `main` (nominandolo, così vale anche in un clone fatto con `--single-branch`),
+  fissa il commit di `origin/main`, rifà contro di lui il controllo del passo 1
+  su `.claude/settings.local.json`, fa il merge di quel commit e sblocca. **Si copia dal passo 7,
+  non da qui**: un `unlock` lanciato dopo un merge non riuscito installa su un branch la chiave
+  vecchia, e un merge senza quel controllo può togliere dal disco il settings locale (dove il controllo risponde, la catena si ferma con
+  `FERMO` e al posto del merge si fa il gesto del passo 8 di `onboarding.md`). Ogni altro branch
+  locale che si tiene si porta avanti con la stessa catena, passandoci a clone bloccato
+  (`git-crypt lock && git switch <branch>`). Sta **in un
+  posto solo**, il passo 7 di `clone-update.md`, sezione «Dopo una rotazione della chiave di
+  default»: `onboarding.md` e la guida del kit la citano senza ricopiarla. Prima, la guida dei
+  membri non diceva niente del pull che si ferma a metà dopo una rotazione, e chi la seguiva poteva
+  committare la cancellazione dei file cifrati per «pulire» l'albero. Il passo 1 di
+  `clone-update.md` dice adesso che su un repo ruotato il `lock` va prima del pull e la catena subito
+  dopo.
+- **La verifica del rientro dice di no anche con GPG**: un ciclo, nel passo 7, scarica `main` dal
+  remoto e pretende che il branch contenga `origin/main` (altrimenti, o se lo scaricamento non
+  riesce, chiude `NON CONCLUSIVA`), chiede alla chiave del clone
+  di decifrare ogni file della chiave di default di `HEAD`, e chiude con una riga che li conta, o
+  con `NON CONCLUSIVA` se `git ls-files` o `git check-attr` non riescono. Leggere i file in chiaro non bastava, perché con la chiave vecchia si leggono lo stesso; e
+  provare un file solo non basta, perché `git-crypt smudge` lascia passare un blob in chiaro o un
+  path che non esiste, e su un file di una chiave con un nome dice di no anche dopo un rientro
+  riuscito. **Se un key holder è già rientrato su un branch con un pull**, il ciclo lo dice, e da lì
+  si rifà la sequenza.
+- **Prima di ruotare, l'owner fa chiudere i branch che cambiano o aggiungono file cifrati.** Dopo
+  la rotazione quei file restano cifrati con la chiave vecchia e il rientro si ferma: in conflitto
+  su un file cambiato, con `unlock` che esce `tampered` su un file aggiunto. Per quel caso il kit
+  non ha un rimedio misurato; la guida dei membri dice come riportare il clone pulito e bloccato, e
+  che lì non si sblocca. `docs/encryption.md` porta il comando che elenca quei branch dal remoto; un branch che cambia un
+  `.gitattributes` compare con quel file, perché il comando decide coi pattern del clone da cui gira,
+  e uno che non ha antenati comuni con `main`, o su cui `git diff` o `git check-attr` non riescono,
+  esce `NON CONFRONTATO` e non entra nel conteggio. Se il comando non riesce a scaricare o a leggere
+  i branch del remoto, l'ultima riga è `NON CONCLUSO` al posto del conteggio.
+- **Il controllo della rotazione prova anche che la chiave è cambiata.** Prima chiedeva solo se la
+  chiave del clone decifra i file, e su un clone con la chiave vecchia passava: per esempio il
+  clone nuovo di una rotazione committata e non ancora spinta. Adesso chiede anche alla chiave
+  vecchia, esportata prima di ruotare e passata nella variabile `VECCHIA`, che non ne decifri
+  nessuno, e pretende che quella chiave decifri almeno una versione passata dei file: un file che
+  non è una chiave, o la chiave di un altro repo, escono `NON CONTROLLATO` invece di farlo passare,
+  e così chiude anche se `git ls-files` o `git check-attr` non riescono.
+  **Se hai già ruotato** e vuoi rifare il controllo, la chiave vecchia sta ancora in ogni clone che
+  non è rientrato: si esporta da lì con `git-crypt export-key <file>` prima di farlo rientrare.
+- **La condizione per togliere le `.gpg` versionate** è «se la chiave di default ha key holder
+  GPG», cioè se `git ls-files .git-crypt/keys/default` risponde qualcosa. Prima era «se il repo ha
+  key holder GPG», che è vera anche su un repo con key holder GPG solo su una chiave con un nome, e
+  lì il `git rm` prescritto falliva.
+
 ## 2026-11-30 (duecentoundicesimo giro: le chiavi con un nome in template-check, e la rotazione che non ricifrava)
 ### Un file sotto una chiave con un nome non esce più DIVERGE, e la rotazione della chiave di default ricifra i file
 

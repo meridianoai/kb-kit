@@ -1,2 +1,3 @@
 # .refs-ignore - DERIVATO: token che un path non sono.
 nat/PREROUTING  # catena iptables citata nel changelog: non e' un path, e non esce da nessun perimetro
+origin/main  # ref di git, il main del remoto, citato nella sequenza di rientro dopo una rotazione: non e' un path

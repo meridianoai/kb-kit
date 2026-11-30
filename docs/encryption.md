@@ -277,8 +277,9 @@ la stessa chiave costa cose diverse:
 - per un **processo** che gira da solo, il ponte non si può smontare: la chiave resta. È per
   questo che il suo costo si paga in un altro modo — il file leggibile solo dall'utente del job, e
   la sola revoca possibile è ruotare la chiave del repo, ricifratura dei file compresa (sezione
-  «Revocare», passo 4). Dopo la rotazione il clone del job rientra come gli altri key holder, con
-  la chiave esportata nuova: `git-crypt lock`, `git pull`, `git-crypt unlock <file>`.
+  «Revocare», passo 4). Dopo la rotazione il clone del job rientra come gli altri key holder, sul
+  suo branch, con la sequenza del passo 7 di `templates/org-annex/umbrella/clone-update.md` e la
+  chiave esportata nuova: `git-crypt unlock <file>`.
 
 **È l'unica eccezione dichiarata** a quella regola, e vale perché l'attore è un processo e non una
 persona. La forma completa, con il resto di quello che un server chiede, è `docs/hosting.md`.
@@ -320,13 +321,73 @@ L'offboarding è quindi una **sequenza**, e ogni passo protegge una cosa diversa
    rotazione della chiave del repo, dalla radice del repo, col clone pulito e **sbloccato con la
    chiave vecchia**: da un clone bloccato `--renormalize` cifra una seconda volta il testo già
    cifrato che trova nell'albero, e la chiave nuova restituisce quel testo cifrato invece del
-   contenuto, a chiunque. Si cancellano i file
-   della chiave, quelli versionati, se il repo ha key holder GPG (con la sola chiave simmetrica
-   quella cartella non c'è e il passo si salta),
-   con `git rm .git-crypt/keys/default/0/*.gpg` (un `rm` che li toglie dal solo disco fa uscire
-   128 il `--renormalize` più sotto, che allora non ricifra niente) e quello locale
-   `"$(git rev-parse --git-dir)/git-crypt/keys/default"`: finché c'è, `git-crypt init` rifiuta («already been
-   initialized»); si rifà `git-crypt init` con
+   contenuto, a chiunque.
+
+   **Prima di ruotare, due cose, dallo stesso clone.** I branch del remoto che cambiano o
+   aggiungono file della chiave di default rispetto a `main` si mergiano o si chiudono: dopo la
+   rotazione quei file restano cifrati con la chiave vecchia, e il rientro di chi ci lavora si
+   ferma, in conflitto su un file cambiato, con `unlock` che esce `tampered` su un file aggiunto.
+   Per quel caso il kit non ha un rimedio misurato. Li elenca questo comando, una riga per ogni
+   branch e file, e in fondo quanti branch del remoto ha confrontato con `main`; un branch che non
+   ha nessun antenato comune con `main` non si confronta, ed esce su una riga sua, `NON
+   CONFRONTATO`, da guardare a mano; esce così, e non entra nel conteggio, anche un branch su cui
+   `git diff` o `git check-attr` non riescono. Se non riesce a scaricare o a leggere i branch del remoto, anche
+   dopo averne dato una parte, l'ultima riga è `NON CONCLUSO` al posto del conteggio, e l'elenco
+   sopra non vale. Il `fetch` nomina tutti i branch del remoto perché un clone fatto con
+   `--single-branch` o con `--depth` ne scaricherebbe solo uno, e l'elenco ne conterebbe zero.
+   Gira in bash, anche nella 3.2 di macOS, o in zsh (i casi del `case` aprono con
+   una parentesi perché quella bash, dentro `$( … )`, senza la parentesi si ferma con un errore di
+   sintassi): in dash, che non ha
+   `pipefail`, stampa `Illegal option -o pipefail` e si ferma senza la riga finale, cioè senza
+   aver guardato niente.
+
+   ```sh
+   (
+     set -o pipefail || exit
+     git fetch -q --prune origin '+refs/heads/*:refs/remotes/origin/*' ||
+       { echo "NON CONCLUSO: git fetch non è riuscito"; exit; }
+     out=$(git for-each-ref --format='%(symref)%09%(refname:short)' refs/remotes/origin |
+       awk -F'\t' '$1 == "" && $2 != "origin/main" { print $2 }' | {
+         n=0
+         while IFS= read -r r; do
+           git merge-base origin/main "$r" >/dev/null ||
+             { printf '%s\tNON CONFRONTATO: nessun antenato comune con origin/main\n' "$r"; continue; }
+           if git diff --no-renames --name-only -z origin/main..."$r" | git check-attr -z --stdin filter |
+             while IFS= read -r -d '' f && IFS= read -r -d '' a && IFS= read -r -d '' v; do
+               case "$f" in (.gitattributes | */.gitattributes) ;; (*) [ "$v" = git-crypt ] || continue ;; esac
+               printf '%s\t%s\n' "$r" "$f"
+             done
+           then n=$((n + 1))
+           else printf '%s\tNON CONFRONTATO: git diff o git check-attr non è riuscito\n' "$r"
+           fi
+         done
+         echo "branch del remoto confrontati: $n"
+       }) || { echo "NON CONCLUSO: la lettura dei branch del remoto non è riuscita"; exit; }
+     printf '%s\n' "$out"
+   )
+   ```
+
+   Un branch mergiato in `main` con un merge vero non compare più; uno mergiato con uno squash o un
+   rebase continua a comparire finché esiste sul remoto, e smette quando lo si cancella. Uno che
+   cambia solo file in chiaro, o file di
+   una named key, non compare mai. I pattern con cui decide sono quelli del `.gitattributes` di
+   questo clone: un branch che porta un pattern nuovo, e file che solo quel pattern prende, lo
+   vedrebbe in chiaro. Per questo un branch che cambia un `.gitattributes` compare con quel file,
+   e si guarda a mano. Un branch che esiste solo nel clone di qualcuno qui non si vede:
+   chi lo tiene lo spinge o lo chiude prima della rotazione. La seconda cosa: si esporta la chiave
+   vecchia **fuori dal repo**, con `git-crypt export-key <file>`, che lo scrive in modo `600`.
+   Serve al controllo qui sotto, che con quel file prova che la chiave è cambiata davvero. È la
+   chiave che chi è uscito ha ancora e decifra tutta la history, quindi si tiene come lei, e dopo
+   il controllo si cancella.
+
+   Poi si cancellano i file della chiave. Quelli versionati si tolgono con
+   `git rm .git-crypt/keys/default/0/*.gpg` (un `rm` che li toglie dal solo disco fa uscire
+   128 il `--renormalize` più sotto, che allora non ricifra niente) **se la chiave di default ha
+   key holder GPG**, cioè se `git ls-files .git-crypt/keys/default` risponde qualcosa; con la sola
+   chiave simmetrica, o con key holder GPG soltanto su una named key, non risponde niente e quel
+   `git rm` si salta. Quello locale, `"$(git rev-parse --git-dir)/git-crypt/keys/default"`, si
+   cancella in ogni caso: finché c'è, `git-crypt init` rifiuta («already been
+   initialized»). Poi si rifà `git-crypt init` con
    una chiave nuova, si riaggiungono uno per uno i key holder rimasti, e **si ricifrano i file già
    versionati**: `git add --renormalize .` e un commit. Senza quest'ultimo passo la rotazione non
    ha ricifrato niente: con la chiave nuova git non vede modificati i file cifrati, `git status`
@@ -338,40 +399,69 @@ L'offboarding è quindi una **sequenza**, e ogni passo protegge una cosa diversa
    nello stesso commit o si toglie con `git restore --staged <path>`.
 
    **Il controllo che la rotazione ha ricifrato** chiede a ogni file della chiave di default, così
-   com'è in `HEAD`, se la chiave di questo clone lo decifra, ed elenca quelli che non decifra, che
-   non sono cifrati affatto, o che decifrati sono ancora cifrati (la doppia cifratura di sopra).
-   Si lancia da un clone sbloccato con la chiave nuova e alla punta del remoto, perché guarda
-   l'`HEAD` di questo clone e non il remoto: un clone nuovo lo è per costruzione. Gira in bash o
-   in zsh, e chiude sempre con una riga che conta i file guardati:
+   com'è in `HEAD`, due cose: se la chiave di questo clone lo decifra, e se la chiave vecchia **non**
+   lo decifra più. Elenca i file per cui una delle due risposte è sbagliata, quelli che non sono
+   cifrati affatto e quelli che decifrati sono ancora cifrati (la doppia cifratura di sopra). La
+   seconda domanda è quella che prova che la chiave è cambiata: un clone che ha ancora la chiave
+   vecchia decifra tutto, e senza quella domanda il controllo passerebbe. Succede, per esempio, al
+   clone nuovo del remoto quando la rotazione è committata e non ancora spinta: sbloccato con GPG,
+   riceve la chiave che il remoto registra, cioè la vecchia. Si lancia da un clone sbloccato con la
+   chiave nuova e alla punta del remoto, perché guarda l'`HEAD` di questo clone e non il remoto: un
+   clone nuovo, fatto dopo il push, lo è per costruzione. Prima, la variabile `VECCHIA` deve
+   contenere il path del file della chiave esportata prima di `init`, e il controllo pretende che
+   quella chiave decifri almeno una versione passata di un file della chiave di default: un file
+   che non è una chiave, la chiave di una named key o quella di un altro repo non decifrano niente,
+   e senza questa pretesa farebbero passare un clone con la chiave vecchia. Prova che `VECCHIA` è
+   **una** chiave passata di questo repo, non che sia quella di prima di questa rotazione. Gira in
+   bash o in zsh:
 
    ```sh
    (
+     set -o pipefail || exit
      cd "$(git rev-parse --show-toplevel)" || exit
      [ -f "$(git rev-parse --git-dir)/git-crypt/keys/default" ] ||
        { echo "NON CONTROLLATO: questo clone non ha la chiave di default"; exit; }
+     [ -f "${VECCHIA-}" ] ||
+       { echo "NON CONTROLLATO: VECCHIA non indica il file della chiave esportata prima di init"; exit; }
      testa() { head -c 10 | od -An -tx1 | tr -d ' \n'; }
-     git ls-files -z | git check-attr -z --stdin filter | {
-       n=0
+     decifra() {
+       [ "$(git cat-file blob "$1" | testa)" = 00474954435259505400 ] || return 1
+       if [ -n "${2-}" ]; then git cat-file blob "$1" | git-crypt smudge --key-file "$2"
+       else git cat-file blob "$1" | git-crypt smudge; fi >/dev/null 2>&1
+     }
+     out=$(git ls-files -z | git check-attr -z --stdin filter | {
+       n=0; storia=
        while IFS= read -r -d '' f && IFS= read -r -d '' a && IFS= read -r -d '' v; do
          [ "$v" = git-crypt ] && [ ! -L "$f" ] || continue
          n=$((n + 1))
+         [ -n "$storia" ] || storia=$(git log --format=%H -- "$f" | while IFS= read -r c; do
+           b=$(git rev-parse -q --verify "$c:$f") && decifra "$b" "$VECCHIA" && { echo si; break; }
+         done)
          b=$(git rev-parse -q --verify "HEAD:$f") &&
-           [ "$(git cat-file blob "$b" | testa)" = 00474954435259505400 ] &&
-           git cat-file blob "$b" | git-crypt smudge >/dev/null 2>&1 &&
-           [ "$(git cat-file blob "$b" | git-crypt smudge 2>/dev/null | testa)" != 00474954435259505400 ] ||
+           decifra "$b" &&
+           [ "$(git cat-file blob "$b" | git-crypt smudge 2>/dev/null | testa)" != 00474954435259505400 ] &&
+           ! decifra "$b" "$VECCHIA" ||
            printf '%s\n' "$f"
        done
-       echo "file della chiave di default controllati: $n"
-     }
+       if [ -n "$storia" ]; then echo "file della chiave di default controllati: $n"
+       else echo "NON CONTROLLATO: VECCHIA non decifra nessuna versione passata dei $n file della chiave di default"; fi
+     }) || { echo "NON CONTROLLATO: git ls-files o git check-attr non è riuscito"; exit; }
+     printf '%s\n' "$out"
    )
    ```
 
    A rotazione finita stampa la sola riga finale, e il numero deve essere quello dei file che la
-   chiave di default cifra. Lanciato prima del commit di `--renormalize` li elenca tutti sopra
-   quella riga: è la prova che sa dire di no. **Una riga finale che manca, o che conta zero file
-   dove ce ne sono, vuol dire che non ha guardato niente**: succede, per esempio, in una shell
-   POSIX come dash, dove `read -d` non esiste. Su un clone senza la chiave di default stampa
-   `NON CONTROLLATO`. Conta quello che stampa, non il codice d'uscita. Non guarda i file di una
+   chiave di default cifra. Li elenca tutti sopra quella riga in due casi misurati, ed è la prova
+   che sa dire di no: lanciato prima del commit di `--renormalize`, e lanciato da un clone che ha
+   ancora la chiave vecchia. Quando non può concludere, la riga finale è `NON CONTROLLATO` col
+   motivo, e quello che sta sopra non vale: su un clone senza la chiave di default, con `VECCHIA`
+   vuota o che non indica un file, con una `VECCHIA` che non decifra nessuna versione passata, e se
+   `git ls-files` o `git check-attr` non riescono, anche dopo aver dato una parte dei file.
+   **Una riga finale che manca, o che dice zero file dove ce ne sono, vuol dire che non ha guardato
+   niente**: succede, per esempio, in una shell POSIX come dash, che non ha `pipefail` e si ferma
+   con `Illegal option -o pipefail` prima di guardare. Conta quello che stampa, non il codice
+   d'uscita.
+   Non guarda i file di una
    named key, che `--renormalize` lascia com'erano perché la loro chiave non è cambiata, né un
    link simbolico sotto un pattern cifrato, che git non passa dal filtro e quindi non è mai stato
    cifrato.
@@ -385,15 +475,16 @@ L'offboarding è quindi una **sequenza**, e ogni passo protegge una cosa diversa
    `encrypted file has been tampered with!`, e la chiave gli resta installata: il controllo si
    lancia anche da lì.
 
-   **Gli altri key holder rientrano in un ordine preciso**, quindi la rotazione va coordinata:
-   prima di tirarla, col clone pulito, `git-crypt lock`, poi `git pull` e `git-crypt unlock`. Su un
-   clone ancora sbloccato con la chiave vecchia il pull si ferma con `encrypted file has been
-   tampered with!` e lascia l'albero a metà, con file che risultano cancellati, e `unlock` rifiuta
-   un albero non pulito. Chi ha già tirato rientra con `git reset --hard`, che riporta l'albero al
-   commit di prima e **scarta anche le modifiche non committate**, comprese le proprie: per questo
-   il clone va pulito prima di tirare la rotazione, non dopo. Poi la stessa sequenza. La history resta comunque leggibile con la chiave
-   vecchia: il passo 2 non diventa opzionale. Misurato su git-crypt 0.7.0 con chiavi GPG usa e
-   getta: prima di `--renormalize` la chiave esportata prima della rotazione decifra la versione
+   **Gli altri key holder rientrano con una sequenza precisa**, quindi la rotazione va annunciata e
+   coordinata: su un clone ancora sbloccato con la chiave vecchia il pull che la porta si ferma con
+   `encrypted file has been tampered with!` e lascia l'albero a metà, con file che risultano
+   cancellati. La sequenza, la stessa su `main` e su un altro branch, con quello che fa chi ha
+   già tirato e chi tiene più branch locali, sta in un posto solo: la procedura che ogni membro ha
+   nell'umbrella dell'istanza, `templates/org-annex/umbrella/clone-update.md`, passo 7, sezione
+   «Dopo una rotazione della chiave di default». Qui non si ricopia. Vale anche per il clone di un
+   job, che sblocca con la chiave esportata nuova. La history resta comunque leggibile con la
+   chiave vecchia: il passo 2 non diventa opzionale. Misurato su git-crypt 0.7.0 con chiavi GPG usa
+   e getta: prima di `--renormalize` la chiave esportata prima della rotazione decifra la versione
    corrente dei file, dopo non ne decifra nessuno.
 
    Vale per la chiave di default: su una named key questa sequenza non è mai stata eseguita e non
