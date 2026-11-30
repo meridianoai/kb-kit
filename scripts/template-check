@@ -315,7 +315,8 @@ passo 5 e' raccomandato; una
 skill che e' un link a una cartella fuori dal repo che si legge, i cui blocchi residui si controllano
 sul repo in cui vive (un bersaglio che non si raggiunge o non si elenca invece conta, #647); un markdown
 cifrato con git-crypt su un clone senza la chiave, che si controlla da un clone che ce l'ha; cifrato
-vuol dire tracciato e dichiarato, sul path reale, che e' quello che git filtra anche dietro una
+vuol dire tracciato e dichiarato (`filter=git-crypt`, o `git-crypt-<nome>` per una chiave con un
+nome, #983), sul path reale, che e' quello che git filtra anche dietro una
 cartella collegata (#658), dal repo che lo traccia: il primo antenato con un `.git` che lo ha nel
 suo indice, fuori dall'istanza (#662) e dentro, dove puo' essere un repo annidato o l'istanza (#666).
 Se nessun repo lo traccia non e' cifrato, perche' non arriva a nessun clone (#662, #666), salvo
@@ -1180,7 +1181,8 @@ def blocchi_istanza(path, dati=None):
 def e_cifrato(repo, path):
     """Il file e' cifrato da git-crypt e su questo clone la chiave non c'e': porta l'intestazione che
     git-crypt scrive in testa al blob, E il repo che lo contiene lo traccia (#666) e lo dichiara cifrato
-    (`filter=git-crypt`). Il repo che lo contiene e' il primo antenato con un `.git` che lo traccia,
+    (`filter=git-crypt`, o `filter=git-crypt-<nome>` per una chiave con un nome, #983). Il repo che lo
+    contiene e' il primo antenato con un `.git` che lo traccia,
     fuori dall'istanza (#662) e dentro, dove puo' essere un repo annidato o l'istanza (#666). Le due
     domande sul contenuto e sull'attributo sono quelle che fa `hooks/kit-precommit.sh`.
     L'intestazione da sola non basta: un file che la
@@ -1247,7 +1249,12 @@ def e_cifrato(repo, path):
     out = git("-C", dove, "check-attr", "-z", "filter", "--", rel)
     if out.returncode != 0:
         return None
-    return out.stdout.split(b"\0")[2:3] == [b"git-crypt"]
+    # #983: ogni filtro di git-crypt, quello della chiave di default (`git-crypt`) e quello di una chiave con un nome
+    # (`git-crypt-<nome>`), come lo riconoscono `hooks/kit-precommit.sh` e `scripts/review-gate`. Col solo `git-crypt` un
+    # file sotto una chiave con un nome, su un clone che quella chiave non ce l'ha, usciva DIVERGE col rimedio di
+    # ricopiarlo dal template, cioe' in chiaro
+    valore = out.stdout.split(b"\0")[2:3]
+    return valore == [b"git-crypt"] or (len(valore) == 1 and valore[0].startswith(b"git-crypt-"))
 
 
 def repo_che_traccia(repo, reale, versionati=None, muti=None):

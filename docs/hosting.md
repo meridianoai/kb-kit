@@ -107,7 +107,10 @@ da invocare.
 2. **Una chiave git-crypt esportata** per il job, con il file leggibile solo dall'utente del job.
    La ragione è che un processo senza terminale non può usare una keyring GPG con passphrase. Il
    costo va scritto insieme alla scelta: quella chiave sblocca il repo a chiunque legga quel file,
-   e **non si ritira**; la sola revoca è ruotare la chiave del repo. È l'unica eccezione
+   e **non si ritira**; la sola revoca è ruotare la chiave del repo, con la ricifratura dei file
+   (`docs/encryption.md`, sezione «Revocare», passo 4) e il rientro del clone del job con la chiave
+   esportata nuova (stesso file, sezione «I due casi della chiave»).
+   È l'unica eccezione
    dichiarata alla regola del passo 6 di `docs/onboarding-owner.md`, e vale perché l'attore è un
    processo e non una persona — il resto sta in `docs/encryption.md`, sezione «I due casi della
    chiave».

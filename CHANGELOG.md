@@ -14,6 +14,43 @@ come si verifica di essere arrivati.
 **Questo file parte dal primo rilascio di questo repository**, e non è una perdita: quello che è
 successo prima è già dentro i file che hai in mano. Le versioni sono quelle di `.kb-kit-source`,
 non le date di lavorazione del kit.
+## 2026-11-30 (duecentoundicesimo giro: le chiavi con un nome in template-check, e la rotazione che non ricifrava)
+### Un file sotto una chiave con un nome non esce più DIVERGE, e la rotazione della chiave di default ricifra i file
+
+**ISTANZE (manuale).** Non c'è nessun file da copiare: cambia l'output di `scripts/template-check`,
+e cambia la procedura di uscita di una persona nella guida del kit, in `docs/encryption.md`,
+`docs/onboarding-owner.md` e `docs/hosting.md`.
+
+- **`template-check` riconosce come cifrato un file sotto una chiave con un nome**
+  (`filter=git-crypt-<nome>` nel `.gitattributes`), come già faceva per la chiave di default. Fino a
+  oggi, su un clone senza quella chiave, una regola dell'umbrella cifrata così usciva `DIVERGE`
+  col rimedio «ricopiala dal template», cioè di sovrascriverla in chiaro, oppure `MANCA BLOCCO`
+  cercato nel testo cifrato. Da oggi esce con la stessa `Nota` della chiave di default, «cifrato con
+  git-crypt e su questo clone la chiave non c'è», e il controllo si fa da un clone che ha la chiave.
+  Se in un giro passato hai ricopiato dal template un file che quella riga ti segnalava, controlla
+  che il blob versionato sia ancora cifrato: `git cat-file blob HEAD:<path> | head -c 10 | od -An
+  -tx1 | tr -d ' \n'` stampa `00474954435259505400`, l'intestazione di git-crypt, solo se lo è.
+- **Ruotare la chiave di default non ricifra da sé i file già versionati.** Dopo `git-crypt init`
+  con la chiave nuova git non vede modificati i file cifrati: `git status` non li elenca (salvo un
+  file vuoto), un commit non li riscrive, e i file restano cifrati con la chiave vecchia, che chi è uscito ha ancora e con cui
+  legge la versione corrente, non solo la history. Il passo che mancava è `git add --renormalize .`
+  e un commit, dal clone che ruota, che dev'essere sbloccato con la chiave vecchia: da un clone
+  bloccato `--renormalize` cifra una seconda volta il testo già cifrato, e i file non li legge più
+  nessuno. **Se hai già ruotato la chiave di default** seguendo la procedura di prima, esegui il
+  controllo che la guida adesso prescrive, in `docs/encryption.md`, sezione «Revocare», passo 4,
+  da un clone sbloccato con la chiave nuova e alla punta del remoto (un clone nuovo lo è), in bash
+  o zsh. Chiude sempre con la riga che conta i
+  file guardati; se sopra quella riga elenca dei file, la rotazione è a metà. Quelli che il clone
+  che ha ruotato ha in chiaro si ricifrano da lì, con `git add --renormalize .` e un commit; un
+  file cambiato dopo la rotazione da un clone rimasto sulla chiave vecchia quel clone non lo
+  decifra, e per quel caso il kit non ha una procedura misurata: segnalalo. Un clone nuovo sbloccato con la chiave nuova che esce con `encrypted file has been
+  tampered with!` è il segno di una rotazione rimasta a metà. La stessa sezione dice anche in che ordine rientrano gli altri key holder:
+  `git-crypt lock` col clone pulito, `git pull`, `git-crypt unlock`. Un pull su un clone sbloccato
+  con la chiave vecchia si ferma con `encrypted file has been tampered with!` e lascia l'albero a
+  metà; si rientra con `git reset --hard`, che scarta anche le modifiche non committate, quindi il
+  clone va pulito prima del pull. Il clone di un job sbloccato con una chiave esportata
+  rientra allo stesso modo, con la chiave esportata nuova.
+
 ## 2026-11-30 (duecentodecimo giro: i rilievi della review sul blocco delle credenziali)
 ### Chi esce e aveva delegato una credenziale, una named key che non prende il file già versionato, e la verifica di una chiave che non cifra ancora niente
 

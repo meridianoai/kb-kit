@@ -197,10 +197,26 @@ git grep -lE "^owner: *[\"']?<Nome Cognome>"
    l'argomento di un comando.
 4. **Solo se serve che il contenuto futuro sia illeggibile anche a chi conserva una copia
    del repo**: rotazione della chiave del repo. È un'operazione pesante e va detta per
-   quello che è: si cancella `.git-crypt/keys/default/0/<FINGERPRINT>.gpg` (e le altre
-   chiavi), si rifà `git-crypt init` con una chiave nuova, si riaggiungono uno per uno i
-   key holder rimasti e si ricommittano i file cifrati, che vengono ricifrati. Ogni altro
-   collaboratore deve rifare `unlock`, quindi va coordinata. La history resta comunque
+   quello che è, e si fa dalla radice del repo, col clone pulito e sbloccato con la chiave
+   vecchia (da un clone bloccato i file si cifrano due volte e non li legge più nessuno): si
+   toglie con `git rm`
+   `.git-crypt/keys/default/0/<FINGERPRINT>.gpg` insieme alle `.gpg` degli altri key holder
+   nella stessa cartella, se il repo ha key holder GPG (con la sola chiave simmetrica quella
+   cartella non c'è), e si cancella la chiave locale in
+   `"$(git rev-parse --git-dir)/git-crypt/keys/default"`;
+   si rifà `git-crypt init` con una chiave nuova, si
+   riaggiungono uno per uno i key holder rimasti, e si ricifrano i file già versionati con
+   `git add --renormalize .` e un commit. **Ricommittare non basta**: con la chiave nuova git
+   non vede modificati i file cifrati, e senza `--renormalize` i file restano cifrati con la chiave
+   vecchia, che chi è uscito ha ancora. Il controllo che prova che il blob è cambiato chiede a
+   ogni file della chiave di default in `HEAD` se la chiave nuova lo decifra, si lancia da un
+   clone sbloccato con la chiave nuova e alla punta del remoto, e chiude con una riga che conta i file guardati: a
+   rotazione finita stampa solo quella riga, col numero dei file della chiave di default, e prima
+   del commit li elenca tutti. Finché gli altri key holder non sono rientrati nessuno spinge
+   commit sui file cifrati. Il comando, e l'ordine in cui gli
+   altri key holder rientrano (`git-crypt lock`, `git pull`, `git-crypt unlock`, perché un pull
+   su un clone sbloccato con la chiave vecchia si ferma a metà), stanno in
+   `docs/encryption.md`, sezione «Revocare», passo 4. Va coordinata. La history resta comunque
    leggibile con la vecchia chiave: il passo 2 non diventa opzionale.
    **Questo passo vale per la chiave di default.** Su una named key la stessa sequenza non è mai
    stata eseguita, e qui non si prescrive: per chi aveva una named key il passo che protegge è il
