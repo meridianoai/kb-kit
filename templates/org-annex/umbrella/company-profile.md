@@ -18,5 +18,6 @@ Per una community o un'associazione rinomina il file in `community-profile.md`.
 
 ## Note
 
-- Credenziali dei portali e dati fiscali operativi: repo admin (`secrets.md`), non qui.
+- Credenziali dei portali: dove le mette il blocco «Dove va una credenziale» di
+  `access-matrix.md`. Dati fiscali operativi: repo admin (`secrets.md`). Non qui.
 - Domini e DNS: repo admin.

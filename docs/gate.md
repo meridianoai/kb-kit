@@ -938,11 +938,18 @@ smette di leggere. L'unica differenza è l'intestazione della sezione, che adess
 sono e che sono tutti — `DIFF (intero, <N> byte)` — dove prima c'era una condizionale, «troncato
 a 60KB se più lungo», da cui chi leggeva non ricavava se il *proprio* input fosse stato tagliato.
 
-Sopra quella soglia il prompt porta tre cose invece di una: i primi 60.000 byte incollati come
-prima, il **path di un file** che contiene il diff **intero**, e un **manifesto** che elenca
-ogni file del diff con i byte del suo blocco e le righe aggiunte e tolte. E il gate stampa una
-riga a chi lo esegue, con i due numeri di quel giro — simmetrica a quella dei file cifrati, che
-è l'esclusione gemella nello stesso punto del codice.
+Sopra quella soglia il prompt porta tre cose invece di una: le righe intere che stanno nei primi
+60.000 byte, incollate, il **path di un file** che contiene il diff **intero**, e un **manifesto**
+che elenca ogni file del diff con i byte del suo blocco e le righe aggiunte e tolte. E il gate
+stampa una riga a chi lo esegue, con i due numeri di quel giro — simmetrica a quella dei file
+cifrati, che è l'esclusione gemella nello stesso punto del codice.
+
+Il taglio cade a **fine riga**, non sul byte 60.000, e il numero che il prompt dichiara è quello
+dei byte incollati davvero. Tagliare a un byte spezzava una lettera accentata quando quel byte
+era il primo dei suoi due: il prompt non era più UTF-8 valido, la CLI di `codex` lo rifiutava, e
+il gate usciva 2 senza verdetto, sempre sullo stesso commit perché il taglio cade sempre lì. La
+riga che si perde dalla porzione incollata è quella che il taglio avrebbe mutilato, e sta
+comunque nel file.
 
 Il taglio esisteva perché un prompt non si pagina. Ma sul ramo `claude` il reviewer gli
 strumenti per leggere ce li ha già — `Read`, `Grep`, `Glob` — e quello che non aveva era il

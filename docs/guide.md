@@ -58,7 +58,7 @@ chiuderlo, e si prosegue lasciandoselo dietro mezzo fatto.
 **La tappa 1 viene prima della 2, e non è un ordine di comodo.** Quanti repo aprire si decide con
 un criterio che dipende dal modello: delle tre condizioni che fanno esaminare un repo nuovo —
 proprietario, audience, regime — soltanto l'**audience** obbliga ad aprirlo, perché git concede
-accesso per repo. Chi decide il numero prima di sapere questo partiziona per organigramma, e ogni
+il clone per repo (per i soli segreti basta una named key). Chi decide il numero prima di sapere questo partiziona per organigramma, e ogni
 repo di troppo è un muro nel grafo.
 
 **Le tappe 5 e 6 hanno un prerequisito che il kit non spedisce compilato.** La skill di triage

@@ -35,9 +35,10 @@ qui sotto, ed è la riga che decide.
 
 **Le tre non sono simmetriche, ed è la riga che decide.** Proprietario e regime li regge anche
 una cartella: chi mantiene una sottocartella lo si dichiara, e un pattern di `.gitattributes`
-cifra un path, non un repo. L'audience no, perché **git concede accesso per repo**: due materiali
-che devono essere visti da due insiemi di persone diversi non possono stare nello stesso repo,
-qualunque cosa dica la loro collocazione dentro di esso. Quindi **l'audience è l'unica delle tre
+cifra un path, non un repo. L'audience no, perché **git concede il clone per repo**: due materiali
+in chiaro che devono essere visti da due insiemi di persone diversi non possono stare nello stesso
+repo, qualunque cosa dica la loro collocazione dentro di esso. Per i soli segreti una named key
+basta (passo 6), perché si dà ad alcune persone dentro lo stesso repo. Quindi **l'audience è l'unica delle tre
 che obbliga ad aprire un repo**; le altre due sono ragioni per valutarlo, non per farlo.
 
 **Il volume non è fra le tre**, ed è la trappola in cui cade per prima l'analisi che si mette a
@@ -568,10 +569,72 @@ capo.
    copiare. Il rimedio è dichiarare quel termine nell'allowlist del tuo controllo; non
    spegnere il controllo, e non togliere il nome dal testo. Vale per ogni istanza, perché il
    nome sta nel testo spedito.
-6. Compila `access-matrix.md` (ruoli × repo × servizi) PRIMA di collocare credenziali
-   condivise, **inclusa la tabella dei key holder**: git-crypt registra fingerprint, non
-   persone, e senza quella tabella un offboarding non sa quale chiave rimuovere. Regola access-lattice: una credenziale usata da più funzioni va nel repo
-   meno privilegiato tra quelli la cui audience la usa.
+6. Compila `access-matrix.md` PRIMA di collocare credenziali condivise: i ruoli (che dicono il
+   clone e la sola chiave di default), le chiavi, i servizi, owner e break-glass, **e la tabella
+   dei key holder**: git-crypt registra fingerprint, non persone, e senza quella tabella un
+   offboarding non sa quale chiave rimuovere. Dove va una credenziale lo decide l'invariante del
+   blocco «Dove va una credenziale», che il file porta: chi la usa ha la chiave (la regola
+   access-lattice, come condizione di copertura) e chi ha la chiave ha titolo al potere che dà (il
+   contenimento, ADR 0002, addendum 2026-11-30). Si decide quindi su una **chiave**, non su un
+   repo, e una named key (`git-crypt init -k <nome>`, `git-crypt add-gpg-user -k <nome>`) è una
+   chiave come le altre. Un host che ha un clone sbloccato, come il nodo di un lavoro programmato,
+   conta fra i key holder.
+
+   **Per ogni servizio, in quest'ordine, si chiede**, e ogni domanda ha la sua risposta
+   raccomandata:
+
+   1. *Chi ci opera, e la piattaforma ha ruoli?* Se sì, ogni persona col proprio account e il ruolo
+      che le serve: per le persone non si custodisce niente, e la riga registra il ruolo. Esempio:
+      gli amministratori di una pagina aziendale su un social sono membri con un ruolo sulla pagina,
+      non persone che condividono una password. Se sulla stessa piattaforma lavora anche un tool, la
+      sua credenziale prosegue alle domande 3-5.
+   2. *Più persone usano un solo account?* È un login condiviso, e si scioglie: utenti per persona
+      coi ruoli che la piattaforma offre. Il token dell'account resta dell'org (l'account
+      sopravvive all'uscita di chiunque), quindi sotto una chiave dei soli owner, o ridotto dove la
+      piattaforma lo permette; i token per persona che ne restano, se un lavoro li usa, sono
+      delegati. Se i ruoli della piattaforma non si restringono per sede o per progetto, ogni utente
+      li vede tutti: è un limite della piattaforma, e la riga lo dice. Esempio: il private token
+      dell'unico account dell'org su una piattaforma di eventi, usato da chi opera, che legge e
+      scrive tutte le sedi.
+   3. *A qualcuno basta il risultato?* Se sì, lo produce un lavoro che gira dove la credenziale c'è
+      già, e consegna il contenuto. Esempio: lo stile della voce in un repo di brand si nutre
+      dell'export dei post pubblicati, prodotto dal lavoro di marketing, e il repo di brand resta
+      senza credenziali.
+   4. *Qual è la credenziale più stretta che il servizio offre, ed è dell'org o di una persona?*
+      Si preferisce quella dell'org (un system user, un'app sul forge, un service account, un'API key
+      con permessi ristretti dove il servizio la offre, un ruolo cloud assunto da un'identità di
+      servizio). Se il servizio offre solo credenziali di una persona (OAuth a tre parti, token
+      personale), la credenziale è **delegata**, la riga nomina il delegante e la chiave la hanno lui,
+      gli owner o una parte di loro, più l'host che la usa; se il token dà potere anche fuori
+      dall'org (sui suoi account personali, su altre organizzazioni), gli altri owner non hanno
+      titolo a quella parte, e la chiave la hanno solo lui e l'host.
+   5. *Chi ha titolo al potere che dà, e che cosa serve insieme a lei?* La chiave si sceglie fra
+      quelle i cui key holder sono tutti fra queste persone e comprendono chi la usa; prima quella del
+      repo del tool, poi quella con meno key holder. Le credenziali che un lavoro usa insieme stanno
+      dove gira il lavoro. Esempio: su LinkedIn il client secret dell'app, verificata da un super
+      admin, è l'identità di un'app dell'org, quindi di livello owner, e sta sotto la chiave degli
+      owner; il rinnovo del token di pubblicazione lo chiede a ogni richiesta, quindi il rinnovo gira
+      su un host che ha la chiave degli owner e di cui rispondono gli owner. Il token, autorizzato da
+      un membro designato, è delegato, e con il solo scope `w_organization_social` agisce sulla
+      pagina dell'org: sta sotto una named key che hanno lui, gli owner e quell'host, coi valori
+      rotanti nello store del nodo. Il membro non riceve la chiave degli owner.
+   6. *È di livello owner?* Il login che una persona usa a mano non entra nella kb: password manager
+      degli owner, e la riga di «Owner e break-glass» dice chi e dove. I segreti di quel livello usati
+      da un tool nel repo admin sotto una chiave dei soli owner, named key `owner` dal primo key holder
+      non owner della chiave di default.
+   7. *C'è un esterno?* Di default non ha chiavi; un fornitore che opera ha un'identità sua presso il
+      servizio e una named key sua per ciò che deve leggere. Esempio: un professionista esterno che
+      deve leggere documenti cifrati del repo admin riceve una named key sui soli documenti che gli
+      servono, e la chiave di default, che cifra i segreti del DNS e della posta, resta ai soli owner.
+   8. *Che cosa si ruota quando esce chi ha la chiave?* Va nella colonna «All'uscita si ruota» della
+      chiave, ed è la lista che l'offboarding legge.
+
+   **Una credenziale che una persona senza titolo ha potuto leggere si ruota**, anche se la si
+   sposta prima di darle la chiave: la storia la conserva sotto la chiave di prima (misurato su
+   git-crypt 0.7.0). Il primo key holder senza titolo è lo scatto da un'organizzazione snella a una
+   più strutturata: finché tutti i key holder di una chiave hanno titolo a ciò che cifra, la chiave
+   del function repo va bene. Le mappature sui casi reali da cui vengono gli esempi non stanno nel
+   kit.
 7. MCP: oggi la config si scrive a mano (`.mcp.json` cifrato nel repo per gli agenti
    CLI, quindi solo dal secondo stadio del passo 4 in poi: prima non si versiona, e il
    pre-commit lo rifiuta; config per-istanza sul gateway per gli agenti gateway). Il generatore da fonte
@@ -776,11 +839,14 @@ Lo strumento li tratta in due modi diversi, e conviene non confonderli.
 
 - Umbrella = handbook, zero segreti (i pattern git-crypt restano dichiarati: finché la root
   non cifra, la rete è il rifiuto al commit, non la cifratura).
-- Harness dentro il function repo che lo usa; secrets org-wide di back-office nel repo
-  admin (o equivalente), mai nella root. Regola generale (ADR 0004): lo **scope minimo
+- Harness dentro il function repo che lo usa; secrets org-wide di back-office dove li mette il
+  blocco «Dove va una credenziale» di `access-matrix.md`, mai nella root. Regola generale (ADR 0004): lo **scope minimo
   che possiede l'audience** — un engine multi-tenant NON si forka nel function repo, riceve
   il puntamento per parametro; i valori **rotanti** (token OAuth, cookie di sessione) non
   entrano nel repo, stanno nello store di nodo.
+- Una credenziale si colloca su una **chiave**: chi la usa ha la chiave, e chi ha la chiave ha
+  titolo al potere che dà (ADR 0002, addendum 2026-11-30; le credenziali dell'org e quelle
+  delegate di una persona, ADR 0004, addendum 2026-11-30).
 - Overlay LLM-wiki per function repo; mai grafo cross-repo (seam espliciti repo+path).
 - Branch `u/<github-username>` per le persone, `agent/<nome>` per agenti autonomi;
   merge su `main` solo dopo review; trailer di provenance sui commit da agente. **Contro chi

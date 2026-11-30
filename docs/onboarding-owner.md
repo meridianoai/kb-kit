@@ -12,7 +12,7 @@ Questa procedura **resta nel kit e non viene materializzata nelle istanze**: con
 che esegue solo chi detiene le chiavi. L'assenza però va dichiarata dove qualcuno la
 cercherà, cioè nell'access matrix dell'org: il template ne porta già la riga.
 
-Prerequisito: `access-matrix.md` dell'org aggiornata (ruoli x repo x servizi), PRIMA di
+Prerequisito: `access-matrix.md` dell'org aggiornata (ruoli, repo, chiavi e servizi), PRIMA di
 toccare credenziali.
 
 ## Due fasi
@@ -101,17 +101,20 @@ qui sotto.
    - **Da non fare**: alzare l'ownertrust a *ultimate* per evitare la passphrase. Funziona,
      ma afferma una cosa molto più larga, cioè che quella chiave è autorizzata a
      validarne altre nella tua web of trust.
-6. **Concedi**: `git-crypt add-gpg-user <fingerprint>` su ogni repo a cui ha diritto ai
-   segreti (niente file-chiave in circolazione; l'alternativa `git-crypt export-key` +
+6. **Concedi**, per ogni chiave che la tabella «Chiavi» dell'access matrix assegna al suo ruolo: la
+   chiave di default di un repo con `git-crypt add-gpg-user <fingerprint>`, una named key con
+   `git-crypt add-gpg-user -k <nome> <fingerprint>`. **Senza `-k` si concede la chiave di
+   default**, cioè tutto ciò che il repo cifra fuori dalle named key: a chi deve leggere solo
+   alcuni path si dà la sola named key (niente file-chiave in circolazione; l'alternativa `git-crypt export-key` +
    unlock sul suo nodo va bene solo se cancelli il file su entrambi i lati: l'unica
    eccezione è un processo che gira da solo su un server, e sta in `docs/encryption.md`).
    - Il comando **crea da solo un commit su `main`**: con `scripts/install-main-guard`
      attivo serve il bypass consapevole (`REVIEW_GATE_OK=1 git push`).
    - **Decisione, non dettaglio**: da questo momento la persona decifra **tutta la
-     history**, non solo i commit successivi. Se il repo contiene materiale che non deve
+     history** dei file che quella chiave cifra, non solo i commit successivi. Se il repo contiene materiale che non deve
      vedere, la strada è un altro repo o una named key, non la fiducia.
 7. **Registra il key holder** nella tabella dell'access matrix (fingerprint, persona, UID,
-   repo, data), subito, non dopo: il repo memorizza solo il fingerprint e l'associazione
+   repo e chiave, data), subito, non dopo: il repo memorizza solo il fingerprint e l'associazione
    con la persona vive solo nella tua keyring, che è esattamente lo stato che non
    sopravvive a un cambio macchina o a un offboarding.
    La UID della chiave porta un indirizzo del dominio dell'org, e se hai attivato gli hook il
@@ -174,10 +177,17 @@ git grep -lE "^owner: *[\"']?<Nome Cognome>"
 
 1. **Rimozione dai team del remote.** È l'unico passo che ferma davvero l'accesso ai
    commit **futuri**: senza permessi non fa più pull. Farlo per primo.
-2. **Rotazione dei segreti presso i servizi** (API key, token, password dei portali) di
-   ogni repo a cui aveva la chiave. È l'unico passo che protegge il **passato**: la
-   history resta cifrata con la chiave che lui ha, e la può leggere nella copia che si è
-   portato via. Se non ruoti, l'offboarding è cosmetico.
+2. **Rotazione dei segreti presso i servizi** (API key, token, password dei portali) sotto
+   ogni chiave che aveva: le sue righe nella tabella dei key holder dicono quali (colonna «Repo
+   e chiave»), e per ciascuna la tabella «Chiavi» dell'access matrix dà la lista nella colonna
+   «All'uscita si ruota», named key comprese.
+   Se era il **delegante** di una credenziale delegata (tabella dei servizi), quella va
+   riautorizzata da un'altra persona. Se teneva un login della tabella «Owner e break-glass»
+   (un owner, o chi custodisce l'accesso d'emergenza), quei login si cambiano presso i servizi,
+   e gli si toglie l'accesso al password manager degli owner: stanno fuori da ogni chiave, e
+   nessun'altra riga li elenca. È l'unico passo che protegge il **passato**: la
+   history resta cifrata con la chiave che ha, e la può leggere nella copia che si è
+   portata via. Se non ruoti, l'offboarding è cosmetico.
 3. **Riga del key holder rimossa dalla tabella dell'access matrix**, con la data. Il
    fingerprint serve qui e per il passo 4: è il nome del FILE da togliere, non
    l'argomento di un comando.
@@ -188,6 +198,9 @@ git grep -lE "^owner: *[\"']?<Nome Cognome>"
    key holder rimasti e si ricommittano i file cifrati, che vengono ricifrati. Ogni altro
    collaboratore deve rifare `unlock`, quindi va coordinata. La history resta comunque
    leggibile con la vecchia chiave: il passo 2 non diventa opzionale.
+   **Questo passo vale per la chiave di default.** Su una named key la stessa sequenza non è mai
+   stata eseguita, e qui non si prescrive: per chi aveva una named key il passo che protegge è il
+   2, e la rotazione della chiave stessa resta da provare prima di scriverla.
 
 Cancellare il solo file della chiave senza fare il passo 4 rende la roster veritiera e
 **non revoca niente**: è una scrittura contabile, utile, ma non è sicurezza.

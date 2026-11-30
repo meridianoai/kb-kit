@@ -1757,9 +1757,6 @@ if [[ "$_reflog_stacco" -le "$_reflog_prima" ]]; then
   echo "-- reflog di HEAD spento in questo working tree: un commit fatto e poi lasciato durante la review il gate non lo vede (salva solo quelli sull'HEAD finale) --"
 fi
 
-# `|| true`: con `set -o pipefail`, se il diff supera i 60KB `head` chiude la pipe e git
-# muore di SIGPIPE, quindi il gate usciva PRIMA della review LLM. Silenzioso, e proprio
-# sui diff grandi, cioe' quelli che la review serve di piu' (osservato su 16 file).
 # I file cifrati NON entrano nel diff: il repo e' sbloccato (serve al reviewer per leggere
 # le fonti curate), quindi il driver diff=git-crypt li mostrerebbe in chiaro e finirebbero
 # dentro il prompt, cioe' fuori dal confine delle credenziali dichiarato in ADR 0002 D5.4.
@@ -1774,9 +1771,27 @@ fi
 # originale.
 
 # Il taglio della porzione IN LINEA. Non e' piu' «quanto il reviewer vede»: sopra questa
-# soglia il diff intero gli arriva comunque, per path, e questo numero dice solo dove finisce
-# la parte incollata nel prompt (#472).
+# soglia il diff intero gli arriva comunque, per path, e questo numero dice solo fin dove puo'
+# arrivare la parte incollata nel prompt (#472); quanta ne arriva davvero lo dice DIFF_IN_LINEA.
 DIFF_TAGLIO=60000
+# Il taglio cade su una FINE RIGA, non sul byte $DIFF_TAGLIO (#397). `head -c` tagliava a un
+# confine di byte, e se quel byte era il primo di una lettera accentata il prompt finiva a meta'
+# carattere: la CLI di codex rifiuta uno stdin che non e' UTF-8 valido, e il gate usciva 2 senza
+# verdetto, sempre sullo stesso commit, perche' il taglio cade sempre li'. La riga che si perde
+# e' quella che il taglio avrebbe mutilato, e sopra soglia sta comunque nel file consegnato.
+# `LC_ALL=C` perche' lunghezza e sottostringa devono contare BYTE, l'unita' della soglia. Una
+# porzione senza nessun a-capo resta vuota invece di restare spezzata: con un diff non succede,
+# perche' la prima riga e' l'intestazione `diff --git`. Il risultato si assegna con `printf -v`
+# e non si cattura con `$(...)`, che togliendo gli a-capo finali butterebbe anche le righe vuote
+# prima del taglio (un diff ne ha con `diff.suppressBlankEmpty`).
+taglia_a_fine_riga() {   # <variabile> <testo> <soglia in byte>
+  local LC_ALL=C t=$2 n=$3
+  if (( ${#t} > n )); then
+    t=${t:0:n+1}   # un byte in piu': se e' un a-capo, la riga che finisce al byte n e' intera
+    if [[ $t == *$'\n'* ]]; then t=${t%$'\n'*}; else t=""; fi
+  fi
+  printf -v "$1" '%s' "$t"
+}
 enc_changed=(); mancano_gitattributes=()
 while IFS= read -r _f; do
   [[ -z "$_f" ]] && continue
@@ -1799,12 +1814,14 @@ if [[ ${#enc_changed[@]} -gt 0 ]]; then
   _excl=(); for _f in "${enc_changed[@]}"; do _excl+=(":(exclude,literal)$_f"); done
   DIFF_PATHSPEC=(-- . "${_excl[@]}")
   DIFF_INTERO=$(git -c core.quotepath=false diff "$MAIN_RIVISTO"..."$REF" -- . "${_excl[@]}")
-  DIFF=$(printf '%s' "$DIFF_INTERO" | head -c "$DIFF_TAGLIO" || true)
+  taglia_a_fine_riga DIFF "$DIFF_INTERO" "$DIFF_TAGLIO"
+  DIFF_IN_LINEA=$(printf '%s' "$DIFF" | wc -c | tr -d ' ')
   DIFF="$DIFF"$'\n'"(esclusi dalla review ${#enc_changed[@]} file cifrati, contenuto non incluso: ${enc_changed[*]})"
   echo "-- ${#enc_changed[@]} file cifrati esclusi dal diff inviato al reviewer --"
 else
   DIFF_INTERO=$(git -c core.quotepath=false diff "$MAIN_RIVISTO"..."$REF")
-  DIFF=$(printf '%s' "$DIFF_INTERO" | head -c "$DIFF_TAGLIO" || true)
+  taglia_a_fine_riga DIFF "$DIFF_INTERO" "$DIFF_TAGLIO"
+  DIFF_IN_LINEA=$(printf '%s' "$DIFF" | wc -c | tr -d ' ')
 fi
 
 # --- il diff oltre soglia si CONSEGNA, invece di sparire nel taglio (#472) ---
@@ -1887,7 +1904,7 @@ if [[ "$DIFF_BYTE_TOT" -gt "$DIFF_TAGLIO" ]]; then
   _man_paths=$(printf '%s\n' "$DIFF_MANIFESTO" | cut -f1 | LC_ALL=C sort)
   _git_paths=$(git -c core.quotepath=false diff --name-only "$MAIN_RIVISTO"..."$REF" ${DIFF_PATHSPEC[@]+"${DIFF_PATHSPEC[@]}"} | LC_ALL=C sort)
   _man_scarto=$(comm -3 <(printf '%s\n' "$_man_paths") <(printf '%s\n' "$_git_paths") | tr -d '\t' | tr '\n' ' ' | sed 's/ *$//')
-  echo "-- diff di $DIFF_BYTE_TOT byte: al reviewer ne arrivano $DIFF_TAGLIO in linea, il resto per path ($DIFF_MAN_N file nel manifesto) --"
+  echo "-- diff di $DIFF_BYTE_TOT byte: al reviewer ne arrivano $DIFF_IN_LINEA in linea, il resto per path ($DIFF_MAN_N file nel manifesto) --"
   if [[ -n "$_man_scarto" ]]; then
     echo "-- WARN: il manifesto e l'elenco dei file del diff NON combaciano, quindi non e' una lista chiusa: $_man_scarto"
   fi
@@ -2499,7 +2516,7 @@ PF=$(mktemp "${TMPDIR:-/tmp}/review-gate-prompt-XXXXXX")
     # leggeva non sapeva se il proprio input fosse stato tagliato o no. Qui i due numeri sono
     # quelli di QUESTO giro, e il rimedio sta nella stessa frase che dichiara il taglio.
     printf -- '---\nDIFF: %s byte in tutto, e qui sotto ne trovi incollati solo i primi %s.\nIl diff INTERO sta in questo file, fuori dal repo in review:\n\n    %s\n\n' \
-      "$DIFF_BYTE_TOT" "$DIFF_TAGLIO" "$DIFFFILE"
+      "$DIFF_BYTE_TOT" "$DIFF_IN_LINEA" "$DIFFFILE"
     printf -- '%s\n' \
       "Aprilo con i tuoi strumenti di lettura. Non e' una scorciatoia facoltativa: oltre i" \
       "byte incollati qui sotto non esiste nessun altro modo di sapere che cosa e' cambiato," \
@@ -2531,7 +2548,7 @@ PF=$(mktemp "${TMPDIR:-/tmp}/review-gate-prompt-XXXXXX")
     # questa riga il file si leggerebbe come «il diff completo», e la porzione in linea
     # direbbe il contrario nella stessa sezione.
     [[ ${#enc_changed[@]} -gt 0 ]] && printf -- '(dal file e dal manifesto sono esclusi %s file cifrati, esattamente come dalla porzione in linea: %s)\n' "${#enc_changed[@]}" "${enc_changed[*]}"
-    printf -- '\nDIFF, i primi %s byte:\n%s\n' "$DIFF_TAGLIO" "$DIFF"
+    printf -- '\nDIFF, i primi %s byte:\n%s\n' "$DIFF_IN_LINEA" "$DIFF"
   else
     printf -- '---\nDIFF (intero, %s byte):\n%s\n' "$DIFF_BYTE_TOT" "$DIFF"
   fi; } > "$PF"

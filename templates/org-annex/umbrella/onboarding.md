@@ -66,9 +66,10 @@ Il tooling assume un ambiente POSIX. Su Windows, prima di iniziare:
   repo che cifra ha una cartella `.git-crypt/` versionata, e `git ls-files .git-crypt` dentro
   il clone risponde qualcosa (un repo cifrato con la sola chiave simmetrica quella cartella
   non ce l'ha, e allora è chi ti ha onboardato a dirtelo). La seconda è se **il tuo ruolo**
-  riceve la chiave di quel repo, ed è scritta nella tabella di `access-matrix.md`: `rw` sì,
-  `r` di norma no (la legenda ammette una chiave parziale: in quel caso te lo dice chi ti
-  onboarda). Ricevi materiale cifrato solo se per almeno un repo del tuo ruolo valgono
+  riceve la chiave di quel repo, ed è scritta nella tabella dei ruoli di `access-matrix.md`: `rw`
+  sì, `r` no. Una named key, cioè la chiave di alcuni path soltanto dentro un repo, in quella
+  tabella non compare: se il tuo ruolo ne ha una lo dice la tabella «Chiavi» dello stesso file, e
+  per i passi qui sotto conta come ricevere materiale cifrato di quel repo, i soli path che cifra. Ricevi materiale cifrato solo se per almeno un repo del tuo ruolo valgono
   entrambe, ed è quella la condizione dei passi 4, 5 e 7. Se nessun repo del tuo ruolo cifra,
   la cifratura non è ancora accesa, che è lo stato normale di un'istanza appena nata: quei
   passi non ti riguardano finché non cambia, e quando cambia chi ti ha onboardato te lo dice e
@@ -262,7 +263,8 @@ detiene le chiavi, e finché non è fatto quel materiale non entra in quel repo.
 7. **Sblocca**, se ricevi materiale cifrato: quando l'owner ti ha aggiunto come key holder,
    `git pull` **non basta**.
    Serve `git-crypt unlock` nel clone, perché i file già scaricati compaiano in chiaro.
-   Verifica aprendo un file cifrato: se lo leggi, l'accesso è completo.
+   Verifica aprendo un file cifrato per ciascuna chiave che ti è stata data (la chiave di default,
+   e ogni named key): se li leggi tutti, l'accesso è completo.
 8. **Attiva i controlli sul tuo clone.** I repo dell'org portano una cartella `hooks/`
    committata: quei file arrivano con il clone, ma **committati non vuol dire attivi**. Git
    esegue gli hook di una directory sola, e finché nessuno gliela indica su quel clone non
@@ -1048,7 +1050,7 @@ cloni.
 ---
 Questo documento è la copia, dentro questo repo, del template
 `org-annex/umbrella/onboarding.md` del kit di architettura dell'org, che è documentazione
-interna e non viaggia con questi repo. Versione **2026-11-27**: la data è quella della
+interna e non viaggia con questi repo. Versione **2026-11-30**: la data è quella della
 revisione del template, il suffisso distingue più revisioni nello stesso giorno.
 
 Serve a chi mantiene la copia per sapere da dove viene; a te che leggi non chiede niente.

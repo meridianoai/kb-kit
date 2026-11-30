@@ -73,9 +73,10 @@ una **cartella** dentro un repo che esiste già, costa zero e non spezza il graf
 
 **Le tre non sono simmetriche, ed è la riga che decide.** Proprietario e regime li regge anche una
 cartella: chi mantiene una sottocartella lo si dichiara, e un pattern di `.gitattributes` dichiara
-cifrato un percorso e non un repo (e lo cifra quando la chiave c'è). L'audience no, perché git concede accesso **per repo**: due materiali che
-devono essere visti da due insiemi di persone diversi non possono stare nello stesso repo,
-qualunque cosa dica la loro collocazione dentro di esso. Quindi l'audience è l'unica delle tre che
+cifrato un percorso e non un repo (e lo cifra quando la chiave c'è). L'audience no, perché git concede il clone **per repo**: due materiali in
+chiaro che devono essere visti da due insiemi di persone diversi non possono stare nello stesso
+repo, qualunque cosa dica la loro collocazione dentro di esso; per i soli segreti basta una named
+key, che si dà ad alcune persone dentro lo stesso repo. Quindi l'audience è l'unica delle tre che
 **obbliga** ad aprire un repo; le altre due sono ragioni per valutarlo, non per farlo.
 
 **Il costo dei due errori non è lo stesso, e nessuno strumento segnala nessuno dei due.** Un repo
@@ -226,12 +227,22 @@ presidiare.
 di collocare qualunque credenziale condivisa. Compilarla dopo vuol dire aver già deciso senza il
 criterio.
 
-La legenda ha tre caselle: `rw` è clone più chiave di cifratura, `r` è clone senza chiave (o con
-una chiave parziale), `-` è nessun accesso.
+La legenda della tabella dei ruoli ha tre caselle: `rw` è clone più la chiave di default del repo,
+`r` è clone senza la chiave di default, `-` è nessun clone. Una **named key** non sta in quella
+tabella: un ruolo che ne ha una resta `r` o `rw`, e la named key la dice la tabella delle chiavi, una riga per chiave, con ciò che si ruota quando esce chi
+la ha. Accanto stanno la tabella dei servizi (chi opera col proprio account e con quale ruolo, e la
+credenziale custodita, se ce n'è una, con scope, specie, se è dell'org o delegata e sotto quale
+chiave) e quella di owner e break-glass.
 
-**La regola access-lattice**: una credenziale usata da più funzioni vive nel repo **meno
-privilegiato** fra quelli la cui audience la usa. Collocarla nel più privilegiato costringerebbe a
-dare quella chiave a chi la credenziale gli serve e il resto del repo no.
+**Dove va una credenziale lo decidono due condizioni, e si decide su una chiave, non su un repo.**
+La prima è la **copertura**, cioè la regola access-lattice: chi la usa ha la chiave, quindi una
+credenziale usata da più funzioni va sotto una chiave che hanno tutte. La
+seconda è il **contenimento**: chi ha la chiave ha titolo al potere che la credenziale dà, perché
+cifrarla sotto una chiave equivale a darla a ciascuno di chi la ha, storia compresa. Prima di tutte e
+due si chiede se vada custodita affatto: su una piattaforma con ruoli ognuno usa il proprio account,
+e a chi basta il risultato arriva il contenuto, non la credenziale. Le domande per servizio, in
+ordine e con gli esempi, stanno al passo 6 della guida di istanziazione; l'invariante viaggia in un
+blocco normativo dell'access matrix.
 
 **Il registro dei key holder è una sezione obbligatoria**, e la ragione è che lo strumento di
 cifratura registra **fingerprint, non persone**: in `.git-crypt/keys/` ci sono file nominati con
@@ -243,11 +254,13 @@ Si aggiorna nello stesso momento in cui una chiave si aggiunge o si toglie, non 
 chiave generata con un indirizzo personale va bene. L'email che conta è quella del **committer**,
 che finisce nella history e si configura per-clone.
 
-**Le credenziali derivate** hanno la loro riga di collocazione nello stesso file: una credenziale
-di servizio sta in `credentials/` del repo che la usa, i segreti genuinamente org-wide stanno nel
-repo di back-office, e l'umbrella non ne tiene nessuno. Con un caveat che vale la pena leggere
-prima di averne bisogno: se un repo con segreti avrà key holder esterni, quelle credenziali vanno
-sotto una **named key**.
+**Le credenziali** hanno la loro riga nella tabella dei servizi: una credenziale di servizio sta
+in `credentials/` del repo che la usa, sotto la chiave che soddisfa le due condizioni; i segreti di
+livello owner usati da un tool stanno nel repo admin sotto una chiave dei soli owner, che diventa
+una named key quando la chiave di default riceve il primo key holder che non è owner; il login che
+una persona usa a mano su un servizio di livello owner non entra nella kb; un esterno di default non
+ha chiavi; un host con un clone sbloccato conta fra i key holder; e l'umbrella non tiene nessun
+segreto, nemmeno sotto una chiave dei soli owner.
 
 **Il gesto di concedere e togliere una chiave non è qui**: è `docs/encryption.md`, che porta anche
 i due casi della chiave e che cosa vuol dire davvero revocare.

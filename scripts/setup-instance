@@ -1316,6 +1316,8 @@ def stampa_coda(cfg, dest):
     print("   gratuita con repo privati risponde 403, e allora vale il solo guard per-clone che")
     print("   questo strumento ha gia' installato (install-main-guard).")
     print("3. `access-matrix.md`: le righe per PERSONA, a ogni onboarding; qui ci sono i ruoli.")
+    print("   Prima della prima credenziale, le tabelle delle chiavi e dei servizi: le domande")
+    print("   per servizio al passo 6 della guida di istanziazione.")
     print("4. La cifratura: NON e' accesa, per decisione. Si accende repo per repo quando esiste")
     print("   qualcosa da proteggere (passo 4 della guida, secondo stadio), e fino ad allora il")
     print("   pre-commit rifiuta ogni file che un pattern prende.")

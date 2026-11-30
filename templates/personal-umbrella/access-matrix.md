@@ -35,6 +35,10 @@ Si compila per ogni tier cifrato che ha altri lettori oltre a chi scrive. git-cr
 col fingerprint, e l'associazione con la persona esiste solo nella keyring di chi ha aggiunto la
 chiave. Senza questa tabella, quando un lettore non deve più leggere non si sa quale fingerprint
 togliere. Si aggiorna nello stesso momento in cui si aggiunge o si toglie una chiave, non dopo.
+
+**Una credenziale di chi possiede la kb sta solo sotto una chiave che non ha nessun'altra persona**:
+chi altro ha una chiave legge ogni credenziale cifrata con quella, storia compresa, e il potere che
+dà sul servizio si toglie solo ruotandola presso il servizio.
 <!-- /kit:normativo -->
 
 | Tier | Fingerprint (40 caratteri) | Persona | Aggiunta il |

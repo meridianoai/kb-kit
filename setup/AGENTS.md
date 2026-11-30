@@ -230,6 +230,8 @@ Lo strumento lo stampa in coda, e tu lo ripeti alla persona con i nomi dei suoi 
   chiavi stanno in `triage/references/manifest.md`. Il passo «Il materiale in ingresso»
   dell'`onboarding.md` manda chi si onboarda a **chiedere** all'owner se l'istanza fa triage e
   dove sta il manifest: non è un posto da cui l'owner possa imparare a scriverlo;
+- **le tabelle delle chiavi e dei servizi dell'access matrix**, prima della prima credenziale:
+  le domande per servizio stanno al passo 6 della guida e non si ricopiano qui;
 - **la configurazione MCP** non si versiona finché il repo non cifra;
 - **l'onboarding delle persone**, due documenti per due audience (passo 8 della guida).
 

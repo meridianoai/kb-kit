@@ -27,7 +27,7 @@ Vedi README.md per la mappa repo.
   l'ha, e lo dice chi lo ha impostato. Che il tuo ruolo riceva la chiave lo dice
   `access-matrix.md`, non il repo.
 - Harness (tools, credentials, skills, MCP config) vive **dentro il function repo**
-  che lo usa. Secrets org-wide di back-office: nel repo admin (o equivalente).
+  che lo usa. Secrets di back-office: dove li mette il blocco «Dove va una credenziale» di `access-matrix.md`.
   **Root = handbook condiviso con tutti gli onboardati, zero segreti** (i pattern
   git-crypt restano dichiarati: finché la root non cifra, la rete è il rifiuto al commit,
   non la cifratura); tiene convenzioni, repo map, profilo org e `access-matrix.md`.

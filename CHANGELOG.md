@@ -14,6 +14,90 @@ come si verifica di essere arrivati.
 **Questo file parte dal primo rilascio di questo repository**, e non è una perdita: quello che è
 successo prima è già dentro i file che hai in mano. Le versioni sono quelle di `.kb-kit-source`,
 non le date di lavorazione del kit.
+## 2026-11-30 (duecentonovesimo giro: dove va una credenziale, per casi d'uso)
+### Una credenziale si colloca su una chiave, e chi ha la chiave deve avere titolo al potere che dà
+
+**ISTANZE.** Riguarda ogni organizzazione (umbrella, il suo `access-matrix.md` e il suo
+`onboarding.md`) e, per una riga, la radice di una kb personale.
+
+- **Ricopia i blocchi normativi di `access-matrix.md`**: nell'umbrella di un'organizzazione il blocco
+  nuovo «Dove va una credenziale»; nella radice di una kb personale la riga in più del blocco «Chi ha
+  la chiave». `template-check` li segnala `MANCA BLOCCO` finché non lo fai. Ricopia anche
+  `onboarding.md` (versione 2026-11-30), che legge la tabella dei ruoli con la legenda nuova.
+- **Che cosa dice la regola.** Una credenziale cifrata sotto una chiave è di chiunque abbia quella
+  chiave, storia compresa, e il potere che dà sul servizio si toglie solo ruotandola presso il
+  servizio. Quindi due condizioni: chi la usa ha la chiave (la regola di prima), e **chi ha la chiave
+  ha titolo a ciò che la credenziale permette**, per il proprio ruolo. La casa è una chiave, non un
+  repo: la chiave di default di un repo o una named key, che nello stesso repo cifra solo alcuni path
+  e si dà solo ad alcune persone. Prima di collocare si chiede se vada custodita affatto: su una
+  piattaforma con ruoli ogni persona usa il proprio account, e a chi basta il risultato arriva il
+  contenuto. Un host con un clone sbloccato (il nodo di un lavoro programmato) conta fra i key
+  holder. Quattro regole fisse: l'umbrella non custodisce segreti, nemmeno sotto una chiave dei soli
+  owner; il login che una persona usa a mano su un servizio di livello owner non entra nei repo; un
+  esterno di default non ha chiavi; la credenziale di una persona sta in un repo condiviso solo sotto
+  una chiave che hanno lei, gli owner o una parte di loro, più l'host che la usa, dichiarata
+  delegata, e sotto una chiave sua e dell'host soli se il token dà potere anche fuori dall'org.
+- **Sostituisci a mano tre righe che stanno fuori dai blocchi**, quindi `template-check` non le
+  segnala: la legenda della tabella dei ruoli, la frase d'apertura del file (che rimanda al blocco
+  «Dove va una credenziale») e l'intestazione della tabella dei key holder, la cui quarta colonna
+  diventa «Repo e chiave (`default` o il nome)». Copiale dal template: senza la legenda nuova,
+  `onboarding.md` legge `r` e `rw` in un modo e la tua tabella li scrive nell'altro.
+- **La legenda della tabella dei ruoli cambia significato per `r`**: prima diceva «clone senza
+  key (o key parziale)», da oggi `r` è clone senza la chiave di default e `rw` clone
+  più la chiave di default; una named key la dice la tabella nuova «Chiavi». **Rileggi la tua
+  tabella dei ruoli**: un `r` dato a chi in realtà ha una chiave parziale resta `r`, e quella chiave
+  va scritta in «Chiavi», con il suo nome e i path che cifra.
+- **Copia dal template le tabelle nuove e compilale** (stanno fuori dai blocchi, prima dei key
+  holder, quindi `template-check` non le segnala):
+  «Chiavi», una riga per chiave con chi la ha e che cosa si ruota quando esce; «Servizi e
+  credenziali», una riga per servizio con chi opera col proprio account e quale ruolo, e la
+  credenziale custodita, se ce n'è una, con scope, specie, se è dell'org o delegata (e da chi) e
+  sotto quale chiave; «Owner e break-glass», con chi tiene il login degli owner, dove, la via
+  d'emergenza, e che cosa si cambia quando esce chi li tiene. Le domande per servizio, in ordine e con gli esempi, stanno nella guida di
+  istanziazione al passo 6. La sezione «Collocazioni credenziali derivate» il template non la porta
+  più: è tua, e la tabella dei servizi ne prende il posto.
+- **Controlla le chiavi che hanno persone senza titolo**: per ogni chiave, chi la ha deve poter fare
+  ciò che ogni credenziale sotto di lei permette. Le forme da cercare: un professionista esterno key
+  holder di un repo che cifra DNS o posta; il token di un account dell'org che più persone usano in
+  comune, che va sciolto in utenti per persona; un segreto nell'umbrella; il token personale di
+  qualcuno in un repo condiviso, che va dichiarato delegato **e** messo sotto una chiave che hanno
+  solo quella persona, gli owner o una parte di loro e l'host che lo usa (quella persona e l'host
+  soli, se dà potere fuori dall'org), e ruotato se altri l'hanno potuto leggere.
+- **Ruota ciò che sposti**: una credenziale che una persona senza titolo ha potuto leggere va
+  ruotata presso il servizio, non solo spostata, **anche se la sposti prima di darle la chiave**: la
+  storia del repo la conserva sotto la chiave di prima, e chi riceve quella chiave la legge da lì.
+- **Tre frasi fuori dai blocchi, che nessuno strumento segnala**: la skill operativa di ogni function
+  repo (`.claude/skills/<org>-<function>-ops/SKILL.md`, dal template `org-function-ops`) dice al
+  livello «Credentials» che la chiave la decide il blocco «Dove va una credenziale»; e
+  `company-profile.md` (o `community-profile.md`), nelle note, e la riga «Harness» delle
+  Conventions del `CLAUDE.md` dell'umbrella mandano le credenziali di back-office e dei portali a
+  quel blocco, invece di dire da sé dove stanno. Le riporti a mano.
+
+## 2026-11-30 (duecentottesimo giro: il taglio del diff del gate a fine riga)
+### Sopra i 60.000 byte il gate taglia la porzione incollata a fine riga, e una lettera accentata non lo ferma più
+
+**ISTANZE (manuale)**, e non c'è nessun file da copiare: `review-gate` si aggiorna col kit. A
+cambiare è l'**output dello strumento** sui giri sopra soglia, ed è per quello che la voce è
+marcata.
+
+**Che cosa si rompeva.** Il gate incollava nel prompt i primi 60.000 byte del diff, tagliati a un
+confine di byte. Se quel byte era il primo dei due di una lettera accentata, il prompt finiva a
+metà carattere e non era più UTF-8 valido: la CLI di `codex` lo rifiutava («input is not valid
+UTF-8») e il gate usciva 2 senza verdetto. Rilanciare non serviva, perché sullo stesso commit il
+taglio cade sempre nello stesso punto; e un blocco che aveva bisogno del `PASS` di `codex` su quel
+commit non lo poteva avere. Su un repo che scrive prosa accentata capitava spesso.
+
+**Che cosa cambia.** La porzione incollata finisce all'ultima riga intera dentro i 60.000 byte. La
+riga che si perde è quella che il taglio avrebbe spezzato, e sta comunque nel file col diff intero
+che il prompt consegna sopra soglia. Il numero che il prompt e la riga a chi esegue dichiarano è
+quello dei byte incollati davvero, quindi di solito qualche decina meno di 60000:
+
+    -- diff di <N> byte: al reviewer ne arrivano <M> in linea, il resto per path (<K> file nel manifesto) --
+
+Sotto i 60.000 byte non cambia niente. Un `UTF-8` invalido che il reviewer lamenti ancora non
+viene più dal taglio del gate: viene da un file del tuo diff che non è in UTF-8, ed è quello il
+punto da guardare.
+
 ## 2026-11-29 (duecentosettesimo giro: il controllo «leggi prima di scrivere» e il gate sulle sue copie)
 ### Il controllo «leggi prima di scrivere» guarda che cosa lo strumento Read ha consegnato, e il gate tratta le sue copie come codice del kit
 

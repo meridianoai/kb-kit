@@ -14,26 +14,34 @@ scritta anche qui sarebbe una seconda casa che diverge dalla prima.
 
 Ordine alfabetico.
 
-**access matrix** — in un'org, la tabella che incrocia ruoli, function repo e servizi, insieme al
-registro delle chiavi concesse; in una kb personale con più tier, la mappa dei tier: chi legge
+**access matrix** — in un'org, le tabelle che incrociano ruoli e function repo, chiavi e chi le ha,
+servizi con la credenziale custodita (o nessuna), owner e break-glass, insieme al registro delle
+chiavi concesse; in una kb personale con più tier, la mappa dei tier: chi legge
 ciascuno, che cosa ci va, da quali segni si riconosce un materiale che gli appartiene, e chi ha la
 chiave di un tier che ha altri lettori. In tutte e due vincola la scelta dell'audience nel triage,
 se chi lo esegue la apre: la skill di triage non dice ancora di aprirla.
 *Dove vive nel kit*: `templates/org-annex/umbrella/access-matrix.md` e
 `templates/personal-umbrella/access-matrix.md`.
 
-**access-lattice** — il criterio con cui si sceglie la casa di una credenziale usata da più
-funzioni: il repo **meno privilegiato** fra quelli la cui audience la usa. *Dove vive nel kit*:
-`templates/org-annex/umbrella/access-matrix.md`.
+**access-lattice** — il criterio di **copertura** di una credenziale usata da più funzioni: va
+sotto una chiave che hanno tutte. Da sola non sceglie: fra le chiavi che coprono decide il
+**contenimento**. *Dove vive nel kit*: `templates/org-annex/umbrella/access-matrix.md`.
 
 **audience** — l'insieme di persone che può vedere un materiale. È l'unica delle tre condizioni che
 **obbliga** ad aprire un repo a parte, un function repo in un'org o un tier in una kb personale,
-perché git concede accesso per repo. *Dove vive nel kit*: `templates/org-annex/README.md`,
+perché git concede il clone per repo (per i soli segreti basta una named key). *Dove vive nel kit*: `templates/org-annex/README.md`,
 `docs/organization.md` e `templates/personal-tier/CLAUDE.md`.
 
 **blocco normativo** (`kit:normativo`) — le righe che ogni istanza porta uguali dentro un file che
 per il resto è suo. Uno strumento del kit verifica che siano arrivate, marcatori compresi. *Dove
 vive nel kit*: `templates/org-annex/README.md`.
+
+**contenimento** — la seconda condizione con cui si colloca una credenziale, accanto alla
+copertura: **chi ha la chiave sotto cui sta ha titolo al potere che dà**, cioè può fare sul servizio
+ciò che la credenziale permette per il proprio ruolo. Serve perché una credenziale cifrata è di
+chiunque abbia la chiave, storia compresa, e si toglie solo ruotandola presso il servizio. È il
+principio del need-to-know applicato alle chiavi. *Dove vive nel kit*:
+`templates/org-annex/umbrella/access-matrix.md`, blocco «Dove va una credenziale».
 
 **content owner** — chi decide che cosa è vero nel contenuto di un function repo: un nome di
 persona, dichiarato nella sezione «Content ownership». Non è il node ownership, che dice da quale
@@ -49,6 +57,12 @@ dichiara nel proprio corpo: `source_*`, che è macchinario condiviso e ha un ele
 **coverage** (watermark) — la riga `coverage: <sha>` in coda a una voce `ingest` del journal: dice
 fin dove le fonti sono state esaminate. *Dove vive nel kit*:
 `templates/org-annex/function-repo/CLAUDE.md`, e `docs/curation.md`.
+
+**credenziale delegata** — una credenziale che agisce a nome di una persona e con i suoi permessi
+(un token OAuth a tre parti, un token personale), contro una **dell'org**, che agisce come
+un'identità di servizio dell'org e sopravvive all'uscita di chiunque. Una delegata si dichiara tale
+nell'access matrix, col nome di chi l'ha data. *Dove vive nel kit*:
+`templates/org-annex/umbrella/access-matrix.md`, tabella «Servizi e credenziali».
 
 **cura** (la fase) — il passaggio dallo strato 0 al documento curato, cioè il punto in cui il
 materiale smette di riprodurre e comincia ad affermare. *Dove vive nel kit*: `docs/curation.md`.

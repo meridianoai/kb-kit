@@ -139,14 +139,21 @@ cioè che quella chiave è autorizzata a validarne altre.
 che *quel* fingerprint è di *quella* persona, riscontrato su un canale diverso; con `--trusted`
 quell'affermazione non la fa nessuno.
 
-**Concedi** (passo 6), su ogni repo a cui quella persona ha diritto ai segreti:
+**Concedi** (passo 6), per ogni chiave che la tabella «Chiavi» dell'access matrix assegna al ruolo di
+quella persona:
 
 ```sh
-git-crypt add-gpg-user <fingerprint>
+git-crypt add-gpg-user <fingerprint>              # la chiave di default del repo
+git-crypt add-gpg-user -k <nome> <fingerprint>    # una named key, e niente altro
 ```
 
+Senza `-k` si concede la chiave di default, cioè tutto ciò che il repo cifra fuori dalle named key:
+a chi deve leggere solo alcuni path si dà la sola named key, che registra il key holder in
+`.git-crypt/keys/<nome>/0/`.
+
 Il comando **crea da solo un commit** — `[main <sha>] Add 1 git-crypt collaborator` — e aggiunge
-`.git-crypt/keys/default/0/<FINGERPRINT>.gpg`. Su un clone con il guard che rifiuta i push su
+`.git-crypt/keys/default/0/<FINGERPRINT>.gpg`, o `.git-crypt/keys/<nome>/0/<FINGERPRINT>.gpg` con
+`-k`. Su un clone con il guard che rifiuta i push su
 `main` quel commit chiede il bypass consapevole, e `docs/onboarding-owner.md` lo dice nel passo
 stesso.
 
@@ -156,11 +163,16 @@ committa sul proprio branch e si passa dal gate. Per un **processo** che gira da
 strada, perché un commit lo deve fare davvero: è `docs/hosting.md`.
 
 **La conseguenza irreversibile, che è una decisione e non un dettaglio**: da quel momento la
-persona decifra **tutta la history**, non i soli commit successivi. Se il repo contiene materiale
-che non deve vedere, la strada è un altro repo o una **named key**, non la fiducia.
+persona decifra **tutta la history** dei file che quella chiave cifra, non i soli commit successivi. Se il repo contiene materiale
+che non deve vedere, la strada è un altro repo o una **named key**, non la fiducia. Una named key
+cifra solo i path che un pattern le assegna e si dà solo ad alcune persone: `git-crypt init -k
+<nome>` la crea, il pattern in `.gitattributes` è `filter=git-crypt-<nome> diff=git-crypt-<nome>`,
+e `git-crypt add-gpg-user -k <nome>` registra il key holder in `.git-crypt/keys/<nome>/0/`, accanto
+a quelli della chiave di default in `.git-crypt/keys/default/0/`. Quale chiave dare a chi lo decide
+l'access matrix, nel blocco «Dove va una credenziale».
 
 **Registra il key holder subito** (passo 7), nella tabella dell'access matrix: fingerprint,
-persona, UID, repo, data. Lo UID della chiave porta un indirizzo del dominio dell'org, e con gli
+persona, UID, repo e chiave, data. Lo UID della chiave porta un indirizzo del dominio dell'org, e con gli
 hook attivi il commit passa o no secondo il `tier:` del repo. Su un repo `tier: private`, il
 default di `scripts/setup-instance`, passa, e non c'è niente da dichiarare né un tier da cambiare.
 Su un repo `tier: public`, o senza `.kit-tier`, il privacy guard lo rifiuta, e il dominio si
@@ -273,16 +285,23 @@ L'offboarding è quindi una **sequenza**, e ogni passo protegge una cosa diversa
 
 1. **rimozione dai team del remote** — è l'unico passo che ferma l'accesso ai commit **futuri**, e
    va fatto per primo;
-2. **rotazione dei segreti presso i servizi** di ogni repo a cui quella persona aveva la chiave —
-   è l'unico passo che protegge il **passato**, perché la history resta cifrata con la chiave che
-   quella persona ha già nella copia che si è portata via. Senza, l'offboarding è cosmetico;
+2. **rotazione dei segreti presso i servizi** sotto ogni chiave che quella persona aveva, named key
+   comprese: quali fossero lo dicono le sue righe nella tabella dei key holder (colonna «Repo e
+   chiave»), e per ciascuna la lista è la colonna «All'uscita si ruota» della tabella delle chiavi.
+   È l'unico passo che protegge il **passato**, perché la history resta cifrata con la chiave che
+   quella persona ha già nella copia che si è portata via. Senza, l'offboarding è cosmetico. Una
+   credenziale delegata di cui era il delegante va riautorizzata da un'altra persona; e se teneva
+   un login della tabella «Owner e break-glass», quei login si cambiano e gli si toglie l'accesso
+   al password manager degli owner, perché stanno fuori da ogni chiave;
 3. **riga del key holder tolta dalla tabella**, con la data: il fingerprint serve qui e al passo
    4, ed è **il nome del file da togliere, non l'argomento di un comando**;
 4. **solo se serve che il contenuto futuro sia illeggibile anche a chi conserva una copia**, la
    rotazione della chiave del repo: si cancellano i file delle chiavi, si rifà `git-crypt init`
    con una chiave nuova, si riaggiungono uno per uno i key holder rimasti e si ricommittano i file
    cifrati. Ogni altro collaboratore deve rifare `unlock`, quindi va coordinata, e la history
-   resta comunque leggibile con la chiave vecchia: il passo 2 non diventa opzionale.
+   resta comunque leggibile con la chiave vecchia: il passo 2 non diventa opzionale. Vale per la
+   chiave di default: su una named key questa sequenza non è mai stata eseguita e non si
+   prescrive, e per chi ne aveva una il passo che protegge è il 2.
 
 **Cancellare il solo file della chiave senza ruotare rende veritiera la tabella e non revoca
 niente**: è una scrittura contabile, utile, e non è sicurezza.
