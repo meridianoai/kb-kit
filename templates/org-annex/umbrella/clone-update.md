@@ -54,12 +54,16 @@ arrivati, e va fatto prima di fidarsi di loro per il resto della giornata.
 L'umbrella e ogni function repo sono cloni indipendenti: non sono submodule, e un `pull`
 nell'umbrella non li tocca.
 
-**Se l'owner ha annunciato la rotazione della chiave di default di un repo**, il rientro del
-passo 7 (sezione «Dopo una rotazione della chiave di default») su quel repo si fa **intorno** a
-questo passo: `git-crypt lock` prima, col clone pulito, perché il merge qui sotto su un clone
-sbloccato con la chiave vecchia si ferma a metà, e su uno bloccato passa; la catena del passo 7
-subito dopo, prima del passo 2, che così rilegge anche quello che il rientro ha portato, e con lei
-gli altri branch locali, come dice lì.
+**Se l'owner ha annunciato la rotazione della chiave di default di un repo** e il rientro ti
+riguarda (chi lo fa lo dice il passo 7, sezione «Dopo una rotazione della chiave di default»), da
+quell'annuncio fino alla verifica del tuo rientro questo passo su quel repo si fa **intorno** alla
+catena del rientro: `git-crypt lock` prima, col clone pulito, perché quando la rotazione è arrivata
+il merge qui sotto su un clone sbloccato con la chiave vecchia si ferma a metà, e su uno bloccato
+passa; la catena del passo 7 subito dopo, prima del passo 2, che così rilegge anche quello che il
+rientro ha portato, e con lei gli altri branch locali, come dice lì. Finché la rotazione non è su
+`main` la catena reinstalla la chiave vecchia, che fino a lì è quella giusta: il rientro è finito
+solo quando lo dice la verifica del passo 7, e la verifica si fa col secondo messaggio dell'owner,
+che porta lo sha di un commit di `main` che contiene la rotazione.
 
 ```sh
 PRIMA="$(git rev-parse --git-dir)/clone-update-prima.txt"
@@ -665,10 +669,33 @@ solo se il key holder nuovo **sei tu**.
 ### Dopo una rotazione della chiave di default: il rientro
 
 Quando una persona esce, l'owner può **ruotare** la chiave di default di un repo: la cambia e
-ricifra con la nuova i file già versionati. Lo annuncia prima, perché un clone sbloccato con la
-chiave vecchia non regge il pull che porta la rotazione: il merge del passo 1, come un `git pull`,
-si ferma con `encrypted file has been tampered with!`, esce 128 e lascia l'albero a metà, con file
-che risultano cancellati (` D`). **Quella cancellazione non si committa.**
+ricifra con la nuova i file già versionati. Te lo dice due volte, e i due messaggi chiedono cose
+diverse.
+
+- **L'annuncio**, prima di ruotare. Chiede tre cose, in quest'ordine. Il lavoro sui file della
+  chiave di default che sta solo nel tuo clone, cioè i commit non spinti, su qualunque branch, e le
+  modifiche non committate, lo committi e lo spingi, o lo scarti: prima di ruotare l'owner fa
+  mergiare o chiudere i branch del remoto che cambiano o aggiungono quei file, e quello che non è
+  sul remoto il suo elenco non lo vede. Uno `stash` non basta: dopo la rotazione `git stash pop` va
+  in conflitto su quel file. Poi lo dici all'owner, che lancia l'elenco quando avete risposto. Da
+  lì fino al tuo rientro **non committi file della chiave di default**, su nessun branch: un
+  commit fatto dopo l'elenco gli sfugge, e al rientro quel branch si ferma in uno dei due casi
+  senza rimedio descritti più sotto. E dall'annuncio il passo 1 su quel repo si fa a clone
+  bloccato, con la catena qui sotto subito dopo, come dice il passo 1: un clone bloccato non si
+  ferma a metà quando la rotazione arriva. Finché non è arrivata, la catena porta il `main` di
+  prima e l'`unlock` reinstalla la chiave vecchia, quindi il rientro non è ancora finito.
+- **La rotazione è su `main`**, con lo sha di un commit di `main` che la contiene. Da lì la catena
+  porta la rotazione, e la verifica qui sotto, che pretende quel commit, dice se il rientro è finito.
+
+Il rientro riguarda chi riceve la chiave di default di quel repo, come `access-matrix.md` dice per
+il suo ruolo: un clone che ha solo named key non lo fa, e aggiorna col passo 1 come sempre. Non lo
+si legge da `ls .git/git-crypt/keys` a metà strada: dopo il `lock` del passo 1 la chiave di default
+non c'è più neanche nel clone di chi il rientro lo deve fare. Un clone sbloccato
+con la chiave vecchia non regge il pull che porta la rotazione: il merge del passo 1, come un `git
+pull`, si ferma con `encrypted file has been tampered with!`, esce 128 e lascia l'albero a metà,
+con file che risultano cancellati (` D`). **Quella cancellazione non si committa.** Se ti succede
+prima del secondo messaggio, la rotazione è arrivata: vale «Se il pull si è già fermato a metà», qui
+sotto, e lo sha per la verifica lo chiedi all'owner.
 
 Il rientro è questa catena, la stessa su `main` e su qualunque altro branch, e si fa su ogni repo
 ruotato dalla radice di quel repo e col clone pulito:
@@ -738,14 +765,22 @@ che cambiano o aggiungono file cifrati.
 tue**: per questo il clone si pulisce prima di tirare la rotazione, non dopo. Poi la catena.
 
 **Verifica**: dopo l'`unlock`, `git status --porcelain` non stampa niente, e la chiave del clone
-decifra i file della chiave di default del branch su cui sei, che deve contenere il `main` del remoto.
-Dalla radice del repo, in bash o in zsh:
+decifra i file della chiave di default del branch su cui sei, che deve contenere il commit della
+rotazione e il `main` del remoto. Prima, la variabile `ROTAZIONE` deve contenere lo sha che l'owner
+ti ha comunicato col secondo messaggio: `ROTAZIONE=<sha>`. Poi, dalla radice del repo, in bash o in
+zsh:
 
 ```sh
 (
   set -o pipefail || exit
+  [ -f "$(git rev-parse --git-dir)/git-crypt/keys/default" ] ||
+    { echo "NON CONCLUSIVA: questo clone non ha la chiave di default"; exit; }
   git fetch -q origin '+refs/heads/main:refs/remotes/origin/main' ||
     { echo "NON CONCLUSIVA: git fetch non è riuscito"; exit; }
+  git rev-parse -q --verify "${ROTAZIONE-}^{commit}" >/dev/null ||
+    { echo "NON CONCLUSIVA: ROTAZIONE non indica un commit che questo clone ha"; exit; }
+  git merge-base --is-ancestor "$ROTAZIONE" HEAD ||
+    { echo "NON CONCLUSIVA: questo branch non contiene il commit della rotazione"; exit; }
   git merge-base --is-ancestor origin/main HEAD ||
     { echo "NON CONCLUSIVA: questo branch non contiene origin/main"; exit; }
   out=$(git ls-files -z | git check-attr -z --stdin filter | {
@@ -765,16 +800,28 @@ Dalla radice del repo, in bash o in zsh:
 ```
 
 Dopo un rientro riuscito l'ultima riga conta più di zero file, e zero che la chiave non decifra.
-Guarda `HEAD`, e non il `main` del remoto, perché i pattern e i link che decidono quali file guardare
-sono quelli di questo branch, e solo su `HEAD` stanno nello stesso albero dei file. Per questo
-pretende che il branch contenga il `main` del remoto: se non lo contiene, l'ultima riga è `NON
-CONCLUSIVA`, ed è il caso in cui si è tirato il branch invece di fare il merge del `main` del remoto.
-Da lì si rifà la catena. Il `main` del remoto lo scarica prima di guardare, e se non ci riesce
-l'ultima riga è `NON CONCLUSIVA`: un `main` scaricato prima della rotazione, che il branch
-contiene, farebbe passare un clone con la chiave vecchia. Per lo stesso motivo, se nel frattempo
-qualcuno ha spinto su `main`, può chiudere `NON CONCLUSIVA` anche dopo un rientro riuscito, e
-anche lì si rifà la catena. Con la chiave vecchia su un branch che contiene il `main` del remoto li elenca
-tutti sopra l'ultima riga: anche quello è un no. Leggere un file in chiaro non basta, perché con
+Pretende il commit della rotazione perché è la sola cosa che distingue un rientro fatto dopo la
+rotazione da uno fatto prima: un rientro fatto fra l'annuncio e il push dell'owner porta il `main`
+di prima e reinstalla la chiave vecchia, che quel `main` lo decifra tutto, e senza quel commit la
+verifica chiuderebbe con zero file non decifrati. Se `ROTAZIONE` non indica un commit che il clone
+ha dopo il `fetch` qui dentro, l'ultima riga è `NON CONCLUSIVA`: o la rotazione non è ancora sul
+`main` del remoto, e il rientro si rifà quando c'è, o lo sha è sbagliato. Prova che il branch
+contiene quel commit, non che quel commit contenga la rotazione: lo sha si prende dal messaggio
+dell'owner. Guarda `HEAD`, e non il `main` del remoto, perché i pattern e i link che decidono quali
+file guardare sono quelli di questo branch, e solo su `HEAD` stanno nello stesso albero dei file.
+Per questo pretende che il branch contenga il commit della rotazione: se non lo contiene, l'ultima
+riga è `NON CONCLUSIVA`, ed è il caso in cui il rientro è stato fatto prima che la rotazione fosse
+sul remoto, o in cui si è tirato il branch invece di fare il merge del `main` del remoto. Da lì si
+rifà la catena. Pretende anche il `main` del remoto, che scarica prima di guardare: se non ci
+riesce, o se nel frattempo qualcuno ha spinto su `main`, l'ultima riga è `NON CONCLUSIVA` anche dopo
+un rientro riuscito, e anche lì si rifà la catena. Con la chiave vecchia su un branch che contiene
+il commit della rotazione e il `main` del remoto li elenca tutti sopra l'ultima riga: anche quello è
+un no. Su un clone
+senza la chiave di default l'ultima riga è `NON CONCLUSIVA`: se il tuo ruolo la riceve, vuol dire
+che il rientro non è finito, perché il clone è stato bloccato, dal `lock` del passo 1 o dalla
+catena, e non ancora sbloccato, e si fa la catena, salvo su un branch in uno dei due casi senza
+rimedio qui sopra, dove non si sblocca e lo dici all'owner; se il tuo ruolo ha solo named key, che
+il rientro non lo riguarda. Leggere un file in chiaro non basta, perché con
 la chiave vecchia i file di un branch rimasto indietro si leggono lo stesso; e la verifica non
 prova un file solo, perché `git-crypt smudge` lascia passare un blob in chiaro o un path che non
 esiste, e su un file di una named key direbbe di no anche dopo un rientro riuscito. Se `git
@@ -987,7 +1034,7 @@ niente, sopra l'umbrella non c'è niente da escludere.
 ---
 Questo documento è la copia, dentro questo repo, del template
 `org-annex/umbrella/clone-update.md` del kit di architettura dell'org, che è documentazione
-interna e non viaggia con questi repo. Versione **2026-11-30.1**: la data è quella della revisione
+interna e non viaggia con questi repo. Versione **2026-12-01**: la data è quella della revisione
 del template, il suffisso distingue più revisioni nello stesso giorno.
 
 Serve a chi mantiene la copia per sapere da dove viene; a te che leggi non chiede niente.

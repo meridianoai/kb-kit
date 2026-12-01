@@ -14,6 +14,49 @@ come si verifica di essere arrivati.
 **Questo file parte dal primo rilascio di questo repository**, e non è una perdita: quello che è
 successo prima è già dentro i file che hai in mano. Le versioni sono quelle di `.kb-kit-source`,
 non le date di lavorazione del kit.
+## 2026-12-01 (duecentoquattordicesimo giro: il rientro dopo una rotazione scatta quando la rotazione è arrivata, non quando è annunciata)
+### La verifica del rientro pretende il commit della rotazione, e chi non ha la chiave di default non la confonde con un no
+
+**ISTANZE.** Cambia `clone-update.md` (passo 1 e passo 7, sezione «Dopo una rotazione della
+chiave di default», footer alzato), che l'istanza ricopia dal template, e la procedura di uscita di
+una persona nella guida del kit, `docs/encryption.md`, sezione «Revocare», passo 4.
+
+- **Un rientro fatto fra l'annuncio e il push dell'owner passava la verifica.** La procedura dei
+  membri scattava quando l'owner annunciava la rotazione, ma niente diceva come riconoscere che la
+  rotazione era arrivata su `main`. Chi seguiva la catena in quella finestra riportava il `main` di
+  prima e reinstallava la chiave vecchia, e la verifica chiudeva con zero file non decifrati, cioè
+  come un rientro riuscito: la chiave vecchia quel `main` lo decifra tutto. Adesso l'owner comunica
+  due volte. L'annuncio viene prima di ruotare; il secondo messaggio, dopo il push, porta lo sha del
+  `main` del remoto da quando contiene la rotazione, letto da `origin/main` e non dal clone che ha
+  ruotato, perché un merge con squash o con rebase riscrive il commit della ricifratura.
+  Dall'annuncio, su quel repo, il passo 1 si fa a clone bloccato con la catena subito dopo, così un
+  pull che arriva dopo la rotazione non si ferma a metà; ma il rientro è finito solo quando lo dice
+  la verifica, che pretende quello sha nella variabile `ROTAZIONE`: se lo sha non indica un commit
+  che il clone ha, o se il branch non lo contiene, l'ultima riga è `NON CONCLUSIVA`, e la catena si
+  rifà quando la rotazione è sul remoto.
+  **Prima di lanciare la verifica** si imposta `ROTAZIONE=<sha>`: senza, la verifica chiude sempre
+  `NON CONCLUSIVA`.
+- **All'annuncio un membro spinge, o scarta, il lavoro sui file della chiave di default che sta
+  solo nel suo clone**, commit non spinti su qualunque branch e modifiche non committate (uno
+  `stash` fatto con la chiave vecchia dopo la rotazione non si riapplica: `git stash pop` va in
+  conflitto), lo dice all'owner, e da lì fino al proprio rientro non committa quei file, su nessun
+  branch. Nella guida dei membri non c'era niente; la guida dell'owner diceva che nessuno spinge
+  commit sui file cifrati finché gli altri non sono rientrati, e adesso dice, come quella dei
+  membri, che per gli altri key holder il limite è il proprio rientro: un file cifrato cambiato e
+  spinto con la chiave nuova da chi è già rientrato non ferma né il rientro di chi viene dopo né il
+  controllo della rotazione. L'annuncio dell'owner chiede le tre cose, l'elenco dei branch si lancia
+  quando gli altri hanno risposto, e un job che committa da solo, che l'annuncio non lo legge, si
+  ferma fino al suo rientro. Un commit su quei file fatto dopo che l'owner ha elencato i branch da
+  chiudere non compare nell'elenco, e al rientro quel branch si ferma senza un rimedio misurato: in
+  conflitto su un file cambiato, con l'`unlock` che esce `tampered` su un file aggiunto.
+- **Su un clone che non ha la chiave di default** la verifica elencava tutti i file della chiave di
+  default come non decifrabili: su un clone con le sole named key era un no che rifare la catena
+  non risolve. Adesso chiude `NON
+  CONCLUSIVA: questo clone non ha la chiave di default`, e la sezione dice che il rientro riguarda
+  chi per il proprio ruolo riceve la chiave di default, come dice `access-matrix.md`, e non chi la
+  trova nel clone, perché dopo il `lock` del passo 1 non la trova nessuno: chi ha solo named key
+  aggiorna il clone col passo 1, come sempre, senza `lock`.
+
 ## 2026-12-01 (duecentotredicesimo giro: `refs-audit` decodifica il percent-encoding nei link markdown)
 ### Un link col nome codificato non esce più rotto quando il file c'è
 
