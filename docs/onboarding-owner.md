@@ -198,11 +198,12 @@ git grep -lE "^owner: *[\"']?<Nome Cognome>"
 4. **Solo se serve che il contenuto futuro sia illeggibile anche a chi conserva una copia
    del repo**: rotazione della chiave di default del repo, con la ricifratura dei file già
    versionati. È un'operazione pesante e va detta per quello che è: si annuncia e si coordina con
-   gli altri key holder, i branch aperti che cambiano o aggiungono file cifrati si mergiano o si chiudono
-   prima, e chi resta rientra con una sequenza precisa, perché un pull su un clone sbloccato con
-   la chiave vecchia si ferma a metà. La procedura, il controllo che prova che la chiave è
-   cambiata e che i file sono ricifrati, e il rimando alla sequenza di rientro stanno in un posto
-   solo, `docs/encryption.md`, sezione «Revocare», passo 4, e qui non si ricopiano. La history
+   gli altri key holder della chiave di default, i branch aperti che cambiano o aggiungono file
+   cifrati si mergiano o si chiudono prima, e chi resta e riceve la chiave di default rientra con
+   una sequenza precisa, perché un pull su un clone sbloccato con la chiave vecchia si ferma a metà.
+   La procedura, il controllo che prova che la chiave è cambiata e che i file sono ricifrati, e il
+   rimando alla sequenza di rientro stanno in un posto solo, `docs/encryption.md`, sezione
+   «Revocare», passo 4, e qui non si ricopiano. La history
    resta comunque leggibile con la vecchia chiave: il passo 2 non diventa opzionale.
    **Questo passo vale per la chiave di default.** Su una named key la stessa sequenza non è mai
    stata eseguita, e qui non si prescrive: per chi aveva una named key il passo che protegge è il

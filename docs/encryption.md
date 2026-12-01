@@ -323,11 +323,12 @@ L'offboarding è quindi una **sequenza**, e ogni passo protegge una cosa diversa
    cifrato che trova nell'albero, e la chiave nuova restituisce quel testo cifrato invece del
    contenuto, a chiunque.
 
-   **Prima di ruotare, l'annuncio agli altri key holder** (che cosa chiede lo dice «Gli altri key
-   holder rientrano», più sotto), **e poi due cose, dallo stesso clone.** I branch del remoto che cambiano o
-   aggiungono file della chiave di default rispetto a `main` si mergiano o si chiudono: dopo la
-   rotazione quei file restano cifrati con la chiave vecchia, e il rientro di chi ci lavora si
-   ferma, in conflitto su un file cambiato, con `unlock` che esce `tampered` su un file aggiunto.
+   **Prima di ruotare, l'annuncio agli altri key holder della chiave di default** (che cosa chiede
+   lo dice «Gli altri key holder della chiave di default rientrano», più sotto), **e poi due cose,
+   dallo stesso clone.** I branch del remoto che cambiano o aggiungono file della chiave di default
+   rispetto a `main` si mergiano o si chiudono: dopo la rotazione quei file restano cifrati con la
+   chiave vecchia, e il rientro di chi ci lavora si ferma, in conflitto su un file cambiato, con
+   `unlock` che esce `tampered` su un file aggiunto.
    Per quel caso il kit non ha un rimedio misurato. Li elenca questo comando, una riga per ogni
    branch e file, e in fondo quanti branch del remoto ha confrontato con `main`; un branch che non
    ha nessun antenato comune con `main` non si confronta, ed esce su una riga sua, `NON
@@ -471,25 +472,29 @@ L'offboarding è quindi una **sequenza**, e ogni passo protegge una cosa diversa
    **La ricifratura si fa dal clone che ha ruotato**, l'unico che ha insieme la chiave nuova e i
    file in chiaro. Il controllo elenca anche un file che un clone rimasto sulla chiave vecchia ha
    cambiato o aggiunto dopo la rotazione, e quel file il clone che ha ruotato non lo decifra:
-   `--renormalize` non lo ricifra, e il kit non ha una procedura misurata per rimediare. Per
-   questo nessuno degli altri key holder committa file della chiave di default fra la propria
-   risposta all'annuncio e il proprio rientro, ed è ciò che l'annuncio chiede (più sotto). Dopo il
-   proprio rientro sì: un file cifrato cambiato e spinto con la chiave nuova non ferma né il
-   rientro di chi viene dopo né questo controllo.
+   `--renormalize` non lo ricifra, e il kit non ha una procedura misurata per rimediare. Per questo
+   nessuno degli altri key holder della chiave di default committa file di quella chiave, da nessuno
+   dei suoi cloni, fra la propria risposta all'annuncio e il rientro di quel clone, ed è ciò che
+   l'annuncio chiede (più sotto). Da un clone rientrato sì: un file cifrato cambiato e spinto con la
+   chiave nuova non ferma né il rientro di chi viene dopo né questo controllo.
    Dopo una rotazione rimasta a metà, un clone nuovo sbloccato con la chiave nuova esce con
    `encrypted file has been tampered with!`, e la chiave gli resta installata: il controllo si
    lancia anche da lì.
 
-   **Gli altri key holder rientrano con una sequenza precisa**, quindi la rotazione va annunciata e
-   coordinata: su un clone ancora sbloccato con la chiave vecchia il pull che la porta si ferma con
-   `encrypted file has been tampered with!` e lascia l'albero a metà, con file che risultano
-   cancellati. Si comunica **due volte**. L'annuncio va prima dell'elenco dei branch qui sopra, e
-   chiede agli altri key holder tre cose: di spingere, o scartare, il lavoro sui file della chiave
-   di default che sta solo nel loro clone (commit non spinti, su qualunque branch, e modifiche non
-   committate: uno `stash` fatto con la chiave vecchia dopo la rotazione non si riapplica), di
-   rispondere quando l'hanno fatto, e da lì di non committare quei file fino al proprio rientro. Un
+   **Gli altri key holder della chiave di default rientrano con una sequenza precisa**: chi ha solo
+   una named key non rientra, perché la rotazione non tocca la sua chiave. Quindi la rotazione va
+   annunciata e coordinata: su un clone ancora sbloccato con la chiave vecchia il pull che la porta
+   si ferma con `encrypted file has been tampered with!` e lascia l'albero a metà, con file che
+   risultano cancellati. Si comunica **due volte**. L'annuncio va prima dell'elenco dei branch qui
+   sopra, e chiede a loro tre cose, per ognuno dei loro cloni: di spingere, o scartare, il lavoro
+   sui file
+   della chiave di default che sta solo nel clone (commit non spinti, su qualunque branch,
+   modifiche non committate e `stash`: uno stash fatto con la chiave vecchia, dopo la rotazione non
+   si riapplica), di rispondere quando l'hanno fatto, e da lì di non committare quei file da un
+   clone finché quel clone non è rientrato. Un
    commit spinto dopo l'elenco non ci compare, quindi l'elenco si lancia quando hanno risposto. Un
-   job che committa da solo l'annuncio non lo legge: si ferma fino al suo rientro. Il secondo
+   job che committa da solo l'annuncio non lo legge: lo si ferma fino al suo rientro, e il suo lavoro
+   non spinto su quei file lo spinge o lo scarta chi lo gestisce, prima dell'elenco. Il secondo
    messaggio va dopo il push e il controllo, e porta lo sha del `main` del remoto da quando
    contiene la rotazione, quello che
    `git fetch -q origin '+refs/heads/main:refs/remotes/origin/main' && git rev-parse origin/main`

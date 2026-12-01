@@ -56,14 +56,14 @@ nell'umbrella non li tocca.
 
 **Se l'owner ha annunciato la rotazione della chiave di default di un repo** e il rientro ti
 riguarda (chi lo fa lo dice il passo 7, sezione «Dopo una rotazione della chiave di default»), da
-quell'annuncio fino alla verifica del tuo rientro questo passo su quel repo si fa **intorno** alla
-catena del rientro: `git-crypt lock` prima, col clone pulito, perché quando la rotazione è arrivata
-il merge qui sotto su un clone sbloccato con la chiave vecchia si ferma a metà, e su uno bloccato
-passa; la catena del passo 7 subito dopo, prima del passo 2, che così rilegge anche quello che il
-rientro ha portato, e con lei gli altri branch locali, come dice lì. Finché la rotazione non è su
-`main` la catena reinstalla la chiave vecchia, che fino a lì è quella giusta: il rientro è finito
-solo quando lo dice la verifica del passo 7, e la verifica si fa col secondo messaggio dell'owner,
-che porta lo sha di un commit di `main` che contiene la rotazione.
+quell'annuncio fino alla verifica del rientro di quel clone questo passo su quel repo si fa
+**intorno** alla catena del rientro: `git-crypt lock` prima, col clone pulito, perché quando la
+rotazione è arrivata il merge qui sotto su un clone sbloccato con la chiave vecchia si ferma a metà,
+e su uno bloccato passa; la catena del passo 7 subito dopo, prima del passo 2, che così rilegge
+anche quello che il rientro ha portato, e con lei gli altri branch locali, come dice lì. Finché la
+rotazione non è su `main` la catena reinstalla la chiave vecchia, che fino a lì è quella giusta: il
+rientro è finito solo quando lo dice la verifica del passo 7, e la verifica si fa col secondo
+messaggio dell'owner, che porta lo sha di un commit di `main` che contiene la rotazione.
 
 ```sh
 PRIMA="$(git rev-parse --git-dir)/clone-update-prima.txt"
@@ -672,15 +672,18 @@ Quando una persona esce, l'owner può **ruotare** la chiave di default di un rep
 ricifra con la nuova i file già versionati. Te lo dice due volte, e i due messaggi chiedono cose
 diverse.
 
-- **L'annuncio**, prima di ruotare. Chiede tre cose, in quest'ordine. Il lavoro sui file della
-  chiave di default che sta solo nel tuo clone, cioè i commit non spinti, su qualunque branch, e le
-  modifiche non committate, lo committi e lo spingi, o lo scarti: prima di ruotare l'owner fa
-  mergiare o chiudere i branch del remoto che cambiano o aggiungono quei file, e quello che non è
-  sul remoto il suo elenco non lo vede. Uno `stash` non basta: dopo la rotazione `git stash pop` va
-  in conflitto su quel file. Poi lo dici all'owner, che lancia l'elenco quando avete risposto. Da
-  lì fino al tuo rientro **non committi file della chiave di default**, su nessun branch: un
-  commit fatto dopo l'elenco gli sfugge, e al rientro quel branch si ferma in uno dei due casi
-  senza rimedio descritti più sotto. E dall'annuncio il passo 1 su quel repo si fa a clone
+- **L'annuncio**, prima di ruotare. Chiede tre cose, in quest'ordine, e valgono per ognuno dei
+  tuoi cloni di quel repo, su ogni nodo. Il lavoro sui file della chiave di default che sta solo nel
+  clone, cioè i commit non spinti, su qualunque branch, le modifiche non committate e quello che
+  hai messo in uno `stash` (lo elenca `git stash list`), lo committi e lo spingi, o lo scarti:
+  prima di ruotare l'owner fa mergiare o chiudere i branch del remoto che cambiano o aggiungono
+  quei file, e quello che non è sul remoto il suo elenco non lo vede. Uno `stash` non basta: dopo la
+  rotazione `git stash pop` non lo riapplica, anche per uno stash fatto prima dell'annuncio, e va in
+  conflitto su un file cambiato, mentre su un file aggiunto si ferma con `encrypted file has been
+  tampered with!`. Poi lo dici all'owner, che lancia l'elenco quando avete risposto. Da lì, in ogni
+  clone fino al suo rientro, **non committi file della chiave di default**, su nessun branch: un
+  commit fatto dopo l'elenco gli sfugge, e al rientro quel branch si ferma in uno dei due casi senza
+  rimedio descritti più sotto. E dall'annuncio il passo 1 su quel repo si fa a clone
   bloccato, con la catena qui sotto subito dopo, come dice il passo 1: un clone bloccato non si
   ferma a metà quando la rotazione arriva. Finché non è arrivata, la catena porta il `main` di
   prima e l'`unlock` reinstalla la chiave vecchia, quindi il rientro non è ancora finito.
@@ -820,10 +823,25 @@ un no. Su un clone
 senza la chiave di default l'ultima riga è `NON CONCLUSIVA`: se il tuo ruolo la riceve, vuol dire
 che il rientro non è finito, perché il clone è stato bloccato, dal `lock` del passo 1 o dalla
 catena, e non ancora sbloccato, e si fa la catena, salvo su un branch in uno dei due casi senza
-rimedio qui sopra, dove non si sblocca e lo dici all'owner; se il tuo ruolo ha solo named key, che
-il rientro non lo riguarda. Leggere un file in chiaro non basta, perché con
-la chiave vecchia i file di un branch rimasto indietro si leggono lo stesso; e la verifica non
-prova un file solo, perché `git-crypt smudge` lascia passare un blob in chiaro o un path che non
+rimedio qui sopra, dove non si sblocca e lo dici all'owner. Se il tuo ruolo la riceve e il clone
+sblocca con GPG, non con il file di un job: se la catena, rifatta dopo il secondo messaggio, è
+uscita 0 e la chiave di default ancora non c'è, che succede a chi ha anche una named key, o si è
+fermata sull'`unlock` con `Error: no GPG secret key available to unlock this repository.`, nessuna
+chiave privata che GPG trova su questo nodo è fra i key holder della chiave nuova: o l'owner non ti
+ha riaggiunto, o ti ha riaggiunto con una chiave che GPG qui non trova, cioè un'altra tua chiave, o
+la stessa fuori dal portachiavi che GPG usa su questo nodo. Rifarla così non cambia niente. Le
+impronte dei key holder della chiave nuova sono i nomi dei file sotto `.git-crypt/keys/default/0/`,
+e quelle delle chiavi private che GPG vede qui le stampa `gpg --list-secret-keys`: se fra le prime
+c'è una tua chiave che GPG qui non vede, la rendi visibile a GPG su questo nodo e rifai la catena;
+altrimenti lo dici all'owner. Se si è fermata prima dell'`unlock`, per esempio su un `fetch` che non
+riesce, la causa la dice il messaggio di quel comando: con `FERMO`, o con un merge in conflitto su
+un file cifrato, vale quello che questa sezione dice per quel caso; altrimenti, tolta la causa, si
+rifà la
+catena. Se il
+tuo ruolo ha solo named key, vuol dire che il rientro non lo riguarda. Leggere un file in chiaro non
+basta, perché con la chiave vecchia i file di un branch rimasto indietro si leggono lo stesso; e la
+verifica non prova un file solo, perché `git-crypt smudge` lascia passare un blob in chiaro o un
+path che non
 esiste, e su un file di una named key direbbe di no anche dopo un rientro riuscito. Se `git
 ls-files` o `git check-attr` non riescono, anche dopo aver dato una parte dei file, l'ultima riga è
 `NON CONCLUSIVA` al posto del conteggio. Un'ultima riga che manca, o che conta zero file in un repo
@@ -1034,7 +1052,7 @@ niente, sopra l'umbrella non c'è niente da escludere.
 ---
 Questo documento è la copia, dentro questo repo, del template
 `org-annex/umbrella/clone-update.md` del kit di architettura dell'org, che è documentazione
-interna e non viaggia con questi repo. Versione **2026-12-01**: la data è quella della revisione
+interna e non viaggia con questi repo. Versione **2026-12-01.1**: la data è quella della revisione
 del template, il suffisso distingue più revisioni nello stesso giorno.
 
 Serve a chi mantiene la copia per sapere da dove viene; a te che leggi non chiede niente.

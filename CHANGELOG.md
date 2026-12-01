@@ -14,6 +14,43 @@ come si verifica di essere arrivati.
 **Questo file parte dal primo rilascio di questo repository**, e non è una perdita: quello che è
 successo prima è già dentro i file che hai in mano. Le versioni sono quelle di `.kb-kit-source`,
 non le date di lavorazione del kit.
+## 2026-12-01 (duecentoquindicesimo giro: l'annuncio di una rotazione vale per ogni clone, stash compresi, e chi non è stato riaggiunto lo sa)
+### Il rientro dopo una rotazione: ogni clone, gli stash, il job, e il membro che l'owner non ha riaggiunto
+
+**ISTANZE.** Cambia di nuovo `clone-update.md` (passo 1, e passo 7, sezione «Dopo una rotazione
+della chiave di default», footer alzato), e nella guida del kit `docs/encryption.md` («Revocare»,
+passo 4) e `docs/onboarding-owner.md` (passo 4). Corregge il giro precedente, dello stesso giorno,
+che resta valido nel resto.
+
+- **L'annuncio vale per ognuno dei propri cloni di quel repo, su ogni nodo**, e il divieto di
+  committare file della chiave di default dura, in ogni clone, fino al rientro di quel clone. Prima
+  il testo parlava di «tuo clone» e di «tuo rientro» al singolare: chi era rientrato da un nodo
+  poteva committare con la chiave vecchia da un altro, e al rientro quel branch si fermava, in
+  conflitto su un file cambiato o con `tampered` su un file aggiunto. Per clone anche il passo 1,
+  che si fa intorno alla catena fino alla verifica del rientro di quel clone, e la guida del kit
+  sull'owner che ruota.
+- **Fra il lavoro da spingere o scartare ci sono anche gli `stash`** (`git stash list`): uno stash
+  su un file della chiave di default, anche fatto prima dell'annuncio, dopo la rotazione non si
+  riapplica (`git stash pop` va in conflitto su un file cambiato e si ferma con `tampered` su un file
+  aggiunto, e il contenuto si legge solo con la chiave vecchia).
+- **Chi ha rifatto la catena dopo il secondo messaggio e non trova ancora la chiave di default**, se
+  il suo ruolo la riceve e il clone sblocca con GPG, legge la causa dall'esito della catena. Uscita
+  0 senza la chiave di default, che succede a chi ha anche una named key, o fermata sull'`unlock`
+  con `Error: no GPG secret key available to unlock this repository.`: nessuna chiave privata che
+  GPG trova su quel nodo è fra i key holder della chiave nuova, perché l'owner non l'ha riaggiunto o
+  l'ha riaggiunto con una chiave che GPG lì non trova; rifarla così non cambia niente, e la verifica
+  chiude `NON CONCLUSIVA` ogni volta. Chi trova fra le impronte della chiave nuova una sua chiave
+  che GPG lì non vede la rende visibile e rifà la catena; altrimenti lo dice all'owner. Fermata
+  prima dell'`unlock`, per esempio su un `fetch`: la causa la dice quel comando, e con `FERMO` o con
+  un merge in conflitto su un file cifrato vale quello che la sezione dice per quel caso. Prima il
+  testo, fuori dai due casi senza rimedio, mandava a rifare la catena qualunque fosse la causa.
+- **Il rientro, e l'annuncio, riguardano i key holder della chiave di default**, anche nella guida
+  dell'owner: chi ha solo una named key non rientra, perché la rotazione non tocca la sua chiave.
+  Prima la guida dell'owner diceva «gli altri key holder», e l'owner poteva aspettare una risposta
+  da chi la guida dei membri esonera.
+- **Il clone di un job**: oltre a fermarlo fino al suo rientro, chi lo gestisce spinge o scarta il
+  suo lavoro non spinto sui file della chiave di default prima che l'owner elenchi i branch.
+
 ## 2026-12-01 (duecentoquattordicesimo giro: il rientro dopo una rotazione scatta quando la rotazione è arrivata, non quando è annunciata)
 ### La verifica del rientro pretende il commit della rotazione, e chi non ha la chiave di default non la confonde con un no
 
