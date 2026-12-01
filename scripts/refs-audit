@@ -271,8 +271,9 @@ def main():
                 #   salta, come faceva `os.path.normpath` prima della #694, e li' un browser lo
                 #   conterebbe (#1021);
                 # - un `%2e` vale `.`, come per un browser, e si salta come un `.` scritto:
-                #   trattato come un nome, `%2e/file.md` si risolveva e `sub/%2e/../file.md`
-                #   no, perche' il `..` consumava lui invece di `sub` (#1017);
+                #   sul branch della #694, che lo trattava come un nome, `%2e/file.md` si
+                #   risolveva e `sub/%2e/../file.md` no, perche' il `..` consumava lui invece
+                #   di `sub` (#1017);
                 # - un `..` che compare solo decodificando non risale mai, e il link non
                 #   risolve. Scelta di questo strumento, piu' prudente di un browser, in due
                 #   forme. Un segmento che decodificato E' `..` (`%2e%2e`, `.%2e`) il browser
