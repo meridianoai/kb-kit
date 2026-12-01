@@ -14,6 +14,63 @@ come si verifica di essere arrivati.
 **Questo file parte dal primo rilascio di questo repository**, e non è una perdita: quello che è
 successo prima è già dentro i file che hai in mano. Le versioni sono quelle di `.kb-kit-source`,
 non le date di lavorazione del kit.
+## 2026-12-01 (duecentotredicesimo giro: `refs-audit` decodifica il percent-encoding nei link markdown)
+### Un link col nome codificato non esce più rotto quando il file c'è
+
+**ISTANZE (manuale)**, e non c'è nessun file da copiare: `refs-audit` si aggiorna col kit. A
+cambiare è l'**output dello strumento**, ed è per quello che la voce è marcata.
+
+**Che cosa si rompeva.** `refs-audit` confrontava la destinazione di un link markdown col nome del
+file così com'era scritta. Ma la destinazione di un link è un URL, e in un URL `%28` e `%29`
+valgono `(` e `)`: un link con destinazione `a%282%29.png` porta al file `a(2).png`. Lo strumento lo segnalava
+come `ERRORE ... link non risolvibile` anche col file accanto al documento, e l'unico modo di
+farlo tacere era dichiararlo in `.refs-allow`, cioè affermare che il riferimento esce dal
+perimetro, che è falso. Capitava a chi genera i link con uno strumento che codifica i nomi per
+intero, per esempio `urllib.parse.quote(nome, safe="")`.
+
+**Che cosa cambia.** La destinazione di un link markdown si decodifica prima del confronto, e
+solo lei: la cartella del documento che contiene il link è un nome di file e resta com'è. Quindi
+`a%282%29.png` e `%C3%A8.png` (cioè `è.png`) si risolvono se il file c'è, e una barra scritta
+`%2F` vale come barra nel nome che si cerca, relativo al documento: anche in testa al link non lo
+rende assoluto, e assoluto è solo un link scritto con la `/` in testa. Sui punti, tre regole. Un
+`..` scritto consuma per intero il segmento che lo precede, anche se contiene un `%2F`, perché la
+decodifica viene dopo, come per un browser, che non legge `%2F` come separatore: il segmento è
+uno solo anche quando nella ricerca vale due cartelle, e `x%2Fy/../file.md` porta a `file.md`, o
+nessuna, e `sub/%2F/../file.md` porta al `file.md` dentro `sub`. Un segmento vuoto scritto, come
+in un link che comincia con `sub//..`, invece non conta, e lì lo strumento si discosta da un
+browser come prima dell'aggiornamento: il `..` consuma `sub`, mentre un browser consuma il
+segmento vuoto e resta dentro `sub`. Un `%2e` vale `.`, come per un
+browser: `%2e/file.md` e `sub/%2e/../file.md` portano tutti e due a `file.md`. Un `..` che compare
+solo decodificando invece non risale mai di cartella, ed è una scelta dello strumento, più prudente
+di un browser, in due forme. Un segmento che decodificato è `..`, come `%2e%2e` o `.%2e`, un
+browser lo segue, e qui il link esce rotto anche se dopo viene un `..` scritto:
+`sub/%2e%2e/../file.md` esce rotto, dove un browser salirebbe due volte. Un `..` che sta accanto
+a una barra codificata, prima o dopo, come in `a%2F../file.md` o in `sub/..%2Ffile.md`, per un
+browser fa parte di un nome: qui da solo fa uscire il link rotto, e un `..` scritto che consuma quel segmento lo toglie insieme al nome, come
+farebbe un browser (`x%2F../../file.md` porta a `file.md`). Un byte
+che non è UTF-8, come `%FF`, trova il file il cui nome è quel byte. Un `%` che non è
+seguito da due cifre esadecimali resta un `%`, quindi `100%.png` continua a trovare `100%.png`. La
+riga d'errore stampa il link come è scritto nel documento, non decodificato, e una voce di
+`.refs-allow` si confronta con quella forma, che è quella che si copia dalla riga. I path fra backtick
+non cambiano: sono testo, non URL.
+
+**Tre cose possono comparire dopo l'aggiornamento, e nessuna si risolve dichiarando.**
+
+- **Una riga `INUTILE` in `.refs-allow`.** Se avevi fatto tacere un link codificato
+  dichiarandolo, adesso quel link si risolve e la voce non copre più niente: `refs-audit` la
+  segnala come `INUTILE`. Si toglie la voce.
+- **Un errore su un link verso un nome che contiene davvero un `%`** seguito da due cifre
+  esadecimali, di un file o di una cartella. Un link con destinazione `a%41.png` verso il file
+  `a%41.png` prima si risolveva e adesso esce rotto, perché come URL `%41` vale `A`; lo stesso
+  per un link `d%20x/f.md` verso la cartella `d%20x/`. Il link giusto scrive il `%` come `%25`:
+  `a%2541.png`, `d%2520x/f.md`, che adesso si risolvono. Si corregge il link.
+- **Un errore su un link con un punto codificato davanti a un `..` scritto.** Prima lo strumento
+  leggeva `%2e` e `%2e%2e` come nomi qualunque, e un `..` scritto li consumava. Con il solo
+  `file.md` dentro `sub`, `sub/%2e/../file.md` si risolveva, e adesso cerca il `file.md` accanto
+  al documento, come un browser. Con un `file.md` accanto al documento, `%2e%2e/../file.md` si
+  risolveva, e adesso esce rotto. Si corregge il link scrivendo i punti in chiaro, o togliendoli
+  se non servono.
+
 ## 2026-11-30 (duecentododicesimo giro: il rientro dopo una rotazione della chiave, da qualunque branch, e un controllo che sa se la chiave è cambiata)
 ### Dopo una rotazione della chiave di default si rientra anche da un branch che non è `main`, e il controllo prova che la chiave è cambiata
 

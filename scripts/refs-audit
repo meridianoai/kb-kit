@@ -8,7 +8,8 @@ il giudizio di audience resta umano.
   refs-audit [<repo-path>]
 
 Cosa segnala:
-  ERRORE  link markdown relativo a un file che non esiste nel repo
+  ERRORE  link markdown relativo a un file che non esiste nel repo (la destinazione
+          e' un URL: `%28` vale `(`, quindi il file `a%41.png` si linka `a%2541.png`)
   AVVISO  token fra backtick che sembra un path e non risolve nel repo
           (candidato riferimento fuori perimetro: o lo riscrivi sul posto,
            o lo dichiari in `.refs-allow`, o - se path non e' - in `.refs-ignore`)
@@ -53,6 +54,7 @@ Altrove restano blob e non vengono controllati; lo script lo conta e lo dice, pe
 Exit: 0 pulito, 1 almeno un errore, 2 uso.
 """
 import os, re, subprocess, sys
+from urllib.parse import unquote
 
 LINK = re.compile(r"\[[^\]]*\]\(([^)\s#]+)(?:#[^)]*)?\)")
 CODE = re.compile(r"`([^`\n]+)`")
@@ -255,7 +257,62 @@ def main():
             for target in LINK.findall(line):
                 if target.startswith(("http://", "https://", "mailto:")):
                     continue
-                if not resolves(os.path.join(os.path.dirname(rel), target)):
+                # La destinazione di un link e' un URL (CommonMark), quindi `%28` e' `(`: il
+                # file `a(2).png` si linka come `a%282%29.png`, e confrontata senza decodifica
+                # quella forma usciva rotta anche col file accanto (#694). Le regole, dalla
+                # rilettura del blocco e dai giri del gate:
+                # - si decodifica solo il link, per SEGMENTI: la cartella del documento e' gia'
+                #   un nome di file, e decodificarla faceva cercare `d x/` a un documento in
+                #   `d%20x/`;
+                # - un `..` scritto consuma per intero il segmento prima, anche se decodificato
+                #   porta una barra: e' un segmento solo anche quando nella ricerca vale due
+                #   cartelle (`x%2Fy`) o nessuna (`%2F`, `%2e%2F`), come per un browser, per cui
+                #   `%2F` non e' un separatore. Un segmento vuoto SCRITTO (`sub//`) invece si
+                #   salta, come faceva `os.path.normpath` prima della #694, e li' un browser lo
+                #   conterebbe (#1021);
+                # - un `%2e` vale `.`, come per un browser, e si salta come un `.` scritto:
+                #   trattato come un nome, `%2e/file.md` si risolveva e `sub/%2e/../file.md`
+                #   no, perche' il `..` consumava lui invece di `sub` (#1017);
+                # - un `..` che compare solo decodificando non risale mai, e il link non
+                #   risolve. Scelta di questo strumento, piu' prudente di un browser, in due
+                #   forme. Un segmento che decodificato E' `..` (`%2e%2e`, `.%2e`) il browser
+                #   lo segue, e qui il link esce rotto anche se un `..` scritto viene dopo:
+                #   consumato come un nome, `sub/%2e%2e/../file.md` portava a `sub/file.md` e
+                #   il browser a `file.md` (giro 2 del gate della #1017). Un `..` accanto a una
+                #   barra codificata (`a%2F..`, `..%2Fx`) per il browser sta dentro un nome:
+                #   qui da solo esce rotto, e un `..` scritto che consuma quel segmento si
+                #   porta via anche il segnale, come il browser si porta via il nome;
+                # - il path si compone senza `os.path.join` sulle parti, che scartava tutto
+                #   cio' che precede una parte decodificata con la `/` in testa
+                #   (`sub/%2Ffile.md` cercava `/file.md`): assoluto e' solo un link SCRITTO con
+                #   la `/` in testa;
+                # - un byte che non e' UTF-8 si decodifica come git consegna i nomi
+                #   (`os.fsdecode`), non col carattere di sostituzione, che faceva trovare a
+                #   `%FF.png` un file di nome U+FFFD.
+                # Solo qui: un token fra backtick e' testo, non un URL, e resta com'e'. E solo
+                # per la ricerca: la riga d'errore stampa il link scritto, e una voce di
+                # `.refs-allow` si confronta con quella forma, che e' quella che si copia.
+                parti = []
+                punto_punto = False
+                for seg in target.split("/"):
+                    if seg in ("", "."):
+                        continue
+                    if seg == "..":
+                        if parti and parti[-1] != ("..", False):
+                            parti.pop()
+                        else:
+                            parti.append(("..", False))
+                        continue
+                    nome = unquote(seg, errors="surrogateescape")
+                    if nome == ".":
+                        continue
+                    if nome == "..":
+                        punto_punto = True
+                    parti.append((nome, ".." in nome.split("/")))
+                naviga = punto_punto or any(sale for _, sale in parti)
+                base = "/" if target.startswith("/") else os.path.dirname(rel)
+                cerca = os.path.join(base, "./" + "/".join(nome for nome, _ in parti))
+                if naviga or not resolves(cerca):
                     if allowed(target):
                         declared += 1
                         continue
