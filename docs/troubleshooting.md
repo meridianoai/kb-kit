@@ -324,5 +324,6 @@ dopo `curate-page`, che lascia i file in staging.
 `curate-page`, la voce qui sopra), sposta fuori dal repo quello che non va versionato, e rilancia
 il gate.
 
-**Quando ha funzionato.** Il gate non stampa più quella riga e arriva al revisore. Come si legge
+**Quando ha funzionato.** Il gate non stampa più quella riga: arriva al revisore, o si ferma per
+un'altra ragione, che il messaggio dice (per esempio un clone sbloccato con git-crypt). Come si legge
 il resto del suo output, e i suoi codici d'uscita, sta in `docs/gate.md`.

@@ -229,8 +229,9 @@ case "$REVIEW_GATE_PROVIDER" in
     # leggendoli, ne' facendoli stampare da un comando» da quando questo provider e' entrato
     # (ADR 0002, addendum 2026-08-13). Quello che cambia e' l'INCIDENTE, non la scelta, ed e'
     # perche' la coda qui e il prompt chiedono di aprire per path invece di cercare CONTENUTO
-    # dalla radice: il repo gira sbloccato, e una ricerca ricorsiva puo' stampare un blob decifrato
-    # che nessuno ha chiesto.
+    # dalla radice: una ricerca ricorsiva puo' stampare un file cifrato che nessuno ha chiesto.
+    # Dalla #1009 il clone in review non decifra niente (il confine dei cifrati, allo stadio B),
+    # ma un file dichiarato cifrato e committato in chiaro resta in chiaro, e la regola resta.
     REVIEWER_RESTRIZIONE="l'esecuzione di comandi ti e' PERMESSA dalla CLI. Il gate le ha chiesto di confinare I COMANDI in sola lettura e senza rete (-s read-only), ma NON verifica che il confinamento sia stato costruito, quindi non darlo per fatto. E quel confinamento copre i comandi e nient'altro: gli strumenti nativi della CLI, ricerca web compresa, restano fuori - misurati attivi proprio sotto -s read-only - e il gate non li spegne. E su questa CLI l'esecuzione e' anche la tua unica superficie di LETTURA: qui aprire un file vuol dire eseguire un comando che lo stampa, e il prompt quel comando te lo permette, perche' e' lettura. I divieti del prompt non cambiano e non dipendono da niente di tutto questo; qui ne pesano tre in particolare: non cercare sul web, non far stampare i file cifrati, e apri i file per path invece di cercare CONTENUTO ricorsivamente dalla radice (elencare i path resta lecito)."
     ;;
   *)
@@ -749,8 +750,8 @@ is_harness_meta() { is_secret_by_convention "$1" && return 0
 # spedisce (templates/org-annex/function-repo/.gitattributes-encrypted-overlay:30-31)
 # dichiara COSI' proprio `index.md` e `log.md` - l'indice e il journal dell'overlay,
 # cioe' i due file che per costruzione contengono la mappa di tutto il resto - e
-# finivano INVIATI al reviewer in chiaro, perche' durante la review il repo e' sbloccato
-# (ADR 0002 D5.4). `git check-attr` conosce precedenza fra righe, negazioni, pattern
+# finivano INVIATI al reviewer in chiaro, perche' durante la review il repo era sbloccato
+# (ADR 0002 D5.4; dalla #1009 il gate parte solo da un clone che non decifra niente). `git check-attr` conosce precedenza fra righe, negazioni, pattern
 # annidati e `.gitattributes` in sottocartelle: nessuna di queste il vecchio parser le
 # sapeva trattare. Questo e' vero della FUNZIONE, non della posizione in cui questo gate
 # la chiama: l'interrogazione gira sul working tree cosi' com'e' PRIMA di
@@ -1434,9 +1435,290 @@ done < <(git rev-list "$MAIN_RIVISTO".."$REF")
 if [[ ${#auto[@]} -eq 0 && ${#human[@]} -eq 0 ]]; then echo "review-gate: diff vuoto"; exit 4; fi
 
 # --- stadio B: review LLM sul working tree, switch temporaneo al branch ---
-# (niente worktree linkati: git-crypt non trova la chiave nel GIT_DIR separato e lo
-# smudge fallisce; la review in-place da' al reviewer le fonti decrittate)
+# (in-place e non in un worktree a parte: la strada scartata, e perche', sta nel blocco qui sotto)
 [[ -z "$(git status --porcelain)" ]] || { echo "review-gate: working tree sporco, annullo" >&2; exit 2; }
+
+# --- il confine dei cifrati: il gate non parte da un clone sbloccato con git-crypt (#1009) ---
+# Il reviewer e' un servizio esterno che legge i file del working tree con i propri strumenti, e
+# su `codex` con una shell: escludere i cifrati dal DIFF non gli impedisce di aprirli dal disco,
+# e il divieto nel prompt e' una richiesta. Osservato: su un clone sbloccato con una named key
+# il reviewer ha stampato `index.md` in chiaro dopo averne letto l'attributo. Qui il gate si
+# rifiuta di partire finche' trova una CHIAVE git-crypt, o un file dichiarato cifrato, che git
+# conserva cifrato, e che sul disco sta in chiaro. Due predicati e non uno, perche' sono due fughe diverse: la chiave
+# decifra tutto, anche la storia, e il chiaro su disco resta dopo un pseudo-blocco a mano (tolti
+# chiave e filtri senza `git-crypt lock`, i file restano decifrati).
+#
+# La strada scartata, misurata su git-crypt 0.7.0: una review in un worktree bloccato. Da un clone
+# sbloccato un worktree collegato eredita i filtri e non trova la chiave, quindi `git worktree add`
+# esce 128; spegnendo i filtri per il solo comando il worktree nasce cifrato, ma `git status`
+# lanciato li' dentro fallisce sul filtro `clean`, e una shell partita da li' legge in chiaro il
+# working tree del clone (`git rev-parse --git-common-dir` ne da' il path) e le chiavi in
+# `<dir comune>/git-crypt/keys/`. Spostava il testo in chiaro di una cartella, non lo toglieva.
+#
+# Contro chi regge, per gradi. Contro un reviewer che legge la cartella in review e gli altri
+# worktree del clone che git elenca: pieno per i file dichiarati cifrati che git conserva cifrati, perche' nel clone
+# non ce n'e' uno in chiaro (cioe' senza l'intestazione di git-crypt) ne' una chiave. Dichiarati nel `.gitattributes` com'e' sul disco di quel
+# worktree: chi lo cambia in un altro worktree dopo averne tolto a mano la chiave toglie anche la
+# dichiarazione (rilievo del gate, giro 1). Non copre: un reviewer che
+# decifra da se' la chiave avvolta in `.git-crypt/`, se la GPG del nodo gli risponde (sotto `codex
+# sandbox -P :read-only` non ha risposto, ma il gate non verifica che la sandbox ci sia), o che rende leggibile con `chmod` cio' che
+# i permessi gli chiudono (lo stesso); cio' che il clone porta in chiaro comunque (un file
+# dichiarato cifrato ma committato in chiaro; il chiaro che sta gia' in un oggetto git, come la storia
+# di prima della cifratura o uno stash fatto senza filtri; una copia in chiaro o una chiave esportata,
+# non tracciate); chi sblocca il clone mentre la review gira; una cartella che
+# git elenca fra i worktree ma che non lo e' piu' (senza il suo `.git`, o sostituita da altro), e un worktree
+# spostato a mano, che git elenca dov'era prima; da un worktree collegato, il working tree principale di
+# una directory git separata che si chiama `.git` (git elenca al suo posto la cartella che la contiene,
+# e non la distingue); una directory git dentro la cartella in review che nessun
+# `.git` raggiungibile nomina; cio' che un link simbolico raggiunge fuori, salvo le chiavi di un repo a
+# cui porta un link in cima a un worktree; i FILE di un repo annidato o di un submodule, di cui si guardano le sole
+# chiavi; tutto cio' che sta fuori, come un altro clone sbloccato dello stesso nodo, che si legge
+# con i permessi di chi lancia il gate (misurato con `codex sandbox -P :read-only`, codex-cli
+# 0.166.0, senza modello: il `cat` di un altro clone e' riuscito). Il gate risponde di questa
+# cartella, non del nodo.
+#
+# Dove git-crypt tiene le chiavi: `<GIT_DIR>/git-crypt/keys/<nome>` (misurato su 0.7.0 anche con
+# `git-crypt.repoStateDir` impostato). Si cercano nella directory comune, che contiene i GIT_DIR dei
+# worktree collegati (`worktrees/`) e dei submodule (`modules/`), e nei cloni annidati dentro la
+# cartella in review o un altro worktree del clone: un function repo sotto l'umbrella, un tier sotto la radice di una kb
+# personale. Sono ignorati da git, e il reviewer li legge lo stesso (misurato su entrambi). I nomi
+# si stampano con i caratteri di controllo tolti: un a-capo in un nome fabbricherebbe una riga
+# dell'output del gate.
+testa_git_crypt() {  # stdin comincia con `\0GITCRYPT\0`?
+  local LC_ALL=C a b
+  IFS= read -r -d '' -n 1 a && IFS= read -r -d '' -n 9 b && [[ -z "$a" && "$b" == GITCRYPT ]]
+}
+# Un'ispezione che fallisce non si legge come pulita: ogni ramo qui sotto che non puo' concludere
+# ferma il gate (rilievo del gate, giro 3).
+_crypt_tmp=""
+pulisci_confine() { [[ -z "$_crypt_tmp" ]] || rm -f "$_crypt_tmp" "$_crypt_tmp.err" "$_crypt_tmp.dir" "$_crypt_tmp.testa"; _crypt_tmp=""; }
+confine_fermo() {  # confine_fermo <che cosa non si e' potuto guardare>
+  pulisci_confine
+  echo "review-gate: $1: non so dire se il reviewer troverebbe file cifrati in chiaro, mi fermo prima della review." >&2
+  exit 2
+}
+# `find` con l'errore in $_crypt_tmp.err. Esce non-zero anche per una cartella che chi lancia il gate
+# non puo' aprire (la guarda `trova`), un link ciclico o un file sparito durante la ricerca: non contano.
+# Qualunque altro errore ferma; il messaggio si ancora in coda, perche' la riga porta anche il path.
+cerca() {
+  LC_ALL=C find "$@" 2> "$_crypt_tmp.err" && return 0
+  if grep -qvE ': (Permission denied|Operation not permitted|Too many levels of symbolic links|No such file or directory|directory causes a cycle)$|^find: File system loop detected;' "$_crypt_tmp.err" || [[ ! -s "$_crypt_tmp.err" ]]; then
+    confine_fermo "la ricerca delle chiavi git-crypt e' fallita ($(head -1 "$_crypt_tmp.err"))"
+  fi
+  return 1
+}
+# Se la ricerca ha incontrato qualcosa che non si apre, si riguardano le sole cartelle. Una che si
+# ATTRAVERSA ma non si ELENCA (`x` senza `r`, modo 0311) non mostra i suoi file a `find`, e un path
+# noto, come quello di una chiave, si apre lo stesso: ferma (#1037, misurato). Dentro una directory
+# git, la `objects` in cima a parte, ferma qualunque cartella che non si apre: anche dove la chiave non si legge il repo puo' avere
+# i file in chiaro sul disco, o un worktree che git non elenca. Fuori da una directory git, una
+# cartella in cui non si puo' entrare (niente `x`) non la legge nemmeno il reviewer, e non conta.
+trova() {  # trova <-L|-P> <radice> <test> <valore> <resto>: in $_crypt_tmp, NUL fra i risultati
+  local d
+  cerca "$@" > "$_crypt_tmp" && return 0
+  cerca "$1" "$2" "$3" "$4" -prune -o -type d -print0 > "$_crypt_tmp.dir" || true
+  while IFS= read -r -d '' d; do
+    [[ -d "$d" ]] || continue   # sparita nel frattempo
+    [[ -r "$d" && -x "$d" ]] && continue
+    [[ -x "$d" || "$1" == -L ]] || continue
+    non_si_guarda "$d"
+  done < "$_crypt_tmp.dir"
+}
+# Qui il path si stampa vero, relativo alla cartella in review se ci sta dentro: il rimedio si lancia li'.
+non_si_guarda() {  # non_si_guarda <path>
+  local p="${1#"$(pwd -P)/"}"; p="${p%/}"; p="${p//[[:cntrl:]]/?}"
+  confine_fermo "i permessi non lasciano guardare ${p:-.} e la' il reviewer puo' trovare una chiave git-crypt, o un repo sbloccato o un worktree che il gate non vede (se e' tuo, chmod u+rX su quel path e rilancia; se e' di un altro, deve dare a te lettura e accesso)"
+}
+chiavi_in() {  # chiavi_in <directory git> <prefisso da stampare>: le chiavi git-crypt li' dentro, link compresi
+  local k
+  trova -L "$1" -path "$1/objects" -prune -o -type f -path '*/git-crypt/keys/*' -print0
+  while IFS= read -r -d '' k; do
+    k="$2${k#"$1"/}"; k="${k//[[:cntrl:]]/?}"
+    in_elenco "$k" ${crypt_chiavi[@]+"${crypt_chiavi[@]}"} || crypt_chiavi+=("$k")
+  done < "$_crypt_tmp"
+}
+# Il controllo si fa DUE volte: prima dello stacco, perche' con una chiave lo stacco decifrerebbe i
+# file del branch e perche' un branch che toglie la dichiarazione non la toglie a un file gia' in
+# chiaro; e dopo, su cio' che il reviewer vedra', perche' il branch puo' dichiarare cifrato un file
+# che prima non lo era (rilievo del gate, giro 2).
+confine_dei_cifrati() {
+crypt_chiavi=()
+_cd_crypt=$(_dir_comune .)
+[[ -n "$_cd_crypt" ]] || confine_fermo "non trovo la directory comune di git di questo clone"
+_crypt_tmp=$(mktemp "${TMPDIR:-/tmp}/review-gate-crypt-XXXXXX") || confine_fermo "non riesco a creare un file temporaneo"
+chiavi_in "$_cd_crypt" ""
+# Un file di git che non si legge git lo tratta come se non ci fosse: un worktree col `gitdir` cosi'
+# non lo elenca, senza dirlo, e `info/attributes` non dichiara niente (misurati; #1037)
+for _k in "$_cd_crypt"/worktrees/*/gitdir "$_cd_crypt/info/attributes"; do
+  [[ ! -f "$_k" || -r "$_k" ]] || non_si_guarda "$_k"
+done
+# Si guardano TUTTI i worktree del clone: da un worktree collegato il working tree principale e' a
+# un path di distanza, e misurato sul banco il reviewer finto ne stampava il testo. Una cartella che
+# git elenca ma che non e' (piu') un worktree di questo clone - sparita, senza permessi, senza il
+# suo `.git`, sostituita da altro - si salta: non e' questo clone. Se il `.git` c'e' e git non
+# risponde, invece, non si sa, e il gate si ferma. I file di un altro worktree si
+# nominano senza il suo path, che e' una cartella del nodo.
+_wts_crypt=("$(pwd -P)")
+# `-z` per un worktree con un a-capo nel path (rilievo del gate, giro 1); dove git non ce l'ha, senza.
+if ! git worktree list --porcelain -z > "$_crypt_tmp" 2>/dev/null; then
+  git worktree list --porcelain 2>/dev/null | tr '\n' '\0' > "$_crypt_tmp" \
+    || confine_fermo "git worktree list non risponde"
+  # Senza `-z` un path con un a-capo si spezza: lo dicono i `gitdir` (una riga ciascuno) e il path
+  # della directory comune, e il gate si ferma (rilievo del gate, giro 7).
+  for _k in "$_cd_crypt" "$_cd_crypt"/worktrees/*/gitdir; do
+    [[ "$_k" != *$'\n'* && ( ! -f "$_k" || "$(cat "$_k")" != *$'\n'* ) ]] \
+      || confine_fermo "un worktree di questo clone ha un a-capo nel path, e questo git non lo sa elencare (serve git 2.36)"
+  done
+fi
+while IFS= read -r -d '' _l; do
+  case "$_l" in "worktree "*) in_elenco "${_l#worktree }" "${_wts_crypt[@]}" || _wts_crypt+=("${_l#worktree }");; esac
+done < "$_crypt_tmp"
+_wts_vivi=()
+for _wt in "${_wts_crypt[@]}"; do
+  # Con la directory git separata (un submodule, `--separate-git-dir`) git elenca al posto del working
+  # tree principale quella directory (misurato, git 2.43). Se e' quello in review e' gia' il primo della
+  # lista; altrimenti lo dice `core.worktree`, che un submodule ha (rilievo del gate, giro 13).
+  if [[ "$(cd "$_wt" 2>/dev/null && pwd -P)" == "$_cd_crypt" ]]; then
+    [[ "$(cd "$(git rev-parse --absolute-git-dir)" && pwd -P)" != "$_cd_crypt" ]] || continue
+    [[ "$(git --git-dir="$_cd_crypt" config --get --bool core.bare 2>/dev/null)" != true ]] || continue
+    _wt=$(git --git-dir="$_cd_crypt" config --get core.worktree 2>/dev/null) \
+      || confine_fermo "la directory git di questo clone e' separata e git non dice dov'e' il suo working tree principale (lancia il gate da li')"
+    [[ "$_wt" == /* ]] || _wt="$_cd_crypt/$_wt"
+  fi
+  if [[ -e "$_wt/.git" ]] && ! git -C "$_wt" rev-parse --git-common-dir >/dev/null 2>&1; then
+    confine_fermo "un worktree di questo clone c'e' ma non risponde a git (quale, lo dice git worktree list: riparalo o toglilo)"
+  fi
+  [[ "$(_dir_comune "$_wt")" != "$_cd_crypt" ]] || _wts_vivi+=("$_wt")
+done
+# Un `.git` annidato e' una directory, o un file che dice dove sta (un worktree, un submodule): la
+# chiave sta li', o nella directory comune che li' e' nominata. Si legge senza chiedere a git, che in
+# un repo annidato puo' non rispondere (rilievo del gate, giro 11). Quelle dentro la directory git di
+# questo clone, il `.git` di ogni suo worktree compreso, sono gia' state cercate. Si cerca in TUTTI i
+# worktree: un clone annidato nel working tree principale si legge anche da un worktree che sta
+# altrove, e viceversa (misurato col reviewer finto; rilievo del gate, giro 7 della ripresa).
+_annidati=(); _nomi_annidati=(); _visti=(); _pre=""
+for _wt in ${_wts_vivi[@]+"${_wts_vivi[@]}"}; do
+  trova -P "$_wt/" -name .git -prune -print0
+  while IFS= read -r -d '' _k; do _annidati+=("$_k"); _nomi_annidati+=("$_pre${_k#"$_wt/"}"); done < "$_crypt_tmp"
+  # Un link in cima verso un repo: `find -P` non lo segue, ma l'elenco dei cloni annidati che il gate
+  # da' al reviewer si' (piu' sotto, `for _d in */`). Gli altri link portano fuori (non coperti).
+  for _k in "$_wt"/*/.git; do
+    [[ ! -L "${_k%/.git}" || ! -e "$_k" ]] || { _annidati+=("$_k"); _nomi_annidati+=("$_pre${_k#"$_wt/"}"); }
+  done
+  _pre="(altro worktree) "   # il primo della lista e' quello in review
+done
+for _n in ${_annidati[@]+"${!_annidati[@]}"}; do
+  _k="${_annidati[$_n]}"; _nome="${_nomi_annidati[$_n]}"
+  _gd="$_k"
+  if [[ ! -d "$_k" ]]; then
+    [[ -f "$_k" ]] || continue
+    [[ -r "$_k" ]] || non_si_guarda "$_k"
+    # git toglie in coda anche i ritorni a carrello (misurato)
+    _gd="$(cat "$_k")"; _gd="${_gd#gitdir: }"; while [[ "$_gd" == *[$'\r\n'] ]]; do _gd="${_gd%?}"; done
+    [[ "$_gd" == /* ]] || _gd="${_k%/.git}/$_gd"
+  fi
+  _dirs=("$_gd"); _nomi=("$_nome/")
+  if [[ -f "$_gd/commondir" ]]; then
+    [[ -r "$_gd/commondir" ]] || non_si_guarda "$_gd/commondir"
+    # un worktree di un altro repo: la sua chiave e quella del working tree principale di quel repo
+    # stanno in due directory, e `git-crypt lock -a` toglie solo quella da cui si lancia (misurato su
+    # 0.7.0: dal worktree, con la chiave nell'altra, esce 1). Quindi hanno due nomi.
+    _cc="$(cat "$_gd/commondir")"; while [[ "$_cc" == *[$'\r\n'] ]]; do _cc="${_cc%?}"; done
+    [[ "$_cc" == /* ]] || _cc="$_gd/$_cc"
+    _dirs+=("$_cc"); _nomi=("$_nome/worktrees/${_gd##*/}/" "$_nome/")
+  fi
+  for _i in "${!_dirs[@]}"; do
+    if ! _gd=$(cd "${_dirs[$_i]}" 2>/dev/null && pwd -P); then
+      [[ ! -d "${_dirs[$_i]}" ]] || non_si_guarda "${_dirs[$_i]}"
+      continue   # non c'e', o sta dove non si puo' entrare: la chiave non la legge nemmeno il reviewer
+    fi
+    in_elenco "$_gd" ${_visti[@]+"${_visti[@]}"} && continue   # un worktree dentro un altro si trova due volte
+    _visti+=("$_gd")
+    case "$_gd" in "$_cd_crypt"|"$_cd_crypt"/*) ;; *) chiavi_in "$_gd" "${_nomi[$_i]}";; esac
+  done
+done
+# Il chiaro su disco: un file che sta nell'indice o in HEAD (un `git rm --cached` lo lascia sul disco),
+# dichiarato `git-crypt` o `git-crypt-<nome>`, il cui blob
+# nell'indice o in HEAD porta l'intestazione di git-crypt e la cui copia sul disco no (HEAD perche' in
+# un altro worktree l'indice puo' avere gia' il chiaro in staging). Il confronto col blob
+# non e' zelo: un file dichiarato cifrato ma COMMITTATO in chiaro e' in chiaro anche nella storia, e
+# rifiutare il working tree non lo proteggerebbe da un `git show`; non e' il confine di questo
+# controllo, e un repo senza git-crypt configurato non deve fermarsi. Il file cifrato vuoto non e'
+# un falso allarme: misurato, git-crypt lo scrive con l'intestazione. Un file che chi lancia il gate
+# non puo' leggere non lo legge nemmeno il reviewer.
+# L'intestazione si riconosce col solo `read`, che col delimitatore vuoto si ferma su un NUL:
+# nessun processo per file, su domini dati che ne contano migliaia. L'elenco passa con `-z`: senza,
+# git cita fra virgolette un nome con `"`, `\` o un tab anche a `core.quotepath` spento, il path
+# citato non esiste sul disco, e il file in chiaro sarebbe passato in silenzio (rilievo della
+# rilettura indipendente).
+crypt_in_chiaro=(); _n_crypt=0
+# Con una chiave gia' trovata il rifiuto e' deciso, e il rimedio riscrive anche i file.
+[[ ${#crypt_chiavi[@]} -eq 0 ]] || _wts_vivi=()
+_pre=""
+for _wt in ${_wts_vivi[@]+"${_wts_vivi[@]}"}; do
+  # HEAD che non risolve e' un branch senza commit, oppure un riferimento che non si legge (su git
+  # 2.43 lo dice gia' `symbolic-ref`, che fallisce; il file del riferimento lo dice comunque)
+  if ! git -C "$_wt" rev-parse -q --verify HEAD >/dev/null; then
+    _l=$(git -C "$_wt" symbolic-ref -q HEAD) && [[ ! -e "$_cd_crypt/$_l" ]] \
+      || confine_fermo "un worktree di questo clone ha un HEAD che git non legge (quale, lo dice git worktree list)"
+  fi
+  { git -C "$_wt" ls-files -z && { ! git -C "$_wt" rev-parse -q --verify HEAD >/dev/null \
+      || git -C "$_wt" diff-index --cached --no-renames --diff-filter=D --name-only -z HEAD --; }; } \
+    | git -C "$_wt" check-attr -z --stdin filter > "$_crypt_tmp" \
+    || confine_fermo "non riesco a chiedere a git quali file sono cifrati (ls-files | check-attr ha fallito)"
+  while IFS= read -r -d '' _p && IFS= read -r -d '' _a && IFS= read -r -d '' _v; do
+    case "$_v" in git-crypt|git-crypt-*) ;; *) continue;; esac
+    [[ -n "$_pre" ]] || _n_crypt=$((_n_crypt + 1))
+    [[ -f "$_wt/$_p" && -r "$_wt/$_p" ]] || continue
+    # prima il disco, che su un clone bloccato basta
+    testa_git_crypt < "$_wt/$_p" && continue
+    _letto=0; _cifrato=0
+    for _o in ":0:$_p" "HEAD:$_p"; do   # `:0:`, o un nome come `0:x` si leggerebbe come lo stadio 0 di `x`
+      # il path puo' mancare da HEAD (file nuovo) o dall'indice (conflitto); un blob che c'e' e non
+      # si legge invece ferma. `cat` svuota la pipe: senza, un blob grande darebbe un errore che non c'e'
+      git -C "$_wt" rev-parse -q --verify "$_o" >/dev/null 2>&1 || continue
+      git -C "$_wt" cat-file blob "$_o" 2>/dev/null | { head -c 10; cat > /dev/null; } > "$_crypt_tmp.testa" \
+        || confine_fermo "git non legge il blob di un file dichiarato cifrato e in chiaro sul disco"
+      _letto=1
+      if testa_git_crypt < "$_crypt_tmp.testa"; then _cifrato=1; break; fi
+    done
+    [[ $_letto -eq 1 ]] || confine_fermo "git non trova il blob di un file dichiarato cifrato e in chiaro sul disco"
+    [[ $_cifrato -eq 0 ]] || crypt_in_chiaro+=("$_pre${_p//[[:cntrl:]]/?}")
+  done < "$_crypt_tmp"
+  _pre="(altro worktree) "   # il primo della lista e' quello in review
+done
+pulisci_confine
+if [[ ${#crypt_chiavi[@]} -gt 0 || ${#crypt_in_chiaro[@]} -gt 0 ]]; then
+  echo "review-gate: qui c'e' di che leggere in chiaro i file cifrati con git-crypt, e il reviewer legge i file con i propri strumenti: mi fermo prima della review." >&2
+  # Le due cose da dire, ognuna troncata a dieci nomi: un dominio dati ne conta migliaia.
+  if [[ ${#crypt_chiavi[@]} -gt 0 ]]; then
+    _mostra=("${crypt_chiavi[@]:0:10}")
+    [[ ${#crypt_chiavi[@]} -le 10 ]] || _mostra+=("e altre $(( ${#crypt_chiavi[@]} - 10 ))")
+    echo "  chiavi git-crypt, cioe' repo sbloccati (i path sono dentro la directory git del clone o dentro la cartella in review, o dentro un altro worktree dove e' scritto): ${_mostra[*]}" >&2
+  else
+    _mostra=("${crypt_in_chiaro[@]:0:10}")
+    [[ ${#crypt_in_chiaro[@]} -le 10 ]] || _mostra+=("e altri $(( ${#crypt_in_chiaro[@]} - 10 ))")
+    echo "  file che git conserva cifrati e che sul disco sono in chiaro (${#crypt_in_chiaro[@]}): ${_mostra[*]}" >&2
+  fi
+  echo "  Il reviewer e' un servizio esterno: quello che apre esce dal nodo, e il divieto scritto nel prompt e' una richiesta, non un confine." >&2
+  # I comandi qui sotto sono eseguiti sul banco, per le chiavi e per la chiave tolta a mano.
+  if [[ ${#crypt_chiavi[@]} -gt 0 ]]; then
+    echo "  Dalla cartella di lavoro di ciascun repo, worktree o submodule che l'elenco nomina (git-crypt/keys/ e' del working tree principale, worktrees/<nome>/ del worktree con quel nome, modules/<nome>/ del submodule; <cartella>/.git/ e' del repo a cui appartiene quella cartella, e il resto del path si legge allo stesso modo; gli altri working tree li dice git worktree list, per quel repo git -C <cartella> worktree list):" >&2
+    echo "    git-crypt lock -a" >&2
+    echo "  (prima, se il repo ha pagine cifrate, lancia refs-audit e frontmatter-audit del kit: da bloccato non le leggono)" >&2
+    echo "  Con piu' working tree dello stesso repo sbloccati, git status in ciascuno prima del primo lock -a e di nuovo prima del primo unlock. Se lock -a dice «not clean» per un file cifrato che non hai toccato: git checkout -- <file> e rilancialo; mai git stash o commit, che lo metterebbero in chiaro in git." >&2
+    echo "  poi rilancia il gate, e dopo il gate sblocca da li' con git-crypt unlock (con GPG; con chiavi esportate: git-crypt unlock <file della chiave> ...)." >&2
+  else
+    echo "  Qui non c'e' una chiave. Se e' stata tolta senza git-crypt lock, il rimedio si lancia dalla cartella di lavoro che ha quei file (gli altri worktree li dice git worktree list):" >&2
+    echo "  git-crypt unlock (con GPG; con chiavi esportate: git-crypt unlock <file della chiave> ...) e poi git-crypt lock -a li riscrivono cifrati." >&2
+    echo "  Se unlock esce 1 perche' un filtro fallisce, rimetti la chiave al suo posto e poi git-crypt lock -a; se dice «not clean» per un file cifrato che non hai toccato, git checkout -- <file>; o rifai il clone." >&2
+    echo "  Se il testo in chiaro l'ha scritto qualcuno, spostalo fuori dalla cartella in review e dagli altri worktree." >&2
+  fi
+  exit 2
+fi
+}
+trap pulisci_confine EXIT   # un segnale durante la scansione; piu' sotto lo sostituisce `restore`
+confine_dei_cifrati
 
 # --- con --merge, main dev'essere libero di aprirsi QUI (#917) ---
 # Lo stadio C fa `git switch "$MAIN"` nel working tree da cui il gate e' partito, e git rifiuta
@@ -1647,6 +1929,7 @@ orig_ref=$(git symbolic-ref --quiet --short HEAD || git rev-parse HEAD)
 # dichiarata morta mentre gira. Chi consuma questo formato: hooks/gate-lock-precheck.sh.
 printf '%s %s %s\n' "$$" "$(hostname)" "$(date "+%Y-%m-%d %H:%M:%S")" > "$LOCK"
 restore() {
+  pulisci_confine
   # Se durante la review sono comparsi commit sull'HEAD staccato, ripristinare il branch
   # in silenzio li rende irraggiungibili: un push del branch riesce e non porta niente,
   # quindi il lavoro sembra salvo e non lo e'. Prima di ripristinare, li si mette al sicuro.
@@ -1757,9 +2040,16 @@ if [[ "$_reflog_stacco" -le "$_reflog_prima" ]]; then
   echo "-- reflog di HEAD spento in questo working tree: un commit fatto e poi lasciato durante la review il gate non lo vede (salva solo quelli sull'HEAD finale) --"
 fi
 
-# I file cifrati NON entrano nel diff: il repo e' sbloccato (serve al reviewer per leggere
-# le fonti curate), quindi il driver diff=git-crypt li mostrerebbe in chiaro e finirebbero
-# dentro il prompt, cioe' fuori dal confine delle credenziali dichiarato in ADR 0002 D5.4.
+confine_dei_cifrati   # di nuovo, su cio' che il reviewer vedra' (#1009)
+if [[ "$_n_crypt" -gt 0 ]]; then
+  echo "-- confine dei cifrati: $_n_crypt file dichiarati cifrati; questo clone non e' sbloccato, e di quelli che git conserva cifrati nessuno e' in chiaro sul suo disco (non copre altri cloni sul nodo) --"
+fi
+
+# I file cifrati NON entrano nel diff: su un clone sbloccato il driver diff=git-crypt li
+# mostrerebbe in chiaro e finirebbero dentro il prompt, cioe' fuori dal confine delle
+# credenziali dichiarato in ADR 0002 D5.4. Dalla #1009 il gate su un clone sbloccato non parte
+# (il confine dei cifrati, allo stadio B), e l'esclusione resta lo stesso: copre anche il file
+# dichiarato cifrato ma committato in chiaro, che quel confine lascia passare apposta.
 # Restano nella classificazione (tier human) e nell'elenco: si sa che sono cambiati, non
 # cosa contengono.
 #
@@ -2021,10 +2311,11 @@ fi
 # dichiarata milleduecento righe piu' su.
 #
 # **E l'output non si inoltra grezzo**, che e' il buco che questo stadio aprirebbe altrimenti
-# (rilievo del gate, giro 1 su questo blocco). Mentre la review gira il repo e' SBLOCCATO -
-# serve a far leggere le fonti curate - quindi `frontmatter-audit` apre anche i file cifrati
-# che ricadono nel perimetro delle regole, e per `resolve` ed `enum` stampa il VALORE non
-# conforme. Inoltrarlo manderebbe a un modello esterno contenuto di file che il gate esclude
+# (rilievo del gate, giro 1 su questo blocco). Quando fu scritto, mentre la review girava il
+# repo era SBLOCCATO; dalla #1009 il gate su un clone sbloccato non parte, e una pagina cifrata
+# `frontmatter-audit` la conta fra le non leggibili. Ma un file dichiarato cifrato e committato in
+# chiaro lo apre lo stesso, se ricade nel perimetro delle regole, e per `resolve` ed `enum` stampa
+# il VALORE non conforme. Inoltrarlo manderebbe a un modello esterno contenuto di file che il gate esclude
 # dal diff apposta, cioe' il gate farebbe da se' cio' che il vincolo «Contenuto cifrato» del
 # prompt vieta al reviewer. Le righe di dettaglio si filtrano quindi per path, e il conto di quelle
 # tolte si DICHIARA: un taglio silenzioso si legge come «non c'era altro».
@@ -2196,8 +2487,9 @@ else
   # classificare. La direzione dell'errore qui non e' simmetrica - una riga persa si vede nel
   # conteggio dichiarato, un valore cifrato inoltrato no.
   # Se le REGOLE sono cifrate - o se non si e' potuto stabilirlo - il dettaglio non si filtra
-  # riga per riga: si SOPPRIME tutto, e restano l'intestazione e la riga di riepilogo, che
-  # portano conteggi e non contenuto. Filtrare sarebbe inutile: il contenuto di quel file
+  # riga per riga: si SOPPRIME tutto, e restano l'intestazione e la riga di riepilogo, quando lo
+  # strumento ne stampa una (da un clone bloccato regole cifrate non si leggono, ed esce 2): portano
+  # conteggi e non contenuto. Filtrare sarebbe inutile: il contenuto di quel file
   # ricompare dentro righe che nominano un'altra pagina.
   _fm_regole_cif=0
   _fm_esito=0; cifrato_dopo_lo_switch ".frontmatter-rules" || _fm_esito=$?
@@ -2250,7 +2542,7 @@ else
   _fm_dich=""
   [[ "$_fm_tolte_cif" -gt 0 ]] && _fm_dich="$_fm_dich($_fm_tolte_cif righe di dettaglio non riportate: nominano file che ricadono nei pattern git-crypt, e i loro valori non escono dal confine delle credenziali. Restano contate nella riga di riepilogo.)"$'\n'
   [[ "$_fm_tolte_amb" -gt 0 ]] && _fm_dich="$_fm_dich($_fm_tolte_amb righe di dettaglio non riportate: il file che nominano non si e\' potuto risolvere a un path tracciato, quindi non si e\' potuto stabilire se fosse cifrato. Restano contate nella riga di riepilogo.)"$'\n'
-  [[ "$_fm_tolte_reg" -gt 0 ]] && _fm_dich="$_fm_dich($_fm_tolte_reg righe di dettaglio non riportate: il file di regole di questo repo ricade nei pattern git-crypt, oppure non si e\' potuto stabilirlo, e le righe di dettaglio ne stampano i glob e i valori leciti. Resta la sola riga di riepilogo.)"$'\n'
+  [[ "$_fm_tolte_reg" -gt 0 ]] && _fm_dich="$_fm_dich($_fm_tolte_reg righe di dettaglio non riportate: il file di regole di questo repo ricade nei pattern git-crypt, oppure non si e\' potuto stabilirlo, e le righe di dettaglio ne stampano i glob e i valori leciti. Resta la riga di riepilogo, se lo strumento ne ha stampata una.)"$'\n'
   # Il tetto DICHIARA quando taglia, come gia' fa la sezione NUMERALI: un tetto silenzioso si
   # legge come copertura completa, e chi riceve un `[FAIL]` non puo' dichiarare l'ampiezza
   # della propria classe su una misura di cui non sa che era piu' lunga (rilievo del gate,

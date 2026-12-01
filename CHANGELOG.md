@@ -14,6 +14,58 @@ come si verifica di essere arrivati.
 **Questo file parte dal primo rilascio di questo repository**, e non è una perdita: quello che è
 successo prima è già dentro i file che hai in mano. Le versioni sono quelle di `.kb-kit-source`,
 non le date di lavorazione del kit.
+## 2026-12-01 (duecentosedicesimo giro: il gate non parte da un clone che decifra i file cifrati)
+### Il gate non parte da un clone sbloccato con git-crypt
+
+**ISTANZE (manuale).** Non c'è nessun file da copiare: cambia il comportamento di
+`scripts/review-gate`, che si aggiorna col kit. Riguarda chi lancia il gate su un repo che usa
+git-crypt.
+
+- **Su un clone sbloccato il gate adesso si ferma con uscita 2, prima della review.** Il reviewer
+  legge i file del working tree con i propri strumenti, e con `codex` con una shell: escludere i
+  file cifrati dal diff non gli impediva di aprirli dal disco, e su un clone sbloccato li trovava in
+  chiaro. Il divieto scritto nel prompt era una richiesta. È successo: un reviewer ha stampato un
+  file cifrato con una named key, e quel testo è uscito verso il provider. Il gate si ferma se trova
+  una chiave git-crypt nella directory git del clone, worktree e submodule compresi, o in un clone
+  annidato dentro la cartella in review o dentro un altro worktree del clone (un function repo sotto l'umbrella, un tier sotto la radice
+  di una kb personale); oppure un file dichiarato cifrato, che git conserva cifrato e che sul
+  disco è in chiaro, nel clone o in un suo worktree. Non c'è una variabile che lo salti.
+- **Cosa fare:** bloccare, lanciare il gate, sbloccare.
+
+  ```sh
+  # prima, col branch aperto nel clone sbloccato
+  python3 <kit>/scripts/refs-audit <repo>
+  python3 <kit>/scripts/frontmatter-audit <repo>
+
+  git-crypt lock -a         # dalla cartella di lavoro di ciascun repo, worktree o submodule nominato
+  <kit>/scripts/review-gate --branch <branch> <repo>
+  git-crypt unlock          # con GPG; con chiavi esportate: git-crypt unlock <file> ...
+  ```
+
+- **I due controlli si lanciano prima di bloccare, e non sono un di più.** Il gate li esegue da sé,
+  ma da un clone bloccato le pagine cifrate sono blob: `refs-audit` e `frontmatter-audit` di norma
+  le contano fra i file che non hanno letto, e un link rotto o un campo fuori regola in una di quelle al gate
+  non risulta più. E una voce di `.refs-allow` o di `.refs-ignore` che serve solo a una pagina cifrata
+  esce `INUTILE`: da bloccato non si toglie.
+- `lock -a` vuole il working tree pulito, come il gate. Con più working tree dello stesso repo
+  sbloccati, `git status` in ciascuno prima del primo `lock -a` e di nuovo prima del primo `unlock`.
+  Se `lock -a` dice «not clean» per un file cifrato che non hai toccato, `git checkout -- <file>`,
+  **mai** `git stash` o un commit: lo metterebbero in chiaro in git. Il perché, e il caso della chiave
+  tolta senza `lock`, stanno in `docs/gate.md`.
+- **Si ferma anche dove i permessi non lo lasciano guardare** e il reviewer potrebbe aprire lo
+  stesso: una cartella che si attraversa ma non si elenca (`x` senza `r`), una cartella chiusa dentro
+  una directory git (l'`objects` del clone o del repo annidato a parte), un `.git` annidato che non si legge. Nomina il path, e il
+  rimedio, se è tuo, è `chmod u+rX <path>`. `git-crypt` non lascia cartelle in quel modo; una così, nella cartella in
+  review, va sistemata anche in un repo che non ha file cifrati.
+- **Una riga nuova nell'output**, quando il repo dichiara file cifrati e il gate parte, che comincia
+  per `-- confine dei cifrati:` e dice quanti sono.
+- **Che cosa non copre.** Un reviewer che decifra da sé, se la GPG del nodo gli risponde. Il reviewer gira con i permessi di chi lancia il gate, quindi un altro
+  clone sbloccato dello stesso nodo lo può leggere: il gate risponde della cartella in review, non
+  del nodo. Di un repo annidato o di un submodule guarda le chiavi, non i file. L'elenco intero sta in
+  `docs/gate.md`. E un file dichiarato
+  cifrato ma committato in chiaro è in chiaro anche nella storia: non ferma il gate, e resta escluso
+  dal diff.
+
 ## 2026-12-01 (duecentoquindicesimo giro: l'annuncio di una rotazione vale per ogni clone, stash compresi, e chi non è stato riaggiunto lo sa)
 ### Il rientro dopo una rotazione: ogni clone, gli stash, il job, e il membro che l'owner non ha riaggiunto
 

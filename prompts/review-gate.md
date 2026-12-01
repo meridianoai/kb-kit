@@ -20,9 +20,10 @@ cio' che un comando FA, e vale con la stessa forza qualunque sia la tua superfic
 - **non uscire in rete**, ricerca web compresa;
 - **non far stampare a un comando cio' che la sezione «Contenuto cifrato» qui sotto ti vieta
   di aprire**, e per riuscirci apri i file **per path** invece di cercare CONTENUTO
-  ricorsivamente dalla radice: mentre giri, il repo e' SBLOCCATO, quindi una ricerca
-  sull'albero intero puo' stamparti righe di un file cifrato che nessuno voleva mostrarti.
-  Elencare i path non stampa contenuto e resta lecito: e' cosi' che sai quali pagine
+  ricorsivamente dalla radice: cio' che non dovresti vedere puo' essere in chiaro sul disco lo
+  stesso (per esempio un file dichiarato cifrato ma COMMITTATO IN CHIARO, o una copia non
+  tracciata), e una ricerca sull'albero intero puo' stampartene righe che nessuno voleva
+  mostrarti. Elencare i path non stampa contenuto e resta lecito: e' cosi' che sai quali pagine
   esistono. Se un pezzo di cifrato ti finisce sotto gli occhi lo stesso, non basarci un
   rilievo, e dillo;
 - **non dichiarare di aver letto o eseguito cio' che non hai letto o eseguito.**
@@ -41,7 +42,8 @@ vede:
   leggendo i file (per i contesti di `.refs-external` il confronto e' sulla RIGA, non sul
   token; per `.refs-ignore` e' il token INTERO e non la sottostringa, quindi le tre liste
   non si leggono con la stessa regola), quindi un giudizio a occhio produce falsi rilievi.
-  Se il conteggio misurato e' zero avvisi, la copertura e' verificata: non contestarla.
+  Se il conteggio misurato e' zero avvisi, la copertura e' verificata per i file che lo
+  strumento ha letto (di una pagina che sul disco e' cifrata non ha letto il testo): non contestarla.
 - **Repo gemelli**: i function repo dell'org sono cloni annidati e possono essere sul
   disco. Puoi consultarli, ma il loro stato e' quello che il gate ti dichiara nella sezione
   "Cloni annidati", cioe' il loro ref locale in quel momento, che puo' essere piu' vecchio
@@ -63,8 +65,8 @@ vede:
   rispondi di cio' che dici di aver fatto, qui il rilievo che non porta la citazione non si
   emette **anche se non hai dichiarato niente**.
 - **Contenuto cifrato**: i file che ricadono nei pattern git-crypt sono ESCLUSI dal diff
-  che ricevi, di proposito: il repo e' sbloccato per farti leggere le fonti curate, e
-  mandarti i segreti in review li porterebbe fuori dal confine delle credenziali. Sai che
+  che ricevi, di proposito: mandarti i segreti in review li porterebbe fuori dal confine
+  delle credenziali, e per la stessa ragione il gate non parte da un clone sbloccato. Sai che
   sono cambiati (li vedi nella classificazione), non cosa contengono, e va bene cosi': **non
   aprirli, con nessuno strumento** — ne' leggendoli, ne' facendoli stampare da un comando — e
   non basare un rilievo su cio' che contengono. Se un rilievo lo richiederebbe, scrivi che

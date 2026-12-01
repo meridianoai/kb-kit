@@ -130,7 +130,7 @@ riepilogo continua a dichiararlo. Misurato: un rilievo e ventidue regole inutili
 **E quando il file di regole è esso stesso cifrato, il dettaglio non si filtra: si sopprime.** Le
 righe `INUTILE` ne stampano il glob e i rilievi `enum` l'elenco dei valori leciti, quindi il suo
 contenuto ricompare dentro righe che nominano un'altra pagina, dove un filtro per path non lo
-vede. In quel caso restano l'intestazione e la riga di riepilogo, che portano conteggi e non
+vede. In quel caso restano l'intestazione e la riga di riepilogo (se lo strumento ne stampa una: regole cifrate, da un clone bloccato, non si leggono), che portano conteggi e non
 contenuto, più la dichiarazione di quante righe sono state tolte.
 
 Il gate non è un linter di forma. Sul campo ha intercettato una promessa scritta a un
@@ -352,8 +352,8 @@ la ricerca web. È un divieto scritto, non un meccanismo: della stessa specie di
 sull'esecuzione, e con lo stesso valore.
 
 **Dove costa, e contro chi la restrizione regge.** Su un repo `tier: public` il costo è basso. Su
-un repo `tier: private` con git-crypt **sbloccato** il reviewer ha nel prompt contenuto decifrato,
-e che possa metterne un pezzo in una query verso un terzo è un confine diverso da «lo vede il
+un repo `tier: private` il reviewer ha nel prompt contenuto privato (i file cifrati no: sono
+esclusi dal diff, e dalla `#1009` il gate non parte da un clone che li decifra), e che possa metterne un pezzo in una query verso un terzo è un confine diverso da «lo vede il
 modello», e verso una parte diversa da chi fornisce il modello. **Sull'altro provider la garanzia si spezza in due, e le due metà non si equivalgono.**
 Misurato il 2026-08-24 con i flag di restrizione del gate
 (`--allowedTools Read,Grep,Glob --disallowedTools Bash`):
@@ -501,7 +501,7 @@ non sta nella cartella sopra il repo. Indicare il file non basta: il gate ci cer
 |---|---|---|
 | 0 | PASS, e con `--merge` il branch è stato mergiato | niente, salvo gli eventuali `[UPSTREAM]` |
 | 1 | FAIL: la review ha trovato qualcosa di sostanziale | leggi i `[FAIL]`, **cerca la classe di ciascuno su tutto il diff**, correggi sul branch, rilancia. Gli `[UPSTREAM]` non sono fra quelli |
-| 2 | Problema d'uso o d'ambiente (politica del gate malformata in `triage.json`, branch assente, branch principale che non risolve (o che con `--merge` non è un branch locale), working tree sporco, HEAD staccato con commit che nessun branch, remote o tag contiene con `--merge`, `main` con commit che il remote non ha con `--merge`, stacco sul commit da rivedere non riuscito, CLI non trovata, lock presente, clone del kit non allineato, file dello strumento diversi fra `HEAD` e il branch in review, provider non fra i due misurati, python3 assente sul ramo `claude` o davanti a un `triage.json` da leggere, reviewer che esce con codice diverso da zero, output del reviewer non interpretabile o che dichiara un errore, reviewer che non emette la riga di verdetto, commit del working tree che la ricerca senza `--branch` lascerebbe fuori, `--merge` con `main` aperto in un altro worktree, branch, HEAD del working tree in review o (cambiando il diff) `main` che si sono mossi durante la review, merge dello stadio C non riuscito o push uscito con errore dopo un `PASS`, con la riga `== ESITO: MERGE NON FATTO` o `MERGE INCERTO`) | il messaggio dice quale |
+| 2 | Problema d'uso o d'ambiente (politica del gate malformata in `triage.json`, branch assente, branch principale che non risolve (o che con `--merge` non è un branch locale), working tree sporco, HEAD staccato con commit che nessun branch, remote o tag contiene con `--merge`, `main` con commit che il remote non ha con `--merge`, stacco sul commit da rivedere non riuscito, CLI non trovata, lock presente, chiavi git-crypt o file decifrati alla portata del reviewer (o che non si riesce a cercare), clone del kit non allineato, file dello strumento diversi fra `HEAD` e il branch in review, provider non fra i due misurati, python3 assente sul ramo `claude` o davanti a un `triage.json` da leggere, reviewer che esce con codice diverso da zero, output del reviewer non interpretabile o che dichiara un errore, reviewer che non emette la riga di verdetto, commit del working tree che la ricerca senza `--branch` lascerebbe fuori, `--merge` con `main` aperto in un altro worktree, branch, HEAD del working tree in review o (cambiando il diff) `main` che si sono mossi durante la review, merge dello stadio C non riuscito o push uscito con errore dopo un `PASS`, con la riga `== ESITO: MERGE NON FATTO` o `MERGE INCERTO`) | il messaggio dice quale |
 | 3 | PASS, ma il diff tocca file **tier human**, o la politica del gate gli assegna livello 2 o 3: il merge è dell'owner | rivedi tu e mergia a mano, e smista gli eventuali `[UPSTREAM]`; a livello 3 prima il rigiro con l'altro provider |
 | 4 | Niente da riesaminare (nessun branch avanti, o diff vuoto) | niente |
 
@@ -1122,25 +1122,29 @@ sola ragione per cui questa non era una correzione ma una decisione:
   era già scritto per i comandi — «non aprirli, **con nessuno strumento** — né leggendoli, né
   facendoli stampare da un comando» — ed era stato riscritto così proprio quando il secondo
   provider è entrato (ADR 0002, addendum 2026-08-13). Non si appoggiava al divieto generale;
-- **contro un reviewer che sbaglia**: **ridotta, e questo è il prezzo pagato**. Un comando
-  scritto largo — una ricerca ricorsiva dalla radice — può stampare righe di un blob decifrato
-  che nessuno ha chiesto, e mentre il gate gira il repo è **sbloccato**. Zero comandi rendeva
-  l'incidente impossibile. Il rimedio è nel prompt e vale quanto un divieto scritto: si apre
+- **contro un reviewer che sbaglia**: dalla `#1009`, per i file dichiarati cifrati, e che git conserva cifrati, nel clone
+  in review, **piena**, perché il gate non parte se uno di quelli è in chiaro (vedi «I file cifrati
+  non entrano nel diff»). **Ridotta** per ciò che è in chiaro comunque, per esempio un file
+  dichiarato cifrato ma committato in chiaro: un comando scritto largo, una ricerca ricorsiva dalla
+  radice, può stamparne righe che nessuno ha chiesto, e zero comandi rendeva l'incidente
+  impossibile. Il rimedio è nel prompt e vale quanto un divieto scritto: si apre
   **per path** e non si cerca **contenuto** dalla radice — elencare i path resta lecito,
   altrimenti il criterio 5 non avrebbe modo di sapere quali pagine esistono — e ciò che
   finisce sotto gli occhi lo stesso non diventa un rilievo;
-- **contro un reviewer che disobbedisce di proposito**: **zero, ed era già zero**. Su quella
+- **contro un reviewer che disobbedisce di proposito**: la stessa, per gli stessi file
+  nel clone in review, finché li legge e non li decifra da sé; **zero** per tutto il resto, ed era già zero. Su quella
   CLI i comandi la CLI li permette; il divieto generale non era un meccanismo, era una frase.
-  Quello che confina davvero è `-s read-only`, che il gate **chiede** e non verifica.
+  Ciò che confina i comandi è `-s read-only`, che il gate **chiede** e non verifica.
 
-Il vincolo di D4 che la review giri **su un nodo con la chiave** resta invariato, ed è il
-confinamento che non dipende da nessuna di queste righe.
+Il vincolo di D4 che la review giri **su un nodo con la chiave** resta invariato, e non chiede che
+il clone in review sia sbloccato mentre il gate gira.
 
 ## Tre cose che il gate fa e che conviene sapere
 
-**Lavora in place, su HEAD staccato.** Non usa worktree linkati perché git-crypt non trova
-la chiave in un GIT_DIR separato e lo smudge fallisce, quindi la review girerebbe su blob
-illeggibili. Conseguenza: per tutta la durata il repo è su HEAD staccato e **non si deve
+**Lavora in place, su HEAD staccato.** Non usa worktree linkati: su un clone sbloccato
+git-crypt non trova la chiave in un GIT_DIR separato, lo smudge fallisce e `git worktree add`
+esce 128; e un worktree bloccato non sarebbe comunque un confine (lo dice «I file cifrati non
+entrano nel diff», qui sotto). Conseguenza: per tutta la durata il repo è su HEAD staccato e **non si deve
 committare in quella finestra**, perché quel commit non sarebbe raggiungibile da nessun
 branch e il push del branch riuscirebbe senza portarlo. Tre cose reggono la regola:
 
@@ -1193,27 +1197,129 @@ hook vivono nel working tree, quindi durante la review vale la copia presente **
 in review**: un branch aperto prima che l'istanza adottasse l'hook non ce l'ha. E chi
 committa da uno strumento che gli hook di git non attraversa non li incontra affatto.
 
-**I file cifrati non entrano nel diff.** Il repo è sbloccato, quindi il driver
-`diff=git-crypt` li mostrerebbe in chiaro e il contenuto finirebbe nel prompt inviato al
-modello. Sono esclusi e sostituiti dal loro elenco: il reviewer sa che sono cambiati, non
-cosa contengono. Resta un limite dichiarato: il reviewer lavora su un working tree
-**sbloccato**, quindi *potrebbe* aprirli; il prompt glielo vieta esplicitamente, ma se il tuo
-modello di rischio non lo tollera, non eseguire il gate su quel repo.
+**I file cifrati non entrano nel diff, e il gate non parte da un clone che li decifra.** Su un
+clone sbloccato il driver `diff=git-crypt` li mostrerebbe in chiaro e il contenuto finirebbe nel
+prompt inviato al modello: sono esclusi e sostituiti dal loro elenco, e il reviewer sa che sono
+cambiati, non cosa contengono. Ma il reviewer legge anche i file del working tree con i propri
+strumenti, e su `codex` con una shell: fino alla `#1009` un clone sbloccato gli lasciava sul
+disco il testo in chiaro, e a trattenerlo c'era solo il divieto del prompt, cioè una richiesta.
+È successo: su un clone sbloccato con una named key il reviewer ha stampato un `index.md`
+cifrato dopo averne letto l'attributo.
 
-**E quel canale è più largo di `Read`, da quando il reviewer è un parametro.** Col provider di
+Adesso il gate, prima della review, **si ferma con uscita 2** se trova, prima o dopo lo stacco del
+working tree:
+
+- una **chiave git-crypt** (un file in `<GIT_DIR>/git-crypt/keys/`) nella directory git del clone, compresi i
+  suoi worktree e i suoi submodule, o in un clone annidato dentro la cartella in review o dentro un altro
+  worktree del clone: un function repo sotto l'umbrella, un tier sotto la radice di una kb personale;
+- un **file dichiarato cifrato, che git conserva cifrato e che sul disco è in chiaro**, nel clone o in
+  un suo worktree. Che cosa misura: il path sta nell'indice o in HEAD di quel worktree e lo dichiara
+  il `.gitattributes` com'è sul suo disco; il blob comincia con l'intestazione che git-crypt scrive
+  (`\0GITCRYPT\0`), e la copia sul disco no.
+
+Si ferma anche quando non può guardare: git che non risponde, anche in un worktree del clone che il
+suo `.git` ce l'ha, una ricerca che fallisce, o una directory git separata (`--separate-git-dir`)
+quando il gate è lanciato da un worktree collegato e git non dice dov'è il working tree principale
+(una che si chiama `.git` fa eccezione: «Non copre», qui sotto). E quando sono i permessi a nascondere
+qualcosa che il reviewer può aprire lo stesso: una cartella che si attraversa ma non si elenca (`x` senza `r`, per esempio modo `0311`) non mostra i suoi file a una
+ricerca, ma un path noto, come quello di una chiave, lì dentro si apre. Dentro una directory git lo ferma qualunque cartella che non si apre, anche dietro
+un link (a parte l'`objects` del clone o del repo annidato), perché un repo può avere i file in chiaro sul disco, o un
+worktree che git allora non elenca, anche dove la chiave non si legge. Lo fermano anche, se non si
+leggono, il `.git` o il `commondir` di un repo annidato, e del clone il `gitdir` di un worktree
+e il file degli attributi per clone. In questi casi il gate nomina il path: se è tuo, `chmod u+rX <path>`
+e si rilancia; se è di un altro, deve dare a te lettura e accesso. Non si ferma per una cartella fuori dalle directory
+git in cui chi lancia il gate non può entrare (niente `x`), né per un file dichiarato cifrato che non
+può leggere: il reviewer gira con gli stessi permessi. Nomina le chiavi, o i file (i primi
+dieci). Quando non si ferma e il repo dichiara file cifrati, lo dice in una riga,
+`-- confine dei cifrati: ... --`. Il rimedio è bloccare, lanciare il gate e
+sbloccare:
+
+```sh
+# prima, col branch aperto nel clone sbloccato: da bloccato le pagine cifrate non si misurano
+python3 <kit>/scripts/refs-audit <repo>
+python3 <kit>/scripts/frontmatter-audit <repo>
+
+git-crypt lock -a         # dalla cartella di lavoro di ciascun repo, worktree o submodule nominato
+<kit>/scripts/review-gate --branch <branch> <repo>
+git-crypt unlock          # con GPG; con chiavi esportate: git-crypt unlock <file> ...
+```
+
+**Perché i due controlli prima di bloccare.** Il gate li esegue sull'albero in review e ne passa
+l'esito al reviewer, ma da un clone bloccato una pagina cifrata è un blob: la contano fra i file che
+non hanno letto (salvo una di pochi byte, che cifrata può per caso passare per testo), e un link rotto o un campo fuori regola lì dentro non risulta. `refs-audit`
+lo dice in una `NOTA` e non nella riga di riepilogo, e il gate ne passa al reviewer le sole ultime
+venti righe, quindi la `NOTA` può non arrivarci. Dà anche `INUTILE` una voce di `.refs-allow` o di
+`.refs-ignore` che serve solo a una pagina cifrata: da bloccato non si toglie. Il confronto delle
+CIFRE usa gli stessi numeri, quindi un conteggio preso sul clone sbloccato può uscirne `MISMATCH`. E
+se a essere cifrati sono i file di regole dei due controlli, da bloccato la misura non c'è.
+
+Un nome che comincia per `(altro worktree)` sta in un altro worktree del clone: quali siano lo dice
+`git worktree list`. `lock -a` toglie le chiavi del working tree da cui è lanciato, non quelle degli altri working tree
+dello stesso repo. Se una cartella annidata è un worktree di un **altro** repo, il gate nomina
+`<cartella>/.git/worktrees/<nome>/git-crypt/keys/...` la chiave di quel worktree, e
+`<cartella>/.git/git-crypt/keys/...` quella del working tree principale dell'altro repo: si lancia
+da lì, perché dalla cartella annidata `lock -a` non la toglie (misurato). Dove stia lo dice di solito `git -C
+<cartella> worktree list`, alla prima riga.
+
+`lock -a` vuole il working tree pulito, come il gate. **Con più working tree dello stesso repo
+sbloccati**, i filtri stanno nella config comune: il primo `lock -a` li toglie a tutti e il primo
+`unlock` li rimette a tutti, e in un altro, se git deve rileggere un file cifrato appena riscritto,
+il comando fallisce. Quindi `git status` in ciascuno prima del primo `lock -a`, e di nuovo in ciascuno
+prima del primo `unlock`. Se un `lock -a` dice comunque «not clean» per un file cifrato che non hai
+toccato, `git checkout -- <file>` e poi di nuovo `git-crypt lock -a`; **mai** il `git stash` o il
+commit che git-crypt suggerisce: a filtri tolti mettono il testo in chiaro in un oggetto git, che il
+gate non guarda. Se a fallire è il secondo `unlock`: `lock -a` in quello già sbloccato, `git status`
+nell'altro, e poi i due `unlock`.
+
+Se la chiave è stata tolta senza `lock`, i file restano in chiaro: `git-crypt unlock` e poi
+`git-crypt lock -a` li riportano cifrati. Se `unlock` esce 1 perché un filtro fallisce, si rimette la
+chiave al suo posto e poi `lock -a`; se dice «not clean» per un file cifrato che non hai toccato,
+`git checkout -- <file>`; oppure si rifà il clone (misurato su git-crypt 0.7.0).
+
+**Contro chi regge.** Contro un reviewer che legge i file della cartella in review e degli altri
+worktree del clone che git elenca, con qualunque strumento: **pieno per i file dichiarati cifrati che git conserva cifrati**, perché nel clone non
+ce n'è uno in chiaro né una chiave. **Non copre** un reviewer che
+decifra da sé: la chiave avvolta in `.git-crypt/` la apre la GPG del nodo, se gli risponde (sotto la
+sandbox in sola lettura di codex non gli ha risposto, misurato, ma il gate non verifica che quella
+sandbox ci sia), o che con `chmod` rende leggibile ciò che i permessi gli chiudono (la stessa sandbox
+gliel'ha negato, misurato). Non copre ciò che il clone porta in chiaro comunque (un file
+dichiarato cifrato ma committato in chiaro; il chiaro che sta già in un oggetto git, come la storia di
+prima della cifratura o uno stash fatto senza filtri; una copia in chiaro o una chiave esportata, non
+tracciate); chi sblocca il clone mentre la review gira; una
+cartella che git elenca fra i worktree ma che non lo è più, perché ha perso il suo `.git` o è stata
+sostituita da altro, e un worktree spostato a mano, che git elenca dov'era prima; da un worktree collegato, il working
+tree principale di una directory git separata che si chiama `.git`, al cui posto git elenca la
+cartella che la contiene; una directory git
+dentro la cartella in review che nessun `.git` raggiungibile nomina; ciò che un link simbolico
+raggiunge fuori, salvo le chiavi di un repo a cui porta un link in cima alla cartella in review o a un
+altro worktree; un file che il `.gitattributes` com'è sul disco non dichiara, per esempio perché in
+un altro worktree è stato cambiato; i **file** di un repo annidato o di un submodule, di cui si guardano le sole chiavi;
+e tutto ciò che sta **fuori**: il reviewer gira con i permessi di chi lancia il gate, e un altro
+clone sbloccato sullo stesso nodo lo legge (misurato sotto la sandbox in sola lettura di codex, dove
+il `cat` di un altro clone è riuscito). Il gate risponde di quella cartella, non del nodo.
+
+**La strada scartata, e perché: la review in un worktree bloccato.** Misurata, sposta il testo
+in chiaro di una cartella invece di toglierlo. Con i filtri spenti per il solo comando il worktree
+nasce cifrato, ma `git status` lanciato lì dentro fallisce sul filtro `clean`, e una shell partita da
+lì legge il working tree del clone (`git rev-parse --git-common-dir` ne dà il path) e le chiavi
+nella directory comune.
+
+**Il divieto nel prompt resta, per ciò che è in chiaro comunque, e copre un canale più largo di
+`Read`, da quando il reviewer è un parametro.** Col provider di
 default lo strumento è l'unico modo: l'esecuzione di comandi è negata, quindi il divieto del
 prompt copre l'unico canale che esiste. Col provider che i comandi li **permette** (confinati in
 sola lettura), qualunque comando che stampi un file è un secondo canale, e un divieto scritto
 come «non aprirli con Read» non lo coprirebbe. Per questo il vincolo nel prompt dice **«non
 aprirli, con nessuno strumento»** e non nomina più `Read`: è il solo dei tre che deve reggere
-senza appoggiarsi a cosa la CLI impedisce. Chi sostituisce il reviewer sposta questo limite, e
+senza appoggiarsi a cosa la CLI impedisce. Chi sostituisce il reviewer cambia quali canali il divieto deve coprire, e
 il quarto vincolo del contratto qui sopra è dove sta scritto.
 
 **Dalla `#473` quel canale copre anche l'incidente, non solo la scelta.** Finché il prompt
 vietava i comandi in blocco, un file cifrato non poteva finire nel giro *per sbaglio*: nessun
 comando girava. Adesso che il divieto è sugli effetti, una ricerca di contenuto ricorsiva
 dalla radice — scritta in buona fede, per un motivo che col cifrato non c'entra — può stampare
-righe di un blob decifrato. Il prompt chiede quindi di aprire **per path** invece di cercare
+righe che il confine non voleva mostrare: fino alla `#1009` di un blob decifrato, adesso di ciò
+che resta in chiaro comunque e che «Non copre», qui sopra, elenca. Il prompt chiede quindi di aprire **per path** invece di cercare
 contenuto dalla radice, e di non basare un rilievo su ciò che è finito sotto gli occhi lo
 stesso. Elencare i path resta lecito: non stampa contenuto, ed è come si sa quali pagine
 esistono. È un divieto scritto,
