@@ -14,8 +14,67 @@ come si verifica di essere arrivati.
 **Questo file parte dal primo rilascio di questo repository**, e non è una perdita: quello che è
 successo prima è già dentro i file che hai in mano. Le versioni sono quelle di `.kb-kit-source`,
 non le date di lavorazione del kit.
+## 2026-12-02 (duecentodiciannovesimo giro: i rilievi lasciati sotto il gate del giro precedente)
+### Il gate chiede al remote anche dopo un fetch fallito, e senza branch locale, se il remote risponde, non rivede più un branch cancellato
+
+**ISTANZE.** Cambia il comportamento di `scripts/review-gate`, che si aggiorna col kit, e il blocco
+normativo «Quando il gate ha finito» in `.claude/rules/review-gate.md` dell'umbrella, dove una frase
+cambia e una è nuova: `template-check` le segnala, e si riportano come sono nel template.
+
+- **Un fetch fallito non salta più la domanda al remote.** Il gate chiedeva la punta del branch in
+  review solo dopo un fetch riuscito; un fetch che fallisce per una ragione di questo clone (un ref
+  di tracciamento rimasto, `u/<nome>`, che va in conflitto col nome nuovo `u/<nome>/<slug>`) aggiorna
+  gli altri ref ma non crea quello del nome nuovo, e un branch locale indietro con quel nome usciva
+  `PASS` mentre il remote rispondeva. Adesso il gate lo chiede comunque, e si ferma sul confronto. La riga
+  `-- fetch da origin non riuscito` ha un testo nuovo, che lo dice. Se il remote ha una punta che
+  qui non arriva nemmeno col fetch di quel solo branch, il gate si ferma con uscita 2 e stampa il
+  fetch da rilanciare per leggere l'errore di git: senza quel commit non può verificare che la
+  versione che rivedrebbe lo contenga. La
+  riga `-- non so che cosa ha origin` esce ora solo quando il remote non risponde a `ls-remote`.
+- **Senza branch locale, un branch cancellato sul remote non si rivede e non si mergia più, quando
+  il remote risponde.** Il fetch del gate non fa `--prune`, e il ref rimasto veniva rivisto e, con
+  `--merge`, portato in `main`, mentre il testo diceva che il gate si fermava. Adesso si ferma con
+  uscita 2 e stampa `git update-ref -d refs/remotes/origin/<branch>`, che toglie il ref rimasto
+  anche dove `git remote prune origin` non arriva, o come mettere quel commit su un branch suo per
+  rivederlo apposta. Se il remote non risponde a `ls-remote` il gate non può sapere che il branch è
+  stato cancellato, e rivede `origin/<branch>` dell'ultimo fetch, come dice l'intestazione.
+- **Senza branch locale e senza `origin/<branch>` dopo i fetch del gate** (un clone
+  `--single-branch` o `--depth`, il cui refspec non lo prende, o un fetch fallito che non l'ha
+  creato), se il remote il branch ce l'ha il gate stampa come creare il branch locale sulla punta
+  spinta, invece di uscire «branch non trovato» senza rimedio. Se l'oggetto qui mancava, il fetch
+  di quel solo branch crea anche `origin/<branch>` quando il refspec prende il branch e git riesce a
+  scrivere quel ref (glielo impedisce, per esempio, un conflitto di nomi fra ref), e allora il gate rivede la punta. Il rimedio, qui e quando `origin/<branch>` resta vecchio, è ora `git branch <branch>
+  <sha>`: lo sha il gate l'ha già portato nel clone, mentre il fetch mirato stampato prima poteva
+  fallire dove era fallito quello del gate (un conflitto di nomi fra ref fa fallire anche quello).
+  Con il fetch di tutto il remote fallito, il messaggio nomina le due cause possibili, il fetch e il
+  refspec, che da lì non si distinguono. Se un
+  branch locale ha un nome in conflitto (`u/<nome>` per `u/<nome>/<slug>`), il gate li elenca e
+  stampa prima come rinominarli, col nome nuovo lasciato a chi lancia.
+- **Senza `--branch`, HEAD staccato sulla punta spinta di un branch `u/**` o `agent/**` che il suo
+  locale non contiene** (`git checkout origin/<branch>` per guardare il lavoro di un collega; un branch
+  con un altro nome la ricerca senza `--branch` non lo guarda, e lì resta il messaggio generico): il
+  messaggio diceva quei commit «fuori» dal
+  branch che nominava alla riga sotto, e proponeva di copiarli su un branch nuovo. Adesso, quando il
+  remote conferma quella punta, dice che HEAD ci sta dentro e propone `review-gate --branch
+  <branch>` (da un branch con un nome, anche `--branch` su quello). Se la punta che il remote dà in
+  questo clone non c'è (il fetch è fallito, e il branch è avanzato o riscritto da un altro clone), il gate la
+  porta con un fetch dei soli branch le cui punte mancano, uno per tutti, e verifica HEAD su quella, anche quando `origin/<branch>` qui è
+  rimasto indietro; se non arriva nemmeno così e HEAD sta dentro `origin/<branch>` dell'ultimo fetch,
+  dice che non sa se ci sta ancora, e propone lo stesso `--branch`, dove il gate si ferma finché la
+  punta non arriva; un altro candidato confermato in pieno vince su questo. Se il remote non risponde,
+  non ha più il branch, ha una punta, arrivata nel clone, che non contiene HEAD, o una punta che non
+  arriva con HEAD fuori da `origin/<branch>`, resta il messaggio di prima.
+- **La voce del giro precedente diceva cose più larghe del gate, ed è corretta qui sotto**: il
+  titolo («diverso da quello spinto»: un branch locale avanti è diverso e si rivede; il criterio è
+  che contenga quello spinto), il clone shallow (si ferma per la storia troncata solo quando non trova
+  una base comune), e il remote che non risponde (il gate si ferma solo per ciò che il ref
+  dell'ultimo fetch porta: un locale indietro rispetto al remote ma non rispetto a quel ref, o quando
+  quel ref manca, si rivede senza fermarsi). Lo stesso limite è stato aggiunto alla frase dell'umbrella,
+  insieme a quello del remote letto all'URL da cui il clone legge, che esclude un `pushurl` diverso
+  (un flusso a fork).
+
 ## 2026-12-02 (duecentodiciottesimo giro: il branch locale rimasto indietro rispetto a quello spinto)
-### Il gate non rivede più un branch locale diverso da quello spinto, e dice quale commit rivede
+### Il gate non rivede più un branch locale che non contiene quello spinto, se il remote risponde, e dice quale commit rivede
 
 **ISTANZE.** Cambia il comportamento di `scripts/review-gate`, che si aggiorna col kit, e due testi
 dell'umbrella dentro blocchi normativi: una frase del blocco «Quando il gate ha finito» in
@@ -37,11 +96,13 @@ dell'umbrella dentro blocchi normativi: una frase del blocco «Quando il gate ha
   origin refs/heads/<branch>:refs/heads/<branch>`, che sovrascrive solo se il remote ha ancora
   quello sha), commit nuovi sul remote (`rebase`), branch riscritto da altri
   (`reset --keep`). Il push forzato non è mai il solo rimedio: la causa la sa chi lavora, non il gate.
-  Su un clone shallow, `git fetch --unshallow origin`. Nei rimedi la punta spinta è
+  Su un clone shallow dove la storia troncata non trova una base comune fra le due punte,
+  `git fetch --unshallow origin` (con la base visibile il gate dice «divergenti»). Nei rimedi la punta spinta è
   `refs/remotes/origin/<branch>` se quel ref la porta, altrimenti il suo sha, e il branch
   `refs/heads/<branch>`: ogni revisione per intero, perché con un tag dello stesso nome la forma
   corta fa fallire il push e fa prendere il tag a `log`, `fetch`, `rebase` e `reset`.
-- **Il branch spinto il gate lo chiede al remote**, non al solo ref di tracciamento: un clone
+- **Il branch spinto il gate lo chiede al remote** (all'URL da cui il clone legge, quando risponde),
+  non al solo ref di tracciamento: un clone
   `--single-branch` o `--depth` non aggiornava quel ref, e un branch cancellato sul remote lo lasciava
   dov'era. Il gate non crea ref fuori dal refspec del clone per farlo. Senza branch locale, se `origin/<branch>` in quel
   clone non è la punta del remote, si ferma e stampa come creare il branch locale sulla punta spinta.
@@ -50,7 +111,10 @@ dell'umbrella dentro blocchi normativi: una frase del blocco «Quando il gate ha
 - **Sotto l'intestazione c'è una riga nuova**, `-- commit rivisto: <sha> (…)`, con lo sha per intero,
   il ref da cui è stato letto e come sta rispetto al branch spinto: uguale, avanti, assente dal
   remote, o senza un remote `origin`. Se il remote non risponde, una riga prima dell'intestazione lo
-  dice, anche quando poi il gate si ferma: il confronto è allora con l'ultimo fetch riuscito.
+  dice, anche quando poi il gate si ferma: il confronto è allora con il ref di tracciamento com'è nel
+  clone, e il
+  gate si ferma solo per ciò che quel ref porta, quindi un branch locale indietro rispetto al remote
+  ma non rispetto a quel ref, o quando quel ref manca, si rivede senza fermarsi.
 - **Il filtro dell'output del gate della skill di blocco dell'umbrella** prende anche queste righe:
   senza, sparivano, come la frase dell'umbrella che manda a leggere la prima. E la skill dice che
   un'uscita 2 senza verdetto si legge per intero: il filtro ne prende la sola riga della causa, e il
@@ -62,7 +126,8 @@ dell'umbrella dentro blocchi normativi: una frase del blocco «Quando il gate ha
   `origin/<branch>` (`--single-branch`, `--depth`) quel lavoro non lo vede, e il branch si nomina con
   `--branch`.
 - Il confronto è col remote `origin` e un branch dello stesso nome: un upstream con un altro nome o su
-  un altro remote non lo guarda. E vale all'avvio: un push sul branch mentre la review gira non lo vede.
+  un altro remote non lo guarda, e nemmeno un `pushurl` di `origin` diverso dall'URL di fetch (un
+  flusso a fork): lì confronta col repository da cui legge. E vale all'avvio: un push sul branch mentre la review gira non lo vede.
 
 ## 2026-12-01 (duecentodiciassettesimo giro: il repo sbloccato a cui si arriva da un link simbolico)
 ### Il gate cerca la chiave anche dietro link simbolici che gli sfuggivano

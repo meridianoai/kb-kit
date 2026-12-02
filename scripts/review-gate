@@ -304,14 +304,17 @@ if [[ "$top" != "$KIT_DIR" && -z "${REVIEW_GATE_TOOL_OK:-}" ]]; then
   fi
 fi
 
-# L'esito del fetch si tiene (#1040): senza un fetch riuscito il confronto fra il branch locale e
-# `origin/<branch>`, piu' sotto, legge il ref dell'ultimo fetch. Il gate parte lo stesso, ma lo dice
-# QUI, prima di qualunque uscita: stampata con l'intestazione, la riga mancava proprio nei giri in cui
-# il gate si fermava sul confronto (rilievo delle lenti a blocco chiuso).
+# L'esito del fetch si tiene (#1040): senza un fetch riuscito la ricerca dei branch qui sotto legge i
+# ref di tracciamento come il fetch li ha lasciati, vecchi o aggiornati solo in parte (un fetch non e'
+# atomico: aggiorna alcuni ref e fallisce su un altro, giro 6 del gate). La punta del branch in review invece si chiede al remote anche allora (#1042):
+# un fetch puo' fallire per una ragione locale (un ref rimasto che va in conflitto con un nome nuovo)
+# mentre il remote risponde. Il gate parte lo stesso, ma lo dice QUI, prima di qualunque uscita:
+# stampata con l'intestazione, la riga mancava proprio nei giri in cui il gate si fermava sul
+# confronto (rilievo delle lenti a blocco chiuso).
 FETCH_OK=1
 git fetch -q origin 2>/dev/null || FETCH_OK=0
 if [[ "$FETCH_OK" -eq 0 ]] && git remote get-url origin >/dev/null 2>&1; then
-  echo "-- fetch da origin non riuscito: i confronti con il remote usano i ref dell'ultimo fetch riuscito"
+  echo "-- fetch da origin non riuscito: i ref di tracciamento possono essere vecchi, o aggiornati solo in parte; la punta del branch in review la chiedo comunque al remote"
 fi
 
 # Il controllo del lock sta PRIMA della scelta del branch, e non dopo l'intestazione: un gate in
@@ -361,7 +364,7 @@ if [[ -z "$BRANCH" ]]; then
     { git for-each-ref --format='%(refname:short)' 'refs/heads/u/**' 'refs/heads/agent/**';
       git for-each-ref --format='%(refname:short)' 'refs/remotes/origin/u/**' 'refs/remotes/origin/agent/**' | sed 's|^origin/||'; } \
     | sort -u)
-  ahead=(); ahead_neg=()
+  ahead=(); ahead_neg=(); ahead_rr=()
   for b in "${cands[@]:-}"; do
     [[ -z "$b" ]] && continue
     ref="refs/heads/$b"; git show-ref -q --verify "$ref" || ref="refs/remotes/origin/$b"
@@ -377,7 +380,7 @@ if [[ -z "$BRANCH" ]]; then
     # Al conto dei commit nascosti di HEAD si toglie il solo `$ref`, non `$rr`: un `origin/<b>` rimasto
     # dopo la cancellazione sul remote toglierebbe i commit su cui HEAD sta lavorando, e il gate
     # rivedrebbe il branch locale lasciando fuori il working tree (rilievo del gate, giro 4).
-    [[ "$n" -gt 0 ]] && { ahead+=("$b"); ahead_neg+=("^$ref"); }
+    [[ "$n" -gt 0 ]] && { ahead+=("$b"); ahead_neg+=("^$ref"); ahead_rr+=("$rr"); }
   done
   # Il lavoro del working tree in review (la cartella corrente, o il `<repo>` dato), se la
   # ricerca qui sopra lo lascia fuori (#918). La ricerca guarda i soli nomi `u/**` e `agent/**`, e i worktree condividono i
@@ -413,6 +416,68 @@ if [[ -z "$BRANCH" ]]; then
     echo "  Se il branch principale di questo repo non si chiama $MAIN, dichiaralo:  MAIN_BRANCH=<nome> review-gate ..." >&2
     exit 2; }
   if [[ "$n_qui" -gt 0 ]]; then
+    # HEAD dentro la punta spinta di un candidato che il suo branch locale non contiene (#1042): chi fa
+    # `git checkout origin/<b>` per guardare il lavoro di un collega, col proprio `<b>` fermo su main.
+    # Il conto qui sopra toglie il solo ref locale, quindi quei commit risultano «fuori» dal branch che la
+    # riga sotto nomina, e il rimedio generico li duplicava su un branch nuovo. La punta si conferma col
+    # remote: un ref rimasto dopo la cancellazione del branch non e' lavoro di nessuno, e li' resta il
+    # messaggio generico.
+    # Il remote si interroga UNA volta, per tutti i branch (`ls-remote --heads`), e le punte che qui mancano
+    # si portano con UN fetch che le nomina tutte, non uno per candidato: con un remote lento ogni candidato
+    # costava un timeout (lente a blocco chiuso, e rilettura indipendente). Se non risponde, resta il
+    # messaggio generico. La riga di ciascun candidato si cerca con una here-string e non con una pipe:
+    # `awk ... exit` chiude la pipe mentre `printf` scrive ancora la lista di tutti i branch del remote, e
+    # con `pipefail` il SIGPIPE faceva uscire il gate 141 senza messaggio (rilettura indipendente).
+    # Ogni candidato si verifica contro la punta che il remote da', non prima contro il suo `origin/<b>`:
+    # dopo un fetch fallito quel ref puo' essere vecchio e non contenere HEAD mentre la punta spinta lo
+    # contiene, e il filtro su di lui faceva saltare il candidato verso il rimedio generico (giro 3 del gate).
+    # Se la punta che il remote da' qui non c'e' (il fetch globale e' fallito, e il remote ha fatto avanzare
+    # il branch), si porta col fetch qui sopra e si decide sull'oggetto, come per il branch in
+    # review piu' sotto (#1045): senza, la verifica non trovava l'oggetto e il gate ricadeva nel rimedio
+    # generico, che duplica i commit di un altro. Se non arriva nemmeno cosi' e HEAD sta dentro
+    # `origin/<b>` dell'ultimo fetch, la conferma e' parziale, e il messaggio lo dice. `--branch` resta il
+    # rimedio giusto, perche' li' il gate si ferma se la punta non arriva.
+    # Una conferma parziale non ferma la ricerca: un candidato successivo confermato in pieno vince, o il
+    # gate mandava sul branch che non sa verificare tacendo quello che sa (rilettura indipendente).
+    dentro=""; dentro_sha=""; dentro_parziale=0; dentro_loc=1; _parz=""; _parz_sha=""
+    _heads=""; _tip=(); _manca=()
+    if [[ ${#ahead[@]} -gt 0 ]] && _heads=$(git ls-remote --heads origin 2>/dev/null); then
+      for i in "${!ahead[@]}"; do
+        _p=$(awk -v r="refs/heads/${ahead[$i]}" '$2 == r {print $1; exit}' <<<"$_heads")
+        _tip+=("$_p")
+        [[ -z "$_p" ]] || git cat-file -e "$_p^{commit}" 2>/dev/null || _manca+=("refs/heads/${ahead[$i]}")
+      done
+      [[ ${#_manca[@]} -eq 0 ]] || git fetch -q origin "${_manca[@]}" 2>/dev/null || true
+    fi
+    for i in ${_tip[@]+"${!_tip[@]}"}; do
+      _p="${_tip[$i]}"
+      [[ -n "$_p" ]] || continue
+      if git cat-file -e "$_p^{commit}" 2>/dev/null; then
+        git merge-base --is-ancestor HEAD "$_p" 2>/dev/null || continue
+        dentro="${ahead[$i]}"; dentro_sha="$_p"
+        [[ "${ahead_neg[$i]}" == "^refs/heads/${ahead[$i]}" ]] || dentro_loc=0
+        break
+      fi
+      [[ -n "${ahead_rr[$i]}" ]] && git merge-base --is-ancestor HEAD "${ahead_rr[$i]}" 2>/dev/null || continue
+      [[ -n "$_parz" ]] || { _parz="${ahead[$i]}"; _parz_sha="$_p"; }
+    done
+    if [[ -z "$dentro" && -n "$_parz" ]]; then dentro="$_parz"; dentro_sha="$_parz_sha"; dentro_parziale=1; fi
+    if [[ -n "$dentro" ]]; then
+      if [[ "$dentro_parziale" -eq 1 ]]; then
+        _dove="sei su HEAD staccato"; [[ -z "$cur" ]] || _dove="sei sul branch $cur"
+        printf "review-gate: %s, dentro origin/%s dell'ultimo fetch, che il branch locale %s non contiene; il remote ha %s, che questo clone non riesce a portare, quindi non so dire se ci stai ancora dentro.\n" "$_dove" "$dentro" "$dentro" "$dentro_sha" >&2
+      else
+        _dove="sei su HEAD staccato"; [[ -z "$cur" ]] || _dove="sei sul branch $cur"
+        _loc="che il branch locale $dentro non contiene"; [[ "$dentro_loc" -eq 1 ]] || _loc="e qui non c'e' il branch locale $dentro"
+        printf "review-gate: %s, dentro la punta spinta di %s, %s.\n" "$_dove" "$dentro" "$_loc" >&2
+      fi
+      printf "  Di' quale rivedere; se il branch locale e' indietro, il gate te lo dice col rimedio:  review-gate --branch %q\n" "$dentro" >&2
+      [[ "$dentro_parziale" -eq 0 ]] || echo "  Se la punta del remote continua a non arrivare, li' il gate si ferma e stampa il fetch da rilanciare per leggere l'errore di git." >&2
+      # Da un branch con un nome, rivedere proprio quello resta una strada: sono i soli commit del branch
+      # su cui si e', mentre `<dentro>` puo' contenere anche commit oltre quelli (lente a blocco chiuso).
+      [[ -z "$cur" ]] || printf "  oppure, per rivedere solo il branch su cui sei:  review-gate --branch %q\n" "$cur" >&2
+      exit 2
+    fi
     if [[ -n "$cur" ]]; then
       echo "review-gate: sei sul branch $cur, con $n_qui commit fuori da $MAIN e dai branch u/** e agent/** avanti:" >&2
     else
@@ -449,27 +514,84 @@ fi
 # quello che il refspec gia' mappa, come fa git per ogni fetch (giro 10 del gate). `REMOTO_STATO`: vuoto senza `origin`; `presente` con
 # lo sha in `REMOTO_SHA`; `assente` se il remote non ha il branch, e allora un ref rimasto non conta;
 # `ignoto` se il remote non ha risposto, e allora vale il ref dell'ultimo fetch.
+# Il remote si interroga anche quando il fetch globale e' fallito, e si decide sull'esito di
+# `ls-remote` (#1042): con la domanda saltata, un fetch fallito per un conflitto di nomi fra ref faceva
+# rivedere un branch locale indietro col nome nuovo, il cui ref di tracciamento quel fetch non crea (gli
+# altri li aggiorna), con `PASS`, mentre il remote rispondeva (un fetch che fallisce sul
+# lock di un ref ha gia' scaricato gli oggetti, quindi li' il confronto qui sotto funziona).
+# Se il remote ha una punta che qui non arriva nemmeno col fetch mirato, il gate si ferma: senza quel
+# commit non puo' verificare che la versione che rivedrebbe lo contenga, e il ref dell'ultimo fetch non
+# lo dice.
 REMOTO_STATO=""; REMOTO_SHA=""
 if git remote get-url origin >/dev/null 2>&1; then
   REMOTO_STATO=ignoto
-  if [[ "$FETCH_OK" -eq 1 ]]; then
-    _ls_rc=0; _ls=$(git ls-remote --exit-code origin "refs/heads/$BRANCH" 2>/dev/null) || _ls_rc=$?
-    # ls-remote confronta la CODA del ref: si tiene solo la riga col ref esatto.
-    [[ "$_ls_rc" -ne 0 ]] || _ls_rc=2
-    _sha=$(printf '%s\n' "$_ls" | awk -v r="refs/heads/$BRANCH" '$2 == r {print $1; exit}')
-    [[ -z "$_sha" ]] || _ls_rc=0
-    if [[ "$_ls_rc" -eq 2 ]]; then
-      REMOTO_STATO=assente
-    elif [[ "$_ls_rc" -eq 0 ]] && { git cat-file -e "$_sha^{commit}" 2>/dev/null \
-           || { git fetch -q origin "refs/heads/$BRANCH" 2>/dev/null && git cat-file -e "$_sha^{commit}" 2>/dev/null; }; }; then
+  _ls_rc=0; _ls=$(git ls-remote --exit-code origin "refs/heads/$BRANCH" 2>/dev/null) || _ls_rc=$?
+  # ls-remote confronta la CODA del ref: si tiene solo la riga col ref esatto.
+  [[ "$_ls_rc" -ne 0 ]] || _ls_rc=2
+  _sha=$(printf '%s\n' "$_ls" | awk -v r="refs/heads/$BRANCH" '$2 == r {print $1; exit}')
+  [[ -z "$_sha" ]] || _ls_rc=0
+  if [[ "$_ls_rc" -eq 2 ]]; then
+    REMOTO_STATO=assente
+  elif [[ "$_ls_rc" -eq 0 ]]; then
+    # Si decide sulla presenza dell'oggetto dopo il fetch, non sull'uscita del fetch: uno che scarica il
+    # commit e poi fallisce aggiornando un ref (un conflitto di nomi) esce non zero con l'oggetto qui
+    # (giro 2 del gate).
+    git cat-file -e "$_sha^{commit}" 2>/dev/null || git fetch -q origin "refs/heads/$BRANCH" 2>/dev/null || true
+    if git cat-file -e "$_sha^{commit}" 2>/dev/null; then
       REMOTO_STATO=presente; REMOTO_SHA="$_sha"
     else
-      printf -- "-- non so che cosa ha origin per %s (ls-remote o fetch del branch non riusciti): il confronto usa il ref dell'ultimo fetch, se c'e'\n" "$BRANCH"
+      printf "review-gate: il remote ha %s per %s, e questo clone non riesce a portarlo (fetch del branch non riuscito): il gate non puo' verificare che la versione che rivedrebbe contenga la punta spinta. Mi fermo prima della review.\n" "$_sha" "$BRANCH" >&2
+      echo "  Rilancia il fetch per leggere l'errore di git, da dentro il repo in review, correggi la causa e rilancia il gate:" >&2
+      printf '    git fetch origin refs/heads/%q\n' "$BRANCH" >&2
+      exit 2
     fi
+  else
+    printf -- "-- non so che cosa ha origin per %s (ls-remote non riuscito): il confronto usa il ref dell'ultimo fetch, se c'e'\n" "$BRANCH"
   fi
 fi
 REF="refs/heads/$BRANCH"; git show-ref -q --verify "$REF" || REF="refs/remotes/origin/$BRANCH"
-git show-ref -q --verify "$REF" || { echo "review-gate: branch non trovato: $BRANCH" >&2; exit 2; }
+# Senza branch locale, perche' `origin/<branch>` dopo i fetch del gate qui manca o non e' la punta: il
+# refspec del clone che non lo prende, o un fetch non riuscito che non l'ha aggiornato. Con un fetch
+# globale fallito le due cause non si distinguono da qui, e il messaggio le nomina entrambe (rilettura
+# indipendente, #1046); a fetch riuscito dice il refspec, che e' la causa salvo una corsa fra quel
+# fetch e la domanda al remote (un limite che il messaggio aveva gia' prima). Il rimedio crea il branch locale sullo sha, che con `REMOTO_STATO=presente` e'
+# gia' qui: un fetch mirato da rilanciare puo' fallire dove e' fallito quello del gate (#1042, un
+# conflitto di nomi fra ref fa fallire anche quello).
+_perche="il refspec del clone non lo prende"; [[ "$FETCH_OK" -eq 1 ]] || _perche="il fetch da origin non e' riuscito, o il refspec del clone non lo prende"
+# Un branch locale col nome di un prefisso (`u/x` per `u/x/s`) o di un discendente (`u/x/s/t`) fa
+# fallire `git branch <branch> <sha>`: git non tiene insieme i due ref (giro 3 del gate). Prima del
+# rimedio si stampa come liberare il nome.
+# Il nome nuovo lo sceglie chi lancia, e il rimedio lo stampa come segnaposto: un nome costruito dal gate
+# puo' collidere con un altro branch o con un altro nome costruito (giri 4 e 5 del gate), e deve stare
+# fuori dall'albero del branch, cioe' non sotto `<branch>/`.
+crea_branch_rimedio() {
+  local p="$BRANCH" d
+  local conf=()
+  while [[ "$p" == */* ]]; do p="${p%/*}"; git show-ref -q --verify "refs/heads/$p" && { conf+=("$p"); break; }; done
+  while IFS= read -r d; do [[ -z "$d" ]] || conf+=("$d"); done \
+    < <(git for-each-ref --format='%(refname:short)' "refs/heads/$BRANCH/" 2>/dev/null || true)
+  if [[ ${#conf[@]} -gt 0 ]]; then
+    printf "  Prima: questi branch locali hanno un nome in conflitto con %s (git non tiene insieme i due ref): %s\n" "$BRANCH" "${conf[*]}" >&2
+    printf "  Rinomina ciascuno con un nome nuovo che non stia sotto %s/, da dentro il repo in review:\n" "$BRANCH" >&2
+    echo "    git branch -m <branch in conflitto> <nome nuovo>" >&2
+    echo "  Poi crea il branch locale sulla punta spinta e rilancia:" >&2
+  else
+    echo "  Crea il branch locale sulla punta spinta, da dentro il repo in review, poi rilancia:" >&2
+  fi
+  printf '    git branch %q %s\n' "$BRANCH" "$REMOTO_SHA" >&2
+}
+if ! git show-ref -q --verify "$REF"; then
+  # Ne' branch locale ne' ref di tracciamento, ma il remote il branch ce l'ha (un clone `--single-branch`
+  # o `--depth`, il cui refspec non lo prende): lo stesso rimedio di quando `origin/<branch>` c'e' e non
+  # e' la punta (#1042). Prima usciva «branch non trovato», senza rimedio, subito dopo che `ls-remote`
+  # aveva risposto che il branch c'era.
+  if [[ "$REMOTO_STATO" == presente ]]; then
+    printf "review-gate: in questo clone non c'e' ne' il branch locale %s ne' origin/%s (%s), ma il remote ha %s. Mi fermo prima della review.\n" "$BRANCH" "$BRANCH" "$_perche" "$REMOTO_SHA" >&2
+    crea_branch_rimedio
+    exit 2
+  fi
+  echo "review-gate: branch non trovato: $BRANCH" >&2; exit 2
+fi
 # Il branch principale deve risolvere QUI, prima del primo calcolo che lo usa: senza `--branch` la
 # scelta del branch qui sopra lo dice gia' (e' la sua domanda che non ha risposta), con `--branch`
 # quella scelta non si attraversa e il primo uso era il diff dello stadio A, che sotto `set -e`
@@ -557,8 +679,11 @@ REF=$(git rev-parse -q --verify "$REF_NOME^{commit}") || { echo "review-gate: br
 # prendere il tag a `log`, a `fetch`, a `rebase` e a `reset` (rilievi del gate, giri 8 e 9).
 # Contro chi vale: il confronto e' con `origin/<branch>` come il remote lo ha adesso (qui sopra),
 # cioe' col remote `origin` e un branch dello stesso nome, che e' anche il ref su cui il gate ricade
-# senza branch locale. Un upstream con un altro nome o su un altro remote non lo guarda; con il
-# remote che non risponde confronta con l'ultimo fetch, e lo dice una riga. Su un clone shallow la
+# senza branch locale. Un upstream con un altro nome o su un altro remote non lo guarda, e nemmeno un
+# `pushurl` di `origin` diverso dall'URL di fetch (un flusso a fork): `ls-remote` legge dall'URL di
+# fetch (#1042). Con il remote che non risponde confronta con l'ultimo fetch, e lo dice una riga: si
+# ferma solo per cio' che quel ref porta, quindi un locale indietro rispetto al remote ma non rispetto a
+# quel ref, o quando quel ref manca, si rivede (giro 1 del gate). Su un clone shallow la
 # storia troncata puo' non dire se il locale e' indietro o divergente, e il gate lo dice invece di
 # scegliere.
 # Si decide sull'esito di `merge-base --is-ancestor` (0 si', 1 no) e non sul suo output: un altro
@@ -571,10 +696,24 @@ fi
 # Senza branch locale si rivede il ref di tracciamento: se il remote ha un'altra punta (il refspec
 # del clone non lo aggiorna), il gate rivedrebbe una versione vecchia. Si ferma, e il rimedio crea il
 # branch locale sulla punta spinta, che da li' in avanti e' cio' che il gate legge.
+# Senza branch locale e con il branch cancellato sul remote, `origin/<branch>` e' un ref rimasto (il
+# fetch del gate non fa `--prune`): il gate lo rivedeva e con `--merge` lo portava in main (#1042), cioe'
+# mergiava un branch che nessuno ha piu'. Si ferma. Con un branch locale no: quello e' lavoro di qui non
+# ancora spinto, e l'intestazione lo dice («origin non ha il branch»).
+if [[ "$REF_NOME" != refs/heads/* && "$REMOTO_STATO" == assente ]]; then
+  printf "review-gate: origin/%s in questo clone e' un ref rimasto: sul remote il branch non c'e' piu', e il gate rivedrebbe (con --merge, mergerebbe) un branch cancellato. Mi fermo prima della review.\n" "$BRANCH" >&2
+  # `update-ref -d` e non `remote prune`: prune guarda solo le destinazioni del refspec, e in un clone
+  # `--single-branch` o con `remote set-branches` esce 0 lasciando il ref (lente a blocco chiuso).
+  echo "  Se e' stato cancellato perche' finito, togli il ref rimasto, da dentro il repo in review:" >&2
+  printf '    git update-ref -d refs/remotes/origin/%q\n' "$BRANCH" >&2
+  echo "  Se vuoi rivedere proprio quel commit, mettilo su un branch suo e passa quello:" >&2
+  printf '    git branch <nome> %s && review-gate --branch <nome>\n' "$REF" >&2
+  exit 2
+fi
 if [[ "$REF_NOME" != refs/heads/* && "$REMOTO_STATO" == presente && "$REF" != "$REMOTO_SHA" ]]; then
-  printf "review-gate: origin/%s in questo clone e' %s, ma il remote ha %s: il refspec del clone non lo aggiorna, e il gate rivedrebbe una versione che non e' la punta spinta. Mi fermo prima della review.\n" "$BRANCH" "$REF" "$REMOTO_SHA" >&2
-  echo "  Crea il branch locale sulla punta spinta, da dentro il repo in review, poi rilancia:" >&2
-  printf '    git fetch origin refs/heads/%q && git branch %q FETCH_HEAD\n' "$BRANCH" "$BRANCH" >&2
+  _perche="il refspec del clone non lo aggiorna"; [[ "$FETCH_OK" -eq 1 ]] || _perche="il fetch da origin non e' riuscito, o il refspec del clone non lo aggiorna"
+  printf "review-gate: origin/%s in questo clone e' %s, ma il remote ha %s: %s, e il gate rivedrebbe una versione che non e' la punta spinta. Mi fermo prima della review.\n" "$BRANCH" "$REF" "$REMOTO_SHA" "$_perche" >&2
+  crea_branch_rimedio
   exit 2
 fi
 if [[ "$REF_NOME" == refs/heads/* && -n "$REF_REMOTO" ]]; then
@@ -589,7 +728,7 @@ if [[ "$REF_NOME" == refs/heads/* && -n "$REF_REMOTO" ]]; then
     # Nei rimedi la punta spinta si nomina `refs/remotes/origin/<branch>` solo se quel ref la porta
     # davvero, e per intero: un tag che si chiama `origin/<branch>` vince sulla forma corta (giro 9). Su un
     # clone il cui refspec non lo aggiorna e' vecchio o non c'e', e allora si nomina lo sha. Il push
-    # forzato porta lo sha atteso (`--force-with-lease=<branch>:<sha>`): sovrascrive solo se il
+    # forzato porta lo sha atteso (`--force-with-lease=refs/heads/<branch>:<sha>`): sovrascrive solo se il
     # remote ha ancora la punta che il gate ha valutato, anche senza ref di tracciamento.
     if [[ "$(git rev-parse -q --verify "refs/remotes/origin/$BRANCH^{commit}" 2>/dev/null || true)" == "$REF_REMOTO" ]]; then
       _dest="refs/remotes/origin/$(printf '%q' "$BRANCH")"
@@ -705,8 +844,6 @@ if [[ "$REF_NOME" == refs/heads/* ]]; then
   elif [[ -z "$REF_REMOTO" ]]; then _da="branch locale, origin/$BRANCH$_vecchio non c'e'"
   elif [[ "$LOCALE_AVANTI" == 0 ]]; then _da="branch locale, uguale a origin/$BRANCH$_vecchio"
   else _da="branch locale, avanti di $LOCALE_AVANTI commit non spinti su origin/$BRANCH$_vecchio"; fi
-elif [[ "$REMOTO_STATO" == assente ]]; then
-  _da="origin/$BRANCH dell'ultimo fetch, che sul remote non c'e' piu'; nessun branch locale"
 else
   _da="origin/$BRANCH$_vecchio, nessun branch locale"
 fi

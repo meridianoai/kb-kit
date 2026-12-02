@@ -444,13 +444,24 @@ lo sha lo stampa la riga sotto l'intestazione, `-- commit rivisto: <sha> (…)`,
 cui l'ha letto e, per il locale, a come sta rispetto al branch spinto. Il branch spinto il gate lo
 chiede al remote dopo aver scelto il branch (`git ls-remote`, e se l'oggetto qui manca un fetch di
 quel solo branch, che non crea ref fuori dal refspec del clone e aggiorna soltanto quello che il
-refspec già prevede), perché il ref di tracciamento da solo può mentire:
-un clone `--single-branch` o `--depth` non lo aggiorna, e un branch cancellato sul remote lo lascia
-dov'era. **Si rivede una versione che contiene il branch spinto.** Un branch locale avanti (lavoro
+refspec già prevede), anche quando il fetch di tutto il remote non è riuscito, perché il ref di
+tracciamento da solo può mentire: un clone `--single-branch` o `--depth` non lo aggiorna, un branch
+cancellato sul remote lo lascia dov'era, e un fetch fallito per una ragione di questo clone (un ref
+rimasto che va in conflitto con un nome nuovo, `u/<nome>` contro `u/<nome>/<slug>`) non crea il ref
+del nome nuovo, anche se aggiorna gli altri. Se il remote ha una punta che qui non arriva nemmeno col fetch di quel branch, il gate si
+ferma con uscita 2, prima della review, e stampa il fetch da rilanciare per leggere l'errore di git.
+Quando il remote non risponde affatto, il confronto è con il ref dell'ultimo fetch, con il limite
+detto più sotto. **Si rivede una versione che contiene il branch spinto.** Un branch locale avanti (lavoro
 committato e non ancora spinto) la contiene, e si rivede: è il caso normale. **Un branch locale
 indietro o divergente (anche per una riscrittura propria non ancora spinta) fa fermare il gate con
 uscita 2, prima della review**, perché chi mergiasse il branch spinto prenderebbe codice che il `PASS` non copre. Così
-anche senza branch locale, quando `origin/<branch>` in questo clone non è la punta del remote. Il
+anche senza branch locale, quando il remote risponde e `origin/<branch>` in questo clone, dopo i fetch
+del gate, non è la sua punta o non c'è mentre il remote il branch ce l'ha, o è un ref rimasto di un
+branch che sul remote non c'è più, che il gate altrimenti rivedrebbe e con `--merge` mergerebbe. Se
+l'oggetto qui mancava, il fetch di quel solo branch porta anche `origin/<branch>` alla punta quando il
+refspec del clone prende il branch e git riesce a scrivere quel ref (non ci riesce, per esempio, per
+un conflitto di nomi fra ref o con un refspec senza `+` su un branch riscritto), e allora il gate la
+rivede invece di fermarsi. Il
 messaggio stampa il rimedio, da eseguire dentro il repo in review; nei rimedi la punta spinta si
 chiama `refs/remotes/origin/<branch>` se quel ref la porta, altrimenti col suo sha, e il branch
 `refs/heads/<branch>`: ogni revisione per intero, perché con un tag dello stesso nome la forma
@@ -470,30 +481,69 @@ corta fa fallire il push e fa prendere il tag a `log`, `fetch`, `rebase` e `rese
   cancellerebbe dal remote il commit di un altro;
 - su un clone shallow, dove la storia troncata non trova una base comune fra le due punte:
   `git fetch --unshallow origin`;
-- senza branch locale, con `origin/<branch>` vecchio: `git fetch origin refs/heads/<branch> &&
-  git branch <branch> FETCH_HEAD`, che crea il branch locale sulla punta spinta.
+- senza branch locale, con `origin/<branch>` che dopo i fetch del gate resta vecchio o assente (il
+  refspec del clone non lo prende, o un fetch non riuscito non l'ha aggiornato; con il fetch di tutto
+  il remote fallito il messaggio nomina le due cause, che da lì non si distinguono): `git branch
+  <branch> <sha>`, che crea il branch locale sulla punta spinta; quello sha il gate l'ha già portato
+  qui, mentre un fetch da rilanciare può fallire dove è fallito quello del gate. Se un branch locale ha un nome in conflitto (`u/<nome>` per `u/<nome>/<slug>`, o
+  `u/<nome>/<slug>/<altro>`),
+  git non lo crea, e il gate li elenca e stampa prima come rinominarli, con un nome nuovo scelto da
+  chi lancia che non stia sotto quello del branch;
+- senza branch locale, con `origin/<branch>` rimasto di un branch cancellato sul remote:
+  `git update-ref -d refs/remotes/origin/<branch>`, che toglie il ref rimasto anche dove `git remote
+  prune origin` non arriva (un refspec che non prende quel branch), o, per rivedere proprio quel commit,
+  `git branch <nome> <sha> && review-gate --branch <nome>`.
 
 Prima il gate rivedeva il commit vecchio senza dirlo, e usciva come un caso pulito: si poteva
 leggere un `PASS` e mergiare la correzione spinta dopo, che nessuno aveva rivisto. Per rivedere
 apposta un commit più vecchio lo si mette su un branch suo, `git branch <nome> <sha>`, e si passa
 quello con `--branch`.
-Il confronto è col remote `origin` e un branch dello stesso nome: un upstream con un altro nome o
-su un altro remote non lo guarda. Vale all'avvio: un push sul branch mentre la review gira non lo
-vede. Se il remote non risponde il confronto è con il ref dell'ultimo fetch, e lo dice una riga
-prima dell'intestazione (`-- fetch da origin non riuscito: …` o `-- non so che cosa ha origin per
-<branch> …`), stampata anche quando il gate poi si ferma. Senza `--branch` la ricerca guarda anche
+Il confronto è col remote `origin`, all'URL da cui il clone legge, e con un branch dello stesso
+nome: un upstream con un altro nome o su un altro remote non lo guarda, e nemmeno un `pushurl` di
+`origin` diverso dall'URL di fetch (un flusso a fork, che spinge su un altro repository): lì il
+confronto è con il repository da cui si legge, e l'intestazione dice che cosa ha trovato lì. Vale
+all'avvio: un push sul branch mentre la review gira non lo vede. Un fetch non riuscito lo dice la
+riga `-- fetch da origin non riuscito: …`, prima dell'intestazione: la ricerca dei branch senza
+`--branch` usa allora i ref di tracciamento come il fetch li ha lasciati, che possono essere vecchi o
+aggiornati solo in parte (un fetch aggiorna alcuni ref e fallisce su un altro), mentre la punta del branch in review il gate la
+chiede lo stesso al remote. **Se il remote non risponde nemmeno a quella domanda, il confronto è
+con il ref dell'ultimo fetch, e il gate si ferma solo per ciò che quel ref porta**: un branch
+locale indietro rispetto al remote ma non rispetto a quel ref, o quando quel ref manca, si rivede senza
+fermarsi, perché non ha niente di più recente con cui confrontarlo; e senza branch locale
+rivede quel ref, anche se è di un branch che sul remote è stato cancellato, perché non può saperlo. Lo dicono la riga `-- non
+so che cosa ha origin per <branch> …`, stampata anche quando il gate poi si ferma, e l'intestazione,
+che porta `dell'ultimo fetch` o `non c'e'`. Senza `--branch` la ricerca guarda anche
 la punta di `origin/<branch>`: un branch locale fermo su `main`, con il lavoro tutto sul remote, è
 un candidato, e il gate si ferma sul confronto invece di rispondere «nessun branch avanti». Quella
 ricerca legge i ref di tracciamento come li trova, senza chiedere al remote: in un clone il cui
 refspec non crea `origin/<branch>` quel lavoro non lo vede, e il branch si nomina con `--branch`;
-un `origin/<branch>` rimasto da un branch cancellato sul remote conta ancora come candidato, e con un altro candidato fa chiedere `--branch`;
-`git fetch --prune origin` lo toglie.
+un `origin/<branch>` rimasto da un branch cancellato sul remote conta ancora come candidato: con un
+altro candidato fa chiedere `--branch`, da solo e senza branch locale fa fermare il gate come
+qui sopra, se il remote risponde; `git fetch --prune origin` lo toglie se il refspec del clone
+prende quel branch, e altrimenti lo toglie `git update-ref -d refs/remotes/origin/<branch>`.
 
 **Senza `--branch` si ferma, con uscita 2, se il working tree su cui lavora (la cartella corrente,
 o il `<repo>` dato) ha commit che quella ricerca lascerebbe fuori**, cioè commit che non stanno né in `main` (locale o di `origin`) né nei
 branch che ha trovato:
 il branch `worktree-<nome>` di un worktree di Claude Code, un branch dal nome qualunque, un HEAD
-staccato con commit suoi. Lì il branch si nomina con `--branch`. Prima il gate rivedeva un altro
+staccato con commit suoi. Lì il branch si nomina con `--branch`. Un caso ha un messaggio suo: HEAD
+dentro la punta spinta di un candidato che il branch locale dello stesso nome non contiene (`git
+checkout origin/<branch>` per guardare il lavoro di un collega, col proprio `<branch>` fermo su
+`main`), confermata dal remote. Lì il rimedio è `review-gate --branch <branch>`, e non un branch
+nuovo che duplicherebbe quei commit. Quel giro, se il remote risponde, si ferma sul confronto quando
+c'è il branch locale (indietro, o divergente se il locale ha anche commit suoi) e stampa i rimedi del
+caso; senza branch locale, che il messaggio dice, rivede `origin/<branch>` se in questo clone è la
+punta del remote, come dopo il fetch delle punte mancanti descritto qui sotto quando il refspec del
+clone prende quel branch, e altrimenti si ferma e stampa come creare il branch locale sulla punta
+spinta. Se il remote non risponde vale il limite detto più sopra. Da un branch con un nome stampa anche `--branch` su quello, che rivede i soli commit
+del branch su cui si è. Se la punta che il remote dà in questo clone non c'è (un fetch fallito, e il branch
+avanzato o riscritto da un altro clone), il gate la porta con un fetch dei soli branch le cui punte mancano, uno per tutti, e verifica HEAD su
+quella, anche quando `origin/<branch>` in questo clone è rimasto indietro e HEAD non ci sta dentro;
+se non arriva nemmeno così e HEAD sta dentro `origin/<branch>` dell'ultimo fetch, la conferma è
+parziale: il messaggio lo dice e propone lo stesso `--branch`, che lì si ferma finché la punta non
+arriva; un altro candidato confermato in pieno vince su questo. Se il remote non risponde, non ha più
+il branch, ha una punta, arrivata nel clone, che non contiene HEAD, o una punta che non arriva con
+HEAD fuori da `origin/<branch>`, la conferma non c'è, e resta il messaggio generico. Prima il gate rivedeva un altro
 branch, e i worktree condividono i branch del clone: da un worktree di Claude Code rivedeva quello
 di un altro worktree e usciva 0, mentre il lavoro del worktree da cui era partito non lo guardava
 nessuno; e se nessun `u/**` era avanti rispondeva «nessun branch avanti», l'uscita 4 di un repo
@@ -551,7 +601,7 @@ non sta nella cartella sopra il repo. Indicare il file non basta: il gate ci cer
 |---|---|---|
 | 0 | PASS, e con `--merge` il branch è stato mergiato | niente, salvo gli eventuali `[UPSTREAM]` |
 | 1 | FAIL: la review ha trovato qualcosa di sostanziale | leggi i `[FAIL]`, **cerca la classe di ciascuno su tutto il diff**, correggi sul branch, rilancia. Gli `[UPSTREAM]` non sono fra quelli |
-| 2 | Problema d'uso o d'ambiente (politica del gate malformata in `triage.json`, branch assente, branch locale indietro o divergente rispetto a `origin/<branch>` (anche per una riscrittura propria non ancora spinta), clone shallow che non dice quale dei due, `origin/<branch>` vecchio senza branch locale, branch principale che non risolve (o che con `--merge` non è un branch locale), working tree sporco, HEAD staccato con commit che nessun branch, remote o tag contiene con `--merge`, `main` con commit che il remote non ha con `--merge`, stacco sul commit da rivedere non riuscito, CLI non trovata, lock presente, chiavi git-crypt o file decifrati alla portata del reviewer (o che non si riesce a cercare), clone del kit non allineato, file dello strumento diversi fra `HEAD` e il branch in review, provider non fra i due misurati, python3 assente sul ramo `claude` o davanti a un `triage.json` da leggere, reviewer che esce con codice diverso da zero, output del reviewer non interpretabile o che dichiara un errore, reviewer che non emette la riga di verdetto, commit del working tree che la ricerca senza `--branch` lascerebbe fuori, `--merge` con `main` aperto in un altro worktree, branch, HEAD del working tree in review o (cambiando il diff) `main` che si sono mossi durante la review, merge dello stadio C non riuscito o push uscito con errore dopo un `PASS`, con la riga `== ESITO: MERGE NON FATTO` o `MERGE INCERTO`) | il messaggio dice quale |
+| 2 | Problema d'uso o d'ambiente (politica del gate malformata in `triage.json`, branch assente, branch locale indietro o divergente rispetto a `origin/<branch>` (anche per una riscrittura propria non ancora spinta), clone shallow che non dice quale dei due, `git merge-base` che non risponde e non fa dire se il branch locale è indietro, punta spinta che questo clone non riesce a portare, `origin/<branch>` vecchio, assente o rimasto di un branch cancellato sul remote senza branch locale, HEAD dentro la punta spinta di un branch che il suo locale non contiene (o, se quella punta qui non arriva, dentro `origin/<branch>` dell'ultimo fetch), senza `--branch`, branch principale che non risolve (o che con `--merge` non è un branch locale), working tree sporco, HEAD staccato con commit che nessun branch, remote o tag contiene con `--merge`, `main` con commit che il remote non ha con `--merge`, stacco sul commit da rivedere non riuscito, CLI non trovata, lock presente, chiavi git-crypt o file decifrati alla portata del reviewer (o che non si riesce a cercare), clone del kit non allineato, file dello strumento diversi fra `HEAD` e il branch in review, provider non fra i due misurati, python3 assente sul ramo `claude` o davanti a un `triage.json` da leggere, reviewer che esce con codice diverso da zero, output del reviewer non interpretabile o che dichiara un errore, reviewer che non emette la riga di verdetto, commit del working tree che la ricerca senza `--branch` lascerebbe fuori, `--merge` con `main` aperto in un altro worktree, branch, HEAD del working tree in review o (cambiando il diff) `main` che si sono mossi durante la review, merge dello stadio C non riuscito o push uscito con errore dopo un `PASS`, con la riga `== ESITO: MERGE NON FATTO` o `MERGE INCERTO`) | il messaggio dice quale |
 | 3 | PASS, ma il diff tocca file **tier human**, o la politica del gate gli assegna livello 2 o 3: il merge è dell'owner | rivedi tu e mergia a mano, e smista gli eventuali `[UPSTREAM]`; a livello 3 prima il rigiro con l'altro provider |
 | 4 | Niente da riesaminare (nessun branch avanti, o diff vuoto) | niente |
 

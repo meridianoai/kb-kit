@@ -1,6 +1,6 @@
-source-commit: 911f3e942b56f5e899c34c49fa5d13ce9186375f
+source-commit: 5ab24b9295e4f1cd57aeefbca671f0a65cf65d3f
 source-ref: main
-version: 1.4.90
+version: 1.4.91
 shipped-hook: gate-lock-precheck.sh
 shipped-hook: kit-precommit.sh
 shipped-hook: pre-commit
