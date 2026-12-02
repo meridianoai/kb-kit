@@ -146,7 +146,7 @@ Impiega qualche minuto: lancialo in background. Poi:
 
 <!-- kit:normativo -->
 ```sh
-grep -e '\[FAIL\]' -e '\[WARN\]' -e '\[UPSTREAM\]' -e 'VERDICT' -e 'COPERTURA' -e '^review-gate: ' -e '^-- politica del gate' -e '^-- livello del diff' <output>
+grep -e '\[FAIL\]' -e '\[WARN\]' -e '\[UPSTREAM\]' -e 'VERDICT' -e 'COPERTURA' -e '^review-gate: ' -e '^-- politica del gate' -e '^-- livello del diff' -e '^-- commit rivisto' -e '^-- fetch da origin' -e '^-- non so che cosa ha origin' <output>
 ```
 
 - `VERDICT: FAIL` → correggi i `[FAIL]`, e solo quelli. Rilancia.
@@ -169,7 +169,10 @@ grep -e '\[FAIL\]' -e '\[WARN\]' -e '\[UPSTREAM\]' -e 'VERDICT' -e 'COPERTURA' -
   o con un altro nome, perché il repo è l'umbrella stesso, o perché `REVIEW_GATE_MANIFEST` indica
   un file che quella voce non ce l'ha, e il livello che stampa non è quello
   dell'istanza: come si rilancia lo dice `.claude/rules/review-gate.md`, sezione «Quando il gate
-  ha finito». Quello che il filtro ti dà sono le righe col marcatore; i
+  ha finito». Le voci `commit rivisto`, `fetch da origin` e `non so che cosa ha origin` dicono
+  quale commit il gate ha rivisto, e se il confronto col branch spinto è stato fatto sul remote di
+  adesso o su un ref dell'ultimo fetch: anche loro senza marcatore. Quello che il filtro ti dà
+  sono le righe col marcatore; i
   conteggi e gli elenchi completi stanno nelle sezioni del gate e nelle note sotto
   `== ESITO`, che si leggono per intero.
 - `[FAIL]` → un `[FAIL]` nomina **un'occorrenza**, non l'inventario della sua classe: prima di
@@ -186,8 +189,10 @@ grep -e '\[FAIL\]' -e '\[WARN\]' -e '\[UPSTREAM\]' -e 'VERDICT' -e 'COPERTURA' -
   Nessuna delle tre cambia il verdetto e nessuna delle tre è un difetto del tuo branch:
   cambiano come si legge il `PASS`, che lì vuol dire «non giudicato su tutti» e non «tutti
   guardati». Se ti serve la copertura piena, rilancia.
-- Uscita 2, senza `VERDICT:` → il gate non ha giudicato: si legge il messaggio, che nomina la
-  causa.
+- Uscita 2, senza `VERDICT:` → il gate non ha giudicato: si legge il messaggio **per intero
+  nell'output**, che nomina la causa. Il filtro qui sopra ne pesca solo la riga `review-gate:`, e
+  il rimedio sta nelle righe rientrate sotto: per esempio i comandi che riallineano il branch locale
+  col branch spinto quando il gate si ferma perché il locale è indietro, divergente o riscritto.
 - Uscita 2 con una riga `review-gate: verdetto PASS`, solo con `--merge` → il verdetto c'è e il
   merge no (`MERGE NON FATTO`), o c'è in locale e non si sa se sul remote (`MERGE INCERTO`, push
   uscito con errore): il filtro qui sopra ne mostra solo la prima riga, e il messaggio per intero,

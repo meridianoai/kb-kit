@@ -14,6 +14,56 @@ come si verifica di essere arrivati.
 **Questo file parte dal primo rilascio di questo repository**, e non è una perdita: quello che è
 successo prima è già dentro i file che hai in mano. Le versioni sono quelle di `.kb-kit-source`,
 non le date di lavorazione del kit.
+## 2026-12-02 (duecentodiciottesimo giro: il branch locale rimasto indietro rispetto a quello spinto)
+### Il gate non rivede più un branch locale diverso da quello spinto, e dice quale commit rivede
+
+**ISTANZE.** Cambia il comportamento di `scripts/review-gate`, che si aggiorna col kit, e due testi
+dell'umbrella dentro blocchi normativi: una frase del blocco «Quando il gate ha finito» in
+`.claude/rules/review-gate.md`, e il filtro dell'output del gate in `.claude/skills/org-block/SKILL.md`.
+`template-check` li segnala, e si riportano come sono nel template.
+
+- **Il gate adesso si ferma con uscita 2, prima della review, quando il branch locale non è la
+  versione spinta**: indietro, divergente, o riscritto in locale e non ancora spinto. Prima rivedeva
+  il branch locale anche quando era più vecchio della punta spinta, ed usciva come un caso pulito:
+  si poteva leggere un `PASS` e mergiare una correzione spinta dopo, che nessuno aveva rivisto, o
+  pagare un giro che ripeteva un `FAIL` già corretto. Il caso tipico: un clone su cui il branch è
+  aperto, riusato dopo aver corretto e spinto da un altro clone. Un branch locale avanti, cioè lavoro
+  committato e non ancora spinto, si rivede come prima.
+- **Il messaggio stampa il rimedio del caso**, da eseguire dentro il repo in review, poi si rilancia
+  il gate: indietro, `git switch <branch> && git merge --ff-only refs/remotes/origin/<branch>`; divergente, che
+  comprende un amend o un rebase non ancora spinti, il comando che mostra che cosa il remote ha in
+  più (`git log --oneline refs/heads/<branch>..refs/remotes/origin/<branch>`) e tre rimedi con la loro
+  condizione: versioni tue sostituite (`git push --force-with-lease=refs/heads/<branch>:<sha>
+  origin refs/heads/<branch>:refs/heads/<branch>`, che sovrascrive solo se il remote ha ancora
+  quello sha), commit nuovi sul remote (`rebase`), branch riscritto da altri
+  (`reset --keep`). Il push forzato non è mai il solo rimedio: la causa la sa chi lavora, non il gate.
+  Su un clone shallow, `git fetch --unshallow origin`. Nei rimedi la punta spinta è
+  `refs/remotes/origin/<branch>` se quel ref la porta, altrimenti il suo sha, e il branch
+  `refs/heads/<branch>`: ogni revisione per intero, perché con un tag dello stesso nome la forma
+  corta fa fallire il push e fa prendere il tag a `log`, `fetch`, `rebase` e `reset`.
+- **Il branch spinto il gate lo chiede al remote**, non al solo ref di tracciamento: un clone
+  `--single-branch` o `--depth` non aggiornava quel ref, e un branch cancellato sul remote lo lasciava
+  dov'era. Il gate non crea ref fuori dal refspec del clone per farlo. Senza branch locale, se `origin/<branch>` in quel
+  clone non è la punta del remote, si ferma e stampa come creare il branch locale sulla punta spinta.
+- **Per rivedere apposta un commit più vecchio** lo si mette su un branch suo,
+  `git branch <nome> <sha>`, e si passa quello con `--branch`.
+- **Sotto l'intestazione c'è una riga nuova**, `-- commit rivisto: <sha> (…)`, con lo sha per intero,
+  il ref da cui è stato letto e come sta rispetto al branch spinto: uguale, avanti, assente dal
+  remote, o senza un remote `origin`. Se il remote non risponde, una riga prima dell'intestazione lo
+  dice, anche quando poi il gate si ferma: il confronto è allora con l'ultimo fetch riuscito.
+- **Il filtro dell'output del gate della skill di blocco dell'umbrella** prende anche queste righe:
+  senza, sparivano, come la frase dell'umbrella che manda a leggere la prima. E la skill dice che
+  un'uscita 2 senza verdetto si legge per intero: il filtro ne prende la sola riga della causa, e il
+  rimedio sta nelle righe rientrate sotto.
+- **Senza `--branch` la ricerca guarda anche la punta di `origin/<branch>`**: un branch locale fermo
+  su `main`, con il lavoro tutto sul remote, faceva rispondere «nessun branch avanti» (uscita 4,
+  quella di un repo senza lavoro); adesso è un candidato, e il gate si ferma sul confronto qui sopra.
+  La ricerca legge i ref di tracciamento e non chiede al remote: in un clone il cui refspec non crea
+  `origin/<branch>` (`--single-branch`, `--depth`) quel lavoro non lo vede, e il branch si nomina con
+  `--branch`.
+- Il confronto è col remote `origin` e un branch dello stesso nome: un upstream con un altro nome o su
+  un altro remote non lo guarda. E vale all'avvio: un push sul branch mentre la review gira non lo vede.
+
 ## 2026-12-01 (duecentodiciassettesimo giro: il repo sbloccato a cui si arriva da un link simbolico)
 ### Il gate cerca la chiave anche dietro link simbolici che gli sfuggivano
 

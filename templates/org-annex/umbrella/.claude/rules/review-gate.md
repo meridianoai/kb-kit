@@ -159,7 +159,10 @@ formato di `triage.json`, con la voce di quel repo e `path` uguale al nome della
 worktree: va riscritto per ogni worktree che ha un nome nuovo. Da un clone separato, fuori
 dall'umbrella o con un altro nome, vale solo questa seconda strada: il clone nell'umbrella i
 branch di un altro clone non li condivide, e se ne ha uno locale con lo stesso nome il gate
-rivede quello, anche quando è più vecchio del branch spinto.
+rivede quello quando è uguale o avanti rispetto al branch spinto, che chiede al remote, mentre se
+è indietro, divergente o una riscrittura non ancora spinta si ferma con uscita 2 prima della review
+e stampa il rimedio del caso, da eseguire dentro quel clone. Il commit rivisto lo dice la
+riga `-- commit rivisto:` sotto l'intestazione del gate.
 
 **Da un worktree `--branch` si dà sempre**, anche quando il branch di lavoro è uno solo: senza, il
 gate cerca i soli branch `u/**` e `agent/**`, e se il worktree ha commit che quella ricerca lascia
