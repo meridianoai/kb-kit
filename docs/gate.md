@@ -1290,9 +1290,12 @@ cartella che git elenca fra i worktree ma che non lo è più, perché ha perso i
 sostituita da altro, e un worktree spostato a mano, che git elenca dov'era prima; da un worktree collegato, il working
 tree principale di una directory git separata che si chiama `.git`, al cui posto git elenca la
 cartella che la contiene; una directory git
-dentro la cartella in review che nessun `.git` raggiungibile nomina; ciò che un link simbolico
-raggiunge fuori, salvo le chiavi di un repo a cui porta un link in cima alla cartella in review o a un
-altro worktree; un file che il `.gitattributes` com'è sul disco non dichiara, per esempio perché in
+dentro la cartella in review a cui nessun `.git` raggiungibile porta; ciò che un link simbolico
+raggiunge fuori, salvo le chiavi di un repo la cui cartella di lavoro, col suo `.git`, è la destinazione di un link,
+anche nascosto, in cima alla cartella in review o a un altro worktree (resta fuori un link più in basso che non sia un `.git`, e uno in cima che porta a una
+sottocartella di un repo, alla sua directory git, a un repo senza cartella di lavoro, a una cartella di
+lavoro senza `.git` che ha dentro la sua directory git, o a una cartella che contiene dei repo, di cui non si
+cercano le chiavi: misurato, il gate parte e la chiave si legge); un file che il `.gitattributes` com'è sul disco non dichiara, per esempio perché in
 un altro worktree è stato cambiato; i **file** di un repo annidato o di un submodule, di cui si guardano le sole chiavi;
 e tutto ciò che sta **fuori**: il reviewer gira con i permessi di chi lancia il gate, e un altro
 clone sbloccato sullo stesso nodo lo legge (misurato sotto la sandbox in sola lettura di codex, dove

@@ -14,6 +14,32 @@ come si verifica di essere arrivati.
 **Questo file parte dal primo rilascio di questo repository**, e non è una perdita: quello che è
 successo prima è già dentro i file che hai in mano. Le versioni sono quelle di `.kb-kit-source`,
 non le date di lavorazione del kit.
+## 2026-12-01 (duecentodiciassettesimo giro: il repo sbloccato a cui si arriva da un link simbolico)
+### Il gate cerca la chiave anche dietro link simbolici che gli sfuggivano
+
+**ISTANZE (manuale).** Non c'è nessun file da copiare: cambia il comportamento di
+`scripts/review-gate`, che si aggiorna col kit. Riguarda soprattutto chi lancia il gate su una cartella in
+cui un link simbolico porta a un altro repo.
+
+- **Il gate adesso si ferma con uscita 2 in stati in cui partiva, e il reviewer poteva leggere la chiave.**
+  Il primo: un link in cima alla cartella in review o a un altro worktree del clone, con un nome che comincia per
+  punto, che porta alla cartella di lavoro di un repo sbloccato. Il secondo: un path verso una directory git, o
+  verso il working tree principale, risale con `..` dopo un link, e senza seguire il link porta a un'altra
+  directory che esiste. Per esempio: un link in cima verso il submodule `dati` di un altro repo, con il modulo omonimo che `git rm` di un
+  submodule lascia nella directory git del repo in review; un clone annidato il cui `.git` è un link alla
+  directory di un worktree di un altro repo, con la chiave nel working tree principale di quel repo; una directory
+  git separata con un `core.worktree` scritto così, vista da un worktree collegato.
+- **Dietro un link nascosto valgono anche i rifiuti sui permessi** che `docs/gate.md` descrive: per esempio,
+  un `.git` che non si apre ferma il gate anche se lì non c'è nessuna chiave.
+- **Cosa fare:** quello che il gate stampa, dalla cartella di lavoro del repo, del worktree o del submodule
+  che ha la chiave, che può non essere quella a cui porta il link. Oppure, se un link in cima non serve, toglierlo.
+- **Una riga dell'output nominava un worktree che non esiste.** Di un clone annidato il cui `.git` porta
+  alla directory di un worktree di un altro repo, con un link o con un `gitdir:` che ha la barra in coda:
+  adesso ne dice il nome vero.
+- **Che cosa resta fuori, ed è scritto per intero in `docs/gate.md`.** Un link più in basso che non sia un
+  `.git`, e un link in cima che non porta alla cartella di lavoro di un repo, col suo `.git`. La frase di prima
+  non lo diceva.
+
 ## 2026-12-01 (duecentosedicesimo giro: il gate non parte da un clone che decifra i file cifrati)
 ### Il gate non parte da un clone sbloccato con git-crypt
 

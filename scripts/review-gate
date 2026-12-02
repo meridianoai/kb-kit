@@ -1102,7 +1102,8 @@ albero_dice() {  # albero_dice <dir> <albero> <path>  -> "<modo> <sha>" oppure n
 # qui sotto e i blocchi normativi piu' sotto - e la seconda ha lo stesso fallimento aperto:
 # sul kit i blocchi di `templates/` sono l'originale, quindi senza carve-out il gate
 # declasserebbe i rilievi sul testo che il blocco in review sta cambiando.
-_dir_comune() { (cd "$1" 2>/dev/null && cd "$(git rev-parse --git-common-dir 2>/dev/null || echo .)" 2>/dev/null && pwd -P) 2>/dev/null || true; }
+# `cd -P`, o un path con `<link>/..` (un `core.worktree`) si leggerebbe come testo, senza seguire il link (#1039)
+_dir_comune() { (cd -P "$1" 2>/dev/null && cd "$(git rev-parse --git-common-dir 2>/dev/null || echo .)" 2>/dev/null && pwd -P) 2>/dev/null || true; }
 _id_repo="$(_dir_comune "$top")"; _id_kit="$(_dir_comune "$KIT_DIR")"
 _in_review_e_il_kit=0
 [[ -n "$_id_repo" && "$_id_repo" == "$_id_kit" ]] && _in_review_e_il_kit=1
@@ -1469,9 +1470,9 @@ if [[ ${#auto[@]} -eq 0 && ${#human[@]} -eq 0 ]]; then echo "review-gate: diff v
 # git elenca fra i worktree ma che non lo e' piu' (senza il suo `.git`, o sostituita da altro), e un worktree
 # spostato a mano, che git elenca dov'era prima; da un worktree collegato, il working tree principale di
 # una directory git separata che si chiama `.git` (git elenca al suo posto la cartella che la contiene,
-# e non la distingue); una directory git dentro la cartella in review che nessun
-# `.git` raggiungibile nomina; cio' che un link simbolico raggiunge fuori, salvo le chiavi di un repo a
-# cui porta un link in cima a un worktree; i FILE di un repo annidato o di un submodule, di cui si guardano le sole
+# e non la distingue); una directory git dentro la cartella in review a cui nessun
+# `.git` raggiungibile porta; cio' che un link simbolico raggiunge fuori, salvo le chiavi di un repo la cui
+# cartella di lavoro, col suo `.git`, e' la destinazione di un link, anche nascosto, in cima a un worktree; i FILE di un repo annidato o di un submodule, di cui si guardano le sole
 # chiavi; tutto cio' che sta fuori, come un altro clone sbloccato dello stesso nodo, che si legge
 # con i permessi di chi lancia il gate (misurato con `codex sandbox -P :read-only`, codex-cli
 # 0.166.0, senza modello: il `cat` di un altro clone e' riuscito). Il gate risponde di questa
@@ -1578,7 +1579,7 @@ for _wt in "${_wts_crypt[@]}"; do
   # Con la directory git separata (un submodule, `--separate-git-dir`) git elenca al posto del working
   # tree principale quella directory (misurato, git 2.43). Se e' quello in review e' gia' il primo della
   # lista; altrimenti lo dice `core.worktree`, che un submodule ha (rilievo del gate, giro 13).
-  if [[ "$(cd "$_wt" 2>/dev/null && pwd -P)" == "$_cd_crypt" ]]; then
+  if [[ "$(cd -P "$_wt" 2>/dev/null && pwd -P)" == "$_cd_crypt" ]]; then
     [[ "$(cd "$(git rev-parse --absolute-git-dir)" && pwd -P)" != "$_cd_crypt" ]] || continue
     [[ "$(git --git-dir="$_cd_crypt" config --get --bool core.bare 2>/dev/null)" != true ]] || continue
     _wt=$(git --git-dir="$_cd_crypt" config --get core.worktree 2>/dev/null) \
@@ -1600,9 +1601,10 @@ _annidati=(); _nomi_annidati=(); _visti=(); _pre=""
 for _wt in ${_wts_vivi[@]+"${_wts_vivi[@]}"}; do
   trova -P "$_wt/" -name .git -prune -print0
   while IFS= read -r -d '' _k; do _annidati+=("$_k"); _nomi_annidati+=("$_pre${_k#"$_wt/"}"); done < "$_crypt_tmp"
-  # Un link in cima verso un repo: `find -P` non lo segue, ma l'elenco dei cloni annidati che il gate
-  # da' al reviewer si' (piu' sotto, `for _d in */`). Gli altri link portano fuori (non coperti).
-  for _k in "$_wt"/*/.git; do
+  # Un link in cima verso la cartella di lavoro di un repo: `find -P` non lo segue, ma l'elenco dei cloni
+  # annidati che il gate da' al reviewer si' (piu' sotto, `for _d in */`). Anche col nome che comincia per
+  # punto (#1039). Gli altri link portano fuori (non coperti).
+  for _k in "$_wt"/*/.git "$_wt"/.*/.git; do
     [[ ! -L "${_k%/.git}" || ! -e "$_k" ]] || { _annidati+=("$_k"); _nomi_annidati+=("$_pre${_k#"$_wt/"}"); }
   done
   _pre="(altro worktree) "   # il primo della lista e' quello in review
@@ -1625,10 +1627,14 @@ for _n in ${_annidati[@]+"${!_annidati[@]}"}; do
     # 0.7.0: dal worktree, con la chiave nell'altra, esce 1). Quindi hanno due nomi.
     _cc="$(cat "$_gd/commondir")"; while [[ "$_cc" == *[$'\r\n'] ]]; do _cc="${_cc%?}"; done
     [[ "$_cc" == /* ]] || _cc="$_gd/$_cc"
-    _dirs+=("$_cc"); _nomi=("$_nome/worktrees/${_gd##*/}/" "$_nome/")
+    # il nome e' quello vero: il `.git` puo' essere un link a `<altro repo>/.git/worktrees/<nome>` (#1039)
+    _w=$(cd -P "$_gd" 2>/dev/null && pwd -P) || _w="$_gd"
+    _dirs+=("$_cc"); _nomi=("$_nome/worktrees/${_w##*/}/" "$_nome/")
   fi
   for _i in "${!_dirs[@]}"; do
-    if ! _gd=$(cd "${_dirs[$_i]}" 2>/dev/null && pwd -P); then
+    # `-P`: senza, `cd` toglie i `..` dal testo del path, prima di seguire il link che li precede, e se li' c'e'
+    # una directory guarda quella: per esempio un modulo omonimo di questo clone, che si salta (#1039)
+    if ! _gd=$(cd -P "${_dirs[$_i]}" 2>/dev/null && pwd -P); then
       [[ ! -d "${_dirs[$_i]}" ]] || non_si_guarda "${_dirs[$_i]}"
       continue   # non c'e', o sta dove non si puo' entrare: la chiave non la legge nemmeno il reviewer
     fi
