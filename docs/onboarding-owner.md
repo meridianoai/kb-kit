@@ -199,7 +199,8 @@ git grep -lE "^owner: *[\"']?<Nome Cognome>"
    del repo**: rotazione della chiave di default del repo, con la ricifratura dei file già
    versionati. È un'operazione pesante e va detta per quello che è: si annuncia e si coordina con
    gli altri key holder della chiave di default, i branch aperti che cambiano o aggiungono file
-   cifrati si mergiano o si chiudono prima, e chi resta e riceve la chiave di default rientra con
+   cifrati, o che concedono o tolgono la chiave di default a qualcuno, si mergiano o si chiudono
+   prima, e chi resta e riceve la chiave di default rientra con
    una sequenza precisa, perché un pull su un clone sbloccato con la chiave vecchia si ferma a metà.
    La procedura, il controllo che prova che la chiave è cambiata e che i file sono ricifrati, e il
    rimando alla sequenza di rientro stanno in un posto solo, `docs/encryption.md`, sezione

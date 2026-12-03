@@ -160,7 +160,10 @@ stesso.
 **E `-n` (`--no-commit`) esiste, e cambia che cosa serve dopo**: senza il commit automatico non
 c'è niente da spingere su `main`, quindi la forma che non chiede nessun bypass è quella — si
 committa sul proprio branch e si passa dal gate. Per un **processo** che gira da solo vale l'altra
-strada, perché un commit lo deve fare davvero: è `docs/hosting.md`.
+strada, perché un commit lo deve fare davvero: è `docs/hosting.md`. Il file che la concessione
+aggiunge è la chiave che il clone ha **quando concede**, cifrata per quella persona: una concessione
+della chiave di default fatta prima di una rotazione, o da un clone non ancora rientrato, e
+mergiata dopo, consegna la chiave di prima. Che cosa se ne fa lo dice «Revocare», passo 4.
 
 **La conseguenza irreversibile, che è una decisione e non un dettaglio**: da quel momento la
 persona decifra **tutta la history** dei file che quella chiave cifra, non i soli commit successivi;
@@ -329,8 +332,39 @@ L'offboarding è quindi una **sequenza**, e ogni passo protegge una cosa diversa
    rispetto a `main` si mergiano o si chiudono: dopo la rotazione quei file restano cifrati con la
    chiave vecchia, e il rientro di chi ci lavora si ferma, in conflitto su un file cambiato, con
    `unlock` che esce `tampered` su un file aggiunto.
-   Per quel caso il kit non ha un rimedio misurato. Li elenca questo comando, una riga per ogni
-   branch e file, e in fondo quanti branch del remoto ha confrontato con `main`; un branch che non
+   Per quel caso il kit non ha un rimedio misurato.
+
+   Si mergiano o si chiudono anche i branch che cambiano un file sotto `.git-crypt/keys/default/`,
+   e per quelli che concedono la chiave di default con `git-crypt add-gpg-user -n` (sezione
+   «Concedere») le due strade sono misurate. Il file che un branch così aggiunge è la chiave
+   **vecchia** cifrata per la persona a cui concede: mergiato dopo la rotazione, le consegna la
+   chiave che ha anche chi è uscito, e un file cifrato che quella persona committa da lì lo legge
+   chi è uscito e la chiave nuova no (il merge di chi è sulla chiave nuova si ferma con `tampered`,
+   ed è il caso senza rimedio misurato di sopra). Dove la chiave di default cifra almeno un file,
+   il suo `unlock` esce con `tampered`, lascia l'albero a metà e installa la chiave vecchia; dove
+   non ne cifra ancora nessuno, esce 0 e installa la chiave vecchia senza nessun segno. Mergiato
+   prima di ruotare, la persona è un key holder come gli altri: si riaggiunge con loro, riceve i due
+   messaggi (l'annuncio, se è arrivata dopo, glielo si manda), e se ha sbloccato prima della
+   rotazione rientra come loro. Chiuso, la concessione si toglie anche dal branch nel clone di chi
+   l'ha aperto, prima che il rientro lo porti avanti (la sequenza dei membri dice come), perché
+   altrimenti il branch rispinto porta di nuovo la chiave vecchia; e si rifà dopo la rotazione da
+   un clone rientrato. Nei due casi un clone che la
+   persona fa dopo sblocca con la chiave nuova; uno su cui aveva già sbloccato ha la chiave vecchia,
+   come quello di ogni key holder che non è ancora rientrato. Rifatta da un clone non ancora
+   rientrato, la concessione consegna di nuovo la chiave vecchia, ed è per questo che l'annuncio
+   chiede anche di non concedere la chiave di default fino al rientro (più sotto). **Se un branch
+   che concede è stato mergiato dopo la rotazione, o non si sa** — e spesso non si sa: la storia di
+   `main` lo mostra con un merge vero e non dopo uno squash o un rebase, e l'`unlock` della persona
+   lo dice solo dove la chiave di default cifra almeno un file — dal clone che ha ruotato si toglie
+   la `.gpg` di quella persona con `git rm` e un commit, e si concede di nuovo. Un clone nuovo della
+   persona sblocca con la chiave nuova; quello su cui aveva sbloccato prima, se aveva la chiave
+   vecchia, la tiene, e quello che cifra da lì lo legge chi è uscito, quindi nel dubbio non lo usa
+   più. Su una concessione che era già buona il riparo non cambia niente: il clone che la persona
+   aveva fa `pull`, legge e tiene la stessa chiave. Il `git rm` non si salta: `add-gpg-user` su una
+   `.gpg` che c'è già esce 0 e non cambia niente. Compare anche un branch
+   che toglie una `.gpg`, e vale lo stesso: si mergia prima di ruotare o si chiude.
+
+   Gli uni e gli altri li elenca questo comando, una riga per ogni branch e file, e in fondo quanti branch del remoto ha confrontato con `main`; un branch che non
    ha nessun antenato comune con `main` non si confronta, ed esce su una riga sua, `NON
    CONFRONTATO`, da guardare a mano; esce così, e non entra nel conteggio, anche un branch su cui
    `git diff` o `git check-attr` non riescono. Se non riesce a scaricare o a leggere i branch del remoto, anche
@@ -356,7 +390,7 @@ L'offboarding è quindi una **sequenza**, e ogni passo protegge una cosa diversa
              { printf '%s\tNON CONFRONTATO: nessun antenato comune con origin/main\n' "$r"; continue; }
            if git diff --no-renames --name-only -z origin/main..."$r" | git check-attr -z --stdin filter |
              while IFS= read -r -d '' f && IFS= read -r -d '' a && IFS= read -r -d '' v; do
-               case "$f" in (.gitattributes | */.gitattributes) ;; (*) [ "$v" = git-crypt ] || continue ;; esac
+               case "$f" in (.gitattributes | */.gitattributes | .git-crypt/keys/default/*) ;; (*) [ "$v" = git-crypt ] || continue ;; esac
                printf '%s\t%s\n' "$r" "$f"
              done
            then n=$((n + 1))
@@ -371,8 +405,10 @@ L'offboarding è quindi una **sequenza**, e ogni passo protegge una cosa diversa
 
    Un branch mergiato in `main` con un merge vero non compare più; uno mergiato con uno squash o un
    rebase continua a comparire finché esiste sul remoto, e smette quando lo si cancella. Uno che
-   cambia solo file in chiaro, o file di
-   una named key, non compare mai. I pattern con cui decide sono quelli del `.gitattributes` di
+   cambia solo file in chiaro, fuori da `.git-crypt/keys/default/` e diversi da un
+   `.gitattributes`, o file di una named key, non compare mai, e nemmeno uno che concede una named key, perché la rotazione non la
+   tocca, salvo che sia la prima concessione GPG del repo: quella aggiunge anche
+   `.git-crypt/.gitattributes`, e il branch compare con quel file. I pattern con cui decide sono quelli del `.gitattributes` di
    questo clone: un branch che porta un pattern nuovo, e file che solo quel pattern prende, lo
    vedrebbe in chiaro. Per questo un branch che cambia un `.gitattributes` compare con quel file,
    e si guarda a mano. Un commit che esiste solo nel clone di qualcuno, su un branch nuovo o in
@@ -488,9 +524,9 @@ L'offboarding è quindi una **sequenza**, e ogni passo protegge una cosa diversa
    risultano cancellati. Si comunica **due volte**. L'annuncio va prima dell'elenco dei branch qui
    sopra, e chiede a loro tre cose, per ognuno dei loro cloni: di spingere, o scartare, il lavoro
    sui file
-   della chiave di default che sta solo nel clone (commit non spinti, su qualunque branch,
-   modifiche non committate e `stash`: uno stash fatto con la chiave vecchia, dopo la rotazione non
-   si riapplica), di rispondere quando l'hanno fatto, e da lì di non committare quei file da un
+   della chiave di default che sta solo nel clone (commit non spinti, su qualunque branch, compreso
+   uno che concede la chiave di default, modifiche non committate e `stash`: uno stash fatto con la
+   chiave vecchia, dopo la rotazione non si riapplica), di rispondere quando l'hanno fatto, e da lì di non committare quei file né concedere la chiave di default da un
    clone finché quel clone non è rientrato. Un
    commit spinto dopo l'elenco non ci compare, quindi l'elenco si lancia quando hanno risposto. Un
    job che committa da solo l'annuncio non lo legge: lo si ferma fino al suo rientro, e il suo lavoro

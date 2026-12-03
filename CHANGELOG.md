@@ -14,6 +14,58 @@ come si verifica di essere arrivati.
 **Questo file parte dal primo rilascio di questo repository**, e non è una perdita: quello che è
 successo prima è già dentro i file che hai in mano. Le versioni sono quelle di `.kb-kit-source`,
 non le date di lavorazione del kit.
+## 2026-12-03 (duecentoventitreesimo giro: prima di ruotare la chiave di default, anche i branch che la concedono)
+### Prima di ruotare la chiave di default, l'elenco mostra anche i branch che la concedono, e la guida dice che cosa farne
+
+**ISTANZE.** Cambia `clone-update.md` (passo 7, sezione «Dopo una rotazione della chiave di
+default», l'annuncio; footer alzato), e nella guida del kit `docs/encryption.md` («Concedere» e
+«Revocare», passo 4) e `docs/onboarding-owner.md` (offboarding, passo 4).
+
+Che cosa poteva andare storto: un key holder concede la chiave di default a una persona nuova su un
+branch, con `git-crypt add-gpg-user -n`, come la guida raccomanda. Il file che quel comando aggiunge
+sotto `.git-crypt/keys/default/` è la chiave che il clone ha in quel momento, cifrata per la persona
+nuova. Se intanto l'owner ruota la chiave e quel branch si mergia dopo, la persona nuova riceve la
+chiave **vecchia**, quella che ha anche chi è uscito, e quello che cifra da lì lo legge chi è
+uscito. Dove la chiave di default cifra già almeno un file, il suo `git-crypt unlock` esce con
+`encrypted file has been tampered with!` e lascia l'albero a metà; dove non ne cifra ancora
+nessuno, esce 0 e non dà nessun segno. L'elenco dei branch che l'owner lancia prima di ruotare non lo mostrava, perché quel file
+non è sotto un pattern cifrato.
+
+- **L'elenco dei branch** (`docs/encryption.md`, «Revocare», passo 4) mostra adesso anche i branch
+  che cambiano un file sotto `.git-crypt/keys/default/`, con quel file: quelli che concedono la
+  chiave di default e quelli che tolgono una `.gpg`. Non mostra quelli che concedono una chiave con
+  un nome, che la rotazione non tocca, salvo la prima concessione GPG di un repo, che aggiunge
+  anche `.git-crypt/.gitattributes` e compare con quel file. Un branch che concede si mergia prima di ruotare, e la
+  persona diventa un key holder come gli altri (si riaggiunge con loro e riceve i due messaggi),
+  oppure si chiude, e la concessione si rifà dopo la rotazione da un clone rientrato: misurati
+  tutti e due, un clone nuovo della persona sblocca con la chiave nuova. Chiuso vuol dire anche
+  tolto dal branch nel clone di chi l'ha aperto: portato avanti col rientro, il branch tiene la
+  chiave vecchia, e rispinto e mergiato la consegna di nuovo.
+- **L'annuncio** (`clone-update.md`) chiede anche di spingere o scartare un commit non spinto che
+  concede la chiave di default, e da lì di non concederla da un clone finché quel clone non è
+  rientrato: da un clone non ancora rientrato la concessione consegna di nuovo la chiave vecchia.
+  Il rientro dei branch locali (passo 7) dice che da un branch che porta una concessione chiusa
+  dall'owner si toglie, a clone bloccato e **prima della catena**, la sola `.gpg` di quella
+  concessione, con `git rm` e un commit: il resto del branch resta, e il branch porta poi la
+  `.gpg` di `main`. Nell'ordine inverso, con la concessione già rifatta su `main`, il merge della
+  catena va in conflitto su quella `.gpg`.
+- **Che cosa non cambia**: l'elenco e l'annuncio non impediscono niente da soli. Un branch che
+  concede spinto dopo l'elenco, o una concessione fatta da un clone non rientrato da chi l'annuncio
+  non l'ha letto o non lo segue, consegna ancora la chiave vecchia; il riparo è quello qui sotto.
+
+**Se hai già ruotato** e dopo hai mergiato un branch che concedeva la chiave di default aperto
+prima, quella persona ha la chiave vecchia. Spesso non si sa con certezza: la storia di `main` lo
+mostra con un merge vero e non dopo uno squash o un rebase, e il suo `unlock` uscito `tampered` lo
+dice solo dove la chiave di default cifra almeno un file. Nel dubbio si ripara, perché su una
+concessione già buona il riparo non cambia niente (misurato: il clone che la persona aveva fa
+`pull`, legge e tiene la stessa chiave). Il riparo misurato, che adesso sta anche nella guida: dal
+clone che ha ruotato, `git rm` della sua `.gpg` sotto `.git-crypt/keys/default/0/`, un commit, e
+`git-crypt add-gpg-user` di nuovo; da lì un clone nuovo della persona sblocca con la chiave nuova,
+e quello su cui aveva sbloccato prima, nel dubbio, non lo usa più. Il `git rm` non si salta: senza, la
+concessione esce 0 e non cambia niente. Un file cifrato che quella persona ha committato con la
+chiave vecchia lo legge chi è uscito, e la chiave nuova no: il merge si ferma con `tampered`, ed è
+il caso per cui la guida non ha un rimedio misurato.
+
 ## 2026-12-02 (duecentoventesimo giro: i rilievi dello sweep sul giro precedente)
 ### Il gate rifiuta `--branch HEAD`, e senza `--branch` nomina tutti i candidati la cui punta spinta, confermata dal remote, contiene HEAD
 

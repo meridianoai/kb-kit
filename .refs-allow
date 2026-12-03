@@ -6,6 +6,7 @@
 .claude/settings.local.json                    # convenzione di layout di un'istanza, descritta nel kit di sviluppo
 .claude/skills/org-block/                      # convenzione di layout di un'istanza, descritta nel kit di sviluppo
 .claude/worktrees/                             # convenzione di layout di un'istanza, descritta nel kit di sviluppo
+.git-crypt/.gitattributes                      # riferimento che il kit di sviluppo dichiara accettato: non e' un file di questo repository
 .git-crypt/keys/                               # riferimento che il kit di sviluppo dichiara accettato: non e' un file di questo repository
 .git/config                                    # riferimento che il kit di sviluppo dichiara accettato: non e' un file di questo repository
 .git/git-crypt/                                # riferimento che il kit di sviluppo dichiara accettato: non e' un file di questo repository

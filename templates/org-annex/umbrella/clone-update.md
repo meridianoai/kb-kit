@@ -674,16 +674,22 @@ diverse.
 
 - **L'annuncio**, prima di ruotare. Chiede tre cose, in quest'ordine, e valgono per ognuno dei
   tuoi cloni di quel repo, su ogni nodo. Il lavoro sui file della chiave di default che sta solo nel
-  clone, cioè i commit non spinti, su qualunque branch, le modifiche non committate e quello che
+  clone, cioè i commit non spinti, su qualunque branch, compreso uno che concede la chiave di
+  default a qualcuno (`git-crypt add-gpg-user` senza `-k`), le modifiche non committate e quello che
   hai messo in uno `stash` (lo elenca `git stash list`), lo committi e lo spingi, o lo scarti:
   prima di ruotare l'owner fa mergiare o chiudere i branch del remoto che cambiano o aggiungono
-  quei file, e quello che non è sul remoto il suo elenco non lo vede. Uno `stash` non basta: dopo la
+  quei file, o che concedono la chiave di default, e quello che non è sul remoto il suo elenco non
+  lo vede. Uno `stash` non basta: dopo la
   rotazione `git stash pop` non lo riapplica, anche per uno stash fatto prima dell'annuncio, e va in
   conflitto su un file cambiato, mentre su un file aggiunto si ferma con `encrypted file has been
   tampered with!`. Poi lo dici all'owner, che lancia l'elenco quando avete risposto. Da lì, in ogni
   clone fino al suo rientro, **non committi file della chiave di default**, su nessun branch: un
   commit fatto dopo l'elenco gli sfugge, e al rientro quel branch si ferma in uno dei due casi senza
-  rimedio descritti più sotto. E dall'annuncio il passo 1 su quel repo si fa a clone
+  rimedio descritti più sotto. E **non concedi la chiave di default** a nessuno: la concessione
+  cifra per quella persona la chiave che il clone ha, e da un clone non ancora rientrato è la
+  vecchia, cioè quella che ha anche chi è uscito. Si rifà dopo il rientro, e da un branch che porta
+  una concessione che l'owner ha chiuso la si toglie anche nel tuo clone, prima della catena (più
+  sotto). E dall'annuncio il passo 1 su quel repo si fa a clone
   bloccato, con la catena qui sotto subito dopo, come dice il passo 1: un clone bloccato non si
   ferma a metà quando la rotazione arriva. Finché non è arrivata, la catena porta il `main` di
   prima e l'`unlock` reinstalla la chiave vecchia, quindi il rientro non è ancora finito.
@@ -746,7 +752,25 @@ che committi da lì lo legge chi è uscito. Con un file di chiave, come quello d
 branch. **Ogni altro branch locale che tieni** lo porti avanti
 con la stessa catena, uno alla volta, e ci passi **a clone bloccato**: `git-crypt lock && git
 switch <branch>`, poi la catena, che trova il clone già bloccato; il branch su cui lavori per
-ultimo, allo stesso modo. Un branch locale rimasto indietro e aperto dopo l'`unlock` si ferma con lo stesso
+ultimo, allo stesso modo.
+
+**Un branch che porta una concessione della chiave di default fatta prima della rotazione**, e che
+l'owner ha chiuso, non si porta avanti così com'è: la catena non toglie la chiave vecchia che quella
+concessione porta, e il branch rispinto e mergiato la consegnerebbe di nuovo. Su quel branch,
+**prima della catena**, si toglie la sola `.gpg` della persona a cui avevi concesso, e il resto del
+branch resta. Il blocco blocca il clone se non lo è già, con la stessa guardia della catena:
+
+```sh
+{ [ ! -f "$(git rev-parse --git-dir)/git-crypt/keys/default" ] || git-crypt lock; } &&
+  git rm .git-crypt/keys/default/0/<impronta>.gpg &&
+  git commit -m "toglie la concessione fatta prima della rotazione"
+```
+
+Poi la catena. Nell'ordine inverso, se intanto la concessione è stata rifatta su `main`, il merge
+della catena va in conflitto su quella `.gpg`. Non si cancella il branch: con la concessione
+sparirebbero anche gli altri commit che porta.
+
+Un branch locale rimasto indietro e aperto dopo l'`unlock` si ferma con lo stesso
 messaggio e lascia l'albero a metà; da lì si rientra con `git reset --hard`, `git-crypt lock`,
 `git switch -f <branch>` (lo switch fallito lascia sotto `.git-crypt/keys/` un file non tracciato
 che senza `-f` lo ferma di nuovo) e la catena.
@@ -1052,7 +1076,7 @@ niente, sopra l'umbrella non c'è niente da escludere.
 ---
 Questo documento è la copia, dentro questo repo, del template
 `org-annex/umbrella/clone-update.md` del kit di architettura dell'org, che è documentazione
-interna e non viaggia con questi repo. Versione **2026-12-01.1**: la data è quella della revisione
+interna e non viaggia con questi repo. Versione **2026-12-03**: la data è quella della revisione
 del template, il suffisso distingue più revisioni nello stesso giorno.
 
 Serve a chi mantiene la copia per sapere da dove viene; a te che leggi non chiede niente.
