@@ -112,6 +112,14 @@ while [[ $# -gt 0 ]]; do case "$1" in
   *) [[ "$REPO_DATO" -eq 0 ]] || { echo "review-gate: argomento di troppo: '$1' (questo comando prende un solo path)" >&2; exit 2; }
      REPO="$1"; REPO_DATO=1; shift;;
 esac; done
+# `HEAD` non e' un nome di branch, e git lo rifiuta (`git branch HEAD` esce con errore). Il gate lo leggeva
+# come un branch, cercava `refs/remotes/origin/HEAD`, che in un clone e' di solito un riferimento simbolico al
+# branch di default del remote (`origin/main`), e lo diceva un ref rimasto: il rimedio stampato, eseguito,
+# cancellava quel ref (#1047).
+if [[ "$BRANCH" == HEAD ]]; then
+  echo "review-gate: HEAD non e' un nome di branch (git non lo accetta come tale): passa il nome del branch da rivedere, review-gate --branch <branch>" >&2
+  exit 2
+fi
 REPO="${REPO:-.}"
 # branch principale del repo (override: MAIN_BRANCH=master review-gate ...)
 MAIN="${MAIN_BRANCH:-main}"
@@ -439,7 +447,11 @@ if [[ -z "$BRANCH" ]]; then
     # rimedio giusto, perche' li' il gate si ferma se la punta non arriva.
     # Una conferma parziale non ferma la ricerca: un candidato successivo confermato in pieno vince, o il
     # gate mandava sul branch che non sa verificare tacendo quello che sa (rilettura indipendente).
-    dentro=""; dentro_sha=""; dentro_parziale=0; dentro_loc=1; _parz=""; _parz_sha=""
+    # Nemmeno una conferma piena la ferma: HEAD puo' stare dentro la punta spinta di piu' candidati (un
+    # branch e un altro aperto sopra), e il messaggio nomina tutti quelli confermati in pieno. Fermarsi al primo in ordine
+    # alfabetico proponeva un solo `--branch`, magari quello che porta commit oltre HEAD, e taceva quello
+    # la cui punta e' HEAD (#1047).
+    dentro=(); dentro_loc=(); dentro_sha=""; dentro_parziale=0; _parz=""; _parz_sha=""
     _heads=""; _tip=(); _manca=()
     if [[ ${#ahead[@]} -gt 0 ]] && _heads=$(git ls-remote --heads origin 2>/dev/null); then
       for i in "${!ahead[@]}"; do
@@ -454,24 +466,30 @@ if [[ -z "$BRANCH" ]]; then
       [[ -n "$_p" ]] || continue
       if git cat-file -e "$_p^{commit}" 2>/dev/null; then
         git merge-base --is-ancestor HEAD "$_p" 2>/dev/null || continue
-        dentro="${ahead[$i]}"; dentro_sha="$_p"
-        [[ "${ahead_neg[$i]}" == "^refs/heads/${ahead[$i]}" ]] || dentro_loc=0
-        break
+        dentro+=("${ahead[$i]}")
+        if [[ "${ahead_neg[$i]}" == "^refs/heads/${ahead[$i]}" ]]; then dentro_loc+=(1); else dentro_loc+=(0); fi
+        continue
       fi
       [[ -n "${ahead_rr[$i]}" ]] && git merge-base --is-ancestor HEAD "${ahead_rr[$i]}" 2>/dev/null || continue
       [[ -n "$_parz" ]] || { _parz="${ahead[$i]}"; _parz_sha="$_p"; }
     done
-    if [[ -z "$dentro" && -n "$_parz" ]]; then dentro="$_parz"; dentro_sha="$_parz_sha"; dentro_parziale=1; fi
-    if [[ -n "$dentro" ]]; then
+    if [[ ${#dentro[@]} -eq 0 && -n "$_parz" ]]; then dentro=("$_parz"); dentro_sha="$_parz_sha"; dentro_parziale=1; fi
+    if [[ ${#dentro[@]} -gt 0 ]]; then
+      _dove="sei su HEAD staccato"; [[ -z "$cur" ]] || _dove="sei sul branch $cur"
       if [[ "$dentro_parziale" -eq 1 ]]; then
-        _dove="sei su HEAD staccato"; [[ -z "$cur" ]] || _dove="sei sul branch $cur"
-        printf "review-gate: %s, dentro origin/%s dell'ultimo fetch, che il branch locale %s non contiene; il remote ha %s, che questo clone non riesce a portare, quindi non so dire se ci stai ancora dentro.\n" "$_dove" "$dentro" "$dentro" "$dentro_sha" >&2
+        printf "review-gate: %s, dentro origin/%s dell'ultimo fetch, che il branch locale %s non contiene; il remote ha %s, che questo clone non riesce a portare, quindi non so dire se ci stai ancora dentro.\n" "$_dove" "${dentro[0]}" "${dentro[0]}" "$dentro_sha" >&2
+      elif [[ ${#dentro[@]} -eq 1 ]]; then
+        _loc="che il branch locale ${dentro[0]} non contiene"; [[ "${dentro_loc[0]}" -eq 1 ]] || _loc="e qui non c'e' il branch locale ${dentro[0]}"
+        printf "review-gate: %s, dentro la punta spinta di %s, %s.\n" "$_dove" "${dentro[0]}" "$_loc" >&2
       else
-        _dove="sei su HEAD staccato"; [[ -z "$cur" ]] || _dove="sei sul branch $cur"
-        _loc="che il branch locale $dentro non contiene"; [[ "$dentro_loc" -eq 1 ]] || _loc="e qui non c'e' il branch locale $dentro"
-        printf "review-gate: %s, dentro la punta spinta di %s, %s.\n" "$_dove" "$dentro" "$_loc" >&2
+        printf "review-gate: %s, dentro la punta spinta di %s branch, nessuno con un branch locale che la contenga: %s.\n" "$_dove" "${#dentro[@]}" "${dentro[*]}" >&2
       fi
-      printf "  Di' quale rivedere; se il branch locale e' indietro, il gate te lo dice col rimedio:  review-gate --branch %q\n" "$dentro" >&2
+      if [[ ${#dentro[@]} -eq 1 ]]; then
+        printf "  Di' quale rivedere; se il branch locale e' indietro, il gate te lo dice col rimedio:  review-gate --branch %q\n" "${dentro[0]}" >&2
+      else
+        echo "  Di' quale rivedere; se il branch locale e' indietro, il gate te lo dice col rimedio:" >&2
+        for _d in "${dentro[@]}"; do printf "    review-gate --branch %q\n" "$_d" >&2; done
+      fi
       [[ "$dentro_parziale" -eq 0 ]] || echo "  Se la punta del remote continua a non arrivare, li' il gate si ferma e stampa il fetch da rilanciare per leggere l'errore di git." >&2
       # Da un branch con un nome, rivedere proprio quello resta una strada: sono i soli commit del branch
       # su cui si e', mentre `<dentro>` puo' contenere anche commit oltre quelli (lente a blocco chiuso).
@@ -698,14 +716,17 @@ fi
 # branch locale sulla punta spinta, che da li' in avanti e' cio' che il gate legge.
 # Senza branch locale e con il branch cancellato sul remote, `origin/<branch>` e' un ref rimasto (il
 # fetch del gate non fa `--prune`): il gate lo rivedeva e con `--merge` lo portava in main (#1042), cioe'
-# mergiava un branch che nessuno ha piu'. Si ferma. Con un branch locale no: quello e' lavoro di qui non
-# ancora spinto, e l'intestazione lo dice («origin non ha il branch»).
+# mergiava un branch che nessuno ha piu'. Si ferma. Con un branch locale no: si rivede quello, che sia
+# lavoro di qui non ancora spinto o lo stesso commit del ref rimasto, e l'intestazione lo dice («origin
+# non ha il branch»).
 if [[ "$REF_NOME" != refs/heads/* && "$REMOTO_STATO" == assente ]]; then
   printf "review-gate: origin/%s in questo clone e' un ref rimasto: sul remote il branch non c'e' piu', e il gate rivedrebbe (con --merge, mergerebbe) un branch cancellato. Mi fermo prima della review.\n" "$BRANCH" >&2
   # `update-ref -d` e non `remote prune`: prune guarda solo le destinazioni del refspec, e in un clone
   # `--single-branch` o con `remote set-branches` esce 0 lasciando il ref (lente a blocco chiuso).
+  # `--no-deref`: su un riferimento simbolico `update-ref -d` cancella il ref a cui punta, non lui, ed
+  # esce 0 (con `refs/remotes/origin/HEAD` cancellava il branch di default del remote, #1047).
   echo "  Se e' stato cancellato perche' finito, togli il ref rimasto, da dentro il repo in review:" >&2
-  printf '    git update-ref -d refs/remotes/origin/%q\n' "$BRANCH" >&2
+  printf '    git update-ref --no-deref -d refs/remotes/origin/%q\n' "$BRANCH" >&2
   echo "  Se vuoi rivedere proprio quel commit, mettilo su un branch suo e passa quello:" >&2
   printf '    git branch <nome> %s && review-gate --branch <nome>\n' "$REF" >&2
   exit 2

@@ -14,6 +14,31 @@ come si verifica di essere arrivati.
 **Questo file parte dal primo rilascio di questo repository**, e non è una perdita: quello che è
 successo prima è già dentro i file che hai in mano. Le versioni sono quelle di `.kb-kit-source`,
 non le date di lavorazione del kit.
+## 2026-12-02 (duecentoventesimo giro: i rilievi dello sweep sul giro precedente)
+### Il gate rifiuta `--branch HEAD`, e senza `--branch` nomina tutti i candidati la cui punta spinta, confermata dal remote, contiene HEAD
+
+**ISTANZE (manuale).** Non c'è nessun file da copiare: cambia il comportamento di
+`scripts/review-gate`, che si aggiorna col kit.
+
+- **`--branch HEAD` stampava un rimedio che, eseguito, toglieva dal clone il ref del branch di default del
+  remote.** In un clone `refs/remotes/origin/HEAD` è di solito un riferimento simbolico a quel ref
+  (`origin/main`, o il nome che il branch di default ha sul remote): il gate lo prendeva per il ref
+  rimasto di un branch `HEAD` cancellato sul remote, si fermava e proponeva `git update-ref -d
+  refs/remotes/origin/HEAD`, che cancella il ref a cui punta. Adesso `HEAD` si rifiuta come nome di branch,
+  come fa git, con uscita 2 e senza nessun rimedio da eseguire; e il rimedio del ref rimasto, dove resta, è
+  `git update-ref --no-deref -d refs/remotes/origin/<branch>`, che su un riferimento simbolico toglie lui e
+  non il ref a cui punta.
+- **Cosa fare:** se hai eseguito quel rimedio, `git symbolic-ref refs/remotes/origin/HEAD` nomina il ref che
+  ha tolto, per esempio `refs/remotes/origin/main`. `git fetch origin` lo riporta se il refspec del clone
+  prende quel branch; altrimenti lo riporta `git fetch origin refs/heads/<branch>:refs/remotes/origin/<branch>`,
+  col nome del branch al posto di `<branch>`.
+- **Senza `--branch`, con HEAD dentro la punta spinta di più branch, il messaggio ne proponeva uno solo**: il
+  primo in ordine alfabetico, che poteva portare commit oltre HEAD, tacendo quello la cui punta è HEAD. I
+  candidati sono i branch `u/**` e `agent/**` che la ricerca trova nei ref di questo clone.
+  Adesso nomina tutti i candidati la cui punta il remote conferma, con un `review-gate --branch <branch>` ciascuno, e
+  la scelta resta a chi lancia. Un branch la cui punta spinta questo clone non riesce a portare non è fra
+  quelli: se un altro è confermato, il messaggio propone quello, come prima.
+
 ## 2026-12-02 (duecentodiciannovesimo giro: i rilievi lasciati sotto il gate del giro precedente)
 ### Il gate chiede al remote anche dopo un fetch fallito, e senza branch locale, se il remote risponde, non rivede più un branch cancellato
 
