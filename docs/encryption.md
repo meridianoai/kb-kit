@@ -327,7 +327,9 @@ L'offboarding è quindi una **sequenza**, e ogni passo protegge una cosa diversa
    contenuto, a chiunque.
 
    **Prima di ruotare, l'annuncio agli altri key holder della chiave di default** (che cosa chiede
-   lo dice «Gli altri key holder della chiave di default rientrano», più sotto), **e poi due cose,
+   lo dice «Gli altri key holder della chiave di default rientrano», più sotto; alle persone a cui
+   la concede un branch va dopo, quando l'elenco qui sotto le mostra o quando quel branch si mergia
+   su `main`, e solo se la chiave la devono avere), **e poi due cose,
    dallo stesso clone.** I branch del remoto che cambiano o aggiungono file della chiave di default
    rispetto a `main` si mergiano o si chiudono: dopo la rotazione quei file restano cifrati con la
    chiave vecchia, e il rientro di chi ci lavora si ferma, in conflitto su un file cambiato, con
@@ -344,9 +346,41 @@ L'offboarding è quindi una **sequenza**, e ogni passo protegge una cosa diversa
    il suo `unlock` esce con `tampered`, lascia l'albero a metà e installa la chiave vecchia; dove
    non ne cifra ancora nessuno, esce 0 e installa la chiave vecchia senza nessun segno. Mergiato
    prima di ruotare, la persona è un key holder come gli altri: si riaggiunge con loro, riceve i due
-   messaggi (l'annuncio, se è arrivata dopo, glielo si manda), e se ha sbloccato prima della
-   rotazione rientra come loro. Chiuso, la concessione si rifà dopo la rotazione da un clone
-   rientrato. Chiuso, o mergiato con uno squash o un rebase, il branch resta con la `.gpg` vecchia
+   messaggi (l'annuncio, se il branch è stato mergiato dopo che era partito, glielo si manda appena
+   è su `main`: dopo un merge vero l'elenco non mostra più quel branch), e se ha
+   sbloccato prima della rotazione rientra come loro. Chiuso, la concessione si rifà dopo la
+   rotazione da un clone rientrato, se la persona la chiave la deve avere; se non la deve avere, per
+   la rotazione è come chi è uscito, e i messaggi non li riceve. **E in tutti e due i casi
+   la persona che la chiave la deve avere riceve i due messaggi**, anche se su `main` non è fra i
+   key holder (il solo secondo, se l'owner lo viene a sapere a rotazione già fatta, più sotto): se ha sbloccato da quel branch, il suo clone ha la chiave vecchia, e senza il secondo
+   messaggio non rientra e continua a cifrare con quella, che ha anche chi è uscito. Il suo rientro è
+   quello degli altri: sul branch chiuso la catena si ferma con il secondo `FERMO`, o in conflitto
+   sulla sua `.gpg` se la concessione è già rifatta su `main`, e la sequenza dice come se ne esce;
+   finché la concessione non è rifatta, il suo `unlock` non trova una chiave di default per lei.
+   L'elenco qui sotto stampa la sua `.gpg`, che ha per nome l'impronta della sua chiave; di chi sia
+   lo dice la riga che il passo 7 di «Concedere» scrive nella tabella dei key holder, dove c'è, o chi
+   ha fatto la concessione. L'annuncio le va quando l'elenco la mostra, quindi dopo gli altri, e
+   l'elenco si rilancia quando ha risposto, perché un suo branch spinto dopo il primo elenco non ci
+   compare. **L'elenco non la mostra se, quando lo si lancia, il branch non porta più la sua
+   `.gpg`**: perché è già cancellato dal remoto, o perché un commit successivo l'ha tolta (un
+   membro che ha fatto il blocco del rientro e l'ha spinto, chi ha concesso che ha annullato la
+   concessione con `git revert`), mentre il clone in cui la persona aveva sbloccato tiene la chiave
+   vecchia. Allora non la trova nessun passo di questa procedura: se l'owner sa della concessione
+   per un'altra strada, per esempio da chi l'ha fatta, e lo sa prima di ruotare, le manda i due
+   messaggi come agli altri, e il rientro è lo stesso; se non lo sa, quel clone tiene la chiave
+   vecchia, e quello che cifra da lì lo legge chi è uscito. **Se l'owner lo viene a sapere a
+   rotazione già fatta**, l'annuncio non le si manda: chiede di spingere il lavoro rimasto nel clone,
+   che prima della rotazione l'owner mergia o chiude e dopo resterebbe sul remoto cifrato con la
+   chiave vecchia. Le si manda il secondo messaggio, e le si chiede di non spingere i file della
+   chiave di default che ha committato da quel clone prima del suo rientro: sono cifrati con la
+   chiave vecchia e li legge chi è uscito, anche su un branch che ha già spinto, e un suo branch
+   spinto che li porta non si mergia. E le si chiede di non concedere la chiave di default da quel
+   clone fino al suo rientro, né spingere una concessione già committata lì: consegnerebbe la chiave
+   vecchia. Il suo rientro si ferma, come quello di chiunque, su ogni
+   branch che porta file della chiave di default cambiati o aggiunti con la chiave vecchia, cioè
+   prima della rotazione o dopo da un clone non ancora rientrato, e non arrivati su `main` prima
+   della rotazione: sono i due casi senza rimedio misurato di sopra, in conflitto su un file cambiato
+   e con `tampered` su uno aggiunto, anche dopo che la concessione è rifatta. Chiuso, o mergiato con uno squash o un rebase, il branch della concessione resta con la `.gpg` vecchia
    nei cloni che lo tengono, in quello di chi l'ha aperto e in quello della persona se ci ha
    sbloccato. Portato avanti così, nel clone della persona reinstalla la chiave vecchia, e da
    qualunque clone, rispinto, la riporta su `main`. La catena di rientro dei membri, dopo il merge,
@@ -603,7 +637,10 @@ L'offboarding è quindi una **sequenza**, e ogni passo protegge una cosa diversa
    uno che concede la chiave di default, modifiche non committate e `stash`: uno stash fatto con la
    chiave vecchia, dopo la rotazione non si riapplica), di rispondere quando l'hanno fatto, e da lì di non committare quei file né concedere la chiave di default da un
    clone finché quel clone non è rientrato. Un
-   commit spinto dopo l'elenco non ci compare, quindi l'elenco si lancia quando hanno risposto. Un
+   commit spinto dopo l'elenco non ci compare, quindi l'elenco si lancia quando hanno risposto.
+   Rientra con loro, e riceve i due messaggi, la persona a cui la chiave di default la concede un
+   branch che l'elenco mostra, anche chiuso, se la chiave la deve avere: l'annuncio le va dopo
+   l'elenco, che si rilancia quando ha risposto (più sopra). Un
    job che committa da solo l'annuncio non lo legge: lo si ferma fino al suo rientro, e il suo lavoro
    non spinto su quei file lo spinge o lo scarta chi lo gestisce, prima dell'elenco. Il secondo
    messaggio va dopo i due controlli, a rotazione arrivata su `main`, e dopo il riparo se il secondo

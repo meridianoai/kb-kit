@@ -14,6 +14,63 @@ come si verifica di essere arrivati.
 **Questo file parte dal primo rilascio di questo repository**, e non è una perdita: quello che è
 successo prima è già dentro i file che hai in mano. Le versioni sono quelle di `.kb-kit-source`,
 non le date di lavorazione del kit.
+## 2026-12-04 (duecentoventicinquesimo giro: dopo una rotazione, la persona di una concessione chiusa non riceveva i messaggi, e il passaggio a un altro branch si fermava su un clone già bloccato)
+### Rotazione della chiave di default: i due messaggi vanno anche a chi aveva la chiave da una concessione su un branch, e il passaggio fra branch a clone bloccato ha la guardia della catena
+
+**ISTANZE.** Cambia `clone-update.md` (passo 1, una frase sul `lock` di un clone già bloccato;
+passo 7, sezione «Dopo una rotazione della chiave di default»: chi fa il rientro, e il passaggio
+agli altri branch locali, che diventa un blocco di comandi; footer alzato), e nella guida del kit
+`docs/encryption.md` («Revocare», passo 4) e `docs/onboarding-owner.md` (offboarding, passo 4).
+
+Che cosa poteva andare storto, in due modi:
+
+- dopo una rotazione, la persona a cui la chiave di default era stata concessa su un branch poi
+  chiuso, e che da quel branch aveva sbloccato, non riceveva né l'annuncio né il secondo
+  messaggio, perché su `main` non è fra i key holder. Senza, non faceva il rientro e continuava a
+  cifrare con la chiave vecchia, quella che ha anche chi è uscito. Adesso la guida dice all'owner
+  di mandarle i due messaggi, se la chiave la deve avere: la sua `.gpg` la stampa già l'elenco dei
+  branch che si lancia prima di ruotare, l'annuncio le va quando l'elenco la mostra, e l'elenco si
+  rilancia quando ha risposto. Il suo rientro è quello che `clone-update.md` descriveva già.
+  **Non la trova nessun passo della procedura se, quando l'elenco si lancia, quel branch non porta
+  più la sua `.gpg`**: cancellato dal remoto, o con la `.gpg` tolta da un commit successivo (il
+  blocco del rientro spinto da un membro, un `git revert` della concessione). Lì serve che l'owner
+  lo sappia per un'altra strada, per esempio da chi ha concesso, e la guida lo dice;
+- per passare agli altri branch locali a clone bloccato, `clone-update.md` dava `git-crypt lock &&
+  git switch <branch>`: su un clone già bloccato, che dopo un `FERMO` della catena è lo stato
+  normale, `git-crypt lock` esce 1 con `Error: this repository is already locked.` e lo switch non
+  parte. Adesso il `lock` ha la stessa guardia della catena, e su un clone sbloccato e non pulito
+  si ferma come prima.
+
+**Se sei l'owner e hai già ruotato la chiave di default**: la guida di prima non ti chiedeva di
+avvisare le persone a cui la concedeva un branch che hai chiuso prima di ruotare. Se la chiave la
+devono avere e non le hai avvisate, manda loro adesso il secondo messaggio, con lo sha come agli altri, e non l'annuncio: chiede di
+spingere il lavoro rimasto nel clone, che a rotazione fatta resterebbe sul remoto cifrato con la
+chiave vecchia. Chiedi loro invece di **non spingere** i file della chiave di default che hanno
+committato da quel clone prima del suo rientro: sono cifrati con la chiave vecchia e li legge chi è
+uscito, anche su un branch già spinto, che non si mergia. Chiedi anche di non concedere la chiave di
+default da quel clone prima del suo rientro, né spingere una concessione già committata lì: quella
+consegnerebbe la chiave vecchia. Rifai loro la concessione da un clone
+rientrato (sezione «Concedere»): finché non c'è, il loro rientro non arriva a sbloccare la chiave di
+default, perché l'`unlock` della catena esce con `no GPG secret key`, o esce 0 con le sole named key
+a chi ne ha una. Con la concessione rifatta, il loro rientro riesce anche a rotazione fatta da
+tempo, ma si ferma, come quello di chiunque, su ogni branch che porta file della chiave di default
+cambiati o aggiunti con la chiave vecchia, cioè prima della rotazione o dopo da un clone non ancora
+rientrato, e non arrivati su `main` prima della rotazione, in conflitto su un file
+cambiato e con `tampered` su uno aggiunto, anche dopo che hai rifatto la concessione: per quel caso
+la guida non ha un rimedio misurato. Le loro `.gpg`, che hanno per nome l'impronta della chiave, le
+trovi rilanciando adesso l'elenco dei branch del passo 4 di «Revocare», e di chi siano lo dice la
+riga della tabella dei key holder, dove c'è, o chi ha fatto la concessione. Anche a rotazione fatta
+l'elenco stampa la `.gpg` dei
+branch del remoto che concedono **ancora** la chiave di default, mentre quello che hai lanciato
+prima di ruotare con una guida più vecchia della voce «prima di ruotare la chiave di default, anche
+i branch che la concedono» le `.gpg` non le stampava. Non compare un branch già cancellato dal
+remoto, né uno da cui un commit successivo ha tolto la `.gpg` (un membro che, rientrando, ha fatto
+il blocco e l'ha spinto, o un `git revert` della concessione): lì te lo può dire solo chi ha fatto
+la concessione. Non compare nemmeno un branch entrato in `main` con
+un merge vero: lì la `.gpg` sta su `main`, e vale quello che la guida dice per una concessione
+mergiata prima o dopo la rotazione. Sull'istanza si ricopia `clone-update.md`; su un clone di un membro
+non c'è altro da rifare: il passaggio nuovo fra branch vale dal prossimo rientro.
+
 ## 2026-12-03 (duecentoventiquattresimo giro: tre strade per cui la chiave vecchia arrivava ancora a qualcuno dopo una rotazione)
 ### Dopo una rotazione della chiave di default, il rientro si ferma se dopo il merge le `.gpg` del branch sono diverse da quelle di `main`, e l'owner controlla le `.gpg` quando la rotazione è su `main`
 

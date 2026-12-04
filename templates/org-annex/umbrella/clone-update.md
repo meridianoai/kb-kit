@@ -59,7 +59,8 @@ riguarda (chi lo fa lo dice il passo 7, sezione «Dopo una rotazione della chiav
 quell'annuncio fino alla verifica del rientro di quel clone questo passo su quel repo si fa
 **intorno** alla catena del rientro: `git-crypt lock` prima, col clone pulito, perché quando la
 rotazione è arrivata il merge qui sotto su un clone sbloccato con la chiave vecchia si ferma a metà,
-e su uno bloccato passa; la catena del passo 7 subito dopo, prima del passo 2, che così rilegge
+e su uno bloccato passa (su un clone già bloccato, per esempio dopo un `FERMO` della catena, `git-crypt
+lock` esce 1 con `Error: this repository is already locked.`, e non c'è niente da bloccare); la catena del passo 7 subito dopo, prima del passo 2, che così rilegge
 anche quello che il rientro ha portato, e con lei gli altri branch locali, come dice lì. Finché la
 rotazione non è su `main` la catena reinstalla la chiave vecchia, che fino a lì è quella giusta, o
 si ferma prima, su un branch che porta una concessione (passo 7): il
@@ -702,7 +703,18 @@ diverse.
 Il rientro riguarda chi riceve la chiave di default di quel repo, come `access-matrix.md` dice per
 il suo ruolo: un clone che ha solo named key non lo fa, e aggiorna col passo 1 come sempre. Non lo
 si legge da `ls .git/git-crypt/keys` a metà strada: dopo il `lock` del passo 1 la chiave di default
-non c'è più neanche nel clone di chi il rientro lo deve fare. Un clone sbloccato
+non c'è più neanche nel clone di chi il rientro lo deve fare. Il rientro lo fa anche chi la chiave
+di default l'ha avuta da una concessione su un branch che non è su `main`, se la chiave la deve
+avere e da quel branch ha sbloccato: il suo clone ha la chiave vecchia, e per questo l'owner, se sa
+della concessione, gli manda i messaggi anche se su `main` non è fra i key holder, e il solo
+secondo se lo viene a sapere a rotazione già fatta; se sei in quel caso e non li hai ricevuti,
+chiedili all'owner. Se ricevi il solo secondo messaggio, perché l'owner l'ha saputo a rotazione già
+su `main`, l'annuncio non arriva, e i file della chiave di default che da quel clone hai committato prima del rientro di quel clone, e
+che non sono arrivati su `main` prima della rotazione, **non li spingi**: sono cifrati con la
+chiave vecchia e li legge chi è uscito. E fino al rientro di quel clone **non concedi** la chiave di
+default da lì, né spingi una concessione già committata lì: consegnerebbe la chiave vecchia. Sul branch che porta quei file il rientro si ferma come per un
+file cambiato o aggiunto prima della rotazione (più sotto), lì non si sblocca, e lo dici all'owner.
+Un clone sbloccato
 con la chiave vecchia non regge il pull che porta la rotazione: il merge del passo 1, come un `git
 pull`, si ferma con `encrypted file has been tampered with!`, esce 128 e lascia l'albero a metà,
 con file che risultano cancellati (` D`). **Quella cancellazione non si committa.** Se ti succede
@@ -767,9 +779,18 @@ quelle di prima, e **installa in silenzio la chiave vecchia**: esce 0, i file si
 che committi da lì lo legge chi è uscito. Con un file di chiave, come quello di un job, esce invece
 `tampered`. Per questo la catena porta il `main` del remoto sul branch con un merge, invece di tirare il
 branch. **Ogni altro branch locale che tieni** lo porti avanti
-con la stessa catena, uno alla volta, e ci passi **a clone bloccato**: `git-crypt lock && git
-switch <branch>`, poi la catena, che trova il clone già bloccato; il branch su cui lavori per
-ultimo, allo stesso modo.
+con la stessa catena, uno alla volta, e ci passi **a clone bloccato**, con la stessa guardia della
+catena sul `lock`: su un clone già bloccato, come dopo un `FERMO`, `git-crypt lock` da solo esce 1
+con `Error: this repository is already locked.`, e lo switch dopo `&&` non partirebbe.
+
+```sh
+{ [ ! -f "$(git rev-parse --git-dir)/git-crypt/keys/default" ] || git-crypt lock; } &&
+  git switch <branch>
+```
+
+Poi la catena, che trova il clone già bloccato; il branch su cui lavori per ultimo, allo stesso
+modo. Se il clone è sbloccato e non pulito, il `lock` rifiuta e lo switch non parte: si pulisce,
+come prima della catena, e si rifà.
 
 **Un branch che porta una concessione della chiave di default fatta prima della rotazione** non si
 porta avanti così com'è: la concessione è la chiave vecchia cifrata per una persona, la catena non
@@ -1126,7 +1147,7 @@ niente, sopra l'umbrella non c'è niente da escludere.
 ---
 Questo documento è la copia, dentro questo repo, del template
 `org-annex/umbrella/clone-update.md` del kit di architettura dell'org, che è documentazione
-interna e non viaggia con questi repo. Versione **2026-12-03.1**: la data è quella della revisione
+interna e non viaggia con questi repo. Versione **2026-12-04**: la data è quella della revisione
 del template, il suffisso distingue più revisioni nello stesso giorno.
 
 Serve a chi mantiene la copia per sapere da dove viene; a te che leggi non chiede niente.
