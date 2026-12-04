@@ -54,9 +54,11 @@ arrivati, e va fatto prima di fidarsi di loro per il resto della giornata.
 L'umbrella e ogni function repo sono cloni indipendenti: non sono submodule, e un `pull`
 nell'umbrella non li tocca.
 
-**Se l'owner ha annunciato la rotazione della chiave di default di un repo** e il rientro ti
+**Se l'owner ha annunciato la rotazione della chiave di default di un repo, o ti ha mandato il
+solo secondo messaggio**, quello che porta lo sha della rotazione già su `main`, e il rientro ti
 riguarda (chi lo fa lo dice il passo 7, sezione «Dopo una rotazione della chiave di default»), da
-quell'annuncio fino alla verifica del rientro di quel clone questo passo su quel repo si fa
+quell'annuncio, o da quel messaggio, fino alla verifica del rientro di quel clone questo passo su
+quel repo si fa
 **intorno** alla catena del rientro: `git-crypt lock` prima, col clone pulito, perché quando la
 rotazione è arrivata il merge qui sotto su un clone sbloccato con la chiave vecchia si ferma a metà,
 e su uno bloccato passa (su un clone già bloccato, per esempio dopo un `FERMO` della catena, `git-crypt
@@ -179,6 +181,11 @@ causa la dice la riga di `git` che la precede.
   `## u/<nome>...origin/u/<nome>`, la cancellazione arriva da lì, di solito da un tuo commit fatto
   su un altro nodo, e nel gesto il pull si scrive con quel branch al posto di `main`,
   `git pull --no-rebase --ff --no-edit origin u/<nome>`.
+
+- **`git-crypt: error: encrypted file has been tampered with!`** su un clone sbloccato, e
+  `git status` mostra file cambiati e cancellati che non hai toccato: di solito l'owner ha ruotato
+  la chiave di default, e il pull si è fermato a metà. L'uscita è nel passo 7, «Se il pull si è già
+  fermato a metà».
 
 Una riga diversa da queste è un'altra causa, e la dice lei: quel repo va sistemato prima di
 proseguire.
@@ -671,7 +678,8 @@ solo se il key holder nuovo **sei tu**.
 ### Dopo una rotazione della chiave di default: il rientro
 
 Quando una persona esce, l'owner può **ruotare** la chiave di default di un repo: la cambia e
-ricifra con la nuova i file già versionati. Te lo dice due volte, e i due messaggi chiedono cose
+ricifra con la nuova i file già versionati. Te lo dice due volte, o una sola se te lo dice a
+rotazione già fatta (più sotto), e i due messaggi chiedono cose
 diverse.
 
 - **L'annuncio**, prima di ruotare. Chiede tre cose, in quest'ordine, e valgono per ognuno dei
@@ -684,7 +692,11 @@ diverse.
   lo vede. Uno `stash` non basta: dopo la
   rotazione `git stash pop` non lo riapplica, anche per uno stash fatto prima dell'annuncio, e va in
   conflitto su un file cambiato, mentre su un file aggiunto si ferma con `encrypted file has been
-  tampered with!`. Poi lo dici all'owner, che lancia l'elenco quando avete risposto. Da lì, in ogni
+  tampered with!`. Poi lo dici all'owner, che lancia l'elenco quando avete risposto. **Se hai
+  concesso la chiave di default a qualcuno su un branch che non è su `main`**, nella risposta gli
+  dici anche a chi, con il nome della persona, e anche se quel branch lo scarti o l'hai già scartato,
+  cancellato o riscritto: l'elenco trova una concessione solo finché il branch la porta, e la persona
+  che ci ha sbloccato tiene la chiave vecchia finché l'owner non sa di lei. Da lì, in ogni
   clone fino al suo rientro, **non committi file della chiave di default**, su nessun branch: un
   commit fatto dopo l'elenco gli sfugge, e al rientro quel branch si ferma in uno dei due casi senza
   rimedio descritti più sotto. E **non concedi la chiave di default** a nessuno: la concessione
@@ -692,8 +704,9 @@ diverse.
   vecchia, cioè quella che ha anche chi è uscito. Si rifà dopo il rientro, e su un branch che porta
   una concessione fatta prima della rotazione la catena si ferma, anche nel clone della persona a
   cui concedeva, salvo che quella concessione sia già su `main`: che cosa si fa, e che cosa vuol dire
-  quell'eccezione, lo dice «Un branch che porta una concessione», più sotto. E dall'annuncio il passo 1 su quel repo si fa a clone
-  bloccato, con la catena qui sotto subito dopo, come dice il passo 1: un clone bloccato non si
+  quell'eccezione, lo dice «Un branch che porta una concessione», più sotto. E dall'annuncio, o dal
+  solo secondo messaggio per chi l'annuncio non lo riceve (più sotto), il passo 1 su quel repo si fa
+  a clone bloccato, con la catena qui sotto subito dopo, come dice il passo 1: un clone bloccato non si
   ferma a metà quando la rotazione arriva. Finché non è arrivata, la catena porta il `main` di
   prima e l'`unlock` reinstalla la chiave vecchia, quindi il rientro non è ancora finito; su un
   branch che porta una concessione si ferma prima dell'`unlock` (più sotto).
@@ -703,7 +716,13 @@ diverse.
 Il rientro riguarda chi riceve la chiave di default di quel repo, come `access-matrix.md` dice per
 il suo ruolo: un clone che ha solo named key non lo fa, e aggiorna col passo 1 come sempre. Non lo
 si legge da `ls .git/git-crypt/keys` a metà strada: dopo il `lock` del passo 1 la chiave di default
-non c'è più neanche nel clone di chi il rientro lo deve fare. Il rientro lo fa anche chi la chiave
+non c'è più neanche nel clone di chi il rientro lo deve fare. Se il tuo ruolo la chiave di default
+non la riceve e l'avevi da una concessione su un branch, il rientro non lo fai, ma il pull che porta
+la rotazione si ferma lo stesso sul clone in cui hai sbloccato, se non l'hai pulito e bloccato
+prima, come l'owner ti chiede: ne esci come dice «Se il pull si è già fermato a metà», più sotto,
+senza la catena, e il clone resta aggiornato e senza la chiave di default. La chiave vecchia la puoi
+ancora ricavare dalla storia, e quello che cifri con lei lo legge chi è uscito: file della chiave di
+default non ne committi più, da nessun clone. Il rientro lo fa anche chi la chiave
 di default l'ha avuta da una concessione su un branch che non è su `main`, se la chiave la deve
 avere e da quel branch ha sbloccato: il suo clone ha la chiave vecchia, e per questo l'owner, se sa
 della concessione, gli manda i messaggi anche se su `main` non è fra i key holder, e il solo
@@ -712,7 +731,18 @@ chiedili all'owner. Se ricevi il solo secondo messaggio, perché l'owner l'ha sa
 su `main`, l'annuncio non arriva, e i file della chiave di default che da quel clone hai committato prima del rientro di quel clone, e
 che non sono arrivati su `main` prima della rotazione, **non li spingi**: sono cifrati con la
 chiave vecchia e li legge chi è uscito. E fino al rientro di quel clone **non concedi** la chiave di
-default da lì, né spingi una concessione già committata lì: consegnerebbe la chiave vecchia. Sul branch che porta quei file il rientro si ferma come per un
+default da lì, né spingi una concessione già committata lì: consegnerebbe la chiave vecchia. Il
+passo 1 su quel repo lo fai a clone bloccato, come chi l'annuncio l'ha ricevuto, e il `lock` vuole il
+clone pulito. Le modifiche non committate ai file della chiave di default non le committi, perché il
+commit le cifrerebbe con la chiave vecchia, e uno `stash` dopo la rotazione non si riapplica: o le
+scarti, o copi quei file fuori dal repo, li riporti all'ultimo commit con `git restore --staged
+--worktree <file>`, che vale anche per una modifica già aggiunta con `git add` e un file nuovo
+aggiunto così lo toglie dal disco, e dopo il rientro rifai le modifiche, guardando la copia, sul
+file com'è adesso, e le committi con la chiave nuova; poi cancelli la copia, che è in chiaro. Un
+file nuovo che non hai mai aggiunto con `git add` non c'entra: `git restore` risponde `did not
+match`, il `lock` non lo guarda, e committato dopo il rientro si cifra con la chiave nuova. Rimettere la copia al posto
+del file cancellerebbe quello che altri ci hanno cambiato dopo la rotazione, e il diff di un file
+cifrato non lo mostra. Sul branch che porta quei file il rientro si ferma come per un
 file cambiato o aggiunto prima della rotazione (più sotto), lì non si sblocca, e lo dici all'owner.
 Un clone sbloccato
 con la chiave vecchia non regge il pull che porta la rotazione: il merge del passo 1, come un `git
@@ -728,7 +758,7 @@ ruotato dalla radice di quel repo e col clone pulito:
 { [ ! -f "$(git rev-parse --git-dir)/git-crypt/keys/default" ] || git-crypt lock; } &&
   git fetch origin '+refs/heads/main:refs/remotes/origin/main' &&
   m=$(git rev-parse --verify origin/main) &&
-  d=$(git diff --no-renames --name-only --diff-filter=D HEAD..."$m" -- .claude/settings.local.json) &&
+  d=$(git diff --no-renames --name-only --diff-filter=D HEAD..."$m" -- ':/.claude/settings.local.json') &&
   if [ -n "$d" ] && git cat-file -e HEAD:.claude/settings.local.json 2>/dev/null; then
     echo "FERMO: il merge toglierebbe .claude/settings.local.json"; false
   else git merge "$m"; fi &&
@@ -749,8 +779,9 @@ manca una `.gpg` che `main` ha, di solito per un conflitto risolto tenendo una c
 rispinto la toglierebbe a chi la rotazione aveva riaggiunto. Può essere anche una concessione buona,
 rifatta dopo il rientro da un altro clone e non ancora su `main`: una `.gpg` non dice con quale chiave
 è stata scritta, e la catena non le distingue. Si ferma con `FERMO` e le elenca, prima dell'`unlock`, e che cosa si fa lo dice «Un branch che porta una
-concessione», più sotto. La cartella si nomina con `:/`, cioè dalla radice del repo: senza, da una
-sottocartella il confronto non troverebbe niente e la catena sbloccherebbe senza fermarsi. Il primo blocco `if` rifà, contro `main`, il controllo del passo 1 su
+concessione», più sotto. Tutti e due i confronti nominano il path con `:/`, cioè dalla radice del
+repo: senza, da una sottocartella non troverebbero niente, e la catena farebbe il merge che toglie
+il settings locale dal disco, o sbloccherebbe senza fermarsi. Il primo blocco `if` rifà, contro `main`, il controllo del passo 1 su
 `.claude/settings.local.json`, che guarda l'upstream del branch: come lì, si ferma solo se `main`
 toglie il file **e** il branch lo versiona ancora, perché un file già fuori dall'indice il merge non
 lo tocca. Controllo e merge usano lo
@@ -762,9 +793,8 @@ della rotazione porterebbe il merge del commit vecchio e l'`unlock` della chiave
 passo 8 di `onboarding.md` per quel file, che porta `main` tenendo la tua copia; poi di nuovo la
 catena, non `git-crypt unlock` da solo, e **solo se la verifica del gesto, nello stesso passo, non
 risponde niente**. La catena, col gesto fatto, passa il primo controllo e fa il confronto delle
-`.gpg` prima dell'`unlock`, che da solo lo salterebbe. E un pull del gesto non riuscito può lasciare
-l'albero pulito, e lì `unlock` installerebbe in silenzio
-la chiave vecchia.
+`.gpg` prima dell'`unlock`, che da solo lo salterebbe; e lanciato da solo dopo un pull del gesto non
+riuscito, che può lasciare l'albero pulito, installerebbe in silenzio la chiave vecchia.
 
 `lock` toglie dal clone la chiave vecchia, e da lì git porta i file cifrati così come sono, senza
 decifrarli; il merge porta i file ricifrati; `unlock` installa la chiave nuova. Blocca la sola
@@ -806,10 +836,21 @@ di un key holder che la rotazione ha riaggiunto: il merge va in conflitto su que
 
 **Il conflitto su una `.gpg` non si risolve con `git add`**: in quello add/add di una concessione
 l'albero tiene la `.gpg` del branch, cioè la vecchia, e il branch rispinto la riporterebbe su `main`
-sopra quella buona. Da ogni conflitto su una `.gpg` si esce con `git merge --abort`, che lascia il
-clone bloccato. Poi, dopo il conflitto come dopo il `FERMO`,
-questo blocco porta le `.gpg` della chiave di default del branch a come sono sul `main` del remoto,
-e il resto del branch resta. Blocca il clone se non lo è già, con la stessa guardia della catena:
+sopra quella buona. Da ogni conflitto su una `.gpg` della catena si esce con `git merge --abort`,
+che lascia il clone bloccato. Da quello del gesto del passo 8 di `onboarding.md`, dopo il primo
+`FERMO`, no: lì `merge --abort` rifiuta se il settings locale non è ignorato, e se lo è, come nei
+repo del kit, riesce e rimette in `.claude/` la copia versionata sul branch al posto della tua. Il
+gesto stesso dice come si chiude.
+
+**Prima che la rotazione sia su `main`, cioè prima del secondo messaggio, il blocco qui sotto non si
+fa.** La catena si ferma con il secondo `FERMO` anche su un branch la cui concessione l'owner non ha
+ancora mergiato o chiuso, e il blocco toglierebbe la concessione dal branch e, una volta spinto,
+dall'elenco che l'owner lancia prima di ruotare: l'owner non saprebbe più che c'era. Quel branch
+resta bloccato, e lo riprendi dopo il secondo messaggio, quando l'owner l'ha mergiato o chiuso.
+
+Dopo il secondo messaggio, dopo il conflitto come dopo il `FERMO`, questo blocco porta le `.gpg`
+della chiave di default del branch a come sono sul `main` del remoto, e il resto del branch resta.
+Blocca il clone se non lo è già, con la stessa guardia della catena:
 
 ```sh
 { [ ! -f "$(git rev-parse --git-dir)/git-crypt/keys/default" ] || git-crypt lock; } &&
@@ -826,12 +867,7 @@ i key holder della chiave nuova, e la sua catena si ferma sull'`unlock` con `Err
 available to unlock this repository.`, o, se è anche key holder GPG di una named key, esce 0 e
 sblocca solo le named key, senza la chiave di default, e la verifica qui sotto lo dice con `NON
 CONCLUSIVA`: la rifà quando l'owner gliel'ha concessa di nuovo. Non si
-cancella il branch: con la concessione sparirebbero anche gli altri commit che porta. Prima che la
-rotazione sia su `main`, la catena si ferma con il secondo `FERMO` anche su un branch la cui
-concessione l'owner non ha ancora mergiato o chiuso. Lì il blocco non si fa: toglierebbe la
-concessione dal branch e, una volta spinto, dall'elenco che l'owner lancia prima di ruotare, e
-l'owner non saprebbe più che c'era. Quel branch resta bloccato, e lo riprendi dopo il secondo
-messaggio, quando l'owner l'ha mergiato o chiuso.
+cancella il branch: con la concessione sparirebbero anche gli altri commit che porta.
 
 **Il confronto lo fa la catena, quindi vede solo i branch che passano da lei**: un conflitto risolto
 a mano e un `unlock` lanciato da solo lo saltano, e il branch spinto da lì riporta la chiave vecchia
@@ -842,8 +878,9 @@ su cui aveva sbloccato prima del riparo.
 
 Un branch locale rimasto indietro e aperto dopo l'`unlock` si ferma con `encrypted file has been
 tampered with!` e lascia l'albero a metà; da lì si rientra con `git reset --hard`, `git-crypt lock`,
-`git switch -f <branch>` (lo switch fallito lascia sotto `.git-crypt/keys/` un file non tracciato
-che senza `-f` lo ferma di nuovo) e la catena.
+`git switch -f <branch>` (lo switch fallito lascia non tracciati i file che quel branch ha e `main`
+no e che ha scritto prima di fermarsi, come la `.gpg` di chi la rotazione ha tolto o un file che il
+branch aggiunge, e senza `-f` lo fermano di nuovo) e la catena.
 
 **Se il branch ha cambiato o aggiunto un file cifrato prima della rotazione** e non è stato
 mergiato prima, il rientro si ferma, in due modi. Su un file **cambiato** il merge va in conflitto:
@@ -855,11 +892,53 @@ conflitto `unlock` installerebbe in silenzio la chiave vecchia, perché il merge
 l'albero del branch; dopo il file aggiunto installerebbe la nuova, ma uscirebbe di nuovo con
 `tampered` e lascerebbe l'albero a metà. Per questi due casi questa procedura non ha un rimedio
 misurato, ed è il motivo per cui l'owner, prima di ruotare, chiede di mergiare o chiudere i branch
-che cambiano o aggiungono file cifrati.
+che cambiano o aggiungono file cifrati. Un branch che un file cifrato l'ha **cancellato** prima della
+rotazione si ferma invece con `CONFLICT (modify/delete)` su quel file, perché la rotazione su `main`
+l'ha ricifrato, e quel caso un'uscita ce l'ha: `git rm <file>`, `git commit --no-edit`, e la
+catena.
 
-**Se il pull si è già fermato a metà**, `git-crypt unlock` rifiuta l'albero non pulito. `git reset
---hard` lo riporta al commit di prima e **scarta anche le modifiche non committate, comprese le
-tue**: per questo il clone si pulisce prima di tirare la rotazione, non dopo. Poi la catena.
+**Se il pull si è già fermato a metà**, `git-crypt unlock` rifiuta l'albero non pulito, e `git reset
+--hard` da solo non basta: toglie i file cambiati e cancellati, ma non quelli nuovi che il pull aveva
+già scritto, come la `.gpg` di un key holder che la rotazione aggiunge, e la catena si ferma di
+nuovo su di loro. Il merge del passo 1 è un fast-forward, quindi si ferma a metà solo su un branch
+che non ha commit suoi rispetto al remoto, e da lì si arriva al punto a cui il pull voleva
+arrivare, a clone bloccato. Si lancia da dentro il repo che si è fermato, quello che il passo 1
+nomina sulla sua riga: dalla cartella dell'umbrella, per un function repo, guarderebbe l'umbrella.
+Il blocco entra da sé nella radice di quel repo, quindi va bene anche da una sua sottocartella:
+
+```sh
+( cd "$(git rev-parse --show-toplevel)" &&
+  h=$(git rev-parse HEAD) && u=$(git rev-parse --verify '@{upstream}') &&
+  { git merge-base --is-ancestor "$h" "$u" ||
+    { echo "FERMO: questo branch ha commit suoi rispetto al remoto"; false; }; } &&
+  { [ ! -f "$(git rev-parse --git-dir)/git-crypt/keys/default" ] || git-crypt lock --force; } &&
+  git reset --hard "$u" &&
+  if git cat-file -e "$h:.claude/settings.local.json" 2>/dev/null &&
+    ! git cat-file -e "$u:.claude/settings.local.json" 2>/dev/null; then
+    mkdir -p .claude && git show "$h:.claude/settings.local.json" > .claude/settings.local.json
+  fi )
+```
+
+Il blocco arriva a `@{upstream}`, dove arrivano il passo 1 e un `git pull` senza argomenti. Se il
+pull fermato l'hai lanciato tu nominando un branch, per esempio `git pull origin main` da un tuo
+`u/<nome>`, nel blocco scrivi quel branch del remoto, `--verify origin/main` al posto di
+`--verify '@{upstream}'`:
+altrimenti il reset torna all'upstream, lascia i file nuovi che quel pull aveva scritto, e la catena
+si ferma di nuovo su di loro. Gli sha si fissano una volta, in `h` e `u`, e il controllo e il reset
+guardano quelli: un `fetch` partito nel frattempo da un altro terminale sposterebbe `@{upstream}`
+fra i due, come nel passo 1.
+L'ultimo `if` c'è per il settings locale di Claude Code: se il commit a cui il reset arriva lo
+toglie, e il tuo branch lo versionava, il reset lo toglierebbe anche dal disco, e qui lo rimette,
+fuori dall'indice, come fa il gesto del passo 8 di `onboarding.md`. Succede con un `git pull`
+lanciato a mano, che quella cancellazione la porta e l'aveva già tolto dal disco, o con un upstream
+che un `fetch` ha portato avanti dopo il passo 1.
+
+**Scarta anche le modifiche non committate, comprese le tue**, anche al settings locale: per questo
+il clone si pulisce prima di tirare la rotazione, non dopo. Va bene anche su un clone già
+bloccato, per esempio dopo un `git reset --hard` e una catena fermata sui file nuovi: lì il `lock` si
+salta, come nella catena. Poi la catena. Se stampa `FERMO`, il branch ha commit suoi, e a fermarsi
+a metà non è stato il passo 1 ma un `git pull`: il blocco non ha toccato il clone, per quel caso
+questa procedura non ha un'uscita misurata, e lo dici all'owner.
 
 **Verifica**: dopo l'`unlock`, `git status --porcelain` non stampa niente, e la chiave del clone
 decifra i file della chiave di default del branch su cui sei, che deve contenere il commit della
@@ -1147,7 +1226,7 @@ niente, sopra l'umbrella non c'è niente da escludere.
 ---
 Questo documento è la copia, dentro questo repo, del template
 `org-annex/umbrella/clone-update.md` del kit di architettura dell'org, che è documentazione
-interna e non viaggia con questi repo. Versione **2026-12-04**: la data è quella della revisione
+interna e non viaggia con questi repo. Versione **2026-12-04.1**: la data è quella della revisione
 del template, il suffisso distingue più revisioni nello stesso giorno.
 
 Serve a chi mantiene la copia per sapere da dove viene; a te che leggi non chiede niente.

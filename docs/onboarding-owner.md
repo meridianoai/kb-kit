@@ -197,10 +197,15 @@ git grep -lE "^owner: *[\"']?<Nome Cognome>"
    l'argomento di un comando.
 4. **Solo se serve che il contenuto futuro sia illeggibile anche a chi conserva una copia
    del repo**: rotazione della chiave di default del repo, con la ricifratura dei file già
-   versionati. È un'operazione pesante e va detta per quello che è: si annuncia e si coordina con
+   versionati. Vale contro chi esce, e solo finché nessuno cifra per lui con la chiave vecchia: non
+   contro chi la chiave vecchia l'ha avuta e resta, che la tiene, nella storia o nel file esportato,
+   e può cifrare con lei, né contro chi ha la nuova e la passa. Lì è una richiesta, e un file
+   cifrato con la vecchia si vede solo quando arriva su `main` (la guida dice contro chi vale, per
+   gradi). È
+   un'operazione pesante e va detta per quello che è: si annuncia e si coordina con
    gli altri key holder della chiave di default, e con le persone a cui la concede un branch del
    remoto, anche uno che si chiude, se la devono avere, perché da lì possono aver sbloccato con la
-   chiave vecchia; i
+   chiave vecchia, e a chi l'ha avuta così e non la deve avere si chiede di non cifrare più con lei; i
    branch aperti che cambiano o aggiungono file
    cifrati, o che concedono o tolgono la chiave di default a qualcuno, si mergiano o si chiudono
    prima, e chi resta e riceve la chiave di default rientra con

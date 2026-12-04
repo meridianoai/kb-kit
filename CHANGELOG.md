@@ -14,6 +14,83 @@ come si verifica di essere arrivati.
 **Questo file parte dal primo rilascio di questo repository**, e non è una perdita: quello che è
 successo prima è già dentro i file che hai in mano. Le versioni sono quelle di `.kb-kit-source`,
 non le date di lavorazione del kit.
+## 2026-12-04 (duecentoventiseiesimo giro: la rotazione della chiave di default dice contro chi vale, e il rientro dopo una rotazione non si ferma più a metà né manda a fare la cosa sbagliata nei punti trovati)
+### Rotazione della chiave di default: la garanzia per gradi, il controllo di ricifratura che sa dire di no da un clone rimasto indietro, e il rientro di chi è avvisato tardi o ha avuto la chiave da una concessione
+
+**ISTANZE.** Cambia `clone-update.md` (passo 1, la condizione per bloccare il clone; passo 7, sezione
+«Dopo una rotazione della chiave di default»: l'annuncio, chi fa il rientro, la catena, il blocco
+che riporta le `.gpg` e i casi in cui il rientro si ferma; footer alzato) e `onboarding.md` (passo
+8, la verifica del gesto per il settings locale; «Se un giorno esci»; footer alzato), e nella guida
+del kit `docs/encryption.md` («Revocare», passo 4) e `docs/onboarding-owner.md` (offboarding,
+passo 4).
+
+Che cosa poteva andare storto:
+
+- **la rotazione era presentata come la garanzia che il contenuto futuro resti illeggibile a chi
+  esce**, ma chiunque abbia avuto la chiave vecchia e resti nel team, un key holder riaggiunto, la
+  persona di una concessione, chi rientra tardi, la ricava di nuovo dalla storia quando vuole e può
+  cifrare con lei, e quello che cifra così lo legge chi è uscito. Adesso la guida dice contro chi
+  vale, per gradi: piena contro chi esce sui file cifrati con la chiave nuova, solo rilevabile
+  contro un file cifrato con la vecchia quando arriva su `main`, solo una richiesta contro chi ha
+  avuto la vecchia e resta. `onboarding.md`, a chi esce, non dice più che l'owner «rimuove la tua
+  chiave», che senza la rotazione non revoca niente;
+- **il controllo che la rotazione ha ricifrato, lanciato dal clone che ha ruotato dopo un `pull`
+  fermato su un file cifrato con la chiave vecchia, stampava un conteggio pulito**: guardava il
+  commit di prima, che quel file non lo ha. Adesso scarica il `main` del remoto e, se il clone non lo
+  contiene, risponde `NON CONTROLLATO`: lo si lancia da un clone nuovo, che quel file lo elenca;
+- **chi riceve il solo secondo messaggio, perché l'owner ha saputo della sua concessione a
+  rotazione già fatta, non bloccava il clone prima del passo 1**: la condizione nominava solo
+  l'annuncio, che lui non riceve, e il pull si fermava a metà, con un'uscita che scarta le modifiche
+  non committate. Adesso la condizione nomina anche il solo secondo messaggio, e il testo dice cosa
+  fare di quelle modifiche: non committarle con la chiave vecchia, ma scartarle o copiarle fuori dal
+  repo e rifarle a mano dopo il rientro, perché rimettere la copia intera cancellerebbe quello che
+  altri hanno cambiato nel frattempo;
+- **l'uscita da un pull già fermato a metà dalla rotazione non bastava**: `git reset --hard` non
+  toglie i file nuovi che il pull aveva già scritto, come la `.gpg` di un key holder che la rotazione
+  aggiunge, e la catena si fermava di nuovo su quelli. Adesso l'uscita è un comando che blocca il
+  clone, se non lo è già, e lo porta al punto a cui il pull voleva arrivare, rimettendo sul disco,
+  fuori dall'indice, il settings locale di Claude Code se quel punto lo toglie; su un branch con
+  commit suoi stampa `FERMO` e non tocca il clone. Arriva all'upstream del branch: se il pull fermato
+  l'hai lanciato nominando un altro branch, come `git pull origin main` da un `u/<nome>`, nel blocco
+  si scrive quel branch del remoto al posto dell'upstream. Il passo 1 nomina quell'errore e manda lì;
+- **una concessione che il branch non porta più, l'elenco dell'owner non la trova**, e la guida
+  diceva che glielo poteva dire chi l'aveva fatta, ma nessun testo glielo chiedeva. Adesso
+  l'annuncio chiede a chi ha concesso la chiave di default su un branch non ancora su `main` di
+  dire all'owner a chi, anche se scarta il branch; fra le cause c'è anche un branch riscritto e
+  spinto con `git push -f`;
+- **la persona di una concessione chiusa che la chiave non la deve avere** resta nei team con la
+  chiave vecchia, e il suo pull si ferma a metà senza un'uscita scritta: adesso ce l'ha, quella del
+  pull fermato a metà, e la guida dice all'owner di chiederle di bloccare il clone prima del pull e di
+  non committare più file della chiave di default, e che è una richiesta;
+- dopo il primo `FERMO` della catena, **il gesto del passo 8 di `onboarding.md` va in conflitto
+  sulla `.gpg` di una concessione fatta prima della rotazione**, e il testo mandava a chiuderlo come
+  `git status` spiega, cioè tenendo la `.gpg` vecchia; `git merge --abort`, lì, può rifiutare. Adesso
+  il gesto prende le sole `.gpg` della chiave di default in conflitto dal commit che il pull porta,
+  cioè dal `main` del remoto, o dal branch scritto nel pull al posto di `main`, con un comando suo,
+  e solo se quel commit contiene la rotazione (lo sha del secondo messaggio, in `ROTAZIONE`):
+  altrimenti stampa `FERMO` e non sceglie quale `.gpg` tenere. Un conflitto su un file cifrato che il branch ha cancellato si chiude con `git rm`;
+  su uno che il branch ha cambiato non si chiude: si rimette la copia del settings, si esce dal
+  merge e si avvisa l'owner;
+- **la catena lanciata da una sottocartella toglieva il settings locale dal disco**: il primo
+  confronto nominava il file relativo alla cartella corrente. Adesso lo nomina dalla radice del repo;
+- prima che la rotazione sia su `main`, il blocco che riporta le `.gpg` di un branch a quelle del
+  remoto non si fa, ma il divieto stava dopo il blocco, e chi esegue i blocchi man mano che li
+  incontra lo leggeva a commit fatto. Adesso sta prima;
+- un branch che un file cifrato l'ha **cancellato** prima della rotazione ferma il rientro con un
+  conflitto `modify/delete` che il testo non nominava, e che un'uscita ce l'ha: `git rm` del file,
+  commit, catena. E la ragione del `-f` nel rientro su un branch rimasto indietro è più larga di
+  com'era scritta: lo switch fallito lascia non tracciati i file che quel branch ha e `main` no e
+  che ha scritto prima di fermarsi, fra cui di solito la `.gpg` di chi la rotazione ha tolto.
+
+**Se sei un owner e hai già ruotato**, non c'è niente da rifare per la rotazione fatta. Se il
+controllo di ricifratura l'hai lanciato dopo un `pull` che si era fermato, rilancialo da un clone
+nuovo, sbloccato con la chiave nuova, con `VECCHIA` come dice la guida. Se il file della chiave
+vecchia l'hai già cancellato, come la guida chiede dopo il controllo, e in quel commit la chiave di
+default aveva una tua `.gpg`, la ricavi da un clone a parte, al commit di prima della rotazione, con
+`git-crypt unlock` e `git-crypt export-key <file>`, e dopo il controllo lo cancelli di nuovo; con la
+sola chiave simmetrica, o senza una tua `.gpg` in quel commit, non si ricava, e il controllo non si
+può rifare. **Se sei un membro**, il testo nuovo vale dal prossimo rientro.
+
 ## 2026-12-04 (duecentoventicinquesimo giro: dopo una rotazione, la persona di una concessione chiusa non riceveva i messaggi, e il passaggio a un altro branch si fermava su un clone già bloccato)
 ### Rotazione della chiave di default: i due messaggi vanno anche a chi aveva la chiave da una concessione su un branch, e il passaggio fra branch a clone bloccato ha la guardia della catena
 

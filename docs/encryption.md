@@ -326,6 +326,25 @@ L'offboarding è quindi una **sequenza**, e ogni passo protegge una cosa diversa
    cifrato che trova nell'albero, e la chiave nuova restituisce quel testo cifrato invece del
    contenuto, a chiunque.
 
+   **Contro chi vale, per gradi**, perché git-crypt non revoca, e la chiave vecchia chi l'ha avuta
+   la tiene: nella storia, cifrata per ogni key holder GPG, e nel file esportato, per chi l'ha
+   ricevuta così, come un job:
+
+   - **piena** contro chi esce, sui file che la rotazione ricifra e su quelli che si cifrano dopo con
+     la chiave nuova, finché nessuno cifra per lui con quella vecchia;
+   - **solo rilevabile** contro un file cifrato con la chiave vecchia dopo la rotazione, e solo
+     quando arriva su `main`: il `pull` di chi ha la chiave nuova si ferma, e il controllo di
+     ricifratura, qui sotto, da un clone nuovo lo elenca. Il kit non ha un rimedio misurato, e
+     finché quel file resta su un branch l'elenco dei branch lo mostra fra i file cambiati o
+     aggiunti, ma nessun controllo dice con quale chiave è cifrato;
+   - **solo dichiarabile** contro chi ha avuto la chiave vecchia e resta: un key holder riaggiunto,
+     la persona di una concessione, chi rientra tardi, chi gestisce un job. Anche dopo il rientro la
+     ricava di nuovo quando vuole, con `git-crypt unlock` da un commit di prima della rotazione che
+     porta la sua `.gpg`, o dal file esportato se l'ha avuta così, e cifra con lei: che non lo faccia
+     è una richiesta, quella dell'annuncio e dei due messaggi qui sotto, o quella che si fa a chi
+     l'ha avuta da una concessione e non la deve avere. E contro chi ha la chiave nuova, che la può
+     passare a chiunque.
+
    **Prima di ruotare, l'annuncio agli altri key holder della chiave di default** (che cosa chiede
    lo dice «Gli altri key holder della chiave di default rientrano», più sotto; alle persone a cui
    la concede un branch va dopo, quando l'elenco qui sotto le mostra o quando quel branch si mergia
@@ -334,7 +353,9 @@ L'offboarding è quindi una **sequenza**, e ogni passo protegge una cosa diversa
    rispetto a `main` si mergiano o si chiudono: dopo la rotazione quei file restano cifrati con la
    chiave vecchia, e il rientro di chi ci lavora si ferma, in conflitto su un file cambiato, con
    `unlock` che esce `tampered` su un file aggiunto.
-   Per quel caso il kit non ha un rimedio misurato.
+   Per quel caso il kit non ha un rimedio misurato. Un branch che un file della chiave di default
+   l'ha cancellato compare anche lui, e il rientro su quel branch si ferma con un conflitto
+   `modify/delete`; quello invece un'uscita ce l'ha, che la sequenza di rientro descrive.
 
    Si mergiano o si chiudono anche i branch che cambiano un file sotto `.git-crypt/keys/default/`,
    e per quelli che concedono la chiave di default con `git-crypt add-gpg-user -n` (sezione
@@ -350,7 +371,13 @@ L'offboarding è quindi una **sequenza**, e ogni passo protegge una cosa diversa
    è su `main`: dopo un merge vero l'elenco non mostra più quel branch), e se ha
    sbloccato prima della rotazione rientra come loro. Chiuso, la concessione si rifà dopo la
    rotazione da un clone rientrato, se la persona la chiave la deve avere; se non la deve avere, per
-   la rotazione è come chi è uscito, e i messaggi non li riceve. **E in tutti e due i casi
+   la rotazione è come chi è uscito, e i messaggi non li riceve; ma resta nei team, e se da quel
+   branch ha sbloccato, il suo clone ha la chiave vecchia. Le si chiede, prima di ruotare, di pulire
+   e bloccare quel clone prima del pull che porta la rotazione, come chiede l'annuncio, perché
+   altrimenti il pull si ferma a metà e l'uscita scarta le modifiche non committate; e di non
+   committare più file della chiave di default, da nessun clone, ed è una richiesta, perché la chiave vecchia la ricava
+   dalla storia quando vuole; e se il repo non lo deve nemmeno leggere, è come chi è uscito anche
+   per il passo 1. **E in tutti e due i casi
    la persona che la chiave la deve avere riceve i due messaggi**, anche se su `main` non è fra i
    key holder (il solo secondo, se l'owner lo viene a sapere a rotazione già fatta, più sotto): se ha sbloccato da quel branch, il suo clone ha la chiave vecchia, e senza il secondo
    messaggio non rientra e continua a cifrare con quella, che ha anche chi è uscito. Il suo rientro è
@@ -362,11 +389,13 @@ L'offboarding è quindi una **sequenza**, e ogni passo protegge una cosa diversa
    ha fatto la concessione. L'annuncio le va quando l'elenco la mostra, quindi dopo gli altri, e
    l'elenco si rilancia quando ha risposto, perché un suo branch spinto dopo il primo elenco non ci
    compare. **L'elenco non la mostra se, quando lo si lancia, il branch non porta più la sua
-   `.gpg`**: perché è già cancellato dal remoto, o perché un commit successivo l'ha tolta (un
-   membro che ha fatto il blocco del rientro e l'ha spinto, chi ha concesso che ha annullato la
-   concessione con `git revert`), mentre il clone in cui la persona aveva sbloccato tiene la chiave
-   vecchia. Allora non la trova nessun passo di questa procedura: se l'owner sa della concessione
-   per un'altra strada, per esempio da chi l'ha fatta, e lo sa prima di ruotare, le manda i due
+   `.gpg`**: per esempio perché è già cancellato dal remoto, perché un commit successivo l'ha tolta
+   (un membro che ha fatto il blocco del rientro e l'ha spinto, chi ha concesso che ha annullato la
+   concessione con `git revert`), o perché il branch è stato riscritto e spinto con `git push -f`,
+   mentre il clone in cui la persona aveva sbloccato tiene la chiave vecchia. Allora non la trova
+   l'elenco: l'annuncio chiede a chi ha concesso la chiave di default su un branch che non è su
+   `main` di dire all'owner a chi, anche se il branch lo scarta, ed è la sola altra strada, che vale
+   quanto la sua risposta. Se l'owner sa della concessione così, e lo sa prima di ruotare, le manda i due
    messaggi come agli altri, e il rientro è lo stesso; se non lo sa, quel clone tiene la chiave
    vecchia, e quello che cifra da lì lo legge chi è uscito. **Se l'owner lo viene a sapere a
    rotazione già fatta**, l'annuncio non le si manda: chiede di spingere il lavoro rimasto nel clone,
@@ -487,8 +516,13 @@ L'offboarding è quindi una **sequenza**, e ogni passo protegge una cosa diversa
    vecchia decifra tutto, e senza quella domanda il controllo passerebbe. Succede, per esempio, al
    clone nuovo del remoto quando la rotazione è committata e non ancora spinta: sbloccato con GPG,
    riceve la chiave che il remoto registra, cioè la vecchia. Si lancia da un clone sbloccato con la
-   chiave nuova e alla punta del remoto, perché guarda l'`HEAD` di questo clone e non il remoto: un
-   clone nuovo, fatto dopo il push, lo è per costruzione. Prima, la variabile `VECCHIA` deve
+   chiave nuova e che contenga il `main` del remoto, perché guarda l'`HEAD` di questo clone e non il
+   remoto: un clone nuovo, fatto dopo il push, lo contiene per costruzione. Il controllo scarica il `main` del remoto e
+   pretende che `HEAD` lo contenga: un clone rimasto indietro, per esempio perché il suo `pull` si è
+   fermato su un file cifrato con la chiave vecchia, stamperebbe un conteggio pulito senza quel
+   file, e lì non controlla. Uno avanti invece lo controlla, perché il clone che ruota lo è già
+   prima del commit di `--renormalize` (ogni `add-gpg-user` fa un commit), e guarda l'albero di
+   `HEAD`, cioè quello che i suoi commit porteranno su `main` quando li spinge. Prima, la variabile `VECCHIA` deve
    contenere il path del file della chiave esportata prima di `init`, e il controllo pretende che
    quella chiave decifri almeno una versione passata di un file della chiave di default: un file
    che non è una chiave, la chiave di una named key o quella di un altro repo non decifrano niente,
@@ -504,6 +538,10 @@ L'offboarding è quindi una **sequenza**, e ogni passo protegge una cosa diversa
        { echo "NON CONTROLLATO: questo clone non ha la chiave di default"; exit; }
      [ -f "${VECCHIA-}" ] ||
        { echo "NON CONTROLLATO: VECCHIA non indica il file della chiave esportata prima di init"; exit; }
+     git fetch -q origin '+refs/heads/main:refs/remotes/origin/main' ||
+       { echo "NON CONTROLLATO: git fetch non è riuscito"; exit; }
+     git merge-base --is-ancestor origin/main HEAD ||
+       { echo "NON CONTROLLATO: questo clone non contiene il main del remoto"; exit; }
      testa() { head -c 10 | od -An -tx1 | tr -d ' \n'; }
      decifra() {
        [ "$(git cat-file blob "$1" | testa)" = 00474954435259505400 ] || return 1
@@ -534,9 +572,11 @@ L'offboarding è quindi una **sequenza**, e ogni passo protegge una cosa diversa
    A rotazione finita stampa la sola riga finale, e il numero deve essere quello dei file che la
    chiave di default cifra. Li elenca tutti sopra quella riga in due casi misurati, ed è la prova
    che sa dire di no: lanciato prima del commit di `--renormalize`, e lanciato da un clone che ha
-   ancora la chiave vecchia. Quando non può concludere, la riga finale è `NON CONTROLLATO` col
+   ancora la chiave vecchia e contiene il `main` del remoto, come un clone nuovo fatto quando la
+   rotazione è committata e non ancora spinta. Quando non può concludere, la riga finale è `NON CONTROLLATO` col
    motivo, e quello che sta sopra non vale: su un clone senza la chiave di default, con `VECCHIA`
-   vuota o che non indica un file, con una `VECCHIA` che non decifra nessuna versione passata, e se
+   vuota o che non indica un file, se il `fetch` non riesce o il clone non contiene il `main` del
+   remoto, con una `VECCHIA` che non decifra nessuna versione passata, e se
    `git ls-files` o `git check-attr` non riescono, anche dopo aver dato una parte dei file.
    **Una riga finale che manca, o che dice zero file dove ce ne sono, vuol dire che non ha guardato
    niente**: succede, per esempio, in una shell POSIX come dash, che non ha `pipefail` e si ferma
@@ -616,11 +656,14 @@ L'offboarding è quindi una **sequenza**, e ogni passo protegge una cosa diversa
 
    **La ricifratura si fa dal clone che ha ruotato**, l'unico che ha insieme la chiave nuova e i
    file in chiaro. Il controllo elenca anche un file che un clone rimasto sulla chiave vecchia ha
-   cambiato o aggiunto dopo la rotazione, e quel file il clone che ha ruotato non lo decifra:
-   `--renormalize` non lo ricifra, e il kit non ha una procedura misurata per rimediare. Per questo
-   nessuno degli altri key holder della chiave di default committa file di quella chiave, da nessuno
-   dei suoi cloni, fra la propria risposta all'annuncio e il rientro di quel clone, ed è ciò che
-   l'annuncio chiede (più sotto). Da un clone rientrato sì: un file cifrato cambiato e spinto con la
+   cambiato o aggiunto dopo la rotazione, quando è arrivato su `main`, e quel file il clone che ha
+   ruotato non lo decifra: il suo `pull` si ferma con `tampered` e il controllo, da lì, risponde
+   `NON CONTROLLATO`, quindi lo si lancia da un clone nuovo, sbloccato con la chiave nuova anche se
+   `unlock` esce con `tampered`. `--renormalize` non lo ricifra, e il kit non ha una procedura
+   misurata per rimediare. Per questo l'annuncio chiede agli altri key holder della chiave di
+   default di non committare file di quella chiave, da nessuno dei loro cloni, fra la propria
+   risposta all'annuncio e il rientro di quel clone (più sotto): è una richiesta, e chi la ignora lo
+   si vede solo quando il file arriva su `main`. Da un clone rientrato sì: un file cifrato cambiato e spinto con la
    chiave nuova non ferma né il rientro di chi viene dopo né questo controllo.
    Dopo una rotazione rimasta a metà, un clone nuovo sbloccato con la chiave nuova esce con
    `encrypted file has been tampered with!`, e la chiave gli resta installata: il controllo si
@@ -630,12 +673,14 @@ L'offboarding è quindi una **sequenza**, e ogni passo protegge una cosa diversa
    una named key non rientra, perché la rotazione non tocca la sua chiave. Quindi la rotazione va
    annunciata e coordinata: su un clone ancora sbloccato con la chiave vecchia il pull che la porta
    si ferma con `encrypted file has been tampered with!` e lascia l'albero a metà, con file che
-   risultano cancellati. Si comunica **due volte**. L'annuncio va prima dell'elenco dei branch qui
+   risultano cancellati. Si comunica **due volte**, salvo a chi l'owner viene a sapere a rotazione
+   già fatta, che riceve il solo secondo messaggio (più sopra). L'annuncio va prima dell'elenco dei branch qui
    sopra, e chiede a loro tre cose, per ognuno dei loro cloni: di spingere, o scartare, il lavoro
    sui file
    della chiave di default che sta solo nel clone (commit non spinti, su qualunque branch, compreso
    uno che concede la chiave di default, modifiche non committate e `stash`: uno stash fatto con la
-   chiave vecchia, dopo la rotazione non si riapplica), di rispondere quando l'hanno fatto, e da lì di non committare quei file né concedere la chiave di default da un
+   chiave vecchia, dopo la rotazione non si riapplica), di rispondere quando l'hanno fatto, dicendo
+   anche a chi hanno concesso la chiave di default su un branch che non è su `main`, e da lì di non committare quei file né concedere la chiave di default da un
    clone finché quel clone non è rientrato. Un
    commit spinto dopo l'elenco non ci compare, quindi l'elenco si lancia quando hanno risposto.
    Rientra con loro, e riceve i due messaggi, la persona a cui la chiave di default la concede un

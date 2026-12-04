@@ -542,8 +542,48 @@ detiene le chiavi, e finché non è fatto quel materiale non entra in quel repo.
      avevi committato una modifica al file, e quel conflitto si chiude togliendolo dall'indice,
      con `git rm --cached .claude/settings.local.json`, che lo lascia sul disco. **Non con
      `git add`**, che `git status` propone insieme a `git rm` e che concluderebbe il merge tenendo
-     il file versionato sul tuo branch. Gli altri file si sistemano come `git status` spiega. Poi
-     `git commit --no-edit` conclude il merge, e la verifica si rifà.
+     il file versionato sul tuo branch. Se c'è una `.gpg` sotto `.git-crypt/keys/default/`, di
+     solito il gesto l'hai fatto dal rientro dopo una rotazione della chiave di default (passo 7 di
+     `clone-update.md`), e il tuo branch porta la `.gpg` di una persona scritta prima della
+     rotazione: **nemmeno lei si chiude con `git add`**, che terrebbe quella del branch, cioè la
+     chiave vecchia; e `git merge --abort`, che `clone-update.md` dà per gli altri conflitti su una
+     `.gpg`, qui può rifiutare, per la copia del settings che il gesto ha appena rimesso, o riuscire e
+     sostituirla con quella versionata sul branch. Si prende quella del commit che il pull sta
+     portando, `MERGE_HEAD`, cioè del `main` del remoto, o del branch che hai scritto nel pull al
+     posto di `main`, dalla radice del clone, per le sole `.gpg` della chiave di default in conflitto,
+     e solo se quel commit contiene la rotazione. Prima, la variabile `ROTAZIONE` deve contenere lo
+     sha che l'owner ti ha comunicato col secondo messaggio, come per la verifica del passo 7 di
+     `clone-update.md`: `ROTAZIONE=<sha>`.
+
+     ```sh
+     { git merge-base --is-ancestor "${ROTAZIONE-}" MERGE_HEAD ||
+       { echo "FERMO: ROTAZIONE non è un commit che questo pull porta"; false; }; } &&
+       git diff -z --name-only --diff-filter=U -- ':(top,glob).git-crypt/keys/default/**/*.gpg' |
+       xargs -0 git restore --source=MERGE_HEAD --staged --worktree --
+     ```
+
+     Se stampa `FERMO`, e `ROTAZIONE` è lo sha del secondo messaggio, il conflitto su quella `.gpg`
+     non viene dal rientro dopo la rotazione: per esempio la rotazione sta sul tuo branch e non
+     ancora nel commit che il pull porta, e lì la `.gpg` giusta è la tua. Il comando non sceglie
+     quale tenere: esci come per un file cifrato che il tuo branch ha cambiato, qui sotto, e lo dici
+     all'owner.
+
+     Se esce con `is unmerged`, una delle `.gpg` in conflitto quel commit non l'ha più, perché il
+     branch l'ha cambiata e la rotazione l'ha tolta: la togli con `git rm <file>`, e se
+     `git diff --name-only --diff-filter=U` elenca ancora una `.gpg` rilanci il comando: senza niente
+     da prendere, a seconda della versione di `xargs`, esce con un errore o non fa niente. Su
+     un **file cifrato** che il tuo branch ha cancellato il conflitto è `CONFLICT (modify/delete)`,
+     e si chiude come nel passo 7 di `clone-update.md`, con `git rm <file>`. Su uno che il tuo branch
+     ha cambiato, invece, dopo una rotazione non si chiude: è il caso senza rimedio di quel passo.
+     Rimetti la copia del settings dov'era, con
+     `mv .claude/settings.local.json .local/settings.local.json`, esci con `git merge --abort`, che
+     in `.claude/` rimette la copia versionata sul branch, e dopo riprendi la tua con
+     `cp .local/settings.local.json .claude/settings.local.json`. Su quel branch non sblocchi, e lo
+     dici all'owner.
+
+     Gli altri file si sistemano come `git status` spiega. Poi `git commit --no-edit` conclude il
+     merge, e la verifica si rifà; dopo una rotazione si torna poi alla catena del rientro, che
+     confronta le altre `.gpg` del branch.
    - **Se risponde solo il primo**, il pull non ha portato la cancellazione, e il tuo file è ancora
      versionato. Le ragioni sono tre, e si distinguono in quest'ordine:
      - il pull ha stampato una riga che comincia con `error:` o `fatal:`: il clone è com'era prima
@@ -1056,14 +1096,15 @@ scrivendo una frase. L'unico controllo è rileggere prima di inviare.
 
 ## Se un giorno esci
 
-L'owner rimuove la tua chiave dai repo, se ne avevi una, e ruota i segreti. git-crypt non ha revoca
-retroattiva: quello che hai potuto leggere resta leggibile nelle copie che hai. Cancella i
+L'owner ti toglie dai team del remote e ruota i segreti presso i servizi, e se serve la chiave di
+default dei repo. git-crypt non sa revocare una chiave: quella che avevi legge tutto ciò che è
+cifrato con lei, nelle copie che hai e in quello che qualcuno cifrasse ancora con lei. Cancella i
 cloni.
 
 ---
 Questo documento è la copia, dentro questo repo, del template
 `org-annex/umbrella/onboarding.md` del kit di architettura dell'org, che è documentazione
-interna e non viaggia con questi repo. Versione **2026-11-30.2**: la data è quella della
+interna e non viaggia con questi repo. Versione **2026-12-04**: la data è quella della
 revisione del template, il suffisso distingue più revisioni nello stesso giorno.
 
 Serve a chi mantiene la copia per sapere da dove viene; a te che leggi non chiede niente.
