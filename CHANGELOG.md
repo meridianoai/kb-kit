@@ -14,6 +14,77 @@ come si verifica di essere arrivati.
 **Questo file parte dal primo rilascio di questo repository**, e non è una perdita: quello che è
 successo prima è già dentro i file che hai in mano. Le versioni sono quelle di `.kb-kit-source`,
 non le date di lavorazione del kit.
+## 2026-12-03 (duecentoventiquattresimo giro: tre strade per cui la chiave vecchia arrivava ancora a qualcuno dopo una rotazione)
+### Dopo una rotazione della chiave di default, il rientro si ferma se dopo il merge le `.gpg` del branch sono diverse da quelle di `main`, e l'owner controlla le `.gpg` quando la rotazione è su `main`
+
+**ISTANZE.** Cambia `clone-update.md` (passo 1, una frase sulla catena; passo 7, sezione «Dopo
+una rotazione della chiave di default»: la catena di rientro e il testo che la spiega, il blocco
+per un branch che porta una concessione, due frasi dell'annuncio e una della diagnosi delle
+fermate; footer alzato), e nella guida del kit `docs/encryption.md` («Revocare», passo 4) e
+`docs/onboarding-owner.md` (offboarding, passo 4).
+
+Che cosa poteva andare storto, sempre la stessa cosa: una persona riceveva la chiave di default di
+**prima** della rotazione, quella che ha anche chi è uscito, e quello che cifra da lì lo legge chi è
+uscito. Per tre strade:
+
+- una concessione mergiata sul remoto mentre l'owner ruotava da un clone che non l'aveva ancora
+  tirata: il push della rotazione veniva respinto, il `pull` che lo integra portava su `main` la
+  `.gpg` della persona nuova, cifrata con la chiave vecchia, senza conflitti, e il controllo della
+  ricifratura passava, perché guarda i file cifrati e non le `.gpg`;
+- chi aveva sbloccato dal branch di una concessione poi chiusa, rientrando su quel branch con la
+  catena, teneva la propria `.gpg` vecchia, e l'`unlock` installava la chiave vecchia: con un file
+  cifrato usciva `tampered`, senza nessuno usciva 0 senza segni;
+- il conflitto sulla `.gpg` di una concessione al rientro (concessione rifatta su `main`, o branch
+  mergiato prima della rotazione con uno squash o un rebase e tenuto in locale), risolto col gesto
+  abituale, `git add` e commit, teneva la `.gpg` del branch, cioè la vecchia; il branch rispinto e
+  mergiato la scriveva su `main` sopra quella buona.
+
+- **La catena di rientro** (`clone-update.md`, passo 7) dopo il merge confronta le `.gpg` della
+  chiave di default del branch con quelle del `main` del remoto, e se differiscono si ferma
+  **prima dell'`unlock`**, con `FERMO: chiavi della chiave di default diverse dal main del remoto:`
+  e l'elenco. Su `main` e su un branch che non le tocca non cambia niente. Si ferma anche su una
+  concessione buona, rifatta dopo il rientro da un altro clone e non ancora su `main`, perché una
+  `.gpg` non dice con quale chiave è stata scritta: il blocco la toglie, e la si rifà dal clone su
+  cui la catena si è fermata, dopo il suo rientro. Il conflitto su una `.gpg` non si risolve con `git add`: `git merge
+  --abort`. Dopo il gesto per il settings locale, che la catena chiede quando si ferma sul primo
+  controllo, si rifà la catena e non un `git-crypt unlock` da solo, che salterebbe il confronto.
+- **Il blocco per un branch che porta una concessione** non toglie più la sola `.gpg` con `git rm`:
+  porta tutte le `.gpg` della chiave di default del branch a come sono sul `main` del remoto, con
+  `git restore`, e il resto del branch resta. Vale per ogni clone che tiene il branch, compreso
+  quello della persona a cui concedeva, per un branch chiuso e per uno mergiato con uno squash o un
+  rebase, e anche per un branch che toglie la `.gpg` di un key holder riaggiunto. Il `git rm` di
+  prima, su un branch mergiato con un merge vero e tenuto in locale, faceva andare in conflitto
+  (modify/delete) il merge della catena; questo no. Non chiede più l'impronta della chiave.
+- **Il controllo delle `.gpg` a rotazione arrivata su `main`** (`docs/encryption.md`, «Revocare»,
+  passo 4): subito dopo il commit di `--renormalize` si annota il suo sha in `RICIFRATURA`, e quando
+  la rotazione è su `main`, col push o col merge di un branch, prima di concedere a chiunque, un
+  blocco confronta le `.gpg` della chiave di default del `main` del remoto con quelle che la
+  rotazione ha scritto. Una riga `A` o `M` è una concessione con la chiave vecchia, e si ripara come
+  una concessione mergiata dopo la rotazione, con l'elenco preso dopo il `pull` del riparo e ogni
+  `pull` nella forma `git pull --no-rebase --ff --no-edit origin main`; il secondo messaggio agli
+  altri key holder va dopo questo controllo e l'eventuale riparo.
+- **Che cosa non cambia**: il confronto lo fa la catena, quindi vede solo i branch che passano da
+  lei. Un conflitto risolto a mano e un `unlock` lanciato da solo lo saltano, e il branch spinto da
+  lì riporta la chiave vecchia su `main`. Il controllo dell'owner guarda `main` nel momento in cui
+  lo lancia: un branch con la chiave vecchia mergiato dopo non lo vede, e lì vale il riparo nel
+  dubbio, che la guida descriveva già. Per la stessa ragione la catena non si ferma su un branch la
+  cui concessione l'owner ha mergiato su `main` dopo la rotazione: il branch e `main` hanno la stessa
+  `.gpg` vecchia, e quella la ripara l'owner. Nella finestra dell'annuncio, prima che la rotazione
+  sia su `main`, la catena si ferma anche su un branch la cui concessione l'owner non ha ancora
+  mergiato o chiuso: lì il blocco non si fa, perché spinto toglierebbe la concessione dall'elenco
+  dell'owner, e il branch resta bloccato fino al secondo messaggio.
+
+**Se hai già fatto un rientro** dopo una rotazione da un branch che portava una concessione fatta
+prima, o hai risolto un conflitto su una `.gpg` con `git add`, e quel branch non è ancora su `main`:
+su quel branch, `git fetch origin '+refs/heads/main:refs/remotes/origin/main' && git diff --name-only
+origin/main HEAD -- ':/.git-crypt/keys/default/'` non deve stampare niente. Se stampa qualcosa, il
+blocco e la catena del passo 7, e una concessione buona che il blocco ha tolto si rifà da quel clone
+rientrato. **Se il branch è già stato mergiato su `main`, o non sai se lo è,
+quel confronto non vede niente**, perché `main` ha la stessa `.gpg` vecchia: lo dici all'owner, e
+per la persona di quella `.gpg` vale il riparo di una concessione mergiata dopo la rotazione. Se
+da un clone che aveva la chiave vecchia hai committato file cifrati con la chiave di default, dillo
+all'owner: quelli li legge chi è uscito, e la guida per quel caso non ha un rimedio misurato.
+
 ## 2026-12-03 (duecentoventitreesimo giro: prima di ruotare la chiave di default, anche i branch che la concedono)
 ### Prima di ruotare la chiave di default, l'elenco mostra anche i branch che la concedono, e la guida dice che cosa farne
 

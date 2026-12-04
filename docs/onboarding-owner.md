@@ -202,8 +202,9 @@ git grep -lE "^owner: *[\"']?<Nome Cognome>"
    cifrati, o che concedono o tolgono la chiave di default a qualcuno, si mergiano o si chiudono
    prima, e chi resta e riceve la chiave di default rientra con
    una sequenza precisa, perché un pull su un clone sbloccato con la chiave vecchia si ferma a metà.
-   La procedura, il controllo che prova che la chiave è cambiata e che i file sono ricifrati, e il
-   rimando alla sequenza di rientro stanno in un posto solo, `docs/encryption.md`, sezione
+   La procedura, il controllo che prova che la chiave è cambiata e che i file sono ricifrati, quello
+   che, a rotazione arrivata su `main`, prova che nessuna concessione con la chiave vecchia ci è
+   arrivata insieme a lei, e il rimando alla sequenza di rientro stanno in un posto solo, `docs/encryption.md`, sezione
    «Revocare», passo 4, e qui non si ricopiano. La history
    resta comunque leggibile con la vecchia chiave: il passo 2 non diventa opzionale.
    **Questo passo vale per la chiave di default.** Su una named key la stessa sequenza non è mai

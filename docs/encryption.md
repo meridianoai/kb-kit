@@ -345,11 +345,17 @@ L'offboarding è quindi una **sequenza**, e ogni passo protegge una cosa diversa
    non ne cifra ancora nessuno, esce 0 e installa la chiave vecchia senza nessun segno. Mergiato
    prima di ruotare, la persona è un key holder come gli altri: si riaggiunge con loro, riceve i due
    messaggi (l'annuncio, se è arrivata dopo, glielo si manda), e se ha sbloccato prima della
-   rotazione rientra come loro. Chiuso, la concessione si toglie anche dal branch nel clone di chi
-   l'ha aperto, prima che il rientro lo porti avanti (la sequenza dei membri dice come), perché
-   altrimenti il branch rispinto porta di nuovo la chiave vecchia; e si rifà dopo la rotazione da
-   un clone rientrato. Nei due casi un clone che la
-   persona fa dopo sblocca con la chiave nuova; uno su cui aveva già sbloccato ha la chiave vecchia,
+   rotazione rientra come loro. Chiuso, la concessione si rifà dopo la rotazione da un clone
+   rientrato. Chiuso, o mergiato con uno squash o un rebase, il branch resta con la `.gpg` vecchia
+   nei cloni che lo tengono, in quello di chi l'ha aperto e in quello della persona se ci ha
+   sbloccato. Portato avanti così, nel clone della persona reinstalla la chiave vecchia, e da
+   qualunque clone, rispinto, la riporta su `main`. La catena di rientro dei membri, dopo il merge,
+   confronta le `.gpg` della chiave di default del branch con quelle di `main`, si ferma prima
+   dell'`unlock` se differiscono, e la sequenza dice come toglierle; un conflitto su una `.gpg`
+   risolto a mano la salta, e la sequenza dice di non farlo. Una concessione già mergiata su `main`
+   dopo la rotazione sta da tutti e due i lati, e la catena non la vede: è il caso del riparo nel
+   dubbio, qui sotto. Mergiato prima di ruotare, o chiuso e rifatto da un clone rientrato, un clone
+   che la persona fa dopo sblocca con la chiave nuova; uno su cui aveva già sbloccato ha la chiave vecchia,
    come quello di ogni key holder che non è ancora rientrato. Rifatta da un clone non ancora
    rientrato, la concessione consegna di nuovo la chiave vecchia, ed è per questo che l'annuncio
    chiede anche di non concedere la chiave di default fino al rientro (più sotto). **Se un branch
@@ -428,7 +434,9 @@ L'offboarding è quindi una **sequenza**, e ogni passo protegge una cosa diversa
    cancella in ogni caso: finché c'è, `git-crypt init` rifiuta («already been
    initialized»). Poi si rifà `git-crypt init` con
    una chiave nuova, si riaggiungono uno per uno i key holder rimasti, e **si ricifrano i file già
-   versionati**: `git add --renormalize .` e un commit. Senza quest'ultimo passo la rotazione non
+   versionati**: `git add --renormalize .` e un commit, e subito dopo il commit, nella stessa shell,
+   `RICIFRATURA=$(git rev-parse HEAD)`, che serve al controllo delle `.gpg` (più sotto). Senza il
+   commit di `--renormalize` la rotazione non
    ha ricifrato niente: con la chiave nuova git non vede modificati i file cifrati, `git status`
    non li elenca (salvo un file vuoto, che git riguarda sempre) e un commit non li riscrive, e il
    blob resta quello cifrato con la chiave vecchia,
@@ -505,6 +513,73 @@ L'offboarding è quindi una **sequenza**, e ogni passo protegge una cosa diversa
    link simbolico sotto un pattern cifrato, che git non passa dal filtro e quindi non è mai stato
    cifrato.
 
+   **A rotazione arrivata su `main`, il controllo che le `.gpg` della chiave di default del `main`
+   del remoto siano quelle che la rotazione ha scritto.** Il controllo di sopra guarda i file
+   cifrati, non le `.gpg`, e una concessione mergiata sul remoto dopo l'ultimo `pull` del clone che
+   ruota non la vede né lui né la rotazione: se il push della rotazione viene respinto, il merge che
+   lo integra porta su `main`, senza conflitti, la `.gpg` della persona nuova cifrata con la chiave
+   vecchia; se la rotazione arriva su `main` col merge di un branch, la concessione ci sta già. Se
+   invece il clone che ruota aveva riaggiunto anche quella persona, il merge va in conflitto
+   add/add sulla sua `.gpg`, e nell'albero resta quella del branch su cui si sta. Nel `pull` che
+   integra il push respinto con un merge, e in quello che porta così `main` sul branch della
+   rotazione, è quella della rotazione: lì `git add` e il commit del merge sono giusti, e la persona riceve la chiave nuova.
+   Stando su `main` e mergiando il branch della rotazione è invece quella di `main`, cioè la vecchia:
+   `git add` la tiene, e il controllo qui sotto la stampa come riga `M`, da riparare come le altre.
+   È la stessa ragione per cui, nel rientro dei membri, lo stesso conflitto tiene la `.gpg` del
+   branch, che lì è la vecchia. Si
+   lancia dallo stesso clone quando la rotazione è su `main`, col push o col merge che ce la porta, e
+   prima di concedere la chiave di default a chiunque, in bash o in zsh. `RICIFRATURA` è lo sha
+   del commit di `--renormalize`, annotato subito dopo, o dopo un riparo dell'ultimo commit del
+   riparo. Se la shell in
+   cui l'hai annotata non c'è più, lo sha si ritrova nella storia del clone, e non è quello di
+   `git rev-parse HEAD` dopo un `pull`, che con un merge concorrente indica un commit che ha già quella
+   concessione, e il controllo non la vedrebbe:
+
+   ```sh
+   (
+     cd "$(git rev-parse --show-toplevel)" || exit
+     git rev-parse -q --verify "${RICIFRATURA-}^{commit}" >/dev/null ||
+       { echo "NON CONTROLLATO: RICIFRATURA non indica un commit che questo clone ha"; exit; }
+     git fetch -q origin '+refs/heads/main:refs/remotes/origin/main' ||
+       { echo "NON CONTROLLATO: git fetch non è riuscito"; exit; }
+     out=$(git diff --no-renames --name-status "$RICIFRATURA" origin/main -- .git-crypt/keys/default/) ||
+       { echo "NON CONTROLLATO: git diff non è riuscito"; exit; }
+     [ -z "$out" ] || printf '%s\n' "$out"
+     echo "chiavi della chiave di default del main del remoto confrontate con RICIFRATURA"
+   )
+   ```
+
+   Su una rotazione arrivata pulita stampa la sola riga finale. Ogni riga sopra è una `.gpg` del
+   `main` del remoto diversa da quella che la rotazione, o l'ultimo riparo, ha scritto: una `A` o una
+   `M` è una concessione con la chiave vecchia, e si ripara come una concessione mergiata dopo la
+   rotazione (più sopra): la `.gpg` si toglie sempre, e si concede di nuovo solo a chi la chiave la
+   deve avere, non, per esempio, a chi è uscito. Il riparo si fa dal clone che ha ruotato, sul branch
+   su cui sta, e ogni `pull` di questo riparo ha la forma `git pull --no-rebase --ff --no-edit origin
+   main`: con due storie divergenti un `git pull` nudo, in un clone che non configura `pull.rebase`
+   né `pull.ff`, esce 128 senza fare niente, e con `pull.rebase` fa un rebase, che riscrive i commit
+   del riparo, e con loro lo sha che `RICIFRATURA` deve indicare.
+
+   **L'elenco da riparare è quello che il controllo stampa dopo il `pull` del riparo**, non il primo:
+   si fa `pull`, si rilancia il controllo con la stessa `RICIFRATURA`, e si riparano tutte le righe
+   `A` e `M` che stampa questa seconda volta, perché il `pull` può aver portato anche una concessione
+   arrivata dopo il primo controllo, e il commit del riparo la conterrebbe. Se la `.gpg` di una riga
+   `A` o `M` nel clone non c'è, il remoto è andato avanti dopo il `pull`: di nuovo `pull` e
+   controllo. Una riga `D` è una `.gpg` che la rotazione aveva scritto e che un merge ha tolto da
+   `main`, e nel clone, dopo il `pull`, non c'è: non consegna la chiave vecchia a nessuno e non si
+   ripara; se quella persona deve avere la chiave, gliela si concede di nuovo, altrimenti non si fa
+   niente, e il secondo messaggio non la aspetta. Subito dopo l'ultimo commit del riparo, prima di
+   spingerlo, `RICIFRATURA=$(git rev-parse HEAD)`; quando il riparo è su `main`, col push o col
+   merge, il controllo si rilancia: una concessione arrivata dopo quel `pull` non sta nel commit di
+   riferimento, e compare. Con `RICIFRATURA` spostata dopo averne riparata una sola, o su un commit
+   che ne contiene una non riparata, il controllo non la mostrerebbe più.
+
+   Lanciato prima che la rotazione sia su `main` elenca le `.gpg` di tutti i key holder, ed è la
+   prova che sa dire di no; quelle righe non si riparano. Quando non può concludere, la riga finale è
+   `NON CONTROLLATO` col motivo. Guarda il `main` del remoto nel momento in cui lo si lancia: un
+   branch con la chiave vecchia mergiato dopo non lo vede, ed è il caso del riparo nel dubbio. Una
+   concessione rifatta dopo la rotazione compare anche lei, perché la rotazione non l'ha scritta:
+   per questo il controllo si lancia prima di rifarne una.
+
    **La ricifratura si fa dal clone che ha ruotato**, l'unico che ha insieme la chiave nuova e i
    file in chiaro. Il controllo elenca anche un file che un clone rimasto sulla chiave vecchia ha
    cambiato o aggiunto dopo la rotazione, e quel file il clone che ha ruotato non lo decifra:
@@ -531,7 +606,8 @@ L'offboarding è quindi una **sequenza**, e ogni passo protegge una cosa diversa
    commit spinto dopo l'elenco non ci compare, quindi l'elenco si lancia quando hanno risposto. Un
    job che committa da solo l'annuncio non lo legge: lo si ferma fino al suo rientro, e il suo lavoro
    non spinto su quei file lo spinge o lo scarta chi lo gestisce, prima dell'elenco. Il secondo
-   messaggio va dopo il push e il controllo, e porta lo sha del `main` del remoto da quando
+   messaggio va dopo i due controlli, a rotazione arrivata su `main`, e dopo il riparo se il secondo
+   ha elencato una concessione, e porta lo sha del `main` del remoto da quando
    contiene la rotazione, quello che
    `git fetch -q origin '+refs/heads/main:refs/remotes/origin/main' && git rev-parse origin/main`
    stampa a rotazione arrivata su `main`, col push o col merge che ce la porta. Non lo sha del commit
