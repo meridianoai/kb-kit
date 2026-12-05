@@ -184,18 +184,24 @@ causa la dice la riga di `git` che la precede.
 
 - **`git-crypt: error: encrypted file has been tampered with!`** su un clone sbloccato: un file
   che il pull porta non si decifra con la chiave di questo clone, e lo nomina la riga `fatal:
-  <file>: smudge filter git-crypt failed`. Di solito l'owner ha ruotato la chiave di default, e il
-  pull si è fermato a metà, con file cambiati e cancellati che non hai toccato: l'uscita è nel passo
-  7, «Se il pull si è già fermato a metà». Se però quel clone ha già fatto il rientro dopo l'ultima
-  rotazione, e la sua verifica era riuscita, di solito quel file è stato cifrato con la chiave
-  vecchia dopo la rotazione, da chi la ha ancora, ed è arrivato su `main` e da lì nel commit che il
-  pull porta; lo stesso errore lo dà un file danneggiato. L'uscita la fai lo stesso, e come dice lì
-  scarta le modifiche non committate: se trova la traccia del pull lascia il clone bloccato e al suo
-  upstream, e da lì i file della chiave di default non li leggi finché l'owner non rimedia (il
-  `lock` dell'uscita lascia sbloccate le named key); se si ferma con il `FERMO` della traccia non
-  ha toccato il clone. La catena no, perché si fermerebbe sull'`unlock`
-  con l'albero a metà: per questo caso questa procedura non ha un rimedio misurato, lo dici
-  all'owner nominando il file, e la catena la rifai quando l'owner ti dice di rifarla.
+  <file>: smudge filter git-crypt failed`, o `smudge filter git-crypt-<nome> failed` se è un file
+  della named key `<nome>`. Di solito l'owner ha ruotato la chiave di default, e il pull si è
+  fermato a metà, con file cambiati e cancellati che non hai toccato: l'uscita è nel passo 7, «Se il
+  pull si è già fermato a metà». Due casi in cui la causa è un'altra sono questi. Se la riga nomina una
+  named key, la rotazione della chiave di default non c'entra, perché le named key non le tocca:
+  quel file è danneggiato, o cifrato con un'altra chiave, una dello stesso nome o anche quella di
+  default. Se quel clone ha già
+  fatto il rientro dopo l'ultima rotazione, e la sua verifica era riuscita, di solito quel file è
+  stato cifrato con la chiave vecchia dopo la rotazione, da chi la ha ancora, ed è arrivato su
+  `main` e da lì nel commit che il pull porta; lo stesso errore lo dà un file danneggiato. In tutti
+  e due i casi l'uscita la fai lo stesso, e come dice lì scarta le modifiche non committate: se
+  trova la traccia del pull lascia il clone bloccato e al suo upstream, con tutte le chiavi
+  bloccate, anche quelle delle named key; se si ferma con il `FERMO` della traccia non ha toccato il
+  clone. La catena no, e nemmeno un `git-crypt unlock` che sblocchi la chiave del file che la riga
+  `fatal:` nomina, perché possono fermarsi con l'albero a metà; con GPG `git-crypt unlock` sblocca
+  tutte le chiavi che hai, quindi anche quella. Per questi casi questa procedura non ha un rimedio
+  misurato: lo dici all'owner nominando il file, e la catena la rifai quando l'owner ti dice di
+  rifarla.
 
 Una riga diversa da queste è un'altra causa, e la dice lei: quel repo va sistemato prima di
 proseguire.
@@ -660,7 +666,10 @@ opposte non è un esito.
   fermarsi così è il pull su un clone già sbloccato, di solito la causa è opposta, una rotazione
   della chiave: il rientro è nella sezione «Dopo una rotazione della chiave di default», qui sotto.
   Su un clone che quel rientro l'ha già fatto è di solito un file cifrato con la chiave vecchia
-  arrivato dopo la rotazione, o un file danneggiato, e vale la riga su `tampered` del passo 1;
+  arrivato dopo la rotazione, o un file danneggiato. Se la riga `fatal:` del pull dice `smudge
+  filter git-crypt-<nome> failed`, rientro fatto o no, il file è della named key `<nome>`, che la
+  rotazione non tocca. Su un clone già rientrato e per un file di una named key vale la riga su
+  `tampered` del passo 1;
 - **pattern `si`, chiave `no`**, e sono due stati diversi. Se quel repo **cifra già** (ha
   `.git-crypt/` versionato, oppure un file qualunque il cui blob in HEAD porta i
   dieci byte esatti dell'intestazione `\0GITCRYPT\0`: `git cat-file blob HEAD:<file> | head -c
@@ -731,8 +740,15 @@ si legge da `ls .git/git-crypt/keys` a metà strada: dopo il `lock` del passo 1 
 non c'è più neanche nel clone di chi il rientro lo deve fare. Se il tuo ruolo la chiave di default
 non la riceve e l'avevi da una concessione su un branch, il rientro non lo fai, ma il pull che porta
 la rotazione si ferma lo stesso sul clone in cui hai sbloccato, se non l'hai pulito e bloccato
-prima, come l'owner ti chiede: ne esci come dice «Se il pull si è già fermato a metà», più sotto,
-senza la catena, e il clone resta aggiornato e senza la chiave di default. La chiave vecchia la puoi
+prima, come l'owner ti chiede: ne esci come dice «Se il pull si è già fermato a metà», più sotto, e
+il clone resta aggiornato e senza la chiave di default. L'uscita blocca anche le named key: se il
+tuo ruolo ne ha, le sblocchi di nuovo con la catena, salvo che il pull si sia fermato con `tampered`
+su un file di una named key, dove vale la riga su `tampered` del passo 1; se non ne ha, la catena
+non la fai. Se la catena si ferma con il secondo `FERMO`, per esempio perché il branch porta
+ancora la concessione, vale «Un branch che porta una concessione», più sotto. Se si ferma sull'`unlock` con
+l'albero a metà, per esempio perché su `main` c'è
+ancora una concessione per te fatta prima della rotazione, il clone torna pulito e bloccato con
+`git-crypt lock -a --force` e poi `git reset --hard`, e lo dici all'owner. La chiave vecchia la puoi
 ancora ricavare dalla storia, e quello che cifri con lei lo legge chi è uscito: file della chiave di
 default non ne committi più, da nessun clone. Il rientro lo fa anche chi la chiave
 di default l'ha avuta da una concessione su un branch che non è su `main`, se la chiave la deve
@@ -813,7 +829,9 @@ riuscito, che può lasciare l'albero pulito, installerebbe in silenzio la chiave
 decifrarli; il merge porta i file ricifrati; `unlock` installa la chiave nuova. Blocca la sola
 chiave di default: una named key resta sbloccata, e la rotazione non la tocca. Il clone di un job
 chiude la catena con `git-crypt unlock <file>`, il file della chiave esportata nuova che l'owner
-gli consegna.
+gli consegna. Dopo l'uscita da un pull fermato a metà, che blocca anche le named key, a
+quell'`unlock` passa i file di tutte le sue chiavi, quello della chiave di default nuova se la
+riceve e quelli delle sue named key, o le named key restano bloccate.
 
 **Su un branch diverso da `main`** — il tuo `u/<utente>`, l'`agent/<nome>` di un job — il pull del
 branch non porta la rotazione, e i suoi file cifrati restano quelli della chiave vecchia. Lì
@@ -935,7 +953,7 @@ sua sottocartella:
     fi && printf x; done; true) &&
   { [ -n "$t" ] ||
     { echo "FERMO: in questo repo non c'è la traccia di un pull fermato a metà"; false; }; } &&
-  { [ ! -f "$(git rev-parse --git-dir)/git-crypt/keys/default" ] || git-crypt lock --force; } &&
+  { [ ! -d "$(git rev-parse --git-dir)/git-crypt/keys" ] || git-crypt lock -a --force; } &&
   git reset --hard "$u" &&
   if git cat-file -e "$h:.claude/settings.local.json" 2>/dev/null &&
     ! git cat-file -e "$u:.claude/settings.local.json" 2>/dev/null; then
@@ -957,9 +975,10 @@ cancellati, se il pull non aveva scritto file nuovi che il remoto ha ancora tali
 sul disco il blocco va avanti. Se `git status` mostra ancora file non tracciati che non hai creato
 tu, li aveva scritti il pull, e il remoto nel frattempo li ha tolti o cambiati: li sposti fuori dal
 repo. Da lì si fa la catena, che lo blocca da sé, o, se il rientro non ti riguarda, `git-crypt lock`
-e di nuovo il passo 1; salvo che il clone avesse già finito il rientro dopo l'ultima rotazione, con la
-verifica riuscita, e il pull si sia fermato poi con `tampered`, qualunque file nomini la riga
-`fatal:`: lì vale la riga su `tampered` del passo 1, e la catena no. La stessa traccia la lascia un
+e di nuovo il passo 1; salvo che il pull si sia fermato con `tampered` su un clone che aveva già
+finito il rientro dopo l'ultima rotazione, con la verifica riuscita, qualunque file nomini la riga
+`fatal:`, o su un file di una named key: lì vale la riga su `tampered` del passo 1, e la catena
+no. La stessa traccia la lascia un
 file che hai cancellato tu fra quelli che il
 remoto cambia, o uno che la sparse checkout tiene fuori dal disco, o uno che hai cambiato o creato
 tu proprio com'è nel remoto, e lì il blocco va avanti anche in un repo il cui pull non è partito, e
@@ -975,8 +994,9 @@ pull fermato l'hai lanciato tu nominando un branch, per esempio `git pull origin
 `--verify '@{upstream}'`; per un altro branch, il suo nome al posto di `main` in tutti e tre i
 punti. Il `fetch` porta il commit che il remoto ha adesso: se dopo il pull fermato è avanzato, il
 blocco arriva lì, più avanti di dove il pull voleva arrivare. Senza la sostituzione il blocco guarda
-l'upstream, e senza il `fetch`, in un clone fatto con `--single-branch`, dove quel pull non aggiorna
-ciò che `git rev-parse origin/main` legge, guarda il `main` di prima: in tutti e due i casi non
+l'upstream, e senza il `fetch`, in un clone fatto con `--single-branch` su un altro branch, dove
+quel pull non aggiorna ciò che `git rev-parse origin/main` legge, guarda il `main` di prima, o non lo
+trova: in tutti e due i casi non
 arriva dove il pull voleva arrivare, e o si ferma senza toccare il clone, o torna a un commit
 vecchio e lascia i file nuovi che quel pull aveva scritto, e la catena si ferma di nuovo su di loro.
 Gli sha si fissano una volta, in `h` e `u`, e i controlli e il reset guardano quelli: un `fetch`
@@ -991,14 +1011,23 @@ che un `fetch` ha portato avanti dopo il passo 1.
 **Scarta anche le modifiche non committate, comprese le tue**, anche al settings locale se il tuo
 branch lo versiona; uno ignorato e non versionato resta. Per questo il clone si pulisce prima di
 tirare la rotazione, non dopo. Va bene anche su un clone già bloccato, per esempio dopo un `git
-reset --hard` e una catena fermata sui file nuovi: lì il `lock` si salta, come nella catena. Se il
+reset --hard` e una catena fermata sui file nuovi: lì `git-crypt lock -a --force` toglie le sole
+named key che la catena, che blocca la sola chiave di default, ha lasciato, o nessuna, ed esce 0, e
+su un clone mai sbloccato, dove uscirebbe 1 perché la cartella delle chiavi
+non c'è, si salta. Blocca tutte le chiavi, e non la sola di default come la catena, perché il `git
+reset --hard` non passi dal filtro di una named key: su un file di una named key che non si decifra
+uscirebbe 128 senza toccare `HEAD`. Se il
 blocco stampa `FERMO: questo branch ha commit suoi rispetto al remoto`, a fermarsi a metà non è
 stato il passo 1 ma un `git pull`: il blocco non ha toccato il clone, per quel caso questa procedura
 non ha un'uscita misurata, e lo dici all'owner, senza lanciare la catena. Se esce 0 e `git status`
 mostra file non tracciati che non hai creato tu, li aveva scritti il pull, e il remoto, avanzato nel
-frattempo, li ha tolti: li sposti fuori dal repo. Poi la catena, salvo che il clone avesse già finito
-il rientro dopo l'ultima rotazione, con la verifica riuscita, e il pull si sia fermato poi con
-`tampered`, qualunque file nomini la riga `fatal:`: lì vale la riga su `tampered` del passo 1, e la
+frattempo, li ha tolti: li sposti fuori dal repo. Poi la catena, che, quando arriva all'`unlock`,
+sblocca di nuovo anche le named key che l'uscita ha bloccato, con GPG da sé e nel clone di un job se all'`unlock` passi i file di
+tutte le sue chiavi, come dice la catena; se il rientro non ti riguarda la fai solo se il tuo ruolo ha
+named key, e se si ferma sull'`unlock` con l'albero a metà il clone torna pulito e bloccato con
+`git-crypt lock -a --force` e poi `git reset --hard`, e lo dici all'owner. Salvo che il pull si sia fermato con `tampered` su un clone che
+aveva già finito il rientro dopo l'ultima rotazione, con la verifica riuscita, qualunque file nomini
+la riga `fatal:`, o su un file di una named key: lì vale la riga su `tampered` del passo 1, e la
 catena no.
 
 **Verifica**: dopo l'`unlock`, `git status --porcelain` non stampa niente, e la chiave del clone
@@ -1051,14 +1080,13 @@ riga è `NON CONCLUSIVA`, ed è il caso in cui il rientro è stato fatto prima c
 sul remoto, o in cui si è tirato il branch invece di fare il merge del `main` del remoto. Da lì si
 rifà la catena. Pretende anche il `main` del remoto, che scarica prima di guardare: se non ci
 riesce, o se nel frattempo qualcuno ha spinto su `main`, l'ultima riga è `NON CONCLUSIVA` anche dopo
-un rientro riuscito, e anche lì si rifà la catena. Ma su un clone che aveva già finito il rientro
-dopo l'ultima rotazione, con la verifica riuscita, e il cui pull si è fermato poi con `tampered`,
-qualunque file nomini la riga `fatal:`, la catena non la decide questa verifica, qualunque riga
-stampi: vale la riga su `tampered` del passo 1, e la catena no. Con la chiave vecchia su un branch
-che contiene
-il commit della rotazione e il `main` del remoto li elenca tutti sopra l'ultima riga, e anche quello
-è un no; non elenca un file cifrato anche lui con la chiave vecchia. **Se ne elenca solo una
-parte**, quelli elencati questo clone non li decifra: sono in chiaro, cifrati con un'altra chiave o
+un rientro riuscito, e anche lì si rifà la catena. Ma se il pull si è fermato con `tampered` su un
+clone che aveva già finito il rientro dopo l'ultima rotazione, con la verifica riuscita, qualunque
+file nomini la riga `fatal:`, o su un file di una named key, la catena non la decide questa
+verifica, qualunque riga stampi: vale la riga su `tampered` del passo 1, e la catena no. Con la
+chiave vecchia su un branch che contiene il commit della rotazione e il `main` del remoto, la
+verifica elenca tutti i file della chiave di default sopra l'ultima riga, e anche quello è un no;
+non elenca un file cifrato anche lui con la chiave vecchia. **Se ne elenca solo una parte**, quelli elencati questo clone non li decifra: sono in chiaro, cifrati con un'altra chiave o
 danneggiati. Le cause misurate sono quattro, e il conteggio non le distingue: un file che il branch
 ha aggiunto prima della rotazione, uno dei due casi senza rimedio qui sopra; un file cifrato con la
 chiave vecchia dopo la rotazione, da chi la ha ancora, e arrivato su `main`, che ferma il pull anche
@@ -1066,16 +1094,16 @@ di un clone già rientrato (passo 1); un file che un pattern prende, committato 
 mai sbloccato; e, con la chiave vecchia in questo clone, i file ricifrati con la nuova, quando il
 branch porta anche un file cifrato con la vecchia. Rifare l'uscita e la catena non cambia niente: lo
 dici all'owner nominando i file elencati, e da lì quei file non li committi. Se la catena si è
-fermata sull'`unlock` con l'albero a metà, il clone torna pulito e bloccato con `git-crypt lock
---force` e poi `git reset --hard`, e su quel branch non sblocchi. Per questi casi questa procedura
-non ha un rimedio misurato, e la catena la rifai quando l'owner ti dice di rifarla. Su un clone
+fermata sull'`unlock` con l'albero a metà, il clone torna pulito e bloccato con `git-crypt lock -a
+--force`, che blocca anche le named key, e poi `git reset --hard`, e su quel branch non sblocchi.
+Per questi casi questa procedura non ha un rimedio misurato, e la catena la rifai quando l'owner ti dice di rifarla. Su un clone
 senza la chiave di default l'ultima riga è `NON CONCLUSIVA`: se il tuo ruolo la riceve, vuol dire
 che il rientro non è finito, perché il clone è stato bloccato, dal `lock` del passo 1, dall'uscita
 o dalla catena, e non ancora sbloccato, e si fa la catena, salvo su un branch in uno dei due casi senza
-rimedio qui sopra, dove non si sblocca e lo dici all'owner, e salvo che questo clone avesse già
-finito il rientro dopo quella rotazione, con la verifica riuscita, e che il suo pull si sia fermato
-poi con `tampered`, qualunque file nomini la riga `fatal:`, dove vale la riga su `tampered` del passo
-1. Se il tuo ruolo la riceve e il clone
+rimedio qui sopra, dove non si sblocca e lo dici all'owner, e salvo che il pull si sia fermato con
+`tampered` su un clone che aveva già finito il rientro dopo quella rotazione, con la verifica
+riuscita, qualunque file nomini la riga `fatal:`, o su un file di una named key, dove vale la riga
+su `tampered` del passo 1. Se il tuo ruolo la riceve e il clone
 sblocca con GPG, non con il file di un job: se la catena, rifatta dopo il secondo messaggio, è
 uscita 0 e la chiave di default ancora non c'è, che succede a chi ha anche una named key, o si è
 fermata sull'`unlock` con `Error: no GPG secret key available to unlock this repository.`, nessuna
@@ -1302,7 +1330,7 @@ niente, sopra l'umbrella non c'è niente da escludere.
 ---
 Questo documento è la copia, dentro questo repo, del template
 `org-annex/umbrella/clone-update.md` del kit di architettura dell'org, che è documentazione
-interna e non viaggia con questi repo. Versione **2026-12-05**: la data è quella della revisione
+interna e non viaggia con questi repo. Versione **2026-12-05.1**: la data è quella della revisione
 del template, il suffisso distingue più revisioni nello stesso giorno.
 
 Serve a chi mantiene la copia per sapere da dove viene; a te che leggi non chiede niente.

@@ -14,6 +14,77 @@ come si verifica di essere arrivati.
 **Questo file parte dal primo rilascio di questo repository**, e non è una perdita: quello che è
 successo prima è già dentro i file che hai in mano. Le versioni sono quelle di `.kb-kit-source`,
 non le date di lavorazione del kit.
+## 2026-12-05 (duecentoventottesimo giro: l'uscita da un pull fermato a metà blocca tutte le chiavi, e chi il rientro non lo fa sa quando la catena gli serve)
+### Rientro dopo una rotazione: l'uscita da un pull fermato a metà non si ferma più su un file di una named key, e la catena dopo l'uscita la lancia chi ne ha bisogno
+
+**ISTANZE.** Cambia `clone-update.md` (passo 1, la riga su `tampered`; passo 7, la combinazione
+«pattern si, chiave si» e la sezione «Dopo una rotazione della chiave di default»: chi aveva la
+chiave da una concessione, come il clone di un job chiude la catena, l'uscita da un pull fermato a
+metà con il suo blocco, e la verifica; footer alzato) e `onboarding.md` (passo 7, un pull fermato su un clone già sbloccato; footer
+alzato).
+
+Che cosa poteva andare storto:
+
+- **l'uscita da un pull fermato a metà su un file di una named key usciva 128**: bloccava la sola
+  chiave di default, e il suo `git reset --hard` passava dal filtro della named key, che quel file
+  non lo decifra. `HEAD` restava dov'era, il file nuovo che il pull aveva scritto restava sul disco,
+  e il clone aveva perso la chiave di default; a chi ha solo named key il blocco non bloccava
+  niente. Il testo prometteva un clone «bloccato e al suo upstream». Adesso il blocco fa
+  `git-crypt lock -a --force`, che blocca tutte le chiavi, e lo salta solo su un clone mai
+  sbloccato: dopo l'uscita non si leggono neanche i file delle named key, e la catena, dove va fatta e
+  quando arriva all'`unlock`, li sblocca di nuovo; il clone di un job, che la chiude con `git-crypt unlock <file>`, passa a quell'`unlock` i
+  file di tutte le sue chiavi, anche quelli delle sue named key, o queste restano bloccate. La riga su `tampered` del passo 1 dice anche la forma della riga `fatal:` per una named
+  key, `smudge filter git-crypt-<nome> failed`, e che lì la rotazione della chiave di default non
+  c'entra: il file è danneggiato, o cifrato con un'altra chiave, una dello stesso nome o anche
+  quella di default. Si fa l'uscita,
+  non la catena né un `git-crypt unlock` che sblocchi la chiave di quel file (con GPG le sblocca
+  tutte), che possono fermarsi con l'albero a metà, e lo si dice
+  all'owner nominando il file. Lo stesso caso entra nell'eccezione di ogni punto del passo 7 che
+  manda alla catena, nella combinazione «pattern si, chiave si» e nel passo 7 di `onboarding.md`. Il
+  rimedio della verifica per un clone fermo con l'albero a metà diventa `git-crypt lock -a --force` e
+  poi `git reset --hard`: con `git-crypt lock --force` la named key resta sbloccata, e il `git reset
+  --hard` esce 128 su un suo file che non si decifra;
+- **dopo un'uscita riuscita il testo mandava alla catena anche chi il rientro non lo fa**, mentre a
+  chi aveva la chiave di default da una concessione diceva di uscire senza la catena. Adesso la
+  catena, dopo l'uscita, quando arriva all'`unlock` sblocca di nuovo anche le named key, con GPG da sé e nel clone di un job se
+  all'`unlock` passa i file di tutte le sue chiavi; chi il rientro non lo fa la lancia
+  solo se il suo ruolo ha named key, e se la catena si ferma sull'`unlock` con l'albero a metà riporta
+  il clone pulito e bloccato con `git-crypt lock -a --force` e poi `git reset --hard`, e lo dice
+  all'owner; se non ne ha, non la lancia;
+- **la ragione del `fetch` prima della sostituzione `--verify origin/main`** diceva che in un clone
+  fatto con `--single-branch` quel `git pull origin main` non aggiorna `origin/main`: vale per un
+  clone `--single-branch` su un altro branch, non su `main`, dove il pull lo aggiorna anche quando
+  si ferma. Il `fetch` resta giusto in tutti e due i casi. La voce di prima, qui sotto, lo dice
+  della sostituzione senza `fetch`, che «tornava a un `main` vecchio» in un clone `--single-branch`:
+  vale anche lì solo su un altro branch;
+- nella verifica del passo 7, «li elenca tutti», dopo la frase su chi è già rientrato, si leggeva
+  come rinvio ai file della riga `fatal:`: adesso dice «tutti i file della chiave di default».
+
+**Se sei un membro**, due cose da fare adesso, non al prossimo rientro.
+
+- Se un'uscita da un pull fermato a metà ti è uscita 128 con `smudge filter git-crypt-<nome>
+  failed`, rilancia quella nuova dalla cartella di quel repo: se esce 0, il clone è bloccato e al
+  suo upstream; se si ferma con il `FERMO` della traccia, non ha toccato il clone. Poi lo dici
+  all'owner nominando il file, e la catena no.
+- La voce di prima, «Se sei un membro», va corretta in due frasi. **«il testo nuovo vale dal
+  prossimo rientro»** non vale per chi è già fermo: se eri già rientrato, il pull si è fermato con
+  `tampered`, e dopo l'uscita hai lanciato la catena, come diceva il testo di prima di quella
+  voce, e la catena si è fermata sull'`unlock` con l'albero a
+  metà (` M` e ` D` su file cifrati che non hai toccato), il clone torna pulito e bloccato adesso,
+  con `git-crypt lock -a --force` e poi `git reset --hard`, e lo dici all'owner nominando il file;
+  la riga su `tampered` del passo 1 vale dal prossimo pull. E l'umbrella **«si sblocca di nuovo col
+  suo `git-crypt unlock`»** solo se non è fra i repo ruotati: se lo è, quello è un `unlock` da solo
+  su un repo in rotazione, che su un branch che segue un proprio upstream senza la rotazione
+  installa in silenzio la chiave vecchia, e la si sblocca con la catena del passo 7. Se l'hai già
+  sbloccata così, il rientro di quel clone si fa lo stesso con la catena, a clone pulito, e lo
+  chiude la verifica del passo 7, non l'`unlock`. Se l'hai sbloccata così su un branch che segue
+  un proprio upstream senza la rotazione, i file della chiave di default che da lì hai committato
+  sono cifrati con la chiave vecchia: non li spingi, e su quel branch la catena si ferma come su un
+  branch che ha cambiato o aggiunto un file cifrato prima della rotazione, in conflitto su un file
+  cambiato e con `tampered` sull'`unlock` su uno aggiunto; da lì vale quello che il passo 7 dice per
+  quel caso, e lo dici all'owner. Su un branch che contiene il commit della rotazione, quei file li
+  spingi solo dopo che la verifica del passo 7 è riuscita.
+
 ## 2026-12-05 (duecentoventisettesimo giro: l'uscita da un pull fermato a metà si ferma dove non trova la traccia di un pull fermato, e chi è già rientrato sa che cosa fare di un file cifrato con la chiave vecchia)
 ### Rientro dopo una rotazione: l'uscita da un pull fermato a metà guarda prima di toccare, e tre rinvii tornano a puntare alla cosa giusta
 

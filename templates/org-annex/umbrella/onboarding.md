@@ -279,7 +279,10 @@ detiene le chiavi, e finché non è fatto quel materiale non entra in quel repo.
    sequenza per rientrare, la stessa su `main` e su un altro branch, è in `clone-update.md`, passo
    7, sezione «Dopo una rotazione della chiave di default». Su un clone che quel rientro l'ha già
    fatto, la causa è di solito un file cifrato con la chiave vecchia dopo la rotazione, o un file
-   danneggiato, e che cosa fare lo dice la riga su `tampered` del passo 1 di `clone-update.md`.
+   danneggiato. Se la riga `fatal:` del pull dice `smudge filter git-crypt-<nome> failed`, rientro
+   fatto o no, il file è della named key `<nome>`, che la rotazione non tocca. Su un clone già
+   rientrato e per un file di una named key, che cosa fare lo dice la riga su `tampered` del passo 1
+   di `clone-update.md`.
 8. **Attiva i controlli sul tuo clone.** I repo dell'org portano una cartella `hooks/`
    committata: quei file arrivano con il clone, ma **committati non vuol dire attivi**. Git
    esegue gli hook di una directory sola, e finché nessuno gliela indica su quel clone non
@@ -1109,7 +1112,7 @@ cloni.
 ---
 Questo documento è la copia, dentro questo repo, del template
 `org-annex/umbrella/onboarding.md` del kit di architettura dell'org, che è documentazione
-interna e non viaggia con questi repo. Versione **2026-12-04.1**: la data è quella della
+interna e non viaggia con questi repo. Versione **2026-12-05**: la data è quella della
 revisione del template, il suffisso distingue più revisioni nello stesso giorno.
 
 Serve a chi mantiene la copia per sapere da dove viene; a te che leggi non chiede niente.
