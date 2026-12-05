@@ -273,11 +273,13 @@ detiene le chiavi, e finché non è fatto quel materiale non entra in quel repo.
    been tampered with!` e `git status` mostra un file come cancellato (` D`), il blob di quel file
    non si decifra con la chiave che il `.gitattributes` gli assegna, di solito perché è ancora
    cifrato con quella di prima: non committare niente in quel clone, perché la cancellazione
-   entrerebbe nel commit, e dillo a chi ti ha onboardato. Se a fermarsi così, più avanti, è un
-   `git pull` su un clone che avevi già sbloccato, la causa è opposta: l'owner ha ruotato la
+   entrerebbe nel commit, e dillo a chi ti ha onboardato. Se a fermarsi così, più avanti, è un `git
+   pull` su un clone che avevi già sbloccato, di solito la causa è opposta: l'owner ha ruotato la
    chiave, e il clone ha ancora quella di prima. Neanche lì si committa la cancellazione, e la
    sequenza per rientrare, la stessa su `main` e su un altro branch, è in `clone-update.md`, passo
-   7, sezione «Dopo una rotazione della chiave di default».
+   7, sezione «Dopo una rotazione della chiave di default». Su un clone che quel rientro l'ha già
+   fatto, la causa è di solito un file cifrato con la chiave vecchia dopo la rotazione, o un file
+   danneggiato, e che cosa fare lo dice la riga su `tampered` del passo 1 di `clone-update.md`.
 8. **Attiva i controlli sul tuo clone.** I repo dell'org portano una cartella `hooks/`
    committata: quei file arrivano con il clone, ma **committati non vuol dire attivi**. Git
    esegue gli hook di una directory sola, e finché nessuno gliela indica su quel clone non
@@ -568,9 +570,12 @@ detiene le chiavi, e finché non è fatto quel materiale non entra in quel repo.
      quale tenere: esci come per un file cifrato che il tuo branch ha cambiato, qui sotto, e lo dici
      all'owner.
 
-     Se esce con `is unmerged`, una delle `.gpg` in conflitto quel commit non l'ha più, perché il
+     Lanciato da una sottocartella esce con `did not match any file(s) known to git` e non tocca
+     niente: lo rilanci dalla radice del clone. Se esce con `is unmerged`, una delle `.gpg` in
+     conflitto quel commit non l'ha più, perché il
      branch l'ha cambiata e la rotazione l'ha tolta: la togli con `git rm <file>`, e se
-     `git diff --name-only --diff-filter=U` elenca ancora una `.gpg` rilanci il comando: senza niente
+     `git diff --name-only --diff-filter=U` elenca ancora una `.gpg` sotto `.git-crypt/keys/default/`
+     rilanci il comando: senza niente
      da prendere, a seconda della versione di `xargs`, esce con un errore o non fa niente. Su
      un **file cifrato** che il tuo branch ha cancellato il conflitto è `CONFLICT (modify/delete)`,
      e si chiude come nel passo 7 di `clone-update.md`, con `git rm <file>`. Su uno che il tuo branch
@@ -1104,7 +1109,7 @@ cloni.
 ---
 Questo documento è la copia, dentro questo repo, del template
 `org-annex/umbrella/onboarding.md` del kit di architettura dell'org, che è documentazione
-interna e non viaggia con questi repo. Versione **2026-12-04**: la data è quella della
+interna e non viaggia con questi repo. Versione **2026-12-04.1**: la data è quella della
 revisione del template, il suffisso distingue più revisioni nello stesso giorno.
 
 Serve a chi mantiene la copia per sapere da dove viene; a te che leggi non chiede niente.

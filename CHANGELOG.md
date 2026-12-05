@@ -14,6 +14,72 @@ come si verifica di essere arrivati.
 **Questo file parte dal primo rilascio di questo repository**, e non è una perdita: quello che è
 successo prima è già dentro i file che hai in mano. Le versioni sono quelle di `.kb-kit-source`,
 non le date di lavorazione del kit.
+## 2026-12-05 (duecentoventisettesimo giro: l'uscita da un pull fermato a metà si ferma dove non trova la traccia di un pull fermato, e chi è già rientrato sa che cosa fare di un file cifrato con la chiave vecchia)
+### Rientro dopo una rotazione: l'uscita da un pull fermato a metà guarda prima di toccare, e tre rinvii tornano a puntare alla cosa giusta
+
+**ISTANZE.** Cambia `clone-update.md` (passo 1, la riga su `tampered`; passo 7, la combinazione
+«pattern si, chiave si» e la sezione «Dopo una rotazione della chiave di default»: l'annuncio, chi
+riceve il solo secondo messaggio, l'uscita da un pull fermato a metà e la verifica; footer alzato) e
+`onboarding.md` (passo 7, un pull fermato su un clone già sbloccato; passo 8, il comando che prende
+le `.gpg` nel gesto per il settings locale; footer alzato).
+
+Che cosa poteva andare storto:
+
+- **l'uscita da un pull fermato a metà, lanciata dalla cartella dell'umbrella per un function
+  repo, scartava le modifiche non committate dell'umbrella**: entrava nella sua radice, la bloccava,
+  la riportava al suo upstream con `git reset --hard` e usciva 0, e il function repo restava a metà.
+  Il testo diceva solo che «guarderebbe l'umbrella». Adesso, prima di toccare il clone, l'uscita
+  cerca la traccia che un pull fermato lascia: un file che il commit a cui arriva cambia, e che sul
+  disco manca rispetto a `HEAD`, o è già com'è in quel commit, symlink compresi. Senza, stampa
+  `FERMO` e non tocca niente, e il testo dice che cosa fare quando lo stampa nel repo giusto dopo un
+  `git reset --hard`. Il testo dice anche quando la stessa traccia la lascia un file tuo o la sparse
+  checkout, e lì il blocco va avanti: un file che hai cancellato fra quelli che il remoto cambia,
+  uno che la sparse checkout tiene fuori dal disco, o uno che hai cambiato o creato proprio com'è
+  nel remoto, in un repo rimasto indietro rispetto al suo upstream; per questo si lancia solo dalla
+  cartella del repo che si è fermato. Il blocco va lanciato in bash o in zsh: in dash si ferma senza
+  toccare il clone;
+- **dopo un `git pull origin main` fermato in un clone fatto con `--single-branch`**, la sostituzione
+  che il testo dava, `--verify origin/main` nel blocco, tornava a un `main` vecchio, perché quel
+  pull non aggiorna `origin/main`, e la catena si fermava di nuovo sui file nuovi. Adesso il testo
+  fa precedere il blocco da `git fetch origin '+refs/heads/main:refs/remotes/origin/main'`, la
+  stessa forma della catena;
+- **un membro che ha già fatto il rientro, e il cui pull si ferma su un file cifrato con la chiave
+  vecchia dopo la rotazione e arrivato su `main`**, o su un file danneggiato, che dà lo stesso
+  errore, veniva mandato all'uscita e alla catena, che lì non chiudono, e nessuna riga gli diceva di
+  avvisare l'owner. Adesso la riga del passo 1 nomina queste due cause, e le nominano anche la
+  combinazione «pattern si, chiave si» del passo 7 e il passo 7 di `onboarding.md`, che davano la
+  rotazione come causa sola; i punti del passo 7 che mandavano alla catena (la chiusura
+  dell'uscita, il `FERMO` della traccia dopo un `git reset --hard`, la verifica con il `main` del
+  remoto avanzato e quella su un clone senza la chiave di default) ne fanno un'eccezione per
+  l'evento e non per la causa, con la stessa condizione della riga del passo 1: un clone che aveva
+  già finito il rientro dopo l'ultima rotazione, con la verifica riuscita, e il cui pull si è
+  fermato poi con `tampered`, qualunque file nomini. Il paragrafo sul `FERMO` della traccia dice
+  che lo si vede anche nel repo giusto, quando il pull si è fermato prima di toccare qualunque
+  file, come su un commit che porta solo un file nuovo che non si decifra. La riga del passo 1 dice di fare l'uscita e non la
+  catena e di dirlo all'owner nominando il file
+  che la riga `fatal:` del pull nomina, e che da lì, se l'uscita ha bloccato il clone, i file della
+  chiave di default non si leggono finché l'owner non rimedia. La verifica del passo 7 dice che cosa vuol dire un
+  elenco che conta solo una parte dei file, con le quattro cause misurate (anche un file
+  committato in chiaro, e la chiave vecchia in un clone il cui branch porta un file cifrato con lei),
+  e come si riporta il clone pulito e bloccato. Il rimedio lato owner resta aperto: per questo caso
+  la procedura non ne ha uno misurato;
+- tre rinvii del passo 7 puntavano alla cosa sbagliata: il divieto di committare file della chiave
+  di default si leggeva come se partisse da quando l'owner sa di una concessione, invece che dalla
+  tua risposta all'annuncio; «quei file», per chi riceve il solo secondo messaggio, si leggeva come
+  le modifiche non committate; e il `FERMO` del blocco dell'uscita era agganciato alla catena, che
+  si lanciava anche dopo. Adesso i rinvii nominano la cosa, e il `FERMO` viene prima della catena;
+- nel gesto del passo 8 di `onboarding.md`, il criterio per rilanciare il comando delle `.gpg`
+  contava anche una `.gpg` di una named key, che il comando non prende, e il rilancio usciva con un
+  errore. Adesso conta le sole `.gpg` sotto `.git-crypt/keys/default/`; e il testo dice che, lanciato
+  da una sottocartella, il comando esce con `did not match any file(s) known to git` senza toccare
+  niente.
+
+**Se sei un membro**, il testo nuovo vale dal prossimo rientro. Se hai già lanciato l'uscita dalla
+cartella dell'umbrella per un function repo, tre cose: le modifiche non committate dell'umbrella il
+blocco le ha scartate, e questa procedura non le recupera; l'umbrella, se era sbloccata, adesso è
+bloccata, e si sblocca di nuovo col suo `git-crypt unlock`; il function repo è ancora a metà, e
+l'uscita, quella nuova, si fa dalla sua cartella.
+
 ## 2026-12-04 (duecentoventiseiesimo giro: la rotazione della chiave di default dice contro chi vale, e il rientro dopo una rotazione non si ferma più a metà né manda a fare la cosa sbagliata nei punti trovati)
 ### Rotazione della chiave di default: la garanzia per gradi, il controllo di ricifratura che sa dire di no da un clone rimasto indietro, e il rientro di chi è avvisato tardi o ha avuto la chiave da una concessione
 
