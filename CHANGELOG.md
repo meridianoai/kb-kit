@@ -14,6 +14,49 @@ come si verifica di essere arrivati.
 **Questo file parte dal primo rilascio di questo repository**, e non è una perdita: quello che è
 successo prima è già dentro i file che hai in mano. Le versioni sono quelle di `.kb-kit-source`,
 non le date di lavorazione del kit.
+## 2026-12-05 (duecentoventinovesimo giro: dopo una rotazione, il clone fermo su un file aggiunto prima si blocca tutto, e chi il rientro non lo fa non è mandato a un blocco che non lo riguarda)
+### Rientro dopo una rotazione: i punti del passo 7 che dicevano più di quanto succede
+
+**ISTANZE.** Cambia `clone-update.md` (passo 7: la combinazione «pattern si, chiave si», il
+paragrafo su chi la chiave di default l'aveva da una concessione e non la riceve, quello su come il
+clone di un job chiude la catena, la sezione su un
+branch che porta una concessione, e quella su un branch che ha cambiato o aggiunto un file cifrato
+prima della rotazione; footer alzato) e `onboarding.md` (passo 7, la stessa frase della
+combinazione; footer alzato).
+
+Che cosa poteva andare storto:
+
+- **un branch che ha aggiunto un file cifrato prima della rotazione**: il rientro si ferma
+  sull'`unlock` con `tampered`, e il testo diceva che il clone torna «pulito e bloccato» con
+  `git-crypt lock --force` e `git reset --hard`. Su un clone che ha anche una named key,
+  `git-crypt lock --force` blocca la sola chiave di default: il clone tornava pulito, ma la named
+  key restava sbloccata, con i suoi file in chiaro sul disco, mentre la verifica del passo 7, per
+  la stessa fermata, dava già `git-crypt lock -a --force`. Adesso anche lì è `git-crypt lock -a
+  --force`, che blocca anche le named key, e poi `git reset --hard`. Chi ha già riportato così un
+  clone fermo in quel caso ha ancora la named key sbloccata, una chiave che quel clone aveva già:
+  non c'è un passo da rifare. Il clone di un job, che chiude la catena con `git-crypt unlock <file>`,
+  dopo questo rimedio, come dopo quello della verifica del passo 7, passa a quell'`unlock` i file di
+  tutte le sue chiavi, o le named key restano bloccate senza nessun segnale: la verifica del passo 7
+  guarda la sola chiave di default. Il testo lo diceva solo dopo l'uscita da un pull fermato a metà.
+  Se un job ha già chiuso così la catena, lo dice `ls .git/git-crypt/keys` dalla radice del repo,
+  come nella combinazione «pattern si, chiave si» del passo 7. Nel paragrafo sul branch che ha
+  cambiato o aggiunto un file cifrato prima della rotazione, per un file **cambiato**, dopo `git
+  merge --abort` il testo diceva che il clone resta «bloccato»: resta bloccata la chiave di default, come l'ha
+  lasciata la catena, che le named key non le blocca, e adesso lo dice;
+- **«Su un clone già rientrato e per un file di una named key vale la riga su `tampered`»**, nella
+  combinazione «pattern si, chiave si» e nel passo 7 di `onboarding.md`, si leggeva come se le due
+  condizioni dovessero valere insieme: chi non era rientrato e si fermava su un file di una named
+  key ne concludeva che la riga non lo riguardava. Adesso dice che vale su un clone già rientrato,
+  e per un file di una named key su qualunque clone, rientrato o no;
+- **chi il rientro non lo fa, e aveva la chiave di default da una concessione su un branch**, se la
+  catena per le sue named key si fermava con il secondo `FERMO` era mandato al blocco di «Un branch
+  che porta una concessione», che si fa solo dopo il secondo messaggio della rotazione, e quel
+  messaggio non gli arriva. Adesso quel blocco non lo lancia se l'owner non glielo dice: lo dice
+  all'owner, con le `.gpg` che il `FERMO` elenca: per quel caso la procedura non ha un rimedio
+  misurato. La catena rifatta da sola si ferma di nuovo sullo stesso `FERMO` finché il suo branch
+  locale porta quella `.gpg`, anche dopo che l'owner l'ha tolta dal branch sul remoto. Se sei in quel caso e il blocco
+  l'hai già lanciato, lo dici all'owner insieme al `FERMO`.
+
 ## 2026-12-05 (duecentoventottesimo giro: l'uscita da un pull fermato a metà blocca tutte le chiavi, e chi il rientro non lo fa sa quando la catena gli serve)
 ### Rientro dopo una rotazione: l'uscita da un pull fermato a metà non si ferma più su un file di una named key, e la catena dopo l'uscita la lancia chi ne ha bisogno
 

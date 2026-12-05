@@ -668,8 +668,8 @@ opposte non è un esito.
   Su un clone che quel rientro l'ha già fatto è di solito un file cifrato con la chiave vecchia
   arrivato dopo la rotazione, o un file danneggiato. Se la riga `fatal:` del pull dice `smudge
   filter git-crypt-<nome> failed`, rientro fatto o no, il file è della named key `<nome>`, che la
-  rotazione non tocca. Su un clone già rientrato e per un file di una named key vale la riga su
-  `tampered` del passo 1;
+  rotazione non tocca. Su un clone già rientrato, e per un file di una named key su qualunque clone,
+  rientrato o no, vale la riga su `tampered` del passo 1;
 - **pattern `si`, chiave `no`**, e sono due stati diversi. Se quel repo **cifra già** (ha
   `.git-crypt/` versionato, oppure un file qualunque il cui blob in HEAD porta i
   dieci byte esatti dell'intestazione `\0GITCRYPT\0`: `git cat-file blob HEAD:<file> | head -c
@@ -745,7 +745,12 @@ il clone resta aggiornato e senza la chiave di default. L'uscita blocca anche le
 tuo ruolo ne ha, le sblocchi di nuovo con la catena, salvo che il pull si sia fermato con `tampered`
 su un file di una named key, dove vale la riga su `tampered` del passo 1; se non ne ha, la catena
 non la fai. Se la catena si ferma con il secondo `FERMO`, per esempio perché il branch porta
-ancora la concessione, vale «Un branch che porta una concessione», più sotto. Se si ferma sull'`unlock` con
+ancora la concessione, il blocco di «Un branch che porta una concessione», più sotto, non lo
+lanci se l'owner non te lo dice: quel blocco si fa solo dopo il secondo messaggio, che tu non
+ricevi. Lo dici all'owner, con le `.gpg` che il `FERMO` elenca: per questo caso questa procedura
+non ha un rimedio misurato, e la catena rifatta da sola si ferma di nuovo sullo stesso `FERMO`
+finché il tuo branch locale porta quella `.gpg`, anche dopo che l'owner l'ha tolta dal branch sul
+remoto. Se si ferma sull'`unlock` con
 l'albero a metà, per esempio perché su `main` c'è
 ancora una concessione per te fatta prima della rotazione, il clone torna pulito e bloccato con
 `git-crypt lock -a --force` e poi `git reset --hard`, e lo dici all'owner. La chiave vecchia la puoi
@@ -829,7 +834,8 @@ riuscito, che può lasciare l'albero pulito, installerebbe in silenzio la chiave
 decifrarli; il merge porta i file ricifrati; `unlock` installa la chiave nuova. Blocca la sola
 chiave di default: una named key resta sbloccata, e la rotazione non la tocca. Il clone di un job
 chiude la catena con `git-crypt unlock <file>`, il file della chiave esportata nuova che l'owner
-gli consegna. Dopo l'uscita da un pull fermato a metà, che blocca anche le named key, a
+gli consegna. Dopo un `git-crypt lock -a --force`, che blocca anche le named key, come quello
+dell'uscita da un pull fermato a metà o di un rimedio di questa sezione che lo prescrive, a
 quell'`unlock` passa i file di tutte le sue chiavi, quello della chiave di default nuova se la
 riceve e quelli delle sue named key, o le named key restano bloccate.
 
@@ -878,6 +884,10 @@ fa.** La catena si ferma con il secondo `FERMO` anche su un branch la cui conces
 ancora mergiato o chiuso, e il blocco toglierebbe la concessione dal branch e, una volta spinto,
 dall'elenco che l'owner lancia prima di ruotare: l'owner non saprebbe più che c'era. Quel branch
 resta bloccato, e lo riprendi dopo il secondo messaggio, quando l'owner l'ha mergiato o chiuso.
+Chi il rientro non lo fa, e la catena la lancia per le sue named key, il blocco non lo lancia se
+l'owner non glielo dice: i messaggi della rotazione non gli arrivano, e dopo il `FERMO` lo dice
+all'owner, come dice il paragrafo su chi la chiave di default l'aveva da una concessione e non la
+riceve, più sopra.
 
 Dopo il secondo messaggio, dopo il conflitto come dopo il `FERMO`, questo blocco porta le `.gpg`
 della chiave di default del branch a come sono sul `main` del remoto, e il resto del branch resta.
@@ -915,10 +925,11 @@ branch aggiunge, e senza `-f` lo fermano di nuovo) e la catena.
 
 **Se il branch ha cambiato o aggiunto un file cifrato prima della rotazione** e non è stato
 mergiato prima, il rientro si ferma, in due modi. Su un file **cambiato** il merge va in conflitto:
-`git merge --abort` riporta l'albero com'era prima del merge, e il clone resta **bloccato**. Su un
-file **aggiunto** il merge passa e l'`unlock` esce con `tampered`: lì `git-crypt lock` e `git reset
---hard` rifiutano, e il clone torna pulito e bloccato con `git-crypt lock --force` e poi `git reset
---hard`. In tutti e due i casi su quel branch **non si sblocca**, e lo dici all'owner: dopo il
+`git merge --abort` riporta l'albero com'era prima del merge, e il clone resta con la chiave di
+default **bloccata**, come l'ha lasciato la catena, che le named key non le blocca. Su un file
+**aggiunto** il merge passa e l'`unlock` esce con `tampered`: lì `git-crypt lock` e `git reset
+--hard` rifiutano, e il clone torna pulito e bloccato con `git-crypt lock -a --force`, che blocca
+anche le named key, e poi `git reset --hard`. In tutti e due i casi su quel branch **non si sblocca**, e lo dici all'owner: dopo il
 conflitto `unlock` installerebbe in silenzio la chiave vecchia, perché il merge annullato lascia
 l'albero del branch; dopo il file aggiunto installerebbe la nuova, ma uscirebbe di nuovo con
 `tampered` e lascerebbe l'albero a metà. Per questi due casi questa procedura non ha un rimedio
@@ -1330,7 +1341,7 @@ niente, sopra l'umbrella non c'è niente da escludere.
 ---
 Questo documento è la copia, dentro questo repo, del template
 `org-annex/umbrella/clone-update.md` del kit di architettura dell'org, che è documentazione
-interna e non viaggia con questi repo. Versione **2026-12-05.1**: la data è quella della revisione
+interna e non viaggia con questi repo. Versione **2026-12-05.2**: la data è quella della revisione
 del template, il suffisso distingue più revisioni nello stesso giorno.
 
 Serve a chi mantiene la copia per sapere da dove viene; a te che leggi non chiede niente.
