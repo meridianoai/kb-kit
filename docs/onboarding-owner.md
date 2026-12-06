@@ -209,7 +209,7 @@ git grep -lE "^owner: *[\"']?<Nome Cognome>"
    branch aperti che cambiano o aggiungono file
    della chiave di default, o che concedono o tolgono la chiave di default a qualcuno, si mergiano o si chiudono
    prima, e chi resta e riceve la chiave di default rientra con
-   una sequenza precisa, perché un pull su un clone sbloccato con la chiave vecchia si ferma a metà.
+   una sequenza precisa, perché un pull su un clone sbloccato con la chiave vecchia può fermarsi a metà.
    La procedura, il controllo che prova che la chiave è cambiata e che i file sono ricifrati, quello
    che, a rotazione arrivata su `main`, prova che nessuna concessione con la chiave vecchia ci è
    arrivata insieme a lei, e il rimando alla sequenza di rientro stanno in un posto solo, `docs/encryption.md`, sezione

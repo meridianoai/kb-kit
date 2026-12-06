@@ -373,8 +373,7 @@ L'offboarding è quindi una **sequenza**, e ogni passo protegge una cosa diversa
    rotazione da un clone rientrato, se la persona la chiave la deve avere; se non la deve avere, per
    la rotazione è come chi è uscito, e i messaggi non li riceve; ma resta nei team, e se da quel
    branch ha sbloccato, il suo clone ha la chiave vecchia. Le si chiede, prima di ruotare, di pulire
-   e bloccare quel clone prima del pull che porta la rotazione, come chiede l'annuncio, perché se
-   quel pull si ferma a metà l'uscita scarta le modifiche non committate; e di non
+   e bloccare quel clone prima del pull che porta la rotazione, come chiede l'annuncio; e di non
    committare più file della chiave di default, da nessun clone, ed è una richiesta, perché la chiave vecchia la ricava
    dalla storia quando vuole; e se il repo non lo deve nemmeno leggere, è come chi è uscito anche
    per il passo 1. **E in tutti e due i casi
@@ -672,8 +671,8 @@ L'offboarding è quindi una **sequenza**, e ogni passo protegge una cosa diversa
    **Gli altri key holder della chiave di default rientrano con una sequenza precisa**: chi ha solo
    una named key non rientra, perché la rotazione non tocca la sua chiave. Quindi la rotazione va
    annunciata e coordinata: su un clone ancora sbloccato con la chiave vecchia il pull che la porta
-   si ferma con `encrypted file has been tampered with!` e lascia l'albero a metà, con file che
-   risultano cancellati. Si comunica **due volte**, salvo a chi l'owner viene a sapere a rotazione
+   può fermarsi con `encrypted file has been tampered with!` e lasciare l'albero a metà, con file
+   che risultano cancellati. Si comunica **due volte**, salvo a chi l'owner viene a sapere a rotazione
    già fatta, che riceve il solo secondo messaggio (più sopra). L'annuncio va prima dell'elenco dei branch qui
    sopra, e chiede a loro tre cose, per ognuno dei loro cloni: di spingere, o scartare, il lavoro
    sui file

@@ -60,8 +60,8 @@ riguarda (chi lo fa lo dice il passo 7, sezione «Dopo una rotazione della chiav
 quell'annuncio, o da quel messaggio, fino alla verifica del rientro di quel clone questo passo su
 quel repo si fa
 **intorno** alla catena del rientro: `git-crypt lock` prima, col clone pulito, perché quando la
-rotazione è arrivata il merge qui sotto su un clone sbloccato con la chiave vecchia si ferma a metà,
-e su uno bloccato passa (su un clone con la chiave di default già bloccata, per esempio dopo un `FERMO`
+rotazione è arrivata il merge qui sotto su un clone sbloccato con la chiave vecchia può fermarsi a
+metà (su un clone con la chiave di default già bloccata, per esempio dopo un `FERMO`
 della catena, `git-crypt lock` esce 1 con `Error: this repository is already locked.`, e della chiave
 di default non c'è niente da bloccare; una named key sbloccata resta sbloccata, con i suoi file in
 chiaro sul disco, perché `git-crypt lock` senza `-a` non la blocca); la catena del passo 7 subito dopo, prima del passo 2, che così rilegge
@@ -196,10 +196,9 @@ causa la dice la riga di `git` che la precede.
   fatto il rientro dopo l'ultima rotazione, e la sua verifica era riuscita, di solito quel file è
   stato cifrato con la chiave vecchia dopo la rotazione, da chi la ha ancora, ed è arrivato su
   `main` e da lì nel commit che il pull porta; lo stesso errore lo dà un file danneggiato. In tutti
-  e due i casi l'uscita la fai lo stesso, e come dice lì scarta le modifiche non committate: se
-  trova la traccia del pull lascia il clone bloccato e al suo upstream, con tutte le chiavi
-  bloccate, anche quelle delle named key; se si ferma con il `FERMO` della traccia non ha toccato il
-  clone. La catena no, e nemmeno un `git-crypt unlock` che sblocchi la chiave del file che la riga
+  e due i casi l'uscita la fai lo stesso: se trova la traccia del pull scarta le modifiche non
+  committate e lascia il clone bloccato e al suo upstream, con tutte le chiavi bloccate, anche quelle
+  delle named key; se si ferma con un `FERMO` non ha toccato il clone. La catena no, e nemmeno un `git-crypt unlock` che sblocchi la chiave del file che la riga
   `fatal:` nomina, perché possono fermarsi con l'albero a metà; con GPG `git-crypt unlock` sblocca
   tutte le chiavi che hai, quindi anche quella. Per questi casi questa procedura non ha un rimedio
   misurato: lo dici all'owner nominando il file, e la catena la rifai quando l'owner ti dice di
@@ -743,19 +742,14 @@ non c'è più neanche nel clone di chi il rientro lo deve fare. Se il tuo ruolo 
 non la riceve e l'avevi da una concessione su un branch, il rientro non lo fai. Se il pull che porta
 la rotazione si è fermato a metà sul clone in cui hai sbloccato, ne esci come dice «Se il pull si è
 già fermato a metà», più sotto; se quel clone non l'hai pulito e bloccato, come l'owner ti chiede,
-lo dici all'owner. L'uscita blocca anche le named key: se il tuo ruolo ne ha, le sblocchi di nuovo con la catena, salvo che il pull si sia fermato con `tampered`
-su un file di una named key, dove vale la riga su `tampered` del passo 1; se non ne ha, la catena
-non la fai. Se la catena si ferma con il secondo `FERMO`, per esempio perché il branch porta
+lo dici all'owner. Se la catena si ferma con il secondo `FERMO`, per esempio perché il branch porta
 ancora la concessione, il blocco di «Un branch che porta una concessione», più sotto, non lo
 lanci se l'owner non te lo dice: quel blocco si fa solo dopo il secondo messaggio, che tu non
 ricevi. Lo dici all'owner, con le `.gpg` che il `FERMO` elenca, e aspetti la sua risposta: se è la
 concessione che ti dava la chiave di default, a toglierla dal branch sul remoto è lui. Fino ad allora
 è un'attesa, non un guasto da riparare da solo. Quali named key sono sbloccate lo dice `ls
-.git/git-crypt/keys`, dalla radice del repo, e i file di quelle che elenca sono in chiaro sul disco:
-se dopo l'uscita la catena l'hai lanciata solo su quel branch, non ne elenca nessuna; se invece,
-prima di passare a quel branch, la catena l'avevi fatta su `main` o su un altro branch, per esempio
-perché il clone era su `main` quando è arrivata la rotazione, elenca quelle che la catena lì ha
-sbloccato. Quelle che non elenca, su quel branch non le sblocchi, e la catena rifatta da sola si ferma
+.git/git-crypt/keys`, dalla radice del repo, e i file di quelle che elenca sono in chiaro sul disco.
+Quelle che non elenca, su quel branch non le sblocchi, e la catena rifatta da sola si ferma
 di nuovo sullo stesso `FERMO` finché il tuo branch locale porta quella `.gpg`, anche dopo che l'owner
 l'ha tolta dal branch sul remoto. Dopo la sua risposta, anche quando ti dice di averla tolta, la
 catena su quel branch la rifai solo come ti dice lui, e se non te lo dice glielo chiedi.
@@ -789,9 +783,9 @@ cifrato non lo mostra. Sul branch che porta i file della chiave di default commi
 e non arrivati su `main` prima della rotazione il rientro si ferma come per un file cambiato o
 aggiunto prima della rotazione (più sotto), lì la chiave di default non la sblocchi, e lo dici
 all'owner.
-Un clone sbloccato
-con la chiave vecchia non regge il pull che porta la rotazione: il merge del passo 1, come un `git
-pull`, si ferma con `encrypted file has been tampered with!`, esce 128 e lascia l'albero a metà,
+Su un clone sbloccato
+con la chiave vecchia il pull che porta la rotazione, il merge del passo 1 come un `git pull`, può
+fermarsi con `encrypted file has been tampered with!`, uscire 128 e lasciare l'albero a metà,
 con file che risultano cancellati (` D`). **Quella cancellazione non si committa.** Se ti succede
 prima del secondo messaggio, la rotazione è arrivata: vale «Se il pull si è già fermato a metà», qui
 sotto, e lo sha per la verifica lo chiedi all'owner.
@@ -1378,7 +1372,7 @@ niente, sopra l'umbrella non c'è niente da escludere.
 ---
 Questo documento è la copia, dentro questo repo, del template
 `org-annex/umbrella/clone-update.md` del kit di architettura dell'org, che è documentazione
-interna e non viaggia con questi repo. Versione **2026-12-06.5**: la data è quella della revisione
+interna e non viaggia con questi repo. Versione **2026-12-06.6**: la data è quella della revisione
 del template, il suffisso distingue più revisioni nello stesso giorno.
 
 Serve a chi mantiene la copia per sapere da dove viene; a te che leggi non chiede niente.

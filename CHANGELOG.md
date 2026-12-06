@@ -14,6 +14,46 @@ come si verifica di essere arrivati.
 **Questo file parte dal primo rilascio di questo repository**, e non è una perdita: quello che è
 successo prima è già dentro i file che hai in mano. Le versioni sono quelle di `.kb-kit-source`,
 non le date di lavorazione del kit.
+## 2026-12-06 (duecentotrentasettesimo giro: dopo la rotazione il pull su un clone sbloccato con la chiave vecchia «può fermarsi» a metà, e quattro frasi su che cosa fa l'uscita, che valevano solo se l'uscita arriva in fondo, ristrette o tolte)
+### Rientro dopo una rotazione: frasi più strette
+
+**ISTANZE.** Cambia `clone-update.md` (passo 1: la frase sul `git-crypt lock` prima della catena e
+la riga su `tampered`; passo 7, sezione «Dopo una rotazione della chiave di default»: due frasi
+tolte dal paragrafo su chi il rientro non lo fa, e la frase sul clone sbloccato con la chiave
+vecchia; footer alzato), due frasi di `docs/encryption.md` e una di `docs/onboarding-owner.md`.
+
+- Quattro frasi dicevano che dopo la rotazione il pull su un clone sbloccato con la chiave vecchia
+  si ferma a metà: nel passo 1 e nel passo 7 di `clone-update.md`, nella sezione «Revocare» di
+  `docs/encryption.md` e in `docs/onboarding-owner.md`. Nel banco, su un branch con un commit suo,
+  il merge del passo 1 esce con `fatal: Not possible to fast-forward, aborting.`, l'albero resta
+  pulito e la chiave di default vecchia resta sbloccata; un `git pull --no-rebase` sullo stesso
+  branch invece si ferma a metà. Adesso tutte e quattro dicono che il pull «può fermarsi» a metà.
+- Il passo 1 diceva anche che su un clone bloccato quel merge «passa». Con un commit suo esce con lo
+  stesso `fatal:`, e quella parte è tolta.
+- La voce del giro 236 diceva nell'intestazione che a chi il rientro non lo fa il testo non dice più
+  che il pull si fermerà. Per il suo paragrafo era vero, ma la frase del passo 7 sul clone sbloccato
+  con la chiave vecchia lo diceva a chiunque: adesso dice «può fermarsi».
+- A chi il rientro non lo fa, il passo 7 diceva «L'uscita blocca anche le named key: se il tuo ruolo
+  ne ha, le sblocchi di nuovo con la catena». Nel banco, dopo un `git pull --no-rebase` fermato a
+  metà su un branch con un commit suo, l'uscita stampa `FERMO: questo branch ha commit suoi
+  rispetto al remoto` e non tocca niente: le chiavi restano sbloccate, e per quel `FERMO` la sezione
+  dell'uscita dice di non lanciare la catena. La frase è tolta: che cosa fa l'uscita, e quando dopo
+  si fa la catena, lo dice la sua sezione.
+- Nello stesso paragrafo, dopo «Quali named key sono sbloccate lo dice `ls .git/git-crypt/keys`», è
+  tolta la previsione di che cosa elenca: «se dopo l'uscita la catena l'hai lanciata solo su quel
+  branch, non ne elenca nessuna», con la sua alternativa. Nel banco, dopo il `git reset --hard` che
+  la sezione dell'uscita descrive, l'uscita stampa `FERMO: in questo repo non c'è la traccia di un
+  pull fermato a metà` e non blocca niente; dopo `git-crypt lock`, il passo 1, lo switch a quel
+  branch e la catena, `ls` elenca la named key. Lo dice il comando.
+- Per la stessa ragione, nella riga su `tampered` del passo 1 «l'uscita la fai lo stesso, e come dice
+  lì scarta le modifiche non committate» diventa «se trova la traccia del pull scarta le modifiche non
+  committate», e «se si ferma con il `FERMO` della traccia» diventa «se si ferma con un `FERMO`»:
+  dopo il `FERMO` dei commit suoi le modifiche restano.
+- In `docs/encryption.md`, dove l'owner chiede a chi ha avuto la chiave di default da una
+  concessione di pulire e bloccare il clone, la motivazione «perché se quel pull si ferma a metà
+  l'uscita scarta le modifiche non committate» è tolta. Resta la richiesta, «come chiede
+  l'annuncio».
+
 ## 2026-12-06 (duecentotrentaseiesimo giro: a chi il rientro non lo fa il testo non dice più che il pull si fermerà, e una frase della voce del giro 234 più larga del misurato)
 ### Rientro dopo una rotazione: la frase vale per un pull che si è fermato
 
