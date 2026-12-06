@@ -740,11 +740,10 @@ Il rientro riguarda chi riceve la chiave di default di quel repo, come `access-m
 il suo ruolo: un clone che ha solo named key non lo fa, e aggiorna col passo 1 come sempre. Non lo
 si legge da `ls .git/git-crypt/keys` a metà strada: dopo il `lock` del passo 1 la chiave di default
 non c'è più neanche nel clone di chi il rientro lo deve fare. Se il tuo ruolo la chiave di default
-non la riceve e l'avevi da una concessione su un branch, il rientro non lo fai, ma il pull che porta
-la rotazione si ferma lo stesso sul clone in cui hai sbloccato, se non l'hai pulito e bloccato
-prima, come l'owner ti chiede: ne esci come dice «Se il pull si è già fermato a metà», più sotto, e
-il clone resta aggiornato e senza la chiave di default. L'uscita blocca anche le named key: se il
-tuo ruolo ne ha, le sblocchi di nuovo con la catena, salvo che il pull si sia fermato con `tampered`
+non la riceve e l'avevi da una concessione su un branch, il rientro non lo fai. Se il pull che porta
+la rotazione si è fermato a metà sul clone in cui hai sbloccato, ne esci come dice «Se il pull si è
+già fermato a metà», più sotto; se quel clone non l'hai pulito e bloccato, come l'owner ti chiede,
+lo dici all'owner. L'uscita blocca anche le named key: se il tuo ruolo ne ha, le sblocchi di nuovo con la catena, salvo che il pull si sia fermato con `tampered`
 su un file di una named key, dove vale la riga su `tampered` del passo 1; se non ne ha, la catena
 non la fai. Se la catena si ferma con il secondo `FERMO`, per esempio perché il branch porta
 ancora la concessione, il blocco di «Un branch che porta una concessione», più sotto, non lo
@@ -1379,7 +1378,7 @@ niente, sopra l'umbrella non c'è niente da escludere.
 ---
 Questo documento è la copia, dentro questo repo, del template
 `org-annex/umbrella/clone-update.md` del kit di architettura dell'org, che è documentazione
-interna e non viaggia con questi repo. Versione **2026-12-06.4**: la data è quella della revisione
+interna e non viaggia con questi repo. Versione **2026-12-06.5**: la data è quella della revisione
 del template, il suffisso distingue più revisioni nello stesso giorno.
 
 Serve a chi mantiene la copia per sapere da dove viene; a te che leggi non chiede niente.

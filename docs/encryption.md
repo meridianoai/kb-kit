@@ -373,8 +373,8 @@ L'offboarding è quindi una **sequenza**, e ogni passo protegge una cosa diversa
    rotazione da un clone rientrato, se la persona la chiave la deve avere; se non la deve avere, per
    la rotazione è come chi è uscito, e i messaggi non li riceve; ma resta nei team, e se da quel
    branch ha sbloccato, il suo clone ha la chiave vecchia. Le si chiede, prima di ruotare, di pulire
-   e bloccare quel clone prima del pull che porta la rotazione, come chiede l'annuncio, perché
-   altrimenti il pull si ferma a metà e l'uscita scarta le modifiche non committate; e di non
+   e bloccare quel clone prima del pull che porta la rotazione, come chiede l'annuncio, perché se
+   quel pull si ferma a metà l'uscita scarta le modifiche non committate; e di non
    committare più file della chiave di default, da nessun clone, ed è una richiesta, perché la chiave vecchia la ricava
    dalla storia quando vuole; e se il repo non lo deve nemmeno leggere, è come chi è uscito anche
    per il passo 1. **E in tutti e due i casi

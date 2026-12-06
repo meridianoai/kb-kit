@@ -14,6 +14,27 @@ come si verifica di essere arrivati.
 **Questo file parte dal primo rilascio di questo repository**, e non è una perdita: quello che è
 successo prima è già dentro i file che hai in mano. Le versioni sono quelle di `.kb-kit-source`,
 non le date di lavorazione del kit.
+## 2026-12-06 (duecentotrentaseiesimo giro: a chi il rientro non lo fa il testo non dice più che il pull si fermerà, e una frase della voce del giro 234 più larga del misurato)
+### Rientro dopo una rotazione: la frase vale per un pull che si è fermato
+
+**ISTANZE.** Cambia `clone-update.md` (passo 7, sezione «Dopo una rotazione della chiave di
+default»: una frase del paragrafo su chi il rientro non lo fa e aveva la chiave di default da una
+concessione su un branch; footer alzato) e una frase di `docs/encryption.md`.
+
+- A chi il rientro non lo fa, il testo diceva «il pull che porta la rotazione si ferma lo stesso sul
+  clone in cui hai sbloccato, se non l'hai pulito e bloccato prima». Nel banco, con il clone sul
+  branch della concessione e quel branch sul remoto senza la rotazione, il passo 1 esce 0 con
+  `Already up to date.`, l'uscita dal pull fermato a metà stampa `FERMO`, e la chiave di default
+  sbloccata resta la vecchia. Adesso la frase vale per un pull che si è fermato a metà, e se quel
+  clone non l'hai pulito e bloccato, come l'owner ti chiede, lo dici all'owner.
+- La stessa frase diceva che dopo l'uscita dal pull fermato a metà «il clone resta aggiornato e senza
+  la chiave di default». Nel banco, dopo un `git pull` fermato a metà su un `main` con un commit suo,
+  l'uscita stampa `FERMO: questo branch ha commit suoi rispetto al remoto`, non tocca il clone, e la
+  chiave vecchia resta sbloccata. Quella parte è tolta: che cosa fa l'uscita lo dice la sua sezione.
+- In `docs/encryption.md`, dove l'owner chiede a quella persona di pulire e bloccare il clone prima
+  del pull che porta la rotazione, «perché altrimenti il pull si ferma a metà» diventa «perché se quel
+  pull si ferma a metà»: la stessa previsione, nella guida dell'owner.
+
 ## 2026-12-06 (duecentotrentaquattresimo giro: dopo la risposta dell'owner la frase vale per la catena e non per il passo 1, la verifica non afferma più un rimedio per il file aggiunto, e frasi della voce precedente si restringono)
 ### Rientro dopo una rotazione: due frasi più strette
 
