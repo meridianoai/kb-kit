@@ -751,17 +751,29 @@ ancora la concessione, il blocco di «Un branch che porta una concessione», pi�
 lanci se l'owner non te lo dice: quel blocco si fa solo dopo il secondo messaggio, che tu non
 ricevi. Lo dici all'owner, con le `.gpg` che il `FERMO` elenca, e aspetti la sua risposta: se è la
 concessione che ti dava la chiave di default, a toglierla dal branch sul remoto è lui. Fino ad allora
-le named key che l'uscita ha bloccato restano bloccate, ed è un'attesa, non un guasto da riparare da
-solo: per riaverle prima questa procedura non ha una strada misurata, e la catena rifatta da sola si
-ferma di nuovo sullo stesso `FERMO` finché il tuo branch locale porta quella `.gpg`, anche dopo che
-l'owner l'ha tolta dal branch sul remoto. Quando l'owner ti dice di averla tolta con un commit su
-quel branch, fai il passo 1 e poi la catena. Se il passo 1 su quel repo stampa `fatal: Not possible to fast-forward, aborting.`,
+è un'attesa, non un guasto da riparare da solo. Quali named key sono sbloccate lo dice `ls
+.git/git-crypt/keys`, dalla radice del repo, e i file di quelle che elenca sono in chiaro sul disco:
+se dopo l'uscita la catena l'hai lanciata solo su quel branch, non ne elenca nessuna; se invece,
+prima di passare a quel branch, la catena l'avevi fatta su `main` o su un altro branch, per esempio
+perché il clone era su `main` quando è arrivata la rotazione, elenca quelle che la catena lì ha
+sbloccato. Quelle che non elenca, su quel branch non le sblocchi, e la catena rifatta da sola si ferma
+di nuovo sullo stesso `FERMO` finché il tuo branch locale porta quella `.gpg`, anche dopo che l'owner
+l'ha tolta dal branch sul remoto. Quando l'owner ti dice di averla tolta con un commit su
+quel branch, guardi quale branch del remoto segue il tuo, dalla radice del repo:
+`git rev-parse --abbrev-ref '@{upstream}'`. Se stampa `origin/` seguito dal nome di quel branch, fai il passo 1 e
+poi la catena. Se il passo 1 su quel repo stampa `fatal: Not possible to fast-forward, aborting.`,
 per esempio perché il merge della catena aveva fatto un commit sul tuo branch, il tuo branch porta
 ancora quella `.gpg`: per quel caso questa procedura non ha un rimedio misurato, e lo dici di nuovo
-all'owner, senza rifare la catena. Se la catena si ferma sull'`unlock` con l'albero a metà, per
+all'owner, senza rifare la catena. Se `git rev-parse` stampa invece un altro branch, per esempio
+quello di `main`, o esce con
+`fatal: no upstream configured`, il passo 1 porta il tuo branch verso quel branch, o non lo porta da
+nessuna parte, e non verso quello su cui l'owner ha committato: per quel caso questa procedura non
+ha una strada misurata, e lo dici di nuovo all'owner, con quello che il comando ha stampato, senza
+rifare il passo 1 e la catena. Se la catena si ferma sull'`unlock` con l'albero a metà, per
 esempio perché su `main` c'è ancora una concessione per te fatta prima della rotazione, il clone
 torna pulito e bloccato con `git-crypt lock -a --force` e poi `git reset --hard`, e lo dici
-all'owner; anche lì le named key restano bloccate finché l'owner non ti dice che cosa fare. La chiave vecchia la puoi
+all'owner; anche lì il `lock -a --force` ha bloccato le named key, e per riaverle aspetti che l'owner
+ti dica che cosa fare. La chiave vecchia la puoi
 ancora ricavare dalla storia, e quello che cifri con lei lo legge chi è uscito: file della chiave di
 default non ne committi più, da nessun clone. Il rientro lo fa anche chi la chiave
 di default l'ha avuta da una concessione su un branch che non è su `main`, se la chiave la deve
@@ -785,7 +797,8 @@ match`, il `lock` non lo guarda, e committato dopo il rientro si cifra con la ch
 del file cancellerebbe quello che altri ci hanno cambiato dopo la rotazione, e il diff di un file
 cifrato non lo mostra. Sul branch che porta i file della chiave di default committati da quel clone
 e non arrivati su `main` prima della rotazione il rientro si ferma come per un file cambiato o
-aggiunto prima della rotazione (più sotto), lì non si sblocca, e lo dici all'owner.
+aggiunto prima della rotazione (più sotto), lì la chiave di default non la sblocchi, e lo dici
+all'owner.
 Un clone sbloccato
 con la chiave vecchia non regge il pull che porta la rotazione: il merge del passo 1, come un `git
 pull`, si ferma con `encrypted file has been tampered with!`, esce 128 e lascia l'albero a metà,
@@ -943,7 +956,8 @@ branch aggiunge, e senza `-f` lo fermano di nuovo) e la catena.
 default **bloccata**, come l'ha lasciato la catena, che le named key non le blocca. Su un file
 **aggiunto** il merge passa e l'`unlock` esce con `tampered`: lì `git-crypt lock` e `git reset
 --hard` rifiutano, e il clone torna pulito e bloccato con `git-crypt lock -a --force`, che blocca
-anche le named key, comprese quelle che il tuo ruolo riceve, e poi `git reset --hard`. In tutti e due i casi su quel branch **non si sblocca**, e lo dici all'owner: dopo il
+anche le named key, comprese quelle che il tuo ruolo riceve, e poi `git reset --hard`. In tutti e due i casi su quel branch la chiave di default **non la sblocchi**, e lo dici
+all'owner: dopo il
 conflitto `unlock` con GPG installerebbe in silenzio la chiave vecchia, e col file di un job
 uscirebbe con `tampered` e lascerebbe l'albero a metà, perché il merge annullato lascia
 l'albero del branch; dopo il file aggiunto installerebbe la nuova, ma uscirebbe di nuovo con
@@ -953,8 +967,8 @@ che tieni», più sopra, con GPG da sé e nel clone di un job se all'`unlock` pa
 sue chiavi, e tornando poi su quel branch con lo switch restano sbloccate, con i loro file in chiaro
 sul disco. Se lo switch a `main` esce con `fatal: invalid reference: main`, per esempio su un clone fatto con
 `--single-branch` su un altro branch e senza un `main` locale, la catena lanciata dopo girerebbe su
-quel branch: lì non la lanci, e aspetti che l'owner ti dica che cosa fare. Per questi due casi questa procedura non ha un rimedio
-misurato, ed è il motivo per cui l'owner, prima di ruotare, chiede di mergiare o chiudere i branch
+quel branch: lì non la lanci, e aspetti che l'owner ti dica che cosa fare. Per il file cambiato e per
+il file aggiunto questa procedura su quel branch non ha un rimedio misurato, ed è il motivo per cui l'owner, prima di ruotare, chiede di mergiare o chiudere i branch
 che cambiano o aggiungono file della chiave di default. Un branch che un file della chiave di default
 l'ha **cancellato** prima della
 rotazione si ferma invece con `CONFLICT (modify/delete)` su quel file, perché la rotazione su `main`
@@ -1058,15 +1072,16 @@ blocco stampa `FERMO: questo branch ha commit suoi rispetto al remoto`, a fermar
 stato il passo 1 ma un `git pull`: il blocco non ha toccato il clone, per quel caso questa procedura
 non ha un'uscita misurata, e lo dici all'owner, senza lanciare la catena. Se esce 0 e `git status`
 mostra file non tracciati che non hai creato tu, li aveva scritti il pull, e il remoto, avanzato nel
-frattempo, li ha tolti: li sposti fuori dal repo. Poi la catena, che, quando arriva all'`unlock`,
-sblocca di nuovo anche le named key che l'uscita ha bloccato, con GPG da sé e nel clone di un job se all'`unlock` passi i file di
-tutte le sue chiavi, come dice la catena; se il rientro non ti riguarda la fai solo se il tuo ruolo ha
-named key, e se si ferma sull'`unlock` con l'albero a metà il clone torna pulito e bloccato con
-`git-crypt lock -a --force` e poi `git reset --hard`, e lo dici all'owner, e a te, che il rientro non
-lo fai, le named key restano bloccate finché l'owner non ti dice che cosa fare. Salvo che il pull si sia fermato con `tampered` su un clone che
-aveva già finito il rientro dopo l'ultima rotazione, con la verifica riuscita, qualunque file nomini
-la riga `fatal:`, o su un file di una named key: lì vale la riga su `tampered` del passo 1, e la
-catena no.
+frattempo, li ha tolti: li sposti fuori dal repo. Poi la catena, salvo che il pull si sia fermato con
+`tampered` su un clone che aveva già finito il rientro dopo l'ultima rotazione, con la verifica
+riuscita, qualunque file nomini la riga `fatal:`, o su un file di una named key: lì vale la riga su
+`tampered` del passo 1, e la catena no. Se il rientro non ti riguarda, la catena la fai solo se il tuo
+ruolo ha named key. Quando arriva all'`unlock`, la catena sblocca di nuovo anche le named key che
+l'uscita ha bloccato, con GPG da sé e nel clone di un job se all'`unlock` passi i file di tutte le sue
+chiavi, come dice la catena. Se si ferma sull'`unlock` con l'albero a metà, il clone torna pulito e
+bloccato con `git-crypt lock -a --force` e poi `git reset --hard`, e lo dici all'owner. Quel `lock -a
+--force` ha bloccato anche le named key: se il rientro non lo fai, per riaverle aspetti che l'owner
+ti dica che cosa fare.
 
 **Verifica**: dopo l'`unlock`, `git status --porcelain` non stampa niente, e la chiave del clone
 decifra i file della chiave di default del branch su cui sei, che deve contenere il commit della
@@ -1133,12 +1148,18 @@ mai sbloccato; e, con la chiave vecchia in questo clone, i file ricifrati con la
 branch porta anche un file cifrato con la vecchia. Rifare l'uscita e la catena non cambia niente: lo
 dici all'owner nominando i file elencati, e da lì quei file non li committi. Se la catena si è
 fermata sull'`unlock` con l'albero a metà, il clone torna pulito e bloccato con `git-crypt lock -a
---force`, che blocca anche le named key, e poi `git reset --hard`, e su quel branch non sblocchi.
-Per questi casi questa procedura non ha un rimedio misurato, e la catena la rifai quando l'owner ti dice di rifarla. Su un clone
+--force`, che blocca anche le named key, e poi `git reset --hard`, e su quel branch la chiave di
+default non la sblocchi. Se i file elencati sono tutti file che il branch ha aggiunto prima della
+rotazione, o dopo da un clone non ancora rientrato, che si ferma come loro (più sopra), vale il
+paragrafo del file aggiunto, qui sopra, che dice anche come riavere le named key con la catena su
+`main` e che cosa fare se lo switch a `main` esce con `fatal: invalid reference: main`. Per le altre
+cause questa procedura non ha un rimedio
+misurato, e la catena la rifai quando l'owner ti dice di rifarla. Su un clone
 senza la chiave di default l'ultima riga è `NON CONCLUSIVA`: se il tuo ruolo la riceve, vuol dire
 che il rientro non è finito, perché la chiave di default è stata bloccata, dal `lock` del passo 1,
-dall'uscita o dalla catena, e non ancora sbloccata, e si fa la catena, salvo su un branch in uno dei due casi senza
-rimedio qui sopra, dove non si sblocca e lo dici all'owner, e salvo che il pull si sia fermato con
+dall'uscita o dalla catena, e non ancora sbloccata, e si fa la catena, salvo su un branch col file cambiato o aggiunto
+senza rimedio qui sopra, dove la chiave di default non la sblocchi e lo dici all'owner, e dopo il file
+aggiunto le named key le riprendi come dice quel paragrafo, e salvo che il pull si sia fermato con
 `tampered` su un clone che aveva già finito il rientro dopo quella rotazione, con la verifica
 riuscita, qualunque file nomini la riga `fatal:`, o su un file di una named key, dove vale la riga
 su `tampered` del passo 1. Se il tuo ruolo la riceve e il clone
@@ -1368,7 +1389,7 @@ niente, sopra l'umbrella non c'è niente da escludere.
 ---
 Questo documento è la copia, dentro questo repo, del template
 `org-annex/umbrella/clone-update.md` del kit di architettura dell'org, che è documentazione
-interna e non viaggia con questi repo. Versione **2026-12-06.1**: la data è quella della revisione
+interna e non viaggia con questi repo. Versione **2026-12-06.2**: la data è quella della revisione
 del template, il suffisso distingue più revisioni nello stesso giorno.
 
 Serve a chi mantiene la copia per sapere da dove viene; a te che leggi non chiede niente.

@@ -14,6 +14,67 @@ come si verifica di essere arrivati.
 **Questo file parte dal primo rilascio di questo repository**, e non è una perdita: quello che è
 successo prima è già dentro i file che hai in mano. Le versioni sono quelle di `.kb-kit-source`,
 non le date di lavorazione del kit.
+## 2026-12-06 (duecentotrentaduesimo giro: al secondo `FERMO` le named key sbloccate si leggono da `ls`, dopo la risposta dell'owner il passo 1 vale per chi segue il branch della concessione, la verifica rimanda chi ha aggiunto un file alla strada su `main`, e tre riferimenti tornano al loro posto)
+### Rientro dopo una rotazione: per chi vale l'attesa delle named key
+
+**ISTANZE.** Cambia `clone-update.md` (passo 7, nella sezione «Dopo una rotazione della chiave di
+default»: il paragrafo su chi il rientro non lo fa e aveva la chiave di default da una concessione su
+un branch e su chi riceve il solo secondo messaggio, quello su un branch che ha cambiato o aggiunto un file della chiave di default prima della rotazione, quello che
+segue il blocco dell'uscita da un pull fermato a metà, e la verifica; footer alzato). Nessun comando
+cambia. Qualcosa da fare c'è in tre casi, e solo per chi c'è dentro adesso.
+
+- **Chi il rientro non lo fa, aveva la chiave di default da una concessione su un branch, ed è fermo
+  sul secondo `FERMO`**: il testo, e il primo punto della voce del giro precedente, dicevano che fino
+  alla risposta dell'owner «le named key che l'uscita ha bloccato restano bloccate». Vale per chi,
+  dopo l'uscita, la catena l'ha lanciata solo su quel branch. Chi prima l'aveva fatta su `main`, per
+  esempio perché il clone era lì quando è arrivata la rotazione, al secondo `FERMO` ha sbloccate le
+  named key che la catena su `main` ha sbloccato, e i loro file in chiaro sul disco: leggendo quella
+  frase poteva crederli cifrati. Adesso il testo manda a leggerlo da `ls .git/git-crypt/keys`, dalla
+  radice del repo, e di
+  quelle che non elenca dice che su quel branch non le sblocchi; non dice più che per riaverle prima
+  la procedura non ha una strada misurata, perché se prescriverne una è una domanda ancora aperta. Se
+  sei fermo lì, guarda che cosa elenca. L'attesa non cambia.
+- **La stessa persona, quando l'owner le dice di aver tolto la concessione con un commit su quel
+  branch**: il testo, e la voce del giro precedente, dicevano di fare il passo 1 e poi la catena. Il
+  passo 1 porta il branch verso il branch del remoto che segue, quindi il commit dell'owner arriva
+  solo se il branch locale segue proprio quel branch; se segue `origin/main`, il passo 1 stampa
+  `Already up to date.` e la `.gpg` resta, e la catena si ferma di nuovo sullo stesso `FERMO`, senza
+  che il testo dicesse che cosa fare. Adesso si guarda prima, dalla radice del repo,
+  `git rev-parse --abbrev-ref '@{upstream}'`: se stampa `origin/` seguito dal nome di quel branch, passo 1
+  e catena come prima; se stampa un altro branch, o esce con `fatal: no upstream configured`, lo si
+  dice di nuovo all'owner, con quello che ha stampato, senza rifare passo 1 e catena.
+- **Chi la verifica del rientro manda al punto «Se ne elenca solo una parte»** perché sul branch aveva
+  aggiunto un file della chiave di default prima della rotazione, o dopo da un clone non ancora
+  rientrato, che si ferma allo stesso modo, e ha named key: quel punto
+  prescrive `git-crypt lock -a --force`, che blocca anche le named key, e mandava ad aspettare
+  l'owner, mentre il paragrafo del file aggiunto dice come riaverle con la catena su `main`, dopo lo
+  switch. Adesso, se i file elencati sono tutti file aggiunti in uno di quei due modi, il punto
+  rimanda a quel paragrafo; per le altre cause l'attesa resta. Se sei lì, segui quel
+  paragrafo.
+
+Che cosa poteva andare storto, oltre a questo; nessun gesto cambia:
+
+- **«non si sblocca»**, nel paragrafo del file cambiato o aggiunto e nelle due frasi che rimandano a
+  quei casi, e «su quel branch non sblocchi» nella verifica, stavano a poche righe da «tornando poi su
+  quel branch [...] restano sbloccate», e si leggevano giusti solo riferiti alla chiave di default:
+  adesso dicono «la chiave di default non la sblocchi». Vale anche per il secondo punto della voce del
+  giro precedente, «Su quel branch non si sblocca, come prima»: è la chiave di default a non
+  sbloccarsi lì;
+- **«Per questi due casi questa procedura non ha un rimedio misurato»**, nello stesso paragrafo, dal
+  giro precedente seguiva la strada su `main` per le named key, e si poteva leggere come «quella strada
+  non è misurata»: adesso nomina il file cambiato e il file aggiunto, e dice che il rimedio che manca
+  è su quel branch;
+- nel paragrafo dopo il blocco dell'uscita, **l'eccezione per un pull fermato con `tampered`** era
+  finita dopo l'attesa delle named key, mentre riguarda la catena: adesso segue «Poi la catena». E
+  dopo un `git-crypt lock -a --force`, lì e nel paragrafo su chi il rientro non lo fa, il testo non
+  afferma più che le named key «restano bloccate finché l'owner non ti dice che cosa fare»: dice che
+  quel comando le ha bloccate, e che chi il rientro non lo fa, per riaverle, aspetta l'owner;
+- **la voce del giro precedente**, nel paragrafo «Restano senza qualifica», diceva che le tre frasi del
+  passo 7 di `clone-update.md` che parlano di «a clone bloccato» prescrivono il passo 1 e «rinviano al
+  `git-crypt lock` del passo 1». Vale per le prime due; la terza sta nell'uscita da un pull fermato a
+  metà, non prescrive il passo 1 e viene dopo `git-crypt lock -a --force`, come quella voce diceva
+  subito dopo. Nessuna delle tre frasi del testo cambia.
+
 ## 2026-12-06 (duecentotrentunesimo giro: dopo una rotazione, che cosa si aspetta e da chi quando le named key restano bloccate, e «file cifrato» dice quale chiave)
 ### Rientro dopo una rotazione: dopo il secondo `FERMO` e dopo il rimedio per un file aggiunto
 
