@@ -14,6 +14,41 @@ come si verifica di essere arrivati.
 **Questo file parte dal primo rilascio di questo repository**, e non è una perdita: quello che è
 successo prima è già dentro i file che hai in mano. Le versioni sono quelle di `.kb-kit-source`,
 non le date di lavorazione del kit.
+## 2026-12-06 (duecentotrentatreesimo giro: dopo la risposta dell'owner chi il rientro non lo fa non classifica più il proprio branch, e la verifica non conta più le cause)
+### Rientro dopo una rotazione: dopo la risposta dell'owner si rifà quello che dice lui
+
+**ISTANZE.** Cambia `clone-update.md` (passo 7, nella sezione «Dopo una rotazione della chiave di
+default»: il paragrafo su chi il rientro non lo fa e aveva la chiave di default da una concessione su
+un branch, e il punto «Se ne elenca solo una parte» della verifica; footer alzato). Nessun blocco di
+comandi cambia.
+Qualcosa da fare c'è in un caso solo.
+
+- **Chi il rientro non lo fa, era fermo sul secondo `FERMO` e ha avuto la risposta dell'owner**: il
+  testo del giro precedente faceva guardare `git rev-parse --abbrev-ref '@{upstream}'` e, se non
+  stampava il branch del remoto della concessione, mandava di nuovo all'owner. Senza il nome di un
+  branch quel comando legge il branch su cui sei, non quello della concessione: chi alla risposta
+  dell'owner stava su `main` leggeva il branch del remoto di `main`, e il testo decideva su un branch
+  che non c'entrava. E anche sul branch della concessione il passo 1 non porta il commit dell'owner se
+  la catena ci aveva fatto un commit di merge, come succede a chi ci arriva da `main`: si ferma con
+  `fatal: Not possible to fast-forward, aborting.`, e la `.gpg` resta. Il controllo è tolto, e con
+  lui ogni distinzione su quale branch del remoto segua il tuo: dopo la risposta dell'owner, anche
+  quando ti dice di aver tolto la concessione, il passo 1 e la catena su quel branch li rifai come ti
+  dice lui, e se non te lo dice glielo chiedi. Se sei lì, è quello che fai.
+
+Che cosa poteva andare storto, oltre a questo; nessun gesto cambia:
+
+- nella verifica, al punto «Se ne elenca solo una parte», **«Le cause misurate sono quattro»** non
+  comprendeva il file che il branch ha aggiunto dopo la rotazione da un clone non ancora rientrato, che
+  lo stesso punto, poche righe dopo, manda al paragrafo del file aggiunto: chi cercava lì il proprio
+  caso non lo trovava. Adesso il testo dice che il conteggio non ne distingue le cause e che quelle
+  elencate sono fra le misurate, senza un numero. Il rimando non cambia;
+- **la voce del giro precedente**, nel secondo punto, diceva che con un branch che segue il `main` del
+  remoto il passo 1 stampa `Already up to date.` e la `.gpg` resta: vale finché altri non spingono
+  su `main`; dopo, il passo 1 stampa `fatal: Not possible to fast-forward, aborting.`, perché il
+  branch ha il commit di merge del branch della concessione e il remoto no, e la `.gpg` resta lo
+  stesso. E diceva «Nessun comando cambia» mentre faceva lanciare quel controllo:
+  valeva per i blocchi di comandi.
+
 ## 2026-12-06 (duecentotrentaduesimo giro: al secondo `FERMO` le named key sbloccate si leggono da `ls`, dopo la risposta dell'owner il passo 1 vale per chi segue il branch della concessione, la verifica rimanda chi ha aggiunto un file alla strada su `main`, e tre riferimenti tornano al loro posto)
 ### Rientro dopo una rotazione: per chi vale l'attesa delle named key
 

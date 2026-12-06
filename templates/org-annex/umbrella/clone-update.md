@@ -758,18 +758,9 @@ prima di passare a quel branch, la catena l'avevi fatta su `main` o su un altro 
 perché il clone era su `main` quando è arrivata la rotazione, elenca quelle che la catena lì ha
 sbloccato. Quelle che non elenca, su quel branch non le sblocchi, e la catena rifatta da sola si ferma
 di nuovo sullo stesso `FERMO` finché il tuo branch locale porta quella `.gpg`, anche dopo che l'owner
-l'ha tolta dal branch sul remoto. Quando l'owner ti dice di averla tolta con un commit su
-quel branch, guardi quale branch del remoto segue il tuo, dalla radice del repo:
-`git rev-parse --abbrev-ref '@{upstream}'`. Se stampa `origin/` seguito dal nome di quel branch, fai il passo 1 e
-poi la catena. Se il passo 1 su quel repo stampa `fatal: Not possible to fast-forward, aborting.`,
-per esempio perché il merge della catena aveva fatto un commit sul tuo branch, il tuo branch porta
-ancora quella `.gpg`: per quel caso questa procedura non ha un rimedio misurato, e lo dici di nuovo
-all'owner, senza rifare la catena. Se `git rev-parse` stampa invece un altro branch, per esempio
-quello di `main`, o esce con
-`fatal: no upstream configured`, il passo 1 porta il tuo branch verso quel branch, o non lo porta da
-nessuna parte, e non verso quello su cui l'owner ha committato: per quel caso questa procedura non
-ha una strada misurata, e lo dici di nuovo all'owner, con quello che il comando ha stampato, senza
-rifare il passo 1 e la catena. Se la catena si ferma sull'`unlock` con l'albero a metà, per
+l'ha tolta dal branch sul remoto. Dopo la sua risposta, anche quando ti dice di averla tolta, il
+passo 1 e la catena su quel branch li rifai solo come ti dice lui, e se non te lo dice glielo chiedi.
+Se la catena si ferma sull'`unlock` con l'albero a metà, per
 esempio perché su `main` c'è ancora una concessione per te fatta prima della rotazione, il clone
 torna pulito e bloccato con `git-crypt lock -a --force` e poi `git reset --hard`, e lo dici
 all'owner; anche lì il `lock -a --force` ha bloccato le named key, e per riaverle aspetti che l'owner
@@ -1140,7 +1131,7 @@ verifica, qualunque riga stampi: vale la riga su `tampered` del passo 1, e la ca
 chiave vecchia su un branch che contiene il commit della rotazione e il `main` del remoto, la
 verifica elenca tutti i file della chiave di default sopra l'ultima riga, e anche quello è un no;
 non elenca un file cifrato anche lui con la chiave vecchia. **Se ne elenca solo una parte**, quelli elencati questo clone non li decifra: sono in chiaro, cifrati con un'altra chiave o
-danneggiati. Le cause misurate sono quattro, e il conteggio non le distingue: un file che il branch
+danneggiati. Il conteggio non ne distingue le cause, e fra quelle misurate ci sono: un file che il branch
 ha aggiunto prima della rotazione, uno dei due casi senza rimedio qui sopra; un file cifrato con la
 chiave vecchia dopo la rotazione, da chi la ha ancora, e arrivato su `main`, che ferma il pull anche
 di un clone già rientrato (passo 1); un file che un pattern prende, committato in chiaro da un clone
@@ -1389,7 +1380,7 @@ niente, sopra l'umbrella non c'è niente da escludere.
 ---
 Questo documento è la copia, dentro questo repo, del template
 `org-annex/umbrella/clone-update.md` del kit di architettura dell'org, che è documentazione
-interna e non viaggia con questi repo. Versione **2026-12-06.2**: la data è quella della revisione
+interna e non viaggia con questi repo. Versione **2026-12-06.3**: la data è quella della revisione
 del template, il suffisso distingue più revisioni nello stesso giorno.
 
 Serve a chi mantiene la copia per sapere da dove viene; a te che leggi non chiede niente.
