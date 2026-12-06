@@ -758,8 +758,8 @@ prima di passare a quel branch, la catena l'avevi fatta su `main` o su un altro 
 perché il clone era su `main` quando è arrivata la rotazione, elenca quelle che la catena lì ha
 sbloccato. Quelle che non elenca, su quel branch non le sblocchi, e la catena rifatta da sola si ferma
 di nuovo sullo stesso `FERMO` finché il tuo branch locale porta quella `.gpg`, anche dopo che l'owner
-l'ha tolta dal branch sul remoto. Dopo la sua risposta, anche quando ti dice di averla tolta, il
-passo 1 e la catena su quel branch li rifai solo come ti dice lui, e se non te lo dice glielo chiedi.
+l'ha tolta dal branch sul remoto. Dopo la sua risposta, anche quando ti dice di averla tolta, la
+catena su quel branch la rifai solo come ti dice lui, e se non te lo dice glielo chiedi.
 Se la catena si ferma sull'`unlock` con l'albero a metà, per
 esempio perché su `main` c'è ancora una concessione per te fatta prima della rotazione, il clone
 torna pulito e bloccato con `git-crypt lock -a --force` e poi `git reset --hard`, e lo dici
@@ -1144,8 +1144,7 @@ default non la sblocchi. Se i file elencati sono tutti file che il branch ha agg
 rotazione, o dopo da un clone non ancora rientrato, che si ferma come loro (più sopra), vale il
 paragrafo del file aggiunto, qui sopra, che dice anche come riavere le named key con la catena su
 `main` e che cosa fare se lo switch a `main` esce con `fatal: invalid reference: main`. Per le altre
-cause questa procedura non ha un rimedio
-misurato, e la catena la rifai quando l'owner ti dice di rifarla. Su un clone
+cause la catena la rifai quando l'owner ti dice di rifarla. Su un clone
 senza la chiave di default l'ultima riga è `NON CONCLUSIVA`: se il tuo ruolo la riceve, vuol dire
 che il rientro non è finito, perché la chiave di default è stata bloccata, dal `lock` del passo 1,
 dall'uscita o dalla catena, e non ancora sbloccata, e si fa la catena, salvo su un branch col file cambiato o aggiunto
@@ -1380,7 +1379,7 @@ niente, sopra l'umbrella non c'è niente da escludere.
 ---
 Questo documento è la copia, dentro questo repo, del template
 `org-annex/umbrella/clone-update.md` del kit di architettura dell'org, che è documentazione
-interna e non viaggia con questi repo. Versione **2026-12-06.3**: la data è quella della revisione
+interna e non viaggia con questi repo. Versione **2026-12-06.4**: la data è quella della revisione
 del template, il suffisso distingue più revisioni nello stesso giorno.
 
 Serve a chi mantiene la copia per sapere da dove viene; a te che leggi non chiede niente.

@@ -14,6 +14,36 @@ come si verifica di essere arrivati.
 **Questo file parte dal primo rilascio di questo repository**, e non è una perdita: quello che è
 successo prima è già dentro i file che hai in mano. Le versioni sono quelle di `.kb-kit-source`,
 non le date di lavorazione del kit.
+## 2026-12-06 (duecentotrentaquattresimo giro: dopo la risposta dell'owner la frase vale per la catena e non per il passo 1, la verifica non afferma più un rimedio per il file aggiunto, e frasi della voce precedente si restringono)
+### Rientro dopo una rotazione: due frasi più strette
+
+**ISTANZE.** Cambia `clone-update.md` (passo 7, nella sezione «Dopo una rotazione della chiave di
+default»: una frase del paragrafo su chi il rientro non lo fa e aveva la chiave di default da una
+concessione su un branch, e una del punto «Se ne elenca solo una parte» della verifica; footer
+alzato).
+
+- **Dopo la risposta dell'owner**, a chi il rientro non lo fa il testo diceva «il passo 1 e la catena
+  su quel branch li rifai solo come ti dice lui». Il passo 1 di ogni aggiornamento gira su tutti i
+  repo, ciascuno sul branch su cui è, e alla lettera quella frase lo rimetteva all'owner finché il
+  clone restava su quel branch. Adesso dice «la catena su quel branch la rifai solo come ti dice lui».
+- **Nella verifica**, al punto «Se ne elenca solo una parte», dopo il rimando al paragrafo del file
+  aggiunto il testo diceva «Per le altre cause questa procedura non ha un rimedio misurato»: si poteva
+  leggere che per il file aggiunto un rimedio misurato c'è, mentre quel paragrafo dice che su quel
+  branch non c'è. Adesso dice «Per le altre cause la catena la rifai quando l'owner ti dice di
+  rifarla».
+
+La voce del giro precedente diceva più del misurato in queste frasi:
+
+- «perché il branch ha il commit di merge del branch della concessione e il remoto no»: il passo 1 si
+  ferma perché il branch e il `main` del remoto hanno ciascuno commit che l'altro non ha, e un commit
+  di merge può non esserci;
+- «li rifai come ti dice lui»: il testo diceva «solo come», e adesso la frase vale per la catena;
+- «chi cercava lì il proprio caso non lo trovava»: l'elenco delle cause continua a non nominare il
+  file aggiunto dopo la rotazione da un clone non ancora rientrato, e lo nomina il rimando poche righe
+  dopo;
+- «diceva «Nessun comando cambia» mentre faceva lanciare quel controllo»: faceva lanciare anche
+  `ls .git/git-crypt/keys`.
+
 ## 2026-12-06 (duecentotrentatreesimo giro: dopo la risposta dell'owner chi il rientro non lo fa non classifica più il proprio branch, e la verifica non conta più le cause)
 ### Rientro dopo una rotazione: dopo la risposta dell'owner si rifà quello che dice lui
 
