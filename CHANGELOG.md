@@ -14,6 +14,60 @@ come si verifica di essere arrivati.
 **Questo file parte dal primo rilascio di questo repository**, e non è una perdita: quello che è
 successo prima è già dentro i file che hai in mano. Le versioni sono quelle di `.kb-kit-source`,
 non le date di lavorazione del kit.
+## 2026-12-06 (duecentotrentesimo giro: dopo una rotazione, «bloccato» dice quale chiave, e un file di una named key non ferma il rientro)
+### Rientro dopo una rotazione: «bloccato» valeva per la sola chiave di default
+
+**ISTANZE.** Cambia `clone-update.md` (passo 1, la frase su un clone già bloccato; passo 7, nella
+sezione «Dopo una rotazione della chiave di default», il paragrafo che segue la catena, quello su
+ogni altro branch locale, quello sul conflitto su una `.gpg`, quello su un branch che ha cambiato o
+aggiunto un file della chiave di default prima della rotazione, e quello che segue il blocco
+dell'uscita da un pull fermato a metà, più la frase del blocco che riporta le `.gpg` come sul `main`
+del remoto, quella sulla catena fermata prima dell'`unlock` e quella sul clone senza la chiave di
+default nella verifica; footer alzato). Nessun comando cambia. Qualcosa da fare c'è in due casi. Chi
+il rientro non lo fa e lancia la catena per le sue named key, su un branch che ha aggiunto un file
+della chiave di default prima della rotazione: quel branch non lo spinge, e lo dice all'owner. E chi,
+col testo di prima, si è fermato su un merge della catena in conflitto su un file di una named key ed
+è uscito con `git merge --abort` senza sbloccare: rifà la catena, chiude quel conflitto come ogni
+conflitto, con un commit, e rifà la catena. Per tutti gli altri le frasi corrette descrivevano uno stato, e
+lo stato vero è quello che il clone ha già. Ma se, leggendo «bloccato» in uno di quei punti, hai dato per cifrati sul disco i file di una
+named key, non lo erano.
+
+Che cosa poteva andare storto:
+
+- **«bloccato» e «già bloccato»**: dopo `git merge --abort`, che chiude un conflitto della catena
+  su una `.gpg`; nel passo 1 e nel paragrafo su ogni altro branch locale, dove `git-crypt lock` esce 1
+  con `Error: this repository is already locked.`; dove la catena trova il clone già bloccato,
+  dopo il passo 1 o dopo lo switch; dove il blocco che riporta le `.gpg` come sul `main` del remoto
+  «blocca il clone se non lo è già»; e dove la catena lo blocca da sé, dopo il `FERMO` della traccia
+  nel blocco per uscire da un pull fermato a metà; e nella verifica, dove un clone senza la chiave di
+  default «è stato bloccato e non ancora sbloccato». Valevano per la chiave di default. La catena e `git-crypt lock`
+  senza `-a` non bloccano le named key: su un clone che ne ha una sbloccata, quella resta così, con i suoi
+  file in chiaro sul disco, e chi leggeva «bloccato» poteva crederli cifrati. Adesso queste frasi
+  dicono che è bloccata la chiave di default, e dove serve che una named key resta sbloccata; e prima
+  dello switch, dove il `lock` rifiuta un clone non pulito, dice che lo fa se è sbloccata la chiave
+  di default. La stessa frase per un file cambiato prima della rotazione era stata corretta nel giro
+  precedente;
+- **«un branch che ha cambiato o aggiunto un file cifrato prima della rotazione: il rientro si
+  ferma»**, e la frase sul file **cancellato** prima della rotazione, che ferma il rientro con
+  `CONFLICT (modify/delete)`: valgono per un file della chiave di default, che la rotazione
+  ricifra. Un file di una named key la rotazione non lo tocca: cambiato, aggiunto o cancellato su un
+  branch prima della rotazione, da solo non ferma il rientro, e la catena porta avanti quel branch
+  come gli altri. Il paragrafo adesso lo dice, e vale anche per la voce del giro precedente, che
+  diceva «un file cifrato». E a chi il rientro non lo fa, e lancia la catena per le sue named key,
+  un file della chiave di default aggiunto prima della rotazione non la ferma: sul branch quel file
+  resta cifrato con la chiave vecchia. Il paragrafo adesso dice di non spingere quel branch e di
+  dirlo all'owner. Dove la verifica manda chi si è fermato prima dell'`unlock` su un merge in
+  conflitto, il caso della sezione vale per un file della chiave di default: un conflitto su un file
+  di una named key si chiude come ogni conflitto, e poi si rifà la catena. Nello stesso paragrafo, dopo il conflitto su un file cambiato, un
+  `unlock` installerebbe in silenzio la chiave vecchia con GPG, e col file di un job uscirebbe con
+  `tampered` lasciando l'albero a metà: il testo diceva solo la prima. Lo stesso nel paragrafo che
+  segue la catena, per un branch a cui la rotazione non era ancora arrivata, dove in più, finché il conflitto è aperto, l'`unlock` rifiuta l'albero non pulito
+  per tutti;
+- **il rimedio per un file della chiave di default aggiunto prima della rotazione**, `git-crypt
+  lock -a --force` e poi `git reset --hard`, blocca anche le named key, come il paragrafo diceva già
+  dal giro precedente; adesso dice anche che fra loro ci sono quelle che il tuo ruolo riceve. È voluto: per lo stesso stato c'è una ricetta sola, la stessa che
+  dà la verifica del passo 7.
+
 ## 2026-12-05 (duecentoventinovesimo giro: dopo una rotazione, il clone fermo su un file aggiunto prima si blocca tutto, e chi il rientro non lo fa non è mandato a un blocco che non lo riguarda)
 ### Rientro dopo una rotazione: i punti del passo 7 che dicevano più di quanto succede
 
