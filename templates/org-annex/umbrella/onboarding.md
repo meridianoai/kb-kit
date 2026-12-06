@@ -570,7 +570,8 @@ detiene le chiavi, e finché non è fatto quel materiale non entra in quel repo.
      Se stampa `FERMO`, e `ROTAZIONE` è lo sha del secondo messaggio, il conflitto su quella `.gpg`
      non viene dal rientro dopo la rotazione: per esempio la rotazione sta sul tuo branch e non
      ancora nel commit che il pull porta, e lì la `.gpg` giusta è la tua. Il comando non sceglie
-     quale tenere: esci come per un file cifrato che il tuo branch ha cambiato, qui sotto, e lo dici
+     quale tenere: esci come per un file della chiave di default che il tuo branch ha cambiato, qui
+     sotto, e lo dici
      all'owner.
 
      Lanciato da una sottocartella esce con `did not match any file(s) known to git` e non tocca
@@ -580,9 +581,10 @@ detiene le chiavi, e finché non è fatto quel materiale non entra in quel repo.
      `git diff --name-only --diff-filter=U` elenca ancora una `.gpg` sotto `.git-crypt/keys/default/`
      rilanci il comando: senza niente
      da prendere, a seconda della versione di `xargs`, esce con un errore o non fa niente. Su
-     un **file cifrato** che il tuo branch ha cancellato il conflitto è `CONFLICT (modify/delete)`,
+     un **file della chiave di default** che il tuo branch ha cancellato il conflitto è
+     `CONFLICT (modify/delete)`,
      e si chiude come nel passo 7 di `clone-update.md`, con `git rm <file>`. Su uno che il tuo branch
-     ha cambiato, invece, dopo una rotazione non si chiude: è il caso senza rimedio di quel passo.
+     ha cambiato, invece, dopo una rotazione è il caso senza rimedio misurato di quel passo.
      Rimetti la copia del settings dov'era, con
      `mv .claude/settings.local.json .local/settings.local.json`, esci con `git merge --abort`, che
      in `.claude/` rimette la copia versionata sul branch, e dopo riprendi la tua con
@@ -1112,7 +1114,7 @@ cloni.
 ---
 Questo documento è la copia, dentro questo repo, del template
 `org-annex/umbrella/onboarding.md` del kit di architettura dell'org, che è documentazione
-interna e non viaggia con questi repo. Versione **2026-12-05.1**: la data è quella della
+interna e non viaggia con questi repo. Versione **2026-12-06**: la data è quella della
 revisione del template, il suffisso distingue più revisioni nello stesso giorno.
 
 Serve a chi mantiene la copia per sapere da dove viene; a te che leggi non chiede niente.

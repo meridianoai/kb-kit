@@ -14,6 +14,64 @@ come si verifica di essere arrivati.
 **Questo file parte dal primo rilascio di questo repository**, e non è una perdita: quello che è
 successo prima è già dentro i file che hai in mano. Le versioni sono quelle di `.kb-kit-source`,
 non le date di lavorazione del kit.
+## 2026-12-06 (duecentotrentunesimo giro: dopo una rotazione, che cosa si aspetta e da chi quando le named key restano bloccate, e «file cifrato» dice quale chiave)
+### Rientro dopo una rotazione: dopo il secondo `FERMO` e dopo il rimedio per un file aggiunto
+
+**ISTANZE.** Cambiano `clone-update.md` (passo 7, nella sezione «Dopo una rotazione della chiave di
+default»: il paragrafo su chi il rientro non lo fa e aveva la chiave di default da una concessione su
+un branch, quello su un branch che ha cambiato o aggiunto un file della chiave di default prima della
+rotazione, e quello che segue il blocco dell'uscita da un pull fermato a metà; footer alzato),
+`onboarding.md` (passo 8, il gesto sul settings locale, i due punti che rimandano al caso del file
+cambiato e del file cancellato; footer alzato) e `docs/onboarding-owner.md` (passo 4 dell'uscita di
+una persona, la rotazione). Nessun comando cambia. Qualcosa da fare c'è in due casi, e solo per chi
+c'è dentro adesso.
+
+- **Chi il rientro non lo fa, aveva la chiave di default da una concessione su un branch, ed è fermo
+  sul secondo `FERMO` della catena** dopo l'uscita da un pull fermato a metà: le `.gpg` che il `FERMO`
+  elenca le dice all'owner, se non l'ha già fatto, e aspetta. Se è la concessione, a toglierla dal
+  branch sul remoto è l'owner. Fino ad allora le named key che l'uscita ha bloccato restano bloccate:
+  è un'attesa, e la procedura non ha una strada misurata per riaverle prima. Quando l'owner gli dice
+  di averla tolta con un commit su quel branch, fa il passo 1 e poi la catena; se il passo 1 su quel repo stampa `fatal: Not
+  possible to fast-forward, aborting.`, per esempio perché il merge della catena aveva fatto un commit
+  sul suo branch, quel branch porta ancora la `.gpg`, e lo dice di nuovo all'owner senza rifare la
+  catena. Prima il testo diceva solo di dirlo all'owner, e non chi toglie la concessione né che cosa
+  rifare dopo. Se invece la catena si è fermata sull'`unlock` e il clone è tornato bloccato con
+  `git-crypt lock -a --force`, le named key restano bloccate finché l'owner non gli dice che cosa fare:
+  il paragrafo e quello dopo l'uscita adesso lo dicono.
+- **Chi ha seguito il rimedio per un file della chiave di default aggiunto prima della rotazione**
+  (`git-crypt lock -a --force` e poi `git reset --hard`), e ha named key: quel rimedio le ha bloccate,
+  e il testo non diceva come riaverle. Le sblocca di nuovo la catena su `main`, dopo lo switch di
+  «Ogni altro branch locale che tieni»: con GPG da sé, e nel clone di un job se all'`unlock` passa i
+  file di tutte le sue chiavi. Su quel branch non si sblocca, come prima: la catena lì esce di nuovo
+  con `tampered`. Tornando su quel branch con lo switch, le named key restano sbloccate, perché lo
+  switch blocca la sola chiave di default. Se lo switch a `main` esce con `fatal: invalid reference: main`,
+  per esempio su un clone fatto con `--single-branch` su un altro branch e senza un `main` locale,
+  la catena non si lancia, perché girerebbe su quel branch, e si aspetta che l'owner dica che cosa
+  fare. Dopo un file **cambiato** prima della rotazione il rimedio è
+  `git merge --abort`, che le named key non le blocca, e lì non c'è niente da riavere.
+
+Che cosa poteva andare storto, oltre a questo:
+
+- **«file cifrato» nel gesto del passo 8 di `onboarding.md`**: «su un file cifrato che il tuo branch
+  ha cancellato il conflitto è `CONFLICT (modify/delete)`», «su uno che ha cambiato, dopo una rotazione,
+  non si chiude» e «esci come per un file cifrato che il tuo branch ha cambiato» valgono per un file
+  della chiave di default, che la rotazione ricifra. Un file di una named key la rotazione non lo tocca,
+  e il suo conflitto si chiude come ogni conflitto, con un commit: chi aveva una named key si fermava e
+  chiamava l'owner senza motivo. E «non si chiude» era più largo di quanto misurato: anche su un file
+  della chiave di default il conflitto si chiude prendendo la versione di `main`, cioè buttando la
+  modifica del branch. Adesso le frasi dicono «file della chiave di default», e il caso del file cambiato
+  è «senza rimedio misurato», com'è nel passo 7 di `clone-update.md`; il gesto per uscirne non cambia;
+- **«file cifrati» nella guida dell'owner**: prima di ruotare, i branch aperti da mergiare o chiudere
+  sono quelli che cambiano o aggiungono file della chiave di default, come dicono già la guida alla
+  cifratura e il passo 7 di `clone-update.md`. Un branch che tocca solo file di una named key la
+  rotazione non lo ferma, e non serve chiuderlo per lei.
+
+Restano senza qualifica, ed è voluto, le tre frasi del passo 7 di `clone-update.md` che prescrivono il
+passo 1 «a clone bloccato»: rinviano al `git-crypt lock` del passo 1, che blocca la sola chiave di
+default, e il pull di quel passo passa anche con una named key sbloccata, quindi nessuna delle tre
+promette un esito falso a chi ne ha una; la terza viene dopo `git-crypt lock -a --force`, dove il clone
+è bloccato del tutto.
+
 ## 2026-12-06 (duecentotrentesimo giro: dopo una rotazione, «bloccato» dice quale chiave, e un file di una named key non ferma il rientro)
 ### Rientro dopo una rotazione: «bloccato» valeva per la sola chiave di default
 

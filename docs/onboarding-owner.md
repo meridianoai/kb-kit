@@ -207,7 +207,7 @@ git grep -lE "^owner: *[\"']?<Nome Cognome>"
    remoto, anche uno che si chiude, se la devono avere, perché da lì possono aver sbloccato con la
    chiave vecchia, e a chi l'ha avuta così e non la deve avere si chiede di non cifrare più con lei; i
    branch aperti che cambiano o aggiungono file
-   cifrati, o che concedono o tolgono la chiave di default a qualcuno, si mergiano o si chiudono
+   della chiave di default, o che concedono o tolgono la chiave di default a qualcuno, si mergiano o si chiudono
    prima, e chi resta e riceve la chiave di default rientra con
    una sequenza precisa, perché un pull su un clone sbloccato con la chiave vecchia si ferma a metà.
    La procedura, il controllo che prova che la chiave è cambiata e che i file sono ricifrati, quello
