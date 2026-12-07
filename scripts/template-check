@@ -7858,19 +7858,38 @@ def controlla(repo, tpl, tpl_name, passo):
                 if not os.path.lexists(p):
                     if rel in link_ist and norm(bersaglio_nell_indice(repo, link_ist[rel], rel)) == giusto:
                         # tolto dal solo disco: l'indice lo porta ancora, e ricrearlo lascia niente da
-                        # committare (rilievo della rilettura). Solo col bersaglio giusto: uno sbagliato,
-                        # o che git non legge, `git checkout` lo rimetteva com'era, e la riga dopo era un
-                        # DIVERGE (rilievo di una lente dell'orchestratore). Li' si ricrea e si committa
+                        # committare (rilievo della rilettura). Solo col bersaglio giusto: uno sbagliato
+                        # `git checkout` lo rimetteva com'era, e la riga dopo era un DIVERGE (rilievo di una
+                        # lente dell'orchestratore); uno che git non legge `git checkout` non lo rimette: esce
+                        # 255 se l'oggetto manca («unable to read sha1 file»), 128 se e' rotto (#1150). Li' si
+                        # ricrea, salvo un oggetto che c'e' e non si legge (sotto)
                         rimedio = "ripristinalo con `git %scheckout -- %s`" % (letterale([rel]), shlex.quote(rel))
-                    elif not sopra or os.path.isdir(os.path.join(repo, sopra)):
-                        rimedio = "ricrealo con `ln -s %s %s` e committa" % (shlex.quote(atteso), shlex.quote(rel))
-                    elif not os.path.lexists(os.path.join(repo, sopra)):
-                        # tolto il link con `git rm`, git toglie anche la cartella rimasta vuota
-                        rimedio = "ricrealo con `mkdir -p %s && ln -s %s %s` e committa" % (
-                            shlex.quote(sopra), shlex.quote(atteso), shlex.quote(rel))
                     else:
-                        rimedio = ("%s non e' una cartella: rimettila come cartella, con dentro il link, e"
-                                   " committa" % sopra)
+                        # #1150: se HEAD porta gia' il blob che `ln -s` scrive, dopo `ln -s` e `git add` non resta
+                        # niente da committare, e «e committa» finiva con un commit vuoto, che esce 1: con l'oggetto
+                        # che manca e il link nell'indice, o col link tolto con `git rm` e non committato. Se
+                        # l'oggetto di quel blob c'e' e git non lo legge (rotto, o che non si apre), con l'indice
+                        # che porta il link o no, `git add` esce 128 o lo strumento, dopo, esce 3: nessun rimedio
+                        # di questa riga lo ripara (misurato)
+                        blob = git("-C", repo, "hash-object", "--stdin", input=os.fsencode(atteso)).stdout.decode().strip()
+                        in_head = git("-C", repo, "ls-tree", "HEAD", "--", rel).stdout.split()
+                        gia = len(in_head) >= 3 and in_head[0] == b"120000" and os.fsdecode(in_head[2]) == blob
+                        # `-f`: tolto con `git rm`, un `.gitignore` che copre il path lo farebbe rifiutare (gate, giro 4)
+                        coda = (" e mettilo in staging con `git %sadd -f -- %s`" % (letterale([rel]), shlex.quote(rel))
+                                if gia else " e committa")
+                        if (blob and git("-C", repo, "cat-file", "-e", blob).returncode == 0
+                                and git("-C", repo, "cat-file", "blob", blob).returncode != 0):
+                            rimedio = ("git non legge l'oggetto del link col bersaglio del template, che c'e':"
+                                       " ricrearlo non lo ripara, e qui un comando non si stampa")
+                        elif not sopra or os.path.isdir(os.path.join(repo, sopra)):
+                            rimedio = "ricrealo con `ln -s %s %s`%s" % (shlex.quote(atteso), shlex.quote(rel), coda)
+                        elif not os.path.lexists(os.path.join(repo, sopra)):
+                            # tolto il link con `git rm`, git toglie anche la cartella rimasta vuota
+                            rimedio = "ricrealo con `mkdir -p %s && ln -s %s %s`%s" % (
+                                shlex.quote(sopra), shlex.quote(atteso), shlex.quote(rel), coda)
+                        else:
+                            rimedio = ("%s non e' una cartella: rimettila come cartella, con dentro il link,%s"
+                                       % (sopra, coda))
                     print("MANCA    %s: il template lo spedisce come link a %s (%s)" % (rel, atteso, rimedio))
                     problems += 1
                     continue

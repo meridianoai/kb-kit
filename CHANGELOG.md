@@ -14,6 +14,32 @@ come si verifica di essere arrivati.
 **Questo file parte dal primo rilascio di questo repository**, e non è una perdita: quello che è
 successo prima è già dentro i file che hai in mano. Le versioni sono quelle di `.kb-kit-source`,
 non le date di lavorazione del kit.
+## 2026-12-07 (duecentoquarantatreesimo giro: `template-check` non chiede più un commit vuoto per ricreare un link del template tolto dal disco)
+### `template-check`: ricreare un link tolto dal disco che l'ultimo commit porta già
+
+**ISTANZE (manuale).** Non c'è nessun file da copiare: cambia l'uscita di `scripts/template-check`,
+che si aggiorna col kit.
+
+- Riga `MANCA` di un link del template tolto dal disco, come `.agents/skills`, che dice di
+  ricrearlo con `ln -s` (non quella che dice di ripristinarlo con `git checkout`), quando l'ultimo
+  commit dell'istanza lo porta già col testo del template: per esempio se il repository ne ha perso
+  l'oggetto, o se il link è stato tolto con `git rm` senza committare. Il rimedio diceva «ricrealo
+  con `ln -s ../.claude/skills .agents/skills` e committa»: dopo `ln -s` e `git add` per quel link
+  non resta niente da committare, e senza altro in staging `git commit` esce 1 con «nothing to
+  commit». In una catena con `set -e` ci si fermava lì, su un'istanza già a posto. Adesso la riga
+  dice «ricrealo con `ln -s ../.claude/skills .agents/skills` e mettilo in staging con `git add -f
+  -- .agents/skills`», e allo stesso modo, senza il commit, quando sul disco manca anche la cartella
+  `.agents` (prima un `mkdir -p`) o `.agents` è un file. Il `-f` serve al link tolto con `git rm`
+  quando un `.gitignore` copre il suo path: senza, `git add` lo rifiuta ed esce 1.
+- Dove la riga dice ancora di ricrearlo e committare, l'ultimo commit porta il link con un altro
+  testo o non lo porta, e il commit serve.
+- Se l'oggetto del link col testo del template c'è e git non lo legge (rotto, o senza il permesso
+  di aprirlo), ricreare il link non lo ripara: `git add` esce 128, o lo strumento, dopo, esce 3. La
+  riga lo dice e non stampa un comando; prima stampava il rimedio con «e committa», che lì non
+  riusciva.
+- **Cosa fare:** niente, se non hai una riga così aperta. Se avevi eseguito il rimedio di prima e il
+  commit era uscito con «nothing to commit», `template-check` esce già senza quella riga.
+
 ## 2026-12-07 (duecentoquarantesimo giro: nel passo 7 di `clone-update.md`, il `tampered` col file di un job è possibile e non certo, e sta sotto «Se il branch non la contiene»)
 ### Passo 7: il `tampered` col file di un job sotto la stessa condizione, e possibile e non certo
 
