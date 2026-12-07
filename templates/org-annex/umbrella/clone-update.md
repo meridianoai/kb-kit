@@ -809,7 +809,7 @@ ruotato dalla radice di quel repo e col clone pulito:
 Si ferma al primo comando che fallisce, e allora l'`unlock` non parte: dopo un merge in conflitto,
 su un branch, un `unlock` rifiuta l'albero non pulito finché il conflitto è aperto, e dopo `git merge
 --abort`, se il branch la rotazione non l'aveva ancora, con GPG installerebbe in silenzio la chiave
-vecchia, e col file di un job uscirebbe con
+vecchia, e col file di un job potrebbe uscire con
 `tampered` lasciando l'albero a metà (qui sotto perché). Il
 `lock` lo fa solo se il clone ha la chiave di default, quindi la stessa catena vale anche dopo il
 passo 1, dove la chiave di default è già bloccata. Il secondo blocco `if`, dopo il merge, confronta le `.gpg` della
@@ -850,7 +850,7 @@ riceve e quelli delle sue named key, o le named key restano bloccate.
 branch può non portare la rotazione, e i suoi file cifrati possono restare quelli della chiave vecchia. Se il
 branch non la contiene, `git-crypt unlock` con GPG legge le chiavi dei key holder dall'albero del branch, che sono ancora
 quelle di prima, e **installa in silenzio la chiave vecchia**: esce 0, i file si leggono, e un file
-della chiave di default che committi da lì lo legge chi è uscito. Con un file di chiave, come quello di un job, esce invece
+della chiave di default che committi da lì lo legge chi è uscito; col file della chiave nuova, come quello di un job, può uscire invece
 `tampered`. Per questo la catena porta il `main` del remoto sul branch con un merge, invece di tirare il
 branch. **Ogni altro branch locale che tieni** lo porti avanti
 con la stessa catena, uno alla volta, e ci passi **con la chiave di default bloccata**, con la
@@ -1371,7 +1371,7 @@ niente, sopra l'umbrella non c'è niente da escludere.
 ---
 Questo documento è la copia, dentro questo repo, del template
 `org-annex/umbrella/clone-update.md` del kit di architettura dell'org, che è documentazione
-interna e non viaggia con questi repo. Versione **2026-12-07**: la data è quella della revisione
+interna e non viaggia con questi repo. Versione **2026-12-07.1**: la data è quella della revisione
 del template, il suffisso distingue più revisioni nello stesso giorno.
 
 Serve a chi mantiene la copia per sapere da dove viene; a te che leggi non chiede niente.

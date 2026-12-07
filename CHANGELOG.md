@@ -14,6 +14,19 @@ come si verifica di essere arrivati.
 **Questo file parte dal primo rilascio di questo repository**, e non è una perdita: quello che è
 successo prima è già dentro i file che hai in mano. Le versioni sono quelle di `.kb-kit-source`,
 non le date di lavorazione del kit.
+## 2026-12-07 (duecentoquarantesimo giro: nel passo 7 di `clone-update.md`, il `tampered` col file di un job è possibile e non certo, e sta sotto «Se il branch non la contiene»)
+### Passo 7: il `tampered` col file di un job sotto la stessa condizione, e possibile e non certo
+
+**ISTANZE.** Cambia `clone-update.md` (passo 7; footer alzato).
+
+- Su un branch diverso da `main`, «Con un file di chiave, come quello di un job, esce invece
+  `tampered`» era una frase a sé, fuori da «Se il branch non la contiene». Adesso sta nella stessa
+  frase della condizione, e dice «col file della chiave nuova, come quello di un job, può uscire
+  invece `tampered`».
+- Nello stesso passo, dopo un merge in conflitto e `git merge --abort` su un branch che la
+  rotazione non l'aveva ancora, «col file di un job uscirebbe con `tampered`» diventa «potrebbe
+  uscire».
+
 ## 2026-12-07 (duecentotrentanovesimo giro: quattro frasi su chi legge quello che si committa da un clone con la chiave di default vecchia si restringono a un file della chiave di default)
 ### Rotazione: quattro frasi ristrette alla chiave di default
 
