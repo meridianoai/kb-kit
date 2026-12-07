@@ -333,8 +333,9 @@ L'offboarding è quindi una **sequenza**, e ogni passo protegge una cosa diversa
    - **piena** contro chi esce, sui file che la rotazione ricifra e su quelli che si cifrano dopo con
      la chiave nuova, finché nessuno cifra per lui con quella vecchia;
    - **solo rilevabile** contro un file cifrato con la chiave vecchia dopo la rotazione, e solo
-     quando arriva su `main`: il `pull` di chi ha la chiave nuova si ferma, e il controllo di
-     ricifratura, qui sotto, da un clone nuovo lo elenca. Il kit non ha un rimedio misurato, e
+     quando arriva su `main`: il controllo di ricifratura, qui sotto, lanciato da un clone nuovo
+     prima che la chiave vecchia esportata si cancelli, lo elenca.
+     Il kit non ha un rimedio misurato, e
      finché quel file resta su un branch l'elenco dei branch lo mostra fra i file cambiati o
      aggiunti, ma nessun controllo dice con quale chiave è cifrato;
    - **solo dichiarabile** contro chi ha avuto la chiave vecchia e resta: un key holder riaggiunto,
@@ -362,8 +363,8 @@ L'offboarding è quindi una **sequenza**, e ogni passo protegge una cosa diversa
    «Concedere») le due strade sono misurate. Il file che un branch così aggiunge è la chiave
    **vecchia** cifrata per la persona a cui concede: mergiato dopo la rotazione, le consegna la
    chiave che ha anche chi è uscito, e un file cifrato che quella persona committa da lì lo legge
-   chi è uscito e la chiave nuova no (il merge di chi è sulla chiave nuova si ferma con `tampered`,
-   ed è il caso senza rimedio misurato di sopra). Dove la chiave di default cifra almeno un file,
+   chi è uscito e la chiave nuova no (è il caso senza rimedio misurato di sopra). Dove la chiave di
+   default cifra almeno un file,
    il suo `unlock` esce con `tampered`, lascia l'albero a metà e installa la chiave vecchia; dove
    non ne cifra ancora nessuno, esce 0 e installa la chiave vecchia senza nessun segno. Mergiato
    prima di ruotare, la persona è un key holder come gli altri: si riaggiunge con loro, riceve i due
@@ -376,7 +377,8 @@ L'offboarding è quindi una **sequenza**, e ogni passo protegge una cosa diversa
    e bloccare quel clone prima del pull che porta la rotazione, come chiede l'annuncio; e di non
    committare più file della chiave di default, da nessun clone, ed è una richiesta, perché la chiave vecchia la ricava
    dalla storia quando vuole; e se il repo non lo deve nemmeno leggere, è come chi è uscito anche
-   per il passo 1. **E in tutti e due i casi
+   per il passo 1. Se dice di non aver bloccato quel clone, e il clone è pulito, le si chiede
+   `git-crypt lock` da lì. **E in tutti e due i casi
    la persona che la chiave la deve avere riceve i due messaggi**, anche se su `main` non è fra i
    key holder (il solo secondo, se l'owner lo viene a sapere a rotazione già fatta, più sotto): se ha sbloccato da quel branch, il suo clone ha la chiave vecchia, e senza il secondo
    messaggio non rientra e continua a cifrare con quella, che ha anche chi è uscito. Il suo rientro è
@@ -655,14 +657,14 @@ L'offboarding è quindi una **sequenza**, e ogni passo protegge una cosa diversa
 
    **La ricifratura si fa dal clone che ha ruotato**, l'unico che ha insieme la chiave nuova e i
    file in chiaro. Il controllo elenca anche un file che un clone rimasto sulla chiave vecchia ha
-   cambiato o aggiunto dopo la rotazione, quando è arrivato su `main`, e quel file il clone che ha
-   ruotato non lo decifra: il suo `pull` si ferma con `tampered` e il controllo, da lì, risponde
-   `NON CONTROLLATO`, quindi lo si lancia da un clone nuovo, sbloccato con la chiave nuova anche se
-   `unlock` esce con `tampered`. `--renormalize` non lo ricifra, e il kit non ha una procedura
+   cambiato o aggiunto dopo la rotazione, quando è arrivato su `main`, se la chiave vecchia esportata
+   non è ancora cancellata, e quel file il clone che ha ruotato non lo decifra. Per elencarlo il
+   controllo si lancia da un clone nuovo, sbloccato con la chiave nuova anche se `unlock` esce con
+   `tampered`. `--renormalize` non lo ricifra, e il kit non ha una procedura
    misurata per rimediare. Per questo l'annuncio chiede agli altri key holder della chiave di
    default di non committare file di quella chiave, da nessuno dei loro cloni, fra la propria
-   risposta all'annuncio e il rientro di quel clone (più sotto): è una richiesta, e chi la ignora lo
-   si vede solo quando il file arriva su `main`. Da un clone rientrato sì: un file cifrato cambiato e spinto con la
+   risposta all'annuncio e il rientro di quel clone (più sotto): è una richiesta. Da un clone
+   rientrato sì: un file cifrato cambiato e spinto con la
    chiave nuova non ferma né il rientro di chi viene dopo né questo controllo.
    Dopo una rotazione rimasta a metà, un clone nuovo sbloccato con la chiave nuova esce con
    `encrypted file has been tampered with!`, e la chiave gli resta installata: il controllo si

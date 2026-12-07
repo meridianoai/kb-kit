@@ -199,9 +199,8 @@ git grep -lE "^owner: *[\"']?<Nome Cognome>"
    del repo**: rotazione della chiave di default del repo, con la ricifratura dei file già
    versionati. Vale contro chi esce, e solo finché nessuno cifra per lui con la chiave vecchia: non
    contro chi la chiave vecchia l'ha avuta e resta, che la tiene, nella storia o nel file esportato,
-   e può cifrare con lei, né contro chi ha la nuova e la passa. Lì è una richiesta, e un file
-   cifrato con la vecchia si vede solo quando arriva su `main` (la guida dice contro chi vale, per
-   gradi). È
+   e può cifrare con lei, né contro chi ha la nuova e la passa. Lì è una richiesta (la guida dice
+   contro chi vale, per gradi). È
    un'operazione pesante e va detta per quello che è: si annuncia e si coordina con
    gli altri key holder della chiave di default, e con le persone a cui la concede un branch del
    remoto, anche uno che si chiude, se la devono avere, perché da lì possono aver sbloccato con la

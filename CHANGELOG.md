@@ -14,6 +14,47 @@ come si verifica di essere arrivati.
 **Questo file parte dal primo rilascio di questo repository**, e non è una perdita: quello che è
 successo prima è già dentro i file che hai in mano. Le versioni sono quelle di `.kb-kit-source`,
 non le date di lavorazione del kit.
+## 2026-12-06 (duecentotrentottesimo giro: dopo la rotazione quattro frasi non prevedono più che il pull di un clone con la chiave nuova si fermi su un file cifrato con la vecchia, e la guida dell'owner dice che cosa chiedere a chi ha avuto la chiave di default da una concessione, non la deve avere e non ha bloccato il clone, se il clone è pulito)
+### Rotazione: quattro frasi più strette e una riga per l'owner
+
+**ISTANZE.** Cambia `clone-update.md` (passo 7, verifica del rientro: una frase dell'elenco delle
+cause; footer alzato), `docs/encryption.md` (sezione «Revocare»: frasi più strette o tolte e una
+riga nuova) e una frase di `docs/onboarding-owner.md`.
+
+- Dopo una rotazione un file cifrato con la chiave vecchia può arrivare su `main`. Quattro frasi
+  dicevano che a quel punto il pull, o il merge, di un clone con la chiave nuova si ferma. Nel
+  banco, su un branch con un commit suo, il merge del passo 1 esce con `fatal: Not possible to
+  fast-forward, aborting.`, l'albero resta pulito e `tampered` non compare. Adesso:
+  - in `docs/encryption.md`, il grado «solo rilevabile» si appoggia al solo controllo di
+    ricifratura lanciato da un clone nuovo prima che la chiave vecchia esportata si cancelli, che
+    quel file lo elenca; è tolto «il `pull` di chi ha la chiave nuova si ferma». Nel banco, senza
+    la chiave vecchia esportata, lo stesso controllo risponde `NON CONTROLLATO`, e la stessa
+    sezione dice di cancellarla dopo il controllo: la condizione vale anche per la frase «Il
+    controllo elenca anche un file...» di «La ricifratura si fa dal clone che ha ruotato». Per la
+    stessa ragione è tolto «chi la ignora lo si vede solo quando il file arriva su `main`», dopo la
+    richiesta di non committare file della chiave di default fino al rientro, e in
+    `docs/onboarding-owner.md` «un file cifrato con la vecchia si vede solo quando arriva su
+    `main`»: resta che è una richiesta;
+  - nella stessa sezione, sulla concessione mergiata dopo la rotazione, la parentesi dice solo che
+    è il caso senza rimedio misurato; è tolto «il merge di chi è sulla chiave nuova si ferma con
+    `tampered`»;
+  - in «La ricifratura si fa dal clone che ha ruotato» è tolto «il suo `pull` si ferma con
+    `tampered` e il controllo, da lì, risponde `NON CONTROLLATO`», e il «quindi» che ne seguiva:
+    resta che quel clone il file non lo decifra, e che per elencarlo il controllo si lancia da un
+    clone nuovo. Nel banco, da quel clone, il
+    controllo risponde `NON CONTROLLATO` dopo un pull fermato, ma dopo `git-crypt lock`, `git pull
+    --no-rebase` e `git-crypt unlock` elenca il file;
+  - nella verifica del rientro, in `clone-update.md`, quel file «può fermare» il pull di un clone
+    già rientrato, invece di fermarlo.
+- In `docs/encryption.md`, dove l'owner chiede a chi ha avuto la chiave di default da una
+  concessione, e non la deve avere, di pulire e bloccare il clone, una riga nuova dice che cosa chiedergli se torna a
+  dire di non averlo bloccato: `git-crypt lock` da quel clone, se il clone è pulito. Nel banco, su
+  un clone pulito, anche con un file non tracciato o dopo il passo 1 fermato da un commit suo,
+  `git-crypt lock` esce 0 e resta sbloccata la sola named key; su uno con la chiave di default già
+  bloccata esce 1 con `Error: this repository is already locked.`, come dice il passo 1. Su un
+  clone non pulito, per esempio dopo un pull fermato a metà, esce 1 con `Error: Working directory
+  not clean.`: per quel clone la riga non dice niente, e la risposta resta all'owner.
+
 ## 2026-12-06 (duecentotrentasettesimo giro: dopo la rotazione il pull su un clone sbloccato con la chiave vecchia «può fermarsi» a metà, e quattro frasi su che cosa fa l'uscita, che valevano solo se l'uscita arriva in fondo, ristrette o tolte)
 ### Rientro dopo una rotazione: frasi più strette
 

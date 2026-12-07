@@ -1126,8 +1126,8 @@ verifica elenca tutti i file della chiave di default sopra l'ultima riga, e anch
 non elenca un file cifrato anche lui con la chiave vecchia. **Se ne elenca solo una parte**, quelli elencati questo clone non li decifra: sono in chiaro, cifrati con un'altra chiave o
 danneggiati. Il conteggio non ne distingue le cause, e fra quelle misurate ci sono: un file che il branch
 ha aggiunto prima della rotazione, uno dei due casi senza rimedio qui sopra; un file cifrato con la
-chiave vecchia dopo la rotazione, da chi la ha ancora, e arrivato su `main`, che ferma il pull anche
-di un clone già rientrato (passo 1); un file che un pattern prende, committato in chiaro da un clone
+chiave vecchia dopo la rotazione, da chi la ha ancora, e arrivato su `main`, che può fermare il pull
+anche di un clone già rientrato (passo 1); un file che un pattern prende, committato in chiaro da un clone
 mai sbloccato; e, con la chiave vecchia in questo clone, i file ricifrati con la nuova, quando il
 branch porta anche un file cifrato con la vecchia. Rifare l'uscita e la catena non cambia niente: lo
 dici all'owner nominando i file elencati, e da lì quei file non li committi. Se la catena si è
@@ -1372,7 +1372,7 @@ niente, sopra l'umbrella non c'è niente da escludere.
 ---
 Questo documento è la copia, dentro questo repo, del template
 `org-annex/umbrella/clone-update.md` del kit di architettura dell'org, che è documentazione
-interna e non viaggia con questi repo. Versione **2026-12-06.6**: la data è quella della revisione
+interna e non viaggia con questi repo. Versione **2026-12-06.7**: la data è quella della revisione
 del template, il suffisso distingue più revisioni nello stesso giorno.
 
 Serve a chi mantiene la copia per sapere da dove viene; a te che leggi non chiede niente.
