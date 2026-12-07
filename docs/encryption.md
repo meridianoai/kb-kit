@@ -362,7 +362,7 @@ L'offboarding è quindi una **sequenza**, e ogni passo protegge una cosa diversa
    e per quelli che concedono la chiave di default con `git-crypt add-gpg-user -n` (sezione
    «Concedere») le due strade sono misurate. Il file che un branch così aggiunge è la chiave
    **vecchia** cifrata per la persona a cui concede: mergiato dopo la rotazione, le consegna la
-   chiave che ha anche chi è uscito, e un file cifrato che quella persona committa da lì lo legge
+   chiave che ha anche chi è uscito, e un file della chiave di default che quella persona committa da lì lo legge
    chi è uscito e la chiave nuova no (è il caso senza rimedio misurato di sopra). Dove la chiave di
    default cifra almeno un file,
    il suo `unlock` esce con `tampered`, lascia l'albero a metà e installa la chiave vecchia; dove
@@ -398,7 +398,7 @@ L'offboarding è quindi una **sequenza**, e ogni passo protegge una cosa diversa
    `main` di dire all'owner a chi, anche se il branch lo scarta, ed è la sola altra strada, che vale
    quanto la sua risposta. Se l'owner sa della concessione così, e lo sa prima di ruotare, le manda i due
    messaggi come agli altri, e il rientro è lo stesso; se non lo sa, quel clone tiene la chiave
-   vecchia, e quello che cifra da lì lo legge chi è uscito. **Se l'owner lo viene a sapere a
+   vecchia, e un file della chiave di default che cifra da lì lo legge chi è uscito. **Se l'owner lo viene a sapere a
    rotazione già fatta**, l'annuncio non le si manda: chiede di spingere il lavoro rimasto nel clone,
    che prima della rotazione l'owner mergia o chiude e dopo resterebbe sul remoto cifrato con la
    chiave vecchia. Le si manda il secondo messaggio, e le si chiede di non spingere i file della
@@ -428,7 +428,7 @@ L'offboarding è quindi una **sequenza**, e ogni passo protegge una cosa diversa
    lo dice solo dove la chiave di default cifra almeno un file — dal clone che ha ruotato si toglie
    la `.gpg` di quella persona con `git rm` e un commit, e si concede di nuovo. Un clone nuovo della
    persona sblocca con la chiave nuova; quello su cui aveva sbloccato prima, se aveva la chiave
-   vecchia, la tiene, e quello che cifra da lì lo legge chi è uscito, quindi nel dubbio non lo usa
+   vecchia, la tiene, e un file della chiave di default che cifra da lì lo legge chi è uscito, quindi nel dubbio non lo usa
    più. Su una concessione che era già buona il riparo non cambia niente: il clone che la persona
    aveva fa `pull`, legge e tiene la stessa chiave. Il `git rm` non si salta: `add-gpg-user` su una
    `.gpg` che c'è già esce 0 e non cambia niente. Compare anche un branch
@@ -486,7 +486,7 @@ L'offboarding è quindi una **sequenza**, e ogni passo protegge una cosa diversa
    l'annuncio glielo chiede (più sotto). La seconda cosa: si esporta la chiave vecchia **fuori dal
    repo**, con `git-crypt export-key <file>`, che lo scrive in modo `600`.
    Serve al controllo qui sotto, che con quel file prova che la chiave è cambiata davvero. È la
-   chiave che chi è uscito ha ancora e decifra tutta la history, quindi si tiene come lei, e dopo
+   chiave che chi è uscito ha ancora, quindi si tiene come lei, e dopo
    il controllo si cancella.
 
    Poi si cancellano i file della chiave. Quelli versionati si tolgono con

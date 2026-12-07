@@ -728,8 +728,7 @@ diverse.
   cui concedeva, salvo che quella concessione sia già su `main`: che cosa si fa, e che cosa vuol dire
   quell'eccezione, lo dice «Un branch che porta una concessione», più sotto. E dall'annuncio, o dal
   solo secondo messaggio per chi l'annuncio non lo riceve (più sotto), il passo 1 su quel repo si fa
-  a clone bloccato, con la catena qui sotto subito dopo, come dice il passo 1: un clone bloccato non si
-  ferma a metà quando la rotazione arriva. Finché non è arrivata, la catena porta il `main` di
+  a clone bloccato, con la catena qui sotto subito dopo, come dice il passo 1. Finché la rotazione non è arrivata, la catena porta il `main` di
   prima e l'`unlock` reinstalla la chiave vecchia, quindi il rientro non è ancora finito; su un
   branch che porta una concessione si ferma prima dell'`unlock` (più sotto).
 - **La rotazione è su `main`**, con lo sha di un commit di `main` che la contiene. Da lì la catena
@@ -848,10 +847,10 @@ quell'`unlock` passa i file di tutte le sue chiavi, quello della chiave di defau
 riceve e quelli delle sue named key, o le named key restano bloccate.
 
 **Su un branch diverso da `main`** — il tuo `u/<utente>`, l'`agent/<nome>` di un job — il pull del
-branch non porta la rotazione, e i suoi file cifrati restano quelli della chiave vecchia. Lì
-`git-crypt unlock` con GPG legge le chiavi dei key holder dall'albero del branch, che sono ancora
-quelle di prima, e **installa in silenzio la chiave vecchia**: esce 0, i file si leggono, e quello
-che committi da lì lo legge chi è uscito. Con un file di chiave, come quello di un job, esce invece
+branch può non portare la rotazione, e i suoi file cifrati possono restare quelli della chiave vecchia. Se il
+branch non la contiene, `git-crypt unlock` con GPG legge le chiavi dei key holder dall'albero del branch, che sono ancora
+quelle di prima, e **installa in silenzio la chiave vecchia**: esce 0, i file si leggono, e un file
+della chiave di default che committi da lì lo legge chi è uscito. Con un file di chiave, come quello di un job, esce invece
 `tampered`. Per questo la catena porta il `main` del remoto sul branch con un merge, invece di tirare il
 branch. **Ogni altro branch locale che tieni** lo porti avanti
 con la stessa catena, uno alla volta, e ci passi **con la chiave di default bloccata**, con la
@@ -1372,7 +1371,7 @@ niente, sopra l'umbrella non c'è niente da escludere.
 ---
 Questo documento è la copia, dentro questo repo, del template
 `org-annex/umbrella/clone-update.md` del kit di architettura dell'org, che è documentazione
-interna e non viaggia con questi repo. Versione **2026-12-06.7**: la data è quella della revisione
+interna e non viaggia con questi repo. Versione **2026-12-07**: la data è quella della revisione
 del template, il suffisso distingue più revisioni nello stesso giorno.
 
 Serve a chi mantiene la copia per sapere da dove viene; a te che leggi non chiede niente.

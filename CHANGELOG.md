@@ -14,6 +14,35 @@ come si verifica di essere arrivati.
 **Questo file parte dal primo rilascio di questo repository**, e non è una perdita: quello che è
 successo prima è già dentro i file che hai in mano. Le versioni sono quelle di `.kb-kit-source`,
 non le date di lavorazione del kit.
+## 2026-12-07 (duecentotrentanovesimo giro: quattro frasi su chi legge quello che si committa da un clone con la chiave di default vecchia si restringono a un file della chiave di default)
+### Rotazione: quattro frasi ristrette alla chiave di default
+
+**ISTANZE.** Cambia `clone-update.md` (passo 7; footer alzato) e `docs/encryption.md` (sezione «Revocare»).
+
+- Quattro frasi dicevano che quello che si cifra o si committa da un clone con la chiave di
+  default vecchia lo legge chi è uscito. Vale per un file della chiave di default, e adesso ognuna
+  dice «un file della chiave di default»:
+  - in `docs/encryption.md`, dove una concessione mergiata dopo la rotazione consegna la chiave
+    vecchia, dove l'owner non sa della concessione, e dove la persona riceve di nuovo la
+    concessione e il clone su cui aveva sbloccato prima, se aveva la chiave vecchia, la tiene;
+  - in `clone-update.md`, su un branch diverso da `main`, dove `git-crypt unlock` con GPG installa
+    in silenzio la chiave vecchia.
+
+  Nel banco, con git-crypt 0.7.0 e chiavi simmetriche, un clone con la chiave di default vecchia
+  e una named key committa, dopo la rotazione, un file per chiave: la chiave vecchia decifra quello
+  della chiave di default e non quello della named key, e la chiave nuova non decifra il primo.
+- In `clone-update.md`, nello stesso paragrafo, il pull di un branch diverso da `main` «può non
+  portare» la rotazione, invece di non portarla: nel banco la porta se sul remoto qualcuno ha
+  mergiato `main` in quel branch. Che cosa fa lì `git-crypt unlock` vale se il branch non contiene
+  la rotazione.
+- In `clone-update.md`, passo 7, dopo «come dice il passo 1» è tolto «un clone bloccato non si
+  ferma a metà quando la rotazione arriva»: il passo 1 non lo dice più. Resta il rimando a quello
+  che il passo 1 dice, cioè `git-crypt lock` prima e la catena subito dopo, e la frase dopo nomina
+  la rotazione, che prima era il soggetto sottinteso.
+- In `docs/encryption.md`, sulla chiave vecchia esportata prima di ruotare, è tolto «e decifra
+  tutta la history». Nel banco non decifra un file di una named key, né la versione di un file
+  della chiave di default cifrata prima di una rotazione precedente.
+
 ## 2026-12-06 (duecentotrentottesimo giro: dopo la rotazione quattro frasi non prevedono più che il pull di un clone con la chiave nuova si fermi su un file cifrato con la vecchia, e la guida dell'owner dice che cosa chiedere a chi ha avuto la chiave di default da una concessione, non la deve avere e non ha bloccato il clone, se il clone è pulito)
 ### Rotazione: quattro frasi più strette e una riga per l'owner
 
