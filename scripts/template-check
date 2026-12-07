@@ -3598,6 +3598,92 @@ def _disco_gia_nell_indice(istanza, rel):
     return voce.split(b" ")[1] == h.stdout.strip()
 
 
+def _in_head(istanza, voci):
+    """#1150, #1154: True se l'ultimo commit porta gia' ogni voce di `voci`, terne (path, modo, blob), col modo e col
+    blob. E' la domanda che decide «e committa»: se il rimedio di una riga rimette nell'indice proprio cio' che HEAD porta,
+    dopo non resta niente da committare, e `git commit` esce 1 («nothing to commit»), fermando chi esegue il rimedio con
+    `set -e`. Il modo conta: un file regolare in HEAD col blob del testo di un link vuole il commit (misurato). False se
+    no, o se git non lo sa dire (allora il commit resta)"""
+    try:
+        for rel, modo, blob in voci:
+            if not blob:
+                return False
+            r = git("--literal-pathspecs", "-C", istanza, "ls-tree", "-z", "HEAD", "--", rel)
+            voce = next((v for v in r.stdout.split(b"\0") if v.partition(b"\t")[2] == os.fsencode(rel)), None)
+            if r.returncode != 0 or voce is None:
+                return False
+            campi = voce.partition(b"\t")[0].split()
+            if len(campi) < 3 or campi[0] != modo.encode() or campi[2] != blob.encode():
+                return False
+    except GitFermo:
+        return False
+    return True
+
+
+def _blob_del_testo(istanza, testo):
+    """#1150: il blob che git scrive per `testo` (bytes) senza filtri, come quello del bersaglio di un link; "" se git non
+    lo sa dire"""
+    try:
+        r = git("-C", istanza, "hash-object", "--stdin", input=testo)
+    except GitFermo:
+        return ""
+    return os.fsdecode(r.stdout).strip() if r.returncode == 0 else ""
+
+
+def _voce_del_disco(istanza, rel, segui=False):
+    """#1154: (modo, blob) della voce che `git add` farebbe di `rel` com'e' sul disco: un link col blob del suo testo, un
+    file regolare coi filtri `clean` del path e il modo che git registra (con `core.fileMode` spento il bit di esecuzione
+    del disco non conta: resta il modo della voce dell'indice, o `100644` senza voce, misurato). Con `segui`, un link
+    vale per il file regolare a cui arriva, cioe' quello che il rimedio «rimettilo come file regolare» ricopia al suo
+    posto. None se sul disco non c'e' un file regolare o un link, o se git non lo sa dire"""
+    p = os.path.join(istanza, rel)
+    try:
+        st = (os.stat if segui else os.lstat)(p)
+        if stat.S_ISLNK(st.st_mode):
+            return "120000", _blob_del_testo(istanza, os.readlink(os.fsencode(p)))
+        if not stat.S_ISREG(st.st_mode):
+            return None
+        h = git("-C", istanza, "hash-object", "--path=" + rel, "--", os.path.join(os.path.abspath(istanza), rel))
+        if h.returncode != 0:
+            return None
+        fm = git("-C", istanza, "config", "--bool", "core.fileMode")
+        if fm.returncode not in (0, 1):
+            return None
+        if os.fsdecode(fm.stdout).strip() != "false":
+            modo = "100755" if st.st_mode & stat.S_IXUSR else "100644"
+        else:
+            idx = git("--literal-pathspecs", "-C", istanza, "ls-files", "-s", "-z", "--", rel)
+            voce = next((v for v in idx.stdout.split(b"\0") if v.partition(b"\t")[2] == os.fsencode(rel)), b"")
+            modo = os.fsdecode(voce.split(b" ")[0]) if voce[:6] in (b"100644", b"100755") else "100644"
+    except (OSError, GitFermo):
+        return None
+    return modo, os.fsdecode(h.stdout).strip()
+
+
+def _illeggibili(istanza, paths, rev=""):
+    """#1154: le voci di `paths` (file, o cartelle e i loro file) nell'indice, o in `rev` se dato, il cui oggetto git non
+    legge: manca (`git checkout` esce 255, «unable to read sha1 file») o c'e' rotto (esce 128). Un rimedio che le rimette
+    con `git checkout` non le rimette, e la riga non lo stampa. None se git non lo sa dire"""
+    try:
+        # `ls-tree`: modo, tipo, oggetto; `ls-files -s`: modo, oggetto, stadio
+        r = git("--literal-pathspecs", "-C", istanza, *(("ls-tree", "-r", "-z", rev) if rev else ("ls-files", "-s", "-z")),
+                "--", *paths)
+        if r.returncode != 0:
+            return None
+        cattivi = []
+        for v in r.stdout.split(b"\0"):
+            if not v:
+                continue
+            campi, nome = v.partition(b"\t")[0].split(), v.partition(b"\t")[2]
+            if campi[0] == b"160000":
+                continue   # un repo annidato: l'oggetto non e' di questo repo, e il checkout ne rimette la sola cartella
+            if git("-C", istanza, "cat-file", "blob", os.fsdecode(campi[2 if rev else 1])).returncode != 0:
+                cattivi.append(os.fsdecode(nome))
+    except GitFermo:
+        return None
+    return cattivi
+
+
 def _sotto_incerte(p):
     """Se `p` (dell'albero ricevuto) sta in una cartella chiusa da qui perche' cio' che c'e' dentro non si sa"""
     try:
@@ -3670,6 +3756,10 @@ def _riga_del_bit(istanza, rel, verdetto, clone=None):
     bit = _bit_della_voce(istanza, rel)
     if bit is None:
         return None
+    # #1154: se l'ultimo commit porta gia' il file com'e' sul disco, tolto il bit e aggiunto l'indice torna uguale a HEAD, e
+    # «e committa» finiva con un commit vuoto, che esce 1 (misurato col bit skip-worktree)
+    voce = _voce_del_disco(istanza, rel)
+    committa = "" if voce and _in_head(istanza, [(rel,) + voce]) else ", e committa"
     if not bit:
         # rilettura del passo 4: con la sparse checkout accesa git nasconde il bit skip-worktree di un file che c'e' sul
         # disco (`ls-files -v` dice `H`), e `git add -A` non prende lo stesso un path fuori dai pattern. Lo dice la
@@ -3679,18 +3769,18 @@ def _riga_del_bit(istanza, rel, verdetto, clone=None):
         testi, citati = passi_o_parole([("`git %sadd %s-- %%s`" % (letterale([rel]), _opzione_sparse()), [rel],
                                          "aggiungilo" + (" con --sparse" if _opzione_sparse() else ""))])
         return ("%s sta fuori dai pattern della sparse checkout, e il prossimo commit consegna l'indice, non il disco: sul"
-                " disco %s. Se il disco e' giusto, %s, e committa%s.\n"
+                " disco %s. Se il disco e' giusto, %s%s%s.\n"
                 % (una_riga(rel), "questa riga non esce" if verdetto != "RESIDUO" else "quel testo e' gia' diverso",
-                   testi[0], "" if citati else " (qui il comando non si stampa: un nome porta %s)" % NON_CITABILE))
+                   testi[0], committa, "" if citati else " (qui il comando non si stampa: un nome porta %s)" % NON_CITABILE))
     passi = [("`git update-index --no-%s -- %%s`" % b, [rel], "togli il bit " + b) for b in bit]
     # `--sparse` solo dove serve: tolto il bit, senza sparse checkout un `git add` semplice prende il file su ogni git
     sparse = _opzione_sparse() if _sparse_accesa(istanza) else ""
     testi, citati = passi_o_parole(passi + [("`git %sadd %s-- %%s`" % (letterale([rel]), sparse), [rel], "aggiungilo")])
     return ("la voce di %s nell'indice porta il bit %s, e il prossimo commit consegna l'indice, non il disco: sul disco %s."
-            " Se il disco e' giusto, %s, e committa%s.\n"
+            " Se il disco e' giusto, %s%s%s.\n"
             % (una_riga(rel), " e il bit ".join(bit),
                "questa riga non esce" if verdetto != "RESIDUO" else "quel testo e' gia' diverso",
-               ", poi ".join(testi),
+               ", poi ".join(testi), committa,
                "" if citati else " (qui i comandi non si stampano: un nome porta %s)" % NON_CITABILE))
 
 
@@ -3951,9 +4041,12 @@ def _unisci(albero, disco, clone, istanza, disco_letto=True, tpl=None):
         if os.path.isfile(os.path.join(clone, rel)):
             continue
         if forma in ("una FIFO", "un socket", "un device"):
-            # #889: git add di una FIFO esce 0 e non mette niente in staging, quindi il rimedio di versionarla non cambia niente
+            # #889: git add di una FIFO esce 0 e non mette niente in staging, quindi il rimedio di versionarla non cambia niente.
+            # #1154: il testo del file lo sceglie chi lo rimette, e se e' quello che l'ultimo commit porta gia' non resta
+            # niente da committare (misurato: col file tolto dall'indice senza commit, `git commit` esce 1)
             out.append("MANCA    %s: c'e' sul disco, ma e' %s e non un file regolare, e git non la consegna: nessun clone"
-                       " la riceve (rimettilo come file regolare, poi aggiungilo e committa)\n" % (una_riga(rel), forma))
+                       " la riceve (rimettilo come file regolare, poi aggiungilo e committa, se resta qualcosa da"
+                       " committare)\n" % (una_riga(rel), forma))
         else:
             out.append(testa + "".join(coda))
         aggiunti += 1
@@ -4337,6 +4430,15 @@ def controlla(repo, tpl, tpl_name, passo):
         if sopra_link:
             return ("e' una cartella, non un file, e si legge attraverso il link %s/, che un'altra riga rifiuta: il"
                     " rimedio passa da quella" % una_riga(sopra_link))
+        # #1154: l'oggetto del file nell'indice, o nell'ultimo commit dove l'indice non lo porta, che git non legge: `git
+        # checkout` esce 255 se manca («unable to read sha1 file»), 128 se e' rotto, e nessun rimedio di questa riga lo rimette
+        # (misurati). Non sul conflitto aperto, che ha la sua frase e nessun comando
+        if rel not in non_risolti_ist and rel not in gitlink_ist and rel in (
+                (_illeggibili(repo, [rel]) if rel in versionati_set else
+                 versionati_ist is not None and _illeggibili(repo, [rel], rev="HEAD")) or []):
+            return ("e' una cartella, non un file, e git non legge l'oggetto di %s %s, quindi git checkout non lo rimette:"
+                    " qui un comando non si stampa" % (una_riga(rel), "nell'indice" if rel in versionati_set
+                                                       else "nell'ultimo commit"))
         if not citabile(rel) and rel not in non_risolti_ist and rel in versionati_set and rel not in gitlink_ist:
             # #771 (lente del primo giro): lo `SKILL.md` di una skill dell'istanza ha il nome che lei sceglie, e `rmdir` e
             # `git checkout` con un a capo spezzavano la riga, con un backtick il comando. Non sul conflitto aperto ne'
@@ -4445,7 +4547,7 @@ def controlla(repo, tpl, tpl_name, passo):
                     % (shlex.quote(rel), sp, shlex.quote(rel)))
         return ", poi rimettilo nell'indice con `git %sadd -f %s%s`" % (letterale([rel]), sp, shlex.quote(rel))
 
-    def come_aggiungere(paths):
+    def come_aggiungere(paths, forma=()):
         """#753: il seguito di «aggiungilo» (o «aggiungi <paths>») nelle righe su file e link che ci sono sul disco e git
         non versiona. Diceva «e committa, con `git add -f` se un `.gitignore` lo esclude», cioe' un comando a meta' (e un nome
         di file fra backtick, che chi estrae i comandi esegue), e su un path escluso dai pattern della sparse checkout `git
@@ -4526,7 +4628,7 @@ def controlla(repo, tpl, tpl_name, passo):
             return next(("/".join(pezzi[:k]) for k in range(len(pezzi) - 1, 0, -1) if "/".join(pezzi[:k]) in gitlink_ist),
                         None)
 
-        normali, annidati, altri, rifiutati = [], {}, [], []
+        normali, annidati, altri, rifiutati, rotti = [], {}, [], [], []
         for p in paths:
             if prende(p):
                 # solo un path che `git add` da qui prenderebbe: dentro un repo annidato il nome lo giudica quello, con la
@@ -4542,7 +4644,23 @@ def controlla(repo, tpl, tpl_name, passo):
                 annidati.setdefault(sopra, []).append(p)
             else:
                 altri.append(p)
+        # #1154: l'oggetto che `git add` scriverebbe c'e' e git non lo legge (rotto, o che non si apre): aggiungerlo non lo
+        # ripara (misurato col link del template tolto dall'indice e il suo oggetto rotto, il caso della #1150). `git add`
+        # esce 128 se legge l'oggetto, cioe' se la voce e' «racily clean» (il path non e' piu' vecchio dell'indice); se no
+        # esce 0, mette la voce nell'indice, e lo strumento, dopo, esce 3: niente comando per quel path
+        voci = [(p,) + (_voce_del_disco(repo, p) or ("", "")) for p in normali]
+        rotti = [p for p, _, b in voci if b and git("-C", repo, "cat-file", "-e", b).returncode == 0
+                 and git("-C", repo, "cat-file", "blob", b).returncode != 0]
+        normali = [p for p in normali if p not in rotti]
+        voci = [v for v in voci if v[0] not in rotti]
         uno = len(normali) == 1
+        # #1154: se l'ultimo commit porta gia' ognuno com'e' sul disco (tolto dall'indice senza commit), aggiunti l'indice
+        # torna uguale a HEAD, e «e committa» finiva con un commit vuoto, che esce 1 (misurato con un file ignorato, con
+        # `core.fileMode` spento e con un link); con un altro testo o un altro modo il commit serve. Non dove la riga porta
+        # la nota sulla forma di altri pezzi (`forma`): se dice di mettere in staging la forma del disco l'indice non torna
+        # uguale a HEAD, e il commit serve (rilettura del blocco, misurato col link cambiato sul solo disco); se dice di
+        # rimettere sul disco la forma dell'indice, o lascia la scelta, il commit resta come prima, e non e' misurato
+        committa = "" if normali and not forma and _in_head(repo, voci) else ", e committa"
         if not normali:
             pezzo = ""
         elif not citabile(*normali):
@@ -4550,14 +4668,14 @@ def controlla(repo, tpl, tpl_name, passo):
             # (lente del primo giro); e un backtick nel nome chiude il comando fra backtick prima del tempo, e chi lo
             # estrae ne riceve un pezzo (gate, giro 7): il comando non si stampa, e il resto della riga resta quello di
             # `una_riga`
-            pezzo = (" e committa, con -f se un .gitignore %s esclude%s (qui il comando non si stampa: il nome porta"
+            pezzo = ("%s, con -f se un .gitignore %s esclude%s (qui il comando non si stampa: il nome porta"
                      " %s)" % (
-                         "lo" if uno else "li", " e --sparse, perche' la sparse checkout e' attiva" if sparse_attiva else "",
-                         NON_CITABILE))
+                         " e committa" if committa else " con git add", "lo" if uno else "li",
+                         " e --sparse, perche' la sparse checkout e' attiva" if sparse_attiva else "", NON_CITABILE))
         else:
-            pezzo = " con `git %sadd -f %s-- %s`, che %s prende anche se un .gitignore %s esclude, e committa" % (
+            pezzo = " con `git %sadd -f %s-- %s`, che %s prende anche se un .gitignore %s esclude%s" % (
                 letterale(normali), "--sparse " if sparse_attiva else "", " ".join(map(shlex.quote, normali)),
-                "lo" if uno else "li", "lo" if uno else "li")
+                "lo" if uno else "li", "lo" if uno else "li", committa)
         frasi = []
         for sopra, dentro in annidati.items():
             # il soggetto si nomina, tranne quando la riga parla di un path solo, gia' nominato
@@ -4592,9 +4710,13 @@ def controlla(repo, tpl, tpl_name, passo):
             frasi.append("%sun git add da qui non %s prenderebbe (git ls-files -o non lo elenca), e il perche' non e' stato"
                          " cercato" % (
                          chi, "lo" if len(altri) == 1 else "li"))
+        if rotti:
+            chi = "" if len(paths) == 1 else ", ".join(map(una_riga, rotti)) + " "
+            frasi.append("%sgit non legge l'oggetto che git add ne scriverebbe, che c'e': aggiungerlo non lo ripara, e qui"
+                         " un comando non si stampa" % chi)
         if not frasi:
             return pezzo
-        if not pezzo and len(rifiutati) == len(paths):
+        if not pezzo and len(rifiutati) + len(rotti) == len(paths):
             # «aggiungi X e committa: git lo rifiuta» si contraddiceva (lente del primo giro)
             return ", ma " + "; ".join(frasi)
         return pezzo + ("; " if pezzo else " e committa: ") + "; ".join(frasi)
@@ -7058,7 +7180,8 @@ def controlla(repo, tpl, tpl_name, passo):
         """(passi di `passi_o_parole` che tolgono i bit skip-worktree e assume-unchanged dai `paths` che li portano, nomi
         dei bit). Su una voce che ne porta uno `git add` non aggiorna l'indice: col bit skip-worktree senza `--sparse` esce 1,
         con `--sparse`, e col bit assume-unchanged, esce 0 senza guardare il disco, e la riga restava (rilievo di una
-        lente; gate, giro 7; #740). Ci passano la nota sulla forma (#730), lo staging della sezione di `.gitmodules` rimessa
+        lente; gate, giro 7; #740). Ci passano la nota sulla forma (#730), lo staging senza commit di `in_staging` (#1154), lo
+        staging della sezione di `.gitmodules` rimessa
         da HEAD (#740), il `git add -f --` della cartella al posto di un file (#727), che l'indice puo' avere su un repo
         annidato col bit messo a mano (#754), e lo staging di un `.gitmodules` dell'indice che git non legge, quando il file e'
         sul disco uguale a quello dell'indice (#758: quando manca, lo rimette `rimetti_dall_indice`, che toglie anche il bit
@@ -7271,9 +7394,12 @@ def controlla(repo, tpl, tpl_name, passo):
                     sul_disco = git("-C", repo, "hash-object", "--", ".gitmodules")
                     if sul_disco.returncode != 0:
                         # un file che non si apre non e' «diverso»: non e' stato confrontato
+                        # #1154: la correzione la sceglie chi corregge, e se rimette quello che l'ultimo commit porta
+                        # gia' non resta niente da committare (misurato: `git commit` esce 1)
                         return ("correggi il .gitmodules dell'indice, che git non legge come configurazione, %s, mettilo"
-                                " in staging e committa (qui un comando non e' sicuro: .gitmodules sul disco git non lo"
-                                " legge, e non e' stato confrontato con quello dell'indice)" % correggi)
+                                " in staging e committa, se resta qualcosa da committare (qui un comando non e' sicuro:"
+                                " .gitmodules sul disco git non lo legge, e non e' stato confrontato con quello"
+                                " dell'indice)" % correggi)
                     if sul_disco.stdout.strip() != git("-C", repo, "rev-parse", ":.gitmodules").stdout.strip():
                         return ("correggi il .gitmodules dell'indice, che git non legge come configurazione, %s, mettilo"
                                 " in staging e committa (qui un comando non e' sicuro: .gitmodules sul disco e' diverso"
@@ -7293,8 +7419,10 @@ def controlla(repo, tpl, tpl_name, passo):
                     add = "%s e %s (%s %s ignorare il disco a git add)" % (
                         " e ".join(prima), add, " e ".join("il bit " + b for b in bit),
                         "farebbe" if len(bit) == 1 else "farebbero")
+                # #1154: come sopra, la correzione la sceglie chi corregge (misurato col .gitmodules rotto solo in staging)
                 return ("correggi il .gitmodules dell'indice, che git non legge come configurazione: %scorreggi%s %s, mettilo"
-                        " in staging con %s e committa" % (rimetti, "lo" if rimetti else " quello sul disco", correggi, add))
+                        " in staging con %s e committa, se resta qualcosa da committare" % (
+                            rimetti, "lo" if rimetti else " quello sul disco", correggi, add))
             # l'url dell'ultima sezione dell'indice che dichiara il path, come `url_del_path` qui sotto: e' quella che git
             # usa su un clone nuovo
             n_ind = nomi(("--blob", ":.gitmodules"))
@@ -7617,6 +7745,28 @@ def controlla(repo, tpl, tpl_name, passo):
             return "sul disco e' un symlink", nota
         return None, nota
 
+    def in_staging(rel):
+        """#1154: il comando, o i comandi, che mettono in staging `rel` com'e' sul disco, per le righe che non chiedono il
+        commit perche' l'ultimo commit porta gia' cio' che il rimedio rimette. Un `git add -f --` nudo usciva 1 sulla voce col
+        bit skip-worktree o fuori dalla sparse checkout, e 0 senza guardare il disco col bit assume-unchanged (rilettura del
+        blocco, misurato): i bit si tolgono prima (`togli_i_bit`, come nella nota sulla forma) e con la sparse checkout serve
+        `--sparse`. `-f`: tolto con `git rm`, un `.gitignore` che copre il path farebbe rifiutare il `git add` (gate della
+        #1150, giro 4)"""
+        passi, bit = togli_i_bit([rel])
+        testi, citati = passi_o_parole(passi + [("`git %sadd -f %s-- %%s`" % (letterale([rel]), "--sparse " if sparse_attiva
+                                                                              else ""), [rel], "git add -f")])
+        return ", poi ".join(testi) + ("" if citati else " (qui i comandi non si stampano: il nome porta %s)" % NON_CITABILE)
+
+    def e_committa(rel, atteso):
+        """#1150, #1153: la coda del rimedio che rimette il link `rel` come nel template, a `atteso`. Se l'ultimo commit lo
+        porta gia' (`_in_head`: il modo `120000` e il blob del testo), rimesso e aggiunto l'indice torna uguale a HEAD, e «e
+        committa» finiva con un commit vuoto, che esce 1: lo stato sbagliato stava solo nell'indice o sul disco (misurato
+        col link tolto, e con un altro bersaglio, un file, una cartella o un repo annidato messi in staging). Lo staging lo
+        dice `in_staging`"""
+        if _in_head(repo, [(rel, "120000", _blob_del_testo(repo, os.fsencode(atteso)))]):
+            return " e mettilo in staging con " + in_staging(rel)
+        return " e committa"
+
     def rimedio_in_coda(rel, causa):
         """#719: True se il rimedio di una riga su una cartella collegata lo porta la nota in coda, cioe'
         se il link e' sul solo disco e l'indice porta la cartella (o un repo annidato): li' la nota dice di
@@ -7763,13 +7913,13 @@ def controlla(repo, tpl, tpl_name, passo):
             print("MANCA    %s: c'e' sul disco, ma nessun clone lo riceve%s: nell'indice ci si arriva per un link verso %s,"
                   " che non c'e', e sul disco a %s, che git non versiona%s; poi aggiungi %s%s%s."
                   % (una_riga(rel), " (%s)" % di if di else "", una_riga(r), una_riga(nuovi[0]),
-                     nota_forma(forma, giusta_d), ", ".join(map(una_riga, nuovi)), come_aggiungere(nuovi),
+                     nota_forma(forma, giusta_d), ", ".join(map(una_riga, nuovi)), come_aggiungere(nuovi, forma),
                      ", o %s se e' un avanzo" % avanzo if avanzo else ""))
             problems += 1
             return
         print("MANCA    %s: c'e' sul disco, ma git non versiona %s, quindi nessun clone lo riceve%s:"
               " aggiungi%s%s%s%s."
-              % (una_riga(rel), cosa, " (%s)" % di if di else "", aggiungi, come_aggiungere([r]),
+              % (una_riga(rel), cosa, " (%s)" % di if di else "", aggiungi, come_aggiungere([r], forma),
                  ", o %s se e' un avanzo" % avanzo if avanzo else "", diversa))
         problems += 1
 
@@ -7836,11 +7986,21 @@ def controlla(repo, tpl, tpl_name, passo):
                                   if sopra and cartella_collegata(c)[0]), None)
                 if collegata:
                     causa, nota = cartella_collegata(collegata)
-                    # sul solo disco non c'e' niente da committare: la cartella e' gia' nell'indice
+                    # sul solo disco non c'e' niente da committare: la cartella e' gia' nell'indice.
+                    # #1154: e nemmeno se l'ultimo commit porta gia' la cartella col solo link del template dentro (il link
+                    # solo in staging): rimessa e aggiunta, l'indice torna uguale a HEAD, e «e committa» finiva con un
+                    # commit vuoto, che esce 1. Con un altro file sotto di lei in HEAD il commit serve (misurati). In
+                    # staging va il solo link, che sostituisce la voce della cartella collegata: `-f` sull'intera
+                    # cartella prenderebbe anche i file ignorati che chi corregge ci ricopiasse (gate, giro 2)
+                    sotto = git("--literal-pathspecs", "-C", repo, "ls-tree", "-r", "-z", "--name-only", "HEAD", "--",
+                                collegata).stdout.split(b"\0")
+                    gia = ([v for v in sotto if v] == [os.fsencode(rel)]
+                           and _in_head(repo, [(rel, "120000", _blob_del_testo(repo, os.fsencode(atteso)))]))
                     print("DIVERGE  %s/: %s, non una cartella, e il template spedisce una cartella"
                           " con dentro il link %s a %s (%srimettila come cartella%s)%s"
                           % (collegata, causa, os.path.basename(rel), atteso, togli_il_link(collegata),
-                             "" if rimedio_in_coda(collegata, causa) else " e committa", nota))
+                             "" if rimedio_in_coda(collegata, causa) else
+                             ", e metti in staging il link con " + in_staging(rel) if gia else " e committa", nota))
                     righe_link.add(collegata)
                     problems += 1
                     # #708: la cartella collegata si dice prima di chiedere se il link dentro si raggiunge.
@@ -7865,18 +8025,14 @@ def controlla(repo, tpl, tpl_name, passo):
                         # ricrea, salvo un oggetto che c'e' e non si legge (sotto)
                         rimedio = "ripristinalo con `git %scheckout -- %s`" % (letterale([rel]), shlex.quote(rel))
                     else:
-                        # #1150: se HEAD porta gia' il blob che `ln -s` scrive, dopo `ln -s` e `git add` non resta
-                        # niente da committare, e «e committa» finiva con un commit vuoto, che esce 1: con l'oggetto
-                        # che manca e il link nell'indice, o col link tolto con `git rm` e non committato. Se
-                        # l'oggetto di quel blob c'e' e git non lo legge (rotto, o che non si apre), con l'indice
-                        # che porta il link o no, `git add` esce 128 o lo strumento, dopo, esce 3: nessun rimedio
-                        # di questa riga lo ripara (misurato)
-                        blob = git("-C", repo, "hash-object", "--stdin", input=os.fsencode(atteso)).stdout.decode().strip()
-                        in_head = git("-C", repo, "ls-tree", "HEAD", "--", rel).stdout.split()
-                        gia = len(in_head) >= 3 and in_head[0] == b"120000" and os.fsdecode(in_head[2]) == blob
-                        # `-f`: tolto con `git rm`, un `.gitignore` che copre il path lo farebbe rifiutare (gate, giro 4)
-                        coda = (" e mettilo in staging con `git %sadd -f -- %s`" % (letterale([rel]), shlex.quote(rel))
-                                if gia else " e committa")
+                        # #1150: se HEAD porta gia' il link col blob che `ln -s` scrive (il modo `120000` e quel blob),
+                        # dopo `ln -s` e `git add` non resta niente da committare, e «e committa» finiva con un commit
+                        # vuoto, che esce 1: con l'oggetto che manca e il link nell'indice, o col link tolto con `git
+                        # rm` e non committato. Se l'oggetto di quel blob c'e' e git non lo legge (rotto, o che non si
+                        # apre), con l'indice che porta il link o no, `git add` esce 128 o lo strumento, dopo, esce 3:
+                        # nessun rimedio di questa riga lo ripara (misurato)
+                        blob = _blob_del_testo(repo, os.fsencode(atteso))
+                        coda = e_committa(rel, atteso)
                         if (blob and git("-C", repo, "cat-file", "-e", blob).returncode == 0
                                 and git("-C", repo, "cat-file", "blob", blob).returncode != 0):
                             rimedio = ("git non legge l'oggetto del link col bersaglio del template, che c'e':"
@@ -7907,9 +8063,9 @@ def controlla(repo, tpl, tpl_name, passo):
                     nell_indice = versionati_ist is not None and (rel in versionati_set or rel in cartelle_ist)
                     cartella = rel in cartelle_ist if nell_indice else os.path.isdir(p)
                     print("DIVERGE  %s: e' %s, non un link, e il template lo spedisce come link a %s"
-                          " (rimettilo come nel template e committa)%s"
+                          " (rimettilo come nel template%s)%s"
                           % (rel, "un repo annidato" if rel in gitlink_ist else "una cartella" if cartella
-                             else "un file", atteso, nota))
+                             else "un file", atteso, e_committa(rel, atteso), nota))
                     problems += 1
                     continue
                 # #880: un testo col NUL qui si confronta com'e', come prima del blocco: il confronto e' sul testo e non
@@ -7936,10 +8092,10 @@ def controlla(repo, tpl, tpl_name, passo):
                         nota = nota_forma([rel], "disco" if norm(sul_disco) == giusto else "nessuna")
                     dove = norm(trovato)
                     print("DIVERGE  %s: e' un link %s, e il template lo spedisce come link a %s (rimettilo"
-                          " come nel template e committa)%s"
+                          " come nel template%s)%s"
                           % (rel, "con un percorso assoluto" if dove is None
                              else "che esce dall'istanza" if dove == os.pardir or dove.startswith(os.pardir + "/")
-                             else "a %s" % una_riga(dove), atteso, nota))
+                             else "a %s" % una_riga(dove), atteso, e_committa(rel, atteso), nota))
                     problems += 1
                     continue
                 if dall_indice and norm(sul_disco) != giusto:
@@ -8190,7 +8346,10 @@ def controlla(repo, tpl, tpl_name, passo):
             else:
                 dove = ("fuori dall'istanza: su un clone in una cartella con un altro nome quel passaggio non c'e',"
                         " e la strada e' rotta: togli dal link il passaggio per la cartella dell'istanza")
-            print("MANCA    %s: e' un link %s sulla strada di %s, %s, e il bersaglio sta %s e committa%s."
+            # #1154: il bersaglio nuovo lo sceglie chi corregge, e se e' quello che l'ultimo commit porta gia' non resta niente
+            # da committare (misurato: col link sbagliato solo in staging, `git commit` esce 1)
+            print("MANCA    %s: e' un link %s sulla strada di %s, %s, e il bersaglio sta %s e committa, se resta qualcosa"
+                  " da committare%s."
                   % (una_riga(r), "con un percorso assoluto" if assoluto else
                      "relativo che esce dalla cartella dell'istanza e ci rientra per nome,",
                      ", ".join(map(una_riga, rels)), da_dove(rels), dove,
@@ -8200,7 +8359,8 @@ def controlla(repo, tpl, tpl_name, passo):
             print("MANCA    %s: e' un link sulla strada di %s, %s, ma git non lo"
                   " versiona, quindi nessun clone %s riceve: aggiungilo%s%s." % (
                       una_riga(r), ", ".join(map(una_riga, rels)), da_dove(rels), "lo" if len(rels) == 1 else "li",
-                      come_aggiungere([r]), nota_forma(forme_aggregate.get(("link", r), []))))
+                      come_aggiungere([r], forme_aggregate.get(("link", r), [])),
+                      nota_forma(forme_aggregate.get(("link", r), []))))
             problems += 1
         for pezzi, voci_d in dal_solo_indice.values():
             # #713: una riga per i pezzi che cambiano forma, come per un link non versionato: una causa sola
@@ -8255,11 +8415,19 @@ def controlla(repo, tpl, tpl_name, passo):
                 # (gate, giro 5): la sezione 1 non lo dice MANCA, lo dice questa riga
                 e_link, nota = forma_link(rel)
                 if (os.path.lexists(dst) or rel in link_ist) and (e_link or (nota and os.path.islink(dst))):
+                    # #1154: se l'ultimo commit porta gia' il file regolare col testo a cui il link arriva (il link solo
+                    # in staging), o quello che sul disco e' gia' tornato file regolare (il link solo nell'indice, col
+                    # bit assume-unchanged), ricopiato e aggiunto l'indice torna uguale a HEAD, e «e committa» finiva
+                    # con un commit vuoto, che esce 1; con un altro testo, o col link in HEAD, il commit serve (misurati)
+                    voce = (_voce_del_disco(repo, rel, segui=True)
+                            if e_link and os.path.lexists(dst) and not (symlinks_spenti and rel in link_ist) else None)
+                    coda = (" e mettilo in staging con " + in_staging(rel)
+                            if voce and _in_head(repo, [(rel,) + voce]) else " e committa")
                     print("DIVERGE  %s: %s, e git non segue un %s che sia un link: le sue righe non valgono%s%s"
                           % (rel, "sul disco e' un symlink" if not e_link else
                              "nell'indice e' un symlink" if nota else "e' un symlink", base,
-                             " (%srimettilo come file regolare%s e committa)" % (togli_il_posto(rel), poi_aggiungi(rel)) if e_link else "",
-                             nota))
+                             " (%srimettilo come file regolare%s%s)" % (togli_il_posto(rel), poi_aggiungi(rel), coda)
+                             if e_link else "", nota))
                     problems += 1
             tutto = base in DOTFILES
             attese = righe_normative(os.path.join(tpl, rel),
@@ -9743,7 +9911,20 @@ def controlla(repo, tpl, tpl_name, passo):
                                " stampa: un nome porta %s), poi " % NON_CITABILE if assunte else "")
                 con_skip = sorted(os.fsdecode(x[2:]) for x in voci_t if x.startswith(b"S "))
                 sparse = os.fsdecode(git("-C", repo, "config", "--bool", "core.sparseCheckout").stdout).strip() == "true"
-                if any(not {b"2", b"3"} <= non_risolti_ist.get(v, {b"2", b"3"}) for v in sotto):
+                # #1154: un file sotto hooks/ il cui oggetto git non legge: `git checkout -- hooks` esce 255 se manca
+                # («unable to read sha1 file»), 128 se e' rotto, e non rimette la cartella (misurato). Non sul conflitto,
+                # che ha i suoi rami qui sotto. Con la sparse checkout e solo alcune voci marcate, `git checkout -- hooks`
+                # salta quelle voci e rimette le altre anche se l'oggetto illeggibile e' di una di loro (gate, giro 6:
+                # misurato, esce 0), e la Nota li' resta quella del ramo sotto, col comando
+                saltate = set(con_skip) if sparse and marcate and not all(marcate) else set()
+                illeggibili = [] if any(v in non_risolti_ist for v in sotto) else [
+                    x for x in _illeggibili(repo, ["hooks"]) or [] if x not in saltate]
+                if illeggibili:
+                    print("Nota: nell'indice c'e' la cartella hooks/ e sul disco no, quindi gli hook del kit non"
+                          " sono stati confrontati; git non legge l'oggetto di %s nell'indice, quindi git non la"
+                          " rimette: qui un comando non si stampa." % ", ".join(map(una_riga, illeggibili)))
+                    non_eseguiti += 1
+                elif any(not {b"2", b"3"} <= non_risolti_ist.get(v, {b"2", b"3"}) for v in sotto):
                     # un lato ha cancellato il file (modify/delete): `checkout -m` risponde «does not have
                     # all necessary versions» e non rimette nemmeno gli altri (rilievo di una lente). Tutti i
                     # conflitti, non quello solo: con un altro accanto `git checkout -- hooks` resta rifiutato
@@ -9945,12 +10126,21 @@ def controlla(repo, tpl, tpl_name, passo):
                                 ci += (", poi rimetti %s che quel comando toglie, con %s" % (
                                     "il bit " + bit[0] if len(bit) == 1 else "i bit " + " e ".join(bit),
                                     " e ".join("`git update-index --%s %s`" % (b, q) for b in bit)))
-                            testo = ("rendilo eseguibile nell'indice con %s, e committa" % ci
+                            # #1154: se l'ultimo commit porta gia' lo slot eseguibile con lo stesso blob (il modo cambiato
+                            # solo nell'indice), dopo `--cacheinfo` l'indice torna uguale a HEAD, e «e committa» finiva con un
+                            # commit vuoto, che esce 1; e con lo slot tolto dal disco e il suo oggetto che git non legge `git
+                            # checkout` esce 255 se manca, 128 se e' rotto, e la riga non stampa i comandi (misurati)
+                            committa = ("" if _in_head(repo, [("hooks/" + rel, "100755", non_eseguibili_ist["hooks/" + rel])])
+                                        else ", e committa")
+                            testo = ("rendilo eseguibile nell'indice con %s%s" % (ci, committa)
                                      if slot_assente and "hooks/" + rel in skip_ist else
-                                     "rendilo eseguibile nell'indice con %s, poi rimettilo sul disco con `git checkout -- %s`,"
-                                     " e committa" % (ci, q) if slot_assente else
+                                     "git non legge l'oggetto di %s nell'indice, quindi git checkout non lo rimette sul disco:"
+                                     " qui i comandi non si stampano" % q
+                                     if slot_assente and _illeggibili(repo, ["hooks/" + rel]) else
+                                     "rendilo eseguibile nell'indice con %s, poi rimettilo sul disco con `git checkout -- %s`%s"
+                                     % (ci, q, committa) if slot_assente else
                                      "rendilo eseguibile con `chmod +x %s` e, nell'indice senza toccare il contenuto in staging,"
-                                     " con %s, e committa" % (q, ci))
+                                     " con %s%s" % (q, ci, committa))
                             print("DIVERGE  hooks/%s: nell'indice non e' eseguibile (modo 100644), quindi ogni clone lo"
                                   " riceve cosi' e git lo salta, senza far girare nessun controllo del kit%s"
                                   % (rel, rimedio_sul_contenuto("hooks/" + rel, testo, anche_rel=False)))

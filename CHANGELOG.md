@@ -14,6 +14,64 @@ come si verifica di essere arrivati.
 **Questo file parte dal primo rilascio di questo repository**, e non è una perdita: quello che è
 successo prima è già dentro i file che hai in mano. Le versioni sono quelle di `.kb-kit-source`,
 non le date di lavorazione del kit.
+## 2026-12-07 (duecentoquarantaquattresimo giro: altri rimedi di `template-check` che chiedevano un commit vuoto, o un `git checkout` di un oggetto che git non legge)
+### `template-check`: i rimedi con «e committa» quando l'ultimo commit è già giusto, e i `git checkout` di un oggetto che git non legge
+
+**ISTANZE (manuale).** Non c'è nessun file da copiare: cambia l'uscita di `scripts/template-check`,
+che si aggiorna col kit.
+
+- Diverse righe chiudevano il rimedio con «e committa» anche quando lo stato sbagliato stava solo
+  nello staging o sul disco, e l'ultimo commit dell'istanza portava già quello che il rimedio
+  rimette. Rimesso il path, non resta niente da committare: `git commit` esce 1 con «nothing to
+  commit», e in una catena con `set -e` ci si fermava lì, su un'istanza già a posto. Adesso, dove
+  l'ultimo commit porta già esattamente quello che il rimedio rimette (la stessa specie di voce, file,
+  file eseguibile o link, e lo stesso contenuto), la riga dice di metterlo in staging, col comando,
+  invece di committare. Dove quel comando è un `git add`, se la voce porta il bit skip-worktree o
+  assume-unchanged la riga lo toglie prima, e con la sparse checkout accesa passa `--sparse`. La riga
+  sullo slot `hooks/pre-commit` non usa `git add`: cambia il modo con `git update-index --cacheinfo`, e
+  sul bit dice quello che diceva prima. Vale per queste righe:
+  - la cartella `.agents` sostituita da un link: «togli il link con `rm .agents` e rimettila come
+    cartella, e metti in staging il link con `git add -f -- .agents/skills`». Se l'ultimo commit porta
+    sotto `.agents` anche un altro file, il commit resta;
+  - un `.gitignore` o un `.gitattributes` sostituito da un link: rimesso come file regolare col testo
+    a cui il link arriva, e messo in staging con `git add -f --`; e così il link rimasto solo
+    nell'indice col bit assume-unchanged, col file regolare già sul disco. Non su un clone con
+    `core.symlinks` spento, dove la riga dice ancora «e committa»;
+  - il link `.agents/skills` che punta a un altro bersaglio, o al cui posto c'è un file, una cartella o
+    un repository annidato: rimesso come nel template, e messo in staging con `git add -f --
+    .agents/skills`;
+  - lo slot `hooks/pre-commit` registrato non eseguibile nell'indice: i comandi della riga, senza il
+    commit, anche con lo slot tolto dal disco;
+  - un file o un link del template che git non versiona più, tolto dall'indice senza commit, e che
+    l'ultimo commit porta com'è sul disco: il `git add -f --` della riga, senza il commit (anche con
+    `core.fileMode` spento, dove `git add` non registra il bit di esecuzione del disco). Dove la stessa
+    riga porta anche una nota sulla forma di un pezzo della strada (da mettere in staging, da rimettere
+    sul disco com'è nell'indice, o a scelta), il commit resta, come prima;
+  - la voce col bit skip-worktree, o fuori dai pattern della sparse checkout, il cui disco è giusto:
+    tolto il bit e aggiunto il file, senza il commit.
+- Nelle righe in cui quello che si rimette lo sceglie chi corregge (un markdown di una skill che sul
+  disco è una FIFO; un link sulla strada di un file con un percorso assoluto, o che esce dall'istanza e
+  ci rientra per nome; il `.gitmodules` dell'indice che git non legge, da correggere, quando sul disco è
+  uguale a quello dell'indice o non si apre) lo strumento non può sapere se il commit servirà. La
+  riga dice «e committa, se resta qualcosa da committare», cioè per esempio `git diff --cached --quiet ||
+  git commit`. Le altre righe sul `.gitmodules` che git non legge, con un link o una cartella al suo
+  posto sul disco o col disco diverso dall'indice, dicono ancora «e committa».
+- In tre righe che rimettevano un file con `git checkout`, dove git non legge l'oggetto di quel file
+  (manca, e `git checkout` esce 255 con «unable to read sha1 file»; oppure è rotto, e esce 128), la riga
+  lo dice e non stampa un comando. Le tre righe sono quella su un file del template al cui posto c'è una
+  cartella, da rimettere dall'indice o dall'ultimo commit, quella sullo slot non eseguibile tolto dal
+  disco e la Nota sulla cartella `hooks/` tolta dal disco. Prima stampavano il `git checkout`, che lì non
+  riusciva. Con la cartella `hooks/` esclusa tutta dalla sparse checkout e l'oggetto di un suo file
+  che git non legge, la stessa Nota adesso non stampa più `git sparse-checkout add hooks`, che lì esce
+  254. Con la sparse checkout che esclude solo alcuni file di `hooks/`, se l'oggetto che git non legge
+  è di uno di quelli, il `git checkout -- hooks` resta, e rimette gli altri. Le altre righe che
+  stampano un `git checkout` non sono state misurate con un oggetto che manca.
+  Allo stesso modo la riga su un file o un link che git non versiona non stampa il `git add -f` dove
+  l'oggetto che `git add` scriverebbe c'è e git non lo legge: aggiungerlo non lo ripara (`git add` esce
+  128, o esce 0 e `template-check`, dopo, esce 3).
+- **Cosa fare:** niente, se non hai una di queste righe aperta. Se avevi eseguito il rimedio di prima e
+  il commit era uscito con «nothing to commit», `template-check` esce già senza quella riga.
+
 ## 2026-12-07 (duecentoquarantatreesimo giro: `template-check` non chiede più un commit vuoto per ricreare un link del template tolto dal disco)
 ### `template-check`: ricreare un link tolto dal disco che l'ultimo commit porta già
 
