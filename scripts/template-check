@@ -3603,8 +3603,15 @@ def _in_head(istanza, voci):
     blob. E' la domanda che decide «e committa»: se il rimedio di una riga rimette nell'indice proprio cio' che HEAD porta,
     dopo non resta niente da committare, e `git commit` esce 1 («nothing to commit»), fermando chi esegue il rimedio con
     `set -e`. Il modo conta: un file regolare in HEAD col blob del testo di un link vuole il commit (misurato). False se
-    no, o se git non lo sa dire (allora il commit resta)"""
+    no, o se git non lo sa dire (allora il commit resta). #1164: False anche con un merge in corso, dove il commit serve
+    con l'indice uguale a HEAD, perche' chiude il merge (misurato: `git commit` esce 0 e scrive un commit con due
+    genitori), e senza il commit MERGE_HEAD restava e lo strumento usciva 0. Il merge lo dice il file MERGE_HEAD, come
+    a `git commit`, e non il nome: `rev-parse --verify MERGE_HEAD` risolve anche un branch con quel nome (rilettura del
+    blocco, misurato: un commit vuoto che esce 1)"""
     try:
+        merge = _rev_parse(istanza, "--git-path", "MERGE_HEAD")
+        if merge is None or os.path.lexists(merge):
+            return False
         for rel, modo, blob in voci:
             if not blob:
                 return False
@@ -3632,10 +3639,12 @@ def _blob_del_testo(istanza, testo):
 
 def _voce_del_disco(istanza, rel, segui=False):
     """#1154: (modo, blob) della voce che `git add` farebbe di `rel` com'e' sul disco: un link col blob del suo testo, un
-    file regolare coi filtri `clean` del path e il modo che git registra (con `core.fileMode` spento il bit di esecuzione
-    del disco non conta: resta il modo della voce dell'indice, o `100644` senza voce, misurato). Con `segui`, un link
-    vale per il file regolare a cui arriva, cioe' quello che il rimedio «rimettilo come file regolare» ricopia al suo
-    posto. None se sul disco non c'e' un file regolare o un link, o se git non lo sa dire"""
+    file regolare come lo registra `git add` (`_voce_di_add`). Con `segui`, un link vale per il file regolare a cui
+    arriva, cioe' quello che il rimedio «rimettilo come file regolare» ricopia al suo posto: li' `git hash-object --path`,
+    coi filtri del path, e il modo del file a cui arriva (con `core.fileMode` spento `100644`). E' la voce di `git add`
+    perche' l'unico chiamante, la riga del dotfile collegato, la chiede dove l'indice porta un link o niente: `git add` non
+    ha un modo di file regolare da ereditare, ne' un blob di testo con gli a capo CRLF che gli tolga la conversione
+    (#1164). None se sul disco non c'e' un file regolare o un link, o se git non lo sa dire"""
     p = os.path.join(istanza, rel)
     try:
         st = (os.stat if segui else os.lstat)(p)
@@ -3643,21 +3652,61 @@ def _voce_del_disco(istanza, rel, segui=False):
             return "120000", _blob_del_testo(istanza, os.readlink(os.fsencode(p)))
         if not stat.S_ISREG(st.st_mode):
             return None
+        if not os.path.islink(p):
+            return _voce_di_add(istanza, rel)
         h = git("-C", istanza, "hash-object", "--path=" + rel, "--", os.path.join(os.path.abspath(istanza), rel))
-        if h.returncode != 0:
-            return None
         fm = git("-C", istanza, "config", "--bool", "core.fileMode")
-        if fm.returncode not in (0, 1):
+        if h.returncode != 0 or fm.returncode not in (0, 1):
             return None
-        if os.fsdecode(fm.stdout).strip() != "false":
-            modo = "100755" if st.st_mode & stat.S_IXUSR else "100644"
-        else:
-            idx = git("--literal-pathspecs", "-C", istanza, "ls-files", "-s", "-z", "--", rel)
-            voce = next((v for v in idx.stdout.split(b"\0") if v.partition(b"\t")[2] == os.fsencode(rel)), b"")
-            modo = os.fsdecode(voce.split(b" ")[0]) if voce[:6] in (b"100644", b"100755") else "100644"
+        esegui_bit = os.fsdecode(fm.stdout).strip() != "false" and st.st_mode & stat.S_IXUSR
     except (OSError, GitFermo):
         return None
-    return modo, os.fsdecode(h.stdout).strip()
+    return "100755" if esegui_bit else "100644", os.fsdecode(h.stdout).strip()
+
+
+def _voce_di_add(istanza, rel):
+    """#1164: (modo, blob) della voce che `git add -- <rel>` scriverebbe del file regolare `rel`, chiesta a git e non
+    calcolata: `git update-index --add --info-only` su una copia dell'indice, tolti prima i bit skip-worktree e
+    assume-unchanged (come fa il rimedio), registra la voce come `git add` senza scrivere oggetti. Calcolarla con `git
+    hash-object --path` sbagliava dove `git add` guarda l'indice: con `text=auto`, che il `.gitattributes` del template
+    da' a ogni file, o con `core.autocrlf`, un blob dell'indice che porta gia' gli a capo CRLF toglie la conversione,
+    mentre `hash-object` converte lo stesso (misurato): la riga toglieva «e committa» con un commit che serviva, o lo
+    teneva dove il commit era vuoto (HEAD gia' in CRLF). Il modo con `core.fileMode` spento lo eredita dalla voce
+    dell'indice, come `git add`. Senza gli hook dell'istanza (`post-index-change`) e senza lo split index, come le
+    altre prove su un indice di copia. None se git non lo sa dire"""
+    cfg = ("-c", "core.hooksPath=/dev/null", "-c", "core.splitIndex=false", "-c", "core.fsmonitor=false")
+    try:
+        indice = _rev_parse(istanza, "--git-path", "index")
+        if indice is None:
+            return None
+        with tempfile.TemporaryDirectory() as d:
+            env = {"GIT_INDEX_FILE": os.path.join(d, "index"), "GIT_OPTIONAL_LOCKS": "0"}
+            if os.path.lexists(indice):
+                if not stat.S_ISREG(os.stat(indice).st_mode):
+                    return None
+                shutil.copy2(indice, env["GIT_INDEX_FILE"])
+            bit = _bit_della_voce(istanza, rel)
+            if bit is None:
+                return None
+            for b in bit:
+                # un bit per chiamata: con `--no-skip-worktree` e `--no-assume-unchanged` nella stessa chiamata il bit
+                # skip-worktree restava, nei due ordini (misurato)
+                if git("--literal-pathspecs", "-C", istanza, *cfg, "update-index", "--no-" + b, "--", rel,
+                       env=env).returncode != 0:
+                    return None
+            # `--replace` come `git add`: con una voce `<rel>/...` nell'indice, senza, `update-index` esce 128 dove `git add`
+            # sostituisce (rilettura del blocco, misurato)
+            if git("--literal-pathspecs", "-C", istanza, *cfg, "update-index", "--add", "--replace", "--info-only", "--",
+                   rel, env=env).returncode != 0:
+                return None
+            r = git("--literal-pathspecs", "-C", istanza, "ls-files", "-s", "-z", "--", rel, env=env)
+    except (OSError, shutil.SpecialFileError, GitFermo):
+        return None
+    voce = next((v for v in r.stdout.split(b"\0") if v.partition(b"\t")[2] == os.fsencode(rel)), None)
+    if r.returncode != 0 or voce is None:
+        return None
+    campi = voce.partition(b"\t")[0].split()
+    return (os.fsdecode(campi[0]), os.fsdecode(campi[1])) if len(campi) == 3 and campi[2] == b"0" else None
 
 
 def _illeggibili(istanza, paths, rev=""):

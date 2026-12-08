@@ -14,6 +14,42 @@ come si verifica di essere arrivati.
 **Questo file parte dal primo rilascio di questo repository**, e non è una perdita: quello che è
 successo prima è già dentro i file che hai in mano. Le versioni sono quelle di `.kb-kit-source`,
 non le date di lavorazione del kit.
+## 2026-12-08 (duecentoquarantacinquesimo giro: `template-check` tiene il commit che chiude un merge, e chiede a git come tratta gli a capo CRLF dell'indice)
+### `template-check`: il commit durante un merge, gli a capo CRLF nell'indice, e una promessa della voce precedente ristretta
+
+**ISTANZE (manuale).** Non c'è nessun file da copiare: cambia l'uscita di `scripts/template-check`,
+che si aggiorna col kit.
+
+- Le righe che dal giro precedente (e quella sul link `.agents/skills` tolto dal disco, dal giro
+  prima) tolgono «e committa» quando l'ultimo commit porta già quello che il rimedio rimette lo
+  facevano anche con un merge in corso, cioè fermo su un conflitto o lasciato aperto con `git merge
+  --no-commit`. Lì il commit serve anche con l'indice uguale all'ultimo commit, perché chiude il
+  merge: il rimedio usciva 0, `template-check` dopo usciva 0, e il merge restava aperto senza arrivare
+  a nessun clone. Adesso, con un merge in corso, quelle righe dicono «e committa», e il commit chiude
+  il merge, una volta risolti gli altri conflitti se ce ne sono (con un conflitto ancora aperto `git
+  commit` esce 128 e lo dice). Le righe che dicono «e committa, se resta qualcosa da committare» non
+  cambiano, ma l'esempio che la voce precedente dava per loro, `git diff --cached --quiet || git
+  commit`, durante un merge con l'indice uguale all'ultimo commit esce 0 senza committare, e il merge
+  resta aperto: lì serve `git commit`.
+- Sulla riga della voce col bit skip-worktree o assume-unchanged, o fuori dai pattern della sparse
+  checkout, col disco giusto, la voce che `git add` scriverebbe lo strumento adesso la chiede a git
+  invece di calcolarla. Il calcolo sbagliava sugli a capo: col `text=auto` che il `.gitattributes` del
+  template dà a ogni file, o con `core.autocrlf`, `git add` non converte gli a capo di un file che
+  nell'indice li porta già CRLF. Con l'indice in CRLF, il disco in CRLF e l'ultimo commit in LF la
+  riga toglieva «e committa»: dopo il rimedio la modifica restava in staging e lo strumento usciva 0.
+  Con l'ultimo commit già in CRLF lo teneva, e il commit usciva 1 con «nothing to commit». Adesso la
+  riga dice «e committa» nel primo caso e non lo dice nel secondo.
+- La voce precedente diceva che la Nota sulla cartella `hooks/` tolta dal disco, dove git non legge
+  l'oggetto di un suo file, non stampa più un comando. Vale fuori da un conflitto di merge sotto
+  `hooks/`. Con un conflitto aperto lì la Nota stampa ancora `git checkout -m -- hooks`, o dice di
+  risolvere i conflitti e poi `git checkout -- hooks`, e con l'oggetto che manca quel comando esce 255
+  e non rimette il file il cui oggetto manca. Lo strumento lì non è cambiato.
+- **Cosa fare:** niente, se non hai una di queste righe aperta. Se durante un merge avevi eseguito il
+  rimedio di una di quelle righe senza committare, `git status` dice che il merge è ancora aperto:
+  `git commit` lo chiude. Se avevi eseguito il rimedio della riga sul bit, o di quella sul file fuori
+  dai pattern della sparse checkout, con un file che nell'indice aveva gli a capo CRLF, la modifica
+  può essere rimasta in staging: `git diff --cached --quiet || git commit`.
+
 ## 2026-12-07 (duecentoquarantaquattresimo giro: altri rimedi di `template-check` che chiedevano un commit vuoto, o un `git checkout` di un oggetto che git non legge)
 ### `template-check`: i rimedi con «e committa» quando l'ultimo commit è già giusto, e i `git checkout` di un oggetto che git non legge
 
