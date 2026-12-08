@@ -46,7 +46,7 @@ tier con altri lettori lo dice nel proprio README.
 ## Passi di istanziazione
 
 Da zero, `scripts/setup-instance` con `"kind": "personal"` nel manifest (la skill
-`llm-wiki-setup`) esegue la parte meccanica di questi passi e di quelli della guida del tier, e
+`kb:setup`) esegue la parte meccanica di questi passi e di quelli della guida del tier, e
 misura lo stato in cui la kb nasce; ciò che resta a una persona (fra cui il registro delle app di
 ogni tier e i segnaposto della sua skill) lo stampa in coda. I passi restano la specifica, e servono
 a chi porta sul template una radice che c'è già.

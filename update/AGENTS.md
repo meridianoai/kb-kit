@@ -1,4 +1,4 @@
-# llm-wiki-update
+# kb:update
 
 Aggiornare un'istanza è una procedura scritta, e resta scritta dove sta: `docs/updating.md`
 per chi possiede l'istanza, e `clone-update.md` dell'umbrella per ogni clone, compreso quello
@@ -366,7 +366,7 @@ Si chiude con tre elenchi, per repo:
 ## Che cosa questa skill non fa
 
 - **Non crea** un'istanza, un function repo o un tier: l'istanza e il function repo li costruisce
-  `llm-wiki-setup`, un tier in più si costruisce dalla guida del template del tier;
+  `kb:setup`, un tier in più si costruisce dalla guida del template del tier;
 - **non tocca `.gitattributes`, credenziali o chiavi senza conferma** di chi aggiorna: una riga
   che il confronto chiede in `.gitattributes` si mostra e si aggiunge solo dopo un sì, e la
   cifratura non si accende da qui;

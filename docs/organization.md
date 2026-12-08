@@ -269,7 +269,7 @@ i due casi della chiave e che cosa vuol dire davvero revocare.
 
 I passi dell'istanziazione, da 0 a 8, stanno in `templates/org-annex/README.md`, sezione «Passi di
 istanziazione», e questa pagina non li ricopia. **Il passo 0 è invocare la skill
-`llm-wiki-setup`**, che fa le domande di questa pagina, scrive un manifest che leggi e confermi,
+`kb:setup`** (dal clone diretto, su Claude Code, si chiama col nome del link, `kb-setup`), che fa le domande di questa pagina, scrive un manifest che leggi e confermi,
 e passa la parte meccanica a `scripts/setup-instance`: costruisce tutto in locale, esegue i
 sei strumenti e si ferma prima del forge. I passi restano la specifica di ciò che la skill
 fa, e il modo di farlo a mano. Vale la pena nominare per numero quelli che questa pagina ha

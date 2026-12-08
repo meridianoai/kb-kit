@@ -16,7 +16,7 @@ passo 0 della guida dell'org dice di invocare questa.
 ## Non è
 
 - **Non è la procedura di aggiornamento.** Un'istanza che esiste già la porta al kit nuovo la
-  skill di aggiornamento, `llm-wiki-update` (`update/`), che confronta col template con
+  skill di aggiornamento, `kb:update` (`update/`), che confronta col template con
   `scripts/template-check` e legge il changelog del kit. Questa
   skill costruisce da zero: un'istanza in una cartella vuota, o un function repo in più dentro un
   umbrella che esiste (`--add-function`), senza toccare l'umbrella.
@@ -28,7 +28,7 @@ passo 0 della guida dell'org dice di invocare questa.
 
 ## Che cosa c'è qui
 
-- `SKILL.md` / `AGENTS.md` — gli entrypoint della skill `llm-wiki-setup` (frontmatter Claude
+- `SKILL.md` / `AGENTS.md` — gli entrypoint della skill `kb:setup` (frontmatter Claude
   Code e specchio per gli agenti generici; stesso corpo).
 - Lo strumento sta in `scripts/setup-instance`, accanto agli altri, e il suo manifest è
   documentato nella sua intestazione.

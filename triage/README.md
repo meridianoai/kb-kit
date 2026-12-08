@@ -36,7 +36,7 @@ atterri (`CLAUDE.md` e `.claude/rules/intake.md`).
 
 ## I file
 
-- `SKILL.md` / `AGENTS.md` — gli entrypoint della skill `llm-wiki-triage` (frontmatter Claude
+- `SKILL.md` / `AGENTS.md` — gli entrypoint della skill `kb:triage` (frontmatter Claude
   Code e mirror per agenti generici; stesso corpo).
 - `references/manifest.md` — il contratto di `triage.json`, il file che ogni istanza scrive per
   sé e che il kit non spedisce compilato (il template dell'umbrella personale ne porta lo
@@ -50,8 +50,8 @@ per org sono N copie della stessa logica che divergono al primo caso particolare
 
 Le strade per installarla sono due, e il README di kb-kit, il repository di distribuzione, le
 descrive nella sezione «Installazione»: il plugin di Claude Code `kb@kb-kit`, da cui compare
-come `kb:llm-wiki-triage`, e il clone diretto con un link per-utente, da cui su Claude Code
-compare come `llm-wiki-triage`.
+come `kb:triage`, e il clone diretto con un link per-utente, da cui su Claude Code
+compare come `kb-triage`.
 
 L'engine non conosce nessuna istanza: tutto ciò che è specifico lo inietta il manifest, che
 scrive l'host. Il kit spedisce il motore che lo legge, non il file — stessa forma di

@@ -1,4 +1,4 @@
-# llm-wiki-curate
+# kb:curate
 
 Una pagina curata è l'unica cosa, nei tre strati di un function repo, che **afferma** qualcosa
 per conto del repo. Derivarla da un originale è un gesto in otto passi, di cui il primo può dire
@@ -55,8 +55,8 @@ Vale per tutti e due i canali di installazione, perché in tutti e due la direct
 raggiunta attraverso un symlink che punta dentro l'albero del kit:
 
 ```
-<copia installata come plugin>/skills/llm-wiki-curate  ->  ../curation
-~/.claude/skills/llm-wiki-curate                       ->  <clone del kit>/curation
+<copia installata come plugin>/skills/curate  ->  ../curation
+~/.claude/skills/kb-curate                    ->  <clone del kit>/curation
 ```
 
 Risolto il link, la cartella degli strumenti è la stessa in tutti e due i casi, e ci stanno

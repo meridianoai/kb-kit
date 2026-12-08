@@ -1,5 +1,5 @@
 ---
-name: llm-wiki-curate
+name: curate
 description: >-
   Da un originale dello strato 0 alla pagina curata che qualcuno mantiene, dentro un function
   repo di un'istanza LLM-wiki: ammissione che può rifiutare, nome, frontmatter, voce di indice,
@@ -11,7 +11,7 @@ description: >-
 when_to_use: Quando c'è un originale in `_raw/` e serve il documento curato che lo linka; quando `ingest-audit` ha elencato delle pendenze e se ne vuole promuovere una; quando una pagina curata esiste e nessun controllo la guarda perché il repo non ha dichiarato la sua area. NON per far entrare materiale da fuori (quella è la skill di triage) né per costruire relazioni tipizzate da materiale già entrato (quella è la pipeline di ingestion).
 ---
 
-# llm-wiki-curate
+# kb:curate
 
 Una pagina curata è l'unica cosa, nei tre strati di un function repo, che **afferma** qualcosa
 per conto del repo. Derivarla da un originale è un gesto in otto passi, di cui il primo può dire
@@ -68,8 +68,8 @@ Vale per tutti e due i canali di installazione, perché in tutti e due la direct
 raggiunta attraverso un symlink che punta dentro l'albero del kit:
 
 ```
-<copia installata come plugin>/skills/llm-wiki-curate  ->  ../curation
-~/.claude/skills/llm-wiki-curate                       ->  <clone del kit>/curation
+<copia installata come plugin>/skills/curate  ->  ../curation
+~/.claude/skills/kb-curate                    ->  <clone del kit>/curation
 ```
 
 Risolto il link, la cartella degli strumenti è la stessa in tutti e due i casi, e ci stanno

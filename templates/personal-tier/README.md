@@ -27,7 +27,7 @@ soglia, le sue regole d'ingresso.
 ## Passi di istanziazione
 
 In una kb personale costruita da zero, `scripts/setup-instance` con `"kind": "personal"` (la
-skill `llm-wiki-setup`) esegue la parte meccanica di questi passi per ogni tier, insieme a quelli
+skill `kb:setup`) esegue la parte meccanica di questi passi per ogni tier, insieme a quelli
 della radice; il registro delle app (passo 3) e i segnaposto della skill restano a una persona, e
 lo strumento lo stampa in coda. I passi restano la specifica, e servono a chi adotta un tier che
 c'è già.

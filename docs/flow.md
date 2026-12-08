@@ -61,7 +61,7 @@ contratto, che è la sola parte che il kit gli avrebbe dato.
 
 ## Fase 2 — triage: dallo staging allo strato 0
 
-Chi la esegue: una persona, con una skill che propone. Strumento: la skill `llm-wiki-triage`,
+Chi la esegue: una persona, con una skill che propone. Strumento: la skill `kb:triage`,
 descritta in `triage/README.md`. Che cosa lascia: file nello strato 0 del function repo giusto,
 più una voce `seed` nel journal di quel repo. Gate: una persona che conferma, un branch, una PR, il
 review gate.
@@ -146,7 +146,7 @@ ricade e un video muto no.
 ## Fase 3 — cura: dallo strato 0 al documento curato
 
 Chi la esegue: una persona, con una skill che propone. Strumento spedito dal kit: la skill
-`llm-wiki-curate`, con lo strumento `scripts/curate-page`. Che cosa lascia: un documento curato
+`kb:curate`, con lo strumento `scripts/curate-page`. Che cosa lascia: un documento curato
 che dichiara da dove viene. Gate: il review gate.
 
 È una fase a sé, separata dal triage, e la ragione è la sola che conta: **è lì che il materiale
@@ -205,12 +205,12 @@ watermark. Un triage che scrivesse `ingest` mentirebbe al conteggio di copertura
 
 | fase | skill spedita dal kit | dove vive |
 |---|---|---|
-| istanziazione, prima di tutte | `llm-wiki-setup` | skill engine, installata per-utente |
-| aggiornamento, quando il kit cambia | `llm-wiki-update` | skill engine, installata per-utente |
+| istanziazione, prima di tutte | `kb:setup` | skill engine, installata per-utente |
+| aggiornamento, quando il kit cambia | `kb:update` | skill engine, installata per-utente |
 | acquisizione | nessuna | — |
-| triage | `llm-wiki-triage` | skill engine, installata per-utente |
-| cura | `llm-wiki-curate` | skill engine, installata per-utente |
-| ingest | `llm-wiki-ingest` | skill engine, installata per-utente |
+| triage | `kb:triage` | skill engine, installata per-utente |
+| cura | `kb:curate` | skill engine, installata per-utente |
+| ingest | `kb:ingest` | skill engine, installata per-utente |
 | trasversale, sull'umbrella | `<org>-block`, la skill di blocco dell'org | dentro l'umbrella dell'istanza; da una sessione in un function repo non si invoca, se ne legge il file |
 | trasversale, su un function repo | `<org>-<function>-ops`, la skill di ops della funzione | dentro ogni function repo |
 | trasversale, su un tier personale | `<tier>-ops`, la skill di ops del tier | dentro il tier |
@@ -223,10 +223,10 @@ per una di due strade, e il README di kb-kit, il repository di distribuzione, le
 due nella sezione «Installazione»:
 
 - **il plugin di Claude Code** (sezione «Canale 1»): due comandi, senza clonare niente a mano, e le skill
-  compaiono col prefisso del plugin, `kb:llm-wiki-setup`, `kb:llm-wiki-update`,
-  `kb:llm-wiki-triage`, `kb:llm-wiki-curate` e `kb:llm-wiki-ingest`. È la strada di chi usa la kb;
+  compaiono col prefisso del plugin, `kb:setup`, `kb:update`,
+  `kb:triage`, `kb:curate` e `kb:ingest`. È la strada di chi usa la kb;
 - **il clone diretto** (sezione «Canale 2»): un clone git di kb-kit e un link per-utente per
-  ogni skill, che su Claude Code compaiono senza prefisso. È la strada di chi usa Codex.
+  ogni skill, che su Claude Code compaiono col nome del link, `kb-setup` e così via. È la strada di chi usa Codex.
 
 Gli strumenti che vogliono un clone git, e i comandi di questa guida che scrivono `<kit>`, non
 chiedono il canale 2: chi ha il plugin un clone ce l'ha già sul disco, quello della marketplace,
@@ -235,8 +235,9 @@ del plugin installato (non sempre: un `git pull` o `claude plugin marketplace up
 portano avanti il clone e lasciano il plugin dov'era, e come si verifica lo dice
 `docs/updating.md`, passo 1). Si aggiorna con `claude plugin update kb@kb-kit`.
 
-Il nome che leggi in questa tabella è quello senza prefisso: dal plugin, e su Codex anche dal
-clone, la stessa skill compare col prefisso davanti.
+Il nome che leggi in questa tabella è quello col prefisso, come compare dal plugin e su Codex anche
+da un clone che porta il manifest del plugin; dal clone diretto, su Claude Code, la stessa skill compare col nome del link, `kb-setup`
+e così via.
 
 **Tre delle quattro fasi hanno una skill spedita dal kit**, e l'acquisizione resta l'unica senza;
 le altre due skill stanno fuori dalle fasi, ed è la tabella qui sopra a dirlo: quella di

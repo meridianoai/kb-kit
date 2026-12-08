@@ -66,7 +66,7 @@ Ciao <nome>, ti ho aggiunto ai repo della kb di <org> che servono al tuo ruolo.
 2. Le skill del kit (passo 11), se usi Claude Code, da un terminale:
      claude plugin marketplace add <sorgente del plugin>
      claude plugin install kb@kb-kit
-   In una sessione nuova compaiono come /kb:llm-wiki-triage e le altre quattro.
+   In una sessione nuova compaiono come /kb:triage e le altre quattro.
 3. L'installer del guard su main (passo 9): con il plugin installato è
      ~/.claude/plugins/marketplaces/kb-kit/scripts/install-main-guard
    (se hai spostato la configurazione di Claude Code, sotto quella cartella).

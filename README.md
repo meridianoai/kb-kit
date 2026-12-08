@@ -38,21 +38,21 @@ viaggiano fin qui, e da questo repository non c'è modo di dedurne l'esistenza.
 - `scripts/` — gli strumenti che confrontano un'istanza col template, verificano i riferimenti, il
   frontmatter, i deittici, l'indice, e il review gate. Ogni strumento ha l'uso nella propria
   intestazione.
-- `ingestion/` (skill `llm-wiki-ingest`) — il motore di ingestion: novelty deterministica →
+- `ingestion/` (skill `kb:ingest`) — il motore di ingestion: novelty deterministica →
   linker LLM confinato allo staging via CLI tipizzata → verifier che promuove nel registry
   append-only.
-- `triage/` (skill `llm-wiki-triage`) — la porta d'ingresso del materiale: staging unico → tre
+- `triage/` (skill `kb:triage`) — la porta d'ingresso del materiale: staging unico → tre
   decisioni in ordine (se entra, per quale audience, con quale sensibilità) → deposito → PR.
-- `curation/` (skill `llm-wiki-curate`) — dallo strato 0 al documento curato: ammissione che può
+- `curation/` (skill `kb:curate`) — dallo strato 0 al documento curato: ammissione che può
   rifiutare, nome, frontmatter, voce di indice, voce di journal, le righe di regole che presidiano
   l'area nuova. Propose-first, e lo strumento che scrive non committa.
-- `setup/` (skill `llm-wiki-setup`) — l'istanziazione di un'organizzazione: le domande sulla
+- `setup/` (skill `kb:setup`) — l'istanziazione di un'organizzazione: le domande sulla
   partizione, un manifest che una persona legge e conferma, poi `scripts/setup-instance`
   costruisce umbrella e function repo in locale, committa nell'ordine giusto, esegue i sei
   strumenti e si ferma prima del forge, che si tocca un comando alla volta. È la prima delle
   cinque in ordine d'uso: le altre quattro presuppongono un'istanza che esiste. Con `--add-function`
   lo stesso strumento aggiunge un function repo a un'istanza che esiste.
-- `update/` (skill `llm-wiki-update`) — l'aggiornamento di un'istanza che esiste, di org o tier
+- `update/` (skill `kb:update`) — l'aggiornamento di un'istanza che esiste, di org o tier
   personale, al kit che hai installato adesso: riconosce da quale versione viene, verifica che il
   kit sia aggiornato, legge le voci del changelog da lì in poi, fonde i file del template tenendo
   ciò che l'istanza ha scritto di suo, e porta ogni repo a zero divergenze con `template-check`.
@@ -116,11 +116,10 @@ claude plugin details  kb@kb-kit
 ```
 
 **Con che nome compaiono le skill.** Il plugin si chiama `kb`, e Claude Code ne prefissa le skill
-col nome del plugin: le cinque skill compaiono come `kb:llm-wiki-setup`, `kb:llm-wiki-update`,
-`kb:llm-wiki-triage`, `kb:llm-wiki-curate` e `kb:llm-wiki-ingest`, e in una sessione si invocano con `/kb:llm-wiki-triage`
-e così via. Il nome senza prefisso funziona lo stesso: digitando `/llm-wiki-setup` Claude Code
-propone e invoca `/kb:llm-wiki-setup` (misurato con la CLI 2.1.322). Senza prefisso le skill
-compaiono, su Claude Code, solo dal canale 2, sotto. `claude plugin details kb@kb-kit` le elenca
+col nome del plugin: le cinque skill compaiono come `kb:setup`, `kb:update`,
+`kb:triage`, `kb:curate` e `kb:ingest`, e in una sessione si invocano con `/kb:triage`
+e così via. Col nome del link, `kb-setup` e così via, le skill
+compaiono su Claude Code solo dal canale 2, sotto. `claude plugin details kb@kb-kit` le elenca
 senza prefisso, perché elenca il contenuto del plugin e non i nomi con cui una sessione le carica.
 
 **Quando diventano visibili.** Un'installazione o un aggiornamento fatti da un terminale si
@@ -128,7 +127,7 @@ vedono nella **prossima sessione** che apri, oppure in una sessione già aperta 
 `/reload-plugins`. Una sessione aperta prima e mai ricaricata continua a vedere quello che vedeva
 all'avvio: la versione di prima, o nessuna skill del kit. La verifica è `claude plugin list`, che
 deve mostrare `kb@kb-kit` con la versione attesa e lo stato `enabled`; dentro una sessione,
-digitare `/` e cercare `/kb:llm-wiki-`.
+digitare `/` e cercare `/kb:setup`.
 
 **Usa sempre la forma qualificata `kb@kb-kit`**: se hai già installato un altro plugin di nome
 `kb` da un'altra marketplace, un secondo comando `install kb` senza la marketplace può scacciare
@@ -178,7 +177,7 @@ che la copia non è un clone git.
   lanciato da lì esce 3 dicendo `NON HO GUARDATO`. Un clone ce l'hai già sul disco, ed è quello
   della marketplace, `<cartella di configurazione di Claude Code>/plugins/marketplaces/kb-kit`
   (di solito `~/.claude/plugins/marketplaces/kb-kit`): passato con `--kit`, lo strumento parte.
-  La skill `kb:llm-wiki-setup` si attiva dal plugin, e gli passa un clone con `--kit`.
+  La skill `kb:setup` si attiva dal plugin, e gli passa un clone con `--kit`.
 - `scripts/curate-page` si comporta come i sei audit: gira contro un tuo repository, e il
   piano e il repo di destinazione sono suoi argomenti. Il percorso con cui la skill lo invoca lo
   risolve da sé, dalla propria directory.
@@ -192,15 +191,15 @@ git clone git@github.com:meridianoai/kb-kit.git
 KIT=~/percorso/del/clone-kb-kit
 for r in ~/.claude/skills ~/.agents/skills; do
   mkdir -p "$r"
-  ln -sfn "$KIT/skills/llm-wiki-ingest" "$r/llm-wiki-ingest"
-  ln -sfn "$KIT/skills/llm-wiki-triage" "$r/llm-wiki-triage"
-  ln -sfn "$KIT/skills/llm-wiki-curate" "$r/llm-wiki-curate"
-  ln -sfn "$KIT/skills/llm-wiki-setup" "$r/llm-wiki-setup"
-  ln -sfn "$KIT/skills/llm-wiki-update" "$r/llm-wiki-update"
+  ln -sfn "$KIT/skills/ingest" "$r/kb-ingest"
+  ln -sfn "$KIT/skills/triage" "$r/kb-triage"
+  ln -sfn "$KIT/skills/curate" "$r/kb-curate"
+  ln -sfn "$KIT/skills/setup" "$r/kb-setup"
+  ln -sfn "$KIT/skills/update" "$r/kb-update"
 done
 # La verifica: che l'agente la TROVI, non che il link ci sia.
 for r in ~/.claude/skills ~/.agents/skills; do
-  for s in llm-wiki-ingest llm-wiki-triage llm-wiki-curate llm-wiki-setup llm-wiki-update; do
+  for s in kb-ingest kb-triage kb-curate kb-setup kb-update; do
     [ -r "$r/$s/SKILL.md" ] && echo "$r/$s: trovata" || echo "$r/$s: NON trovata"
   done
 done
@@ -210,10 +209,10 @@ Su un clone con `core.symlinks=false` (tipicamente Windows senza il permesso per
 i percorsi di scoperta di sopra si rompono: è un limite noto, non misurato oltre a questo.
 
 Un effetto che vale la pena sapere: **.claude-plugin/plugin.json** non è inerte per Codex, che lo
-legge e usa il suo `name` come spazio dei nomi — le cinque skill compaiono come `kb:llm-wiki-ingest`,
-`kb:llm-wiki-triage`, `kb:llm-wiki-curate`, `kb:llm-wiki-setup` e `kb:llm-wiki-update` da qualunque cwd, anche fuori dal clone, per il solo
+legge e usa il suo `name` come spazio dei nomi — le cinque skill compaiono come `kb:ingest`,
+`kb:triage`, `kb:curate`, `kb:setup` e `kb:update` da qualunque cwd, anche fuori dal clone, per il solo
 fatto che il clone esista e il gesto sopra sia stato fatto. Su Claude Code, che le carica come
-skill utente, restano senza prefisso.
+skill utente, compaiono col nome del link, `kb-ingest` e così via.
 
 ### Cowork
 

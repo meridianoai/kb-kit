@@ -24,9 +24,10 @@ stesso **lanciati contro un proprio repository**; `template-check` funziona anch
 installata, e se non sa che cosa il kit spedisce in `hooks/` esce 3 invece di dare un verdetto
 pulito. La sezione «Installazione» di quel README porta il dettaglio.
 
-**E una sui nomi delle skill.** La guida le nomina senza prefisso, `llm-wiki-setup`,
-`llm-wiki-update`, `llm-wiki-triage`, `llm-wiki-curate`, `llm-wiki-ingest`; dal plugin di Claude Code compaiono col
-prefisso del plugin, `kb:llm-wiki-setup` e così via, e si invocano con quel nome.
+**E una sui nomi delle skill.** La guida le nomina nella forma intera, `kb:setup`,
+`kb:update`, `kb:triage`, `kb:curate`, `kb:ingest`: dal plugin di Claude Code compaiono col
+prefisso del plugin, e si invocano con quel nome. Dal clone diretto, su Claude Code, compaiono
+col nome del link, `kb-setup` e così via.
 
 ## Che cosa costruisce questo kit
 
@@ -48,11 +49,11 @@ chiuderlo, e si prosegue lasciandoselo dietro mezzo fatto.
 | tappa | cosa si fa | dove sta scritto | come sai che è finita |
 |---|---|---|---|
 | 1 | capire il modello prima di istanziare | `docs/model.md` | sai dire, di un file qualsiasi, in quale dei tre strati va e chi ci scrive |
-| 2 | decidere quanti repo aprire, e istanziarli | `docs/organization.md` per il criterio, poi la skill `llm-wiki-setup`, che chiede e costruisce; `templates/org-annex/README.md`, sezioni «Quante case servono, e come si decide» e «Passi di istanziazione», resta la specifica | `python3 <kit>/scripts/template-check .` dalla radice di ogni repo, fino a `0 divergenze` e `0 controlli non eseguiti` |
+| 2 | decidere quanti repo aprire, e istanziarli | `docs/organization.md` per il criterio, poi la skill `kb:setup`, che chiede e costruisce; `templates/org-annex/README.md`, sezioni «Quante case servono, e come si decide» e «Passi di istanziazione», resta la specifica | `python3 <kit>/scripts/template-check .` dalla radice di ogni repo, fino a `0 divergenze` e `0 controlli non eseguiti` |
 | 3 | onboardare le persone: due documenti, perché sono due audience | `docs/onboarding-owner.md` per chi detiene le chiavi, l'`onboarding.md` che l'istanza materializza per chi arriva, e `docs/encryption.md` per il meccanismo che i due eseguono | l'access matrix dell'umbrella compilata, con la tabella dei key holder che porta un fingerprint per ogni chiave concessa |
 | 4 | capire come entra il materiale, e con quale strumento per ogni fase | `docs/flow.md` | sai dire quale delle quattro fasi stai eseguendo e quale gate la chiude |
 | 5 | far entrare il primo materiale | `triage/README.md`, poi la skill di triage | dalla radice dell'umbrella, `git check-ignore -q _triage/prova.md` esce 0 (la forma con il messaggio a schermo sta nel passo 12 dell'`onboarding.md` che l'istanza materializza), e il primo giro chiude con una voce `seed` nel journal del repo di destinazione |
-| 6 | derivare le pagine curate da ciò che è entrato | `docs/curation.md`, e la skill `llm-wiki-curate` che propone il gesto | `python3 <kit>/scripts/index-audit .` non segnala né `NON IN INDICE` né `VOCE MORTA`, e la cartella delle tue pagine curate compare fra i prefissi dichiarati. Un `VUOTO` residuo sul prefisso `concepts/` che il template spedisce non è un difetto tuo: quella cartella nasce col primo ingest. |
+| 6 | derivare le pagine curate da ciò che è entrato | `docs/curation.md`, e la skill `kb:curate` che propone il gesto | `python3 <kit>/scripts/index-audit .` non segnala né `NON IN INDICE` né `VOCE MORTA`, e la cartella delle tue pagine curate compare fra i prefissi dichiarati. Un `VUOTO` residuo sul prefisso `concepts/` che il template spedisce non è un difetto tuo: quella cartella nasce col primo ingest. |
 | 7 | costruire il grafo di relazioni tipizzate | `ingestion/README.md`, sezione «Quick start» | il runner chiude con `WIKI-PIPELINE-OK` e stampa quanti archi ha promosso e quanti ne ha scartati ciascun gate; il registry esiste nel percorso che la configurazione dichiara |
 
 **La tappa 1 viene prima della 2, e non è un ordine di comodo.** Quanti repo aprire si decide con
@@ -95,24 +96,24 @@ e il file che cita dicono cose diverse ha ragione il file.
 | Ti trovi a | Strumento | La verità sta in |
 |---|---|---|
 | Dover decidere quanti repo aprire, o se una funzione nuova ne merita uno | niente da eseguire | `docs/organization.md` |
-| Avere un file in mano e non sapere in quale repo va | la skill di triage `llm-wiki-triage` | `triage/README.md` per partire, `triage/references/manifest.md` per il manifest dell'istanza |
+| Avere un file in mano e non sapere in quale repo va | la skill di triage `kb:triage` | `triage/README.md` per partire, `triage/references/manifest.md` per il manifest dell'istanza |
 | Avere materiale che cambia e volerne relazioni tipizzate | `ingestion/scripts/wiki-pipeline.py` | `docs/ingestion.md` per configurarla su una kb costruita col template, `ingestion/README.md` per il quick start generico, e `ingestion/references/pipeline-contract.md` per le regole |
 | Voler interrogare le relazioni già promosse, o ritirarne una | `ingestion/scripts/wiki-links.py`, sottocomandi `list` e `retire` | il `--help` dello script per i sottocomandi, `ingestion/references/pipeline-contract.md` per la semantica del fold e del retire |
 | Voler far partire i giri da soli su un server | `cron`, e lo script del job | `docs/hosting.md` |
 | Chiederti se un'istanza è indietro rispetto al kit | `scripts/template-check` | `docs/updating.md`, e il changelog di questo repository per il perché |
-| Avere aggiornato il kit e dover portare un'istanza che esiste, di org, kb personale o tier da solo, alla versione nuova | la skill di aggiornamento `llm-wiki-update`, che esegue `docs/updating.md` e chiude con `template-check` a zero | `docs/updating.md` per la procedura, `update/README.md` per partire |
+| Avere aggiornato il kit e dover portare un'istanza che esiste, di org, kb personale o tier da solo, alla versione nuova | la skill di aggiornamento `kb:update`, che esegue `docs/updating.md` e chiude con `template-check` a zero | `docs/updating.md` per la procedura, `update/README.md` per partire |
 | Stare per committare in un'istanza | `scripts/refs-audit` e il privacy guard | `templates/org-annex/README.md` per `refs-audit`, e il passo 8 dell'`onboarding.md` che l'istanza ha materializzato per il guard |
 | Stare per mergiare un branch `u/**` o `agent/**` | `scripts/review-gate` | `docs/gate.md` |
 | Avere un clone nuovo di un repo con `main` protetto | `scripts/install-main-guard` | `templates/org-annex/umbrella/onboarding.md`, passo 9 |
 | Chiederti cosa di un function repo non è mai entrato nella kb | `scripts/ingest-audit` | `docs/curation.md`, passo 6, e l'intestazione dello script |
-| Avere un originale in `_raw/` e dover scrivere la pagina curata che lo linka | la skill di cura `llm-wiki-curate`, e `scripts/curate-page` | `docs/curation.md` per il gesto, `curation/README.md` per partire |
+| Avere un originale in `_raw/` e dover scrivere la pagina curata che lo linka | la skill di cura `kb:curate`, e `scripts/curate-page` | `docs/curation.md` per il gesto, `curation/README.md` per partire |
 | Chiederti se il frontmatter di un repo dice il vero (un `source:` che risolve, una chiave che c'è) | `scripts/frontmatter-audit` | l'intestazione dello script, e il `.frontmatter-rules` del repo audito |
 | Chiederti se l'indice di un overlay è indietro rispetto alle sue pagine | `scripts/index-audit` | l'intestazione dello script, e il `.index-rules` del repo audito |
 | Chiederti se un documento curato porta un deittico che ha bisogno del momento in cui è stato scritto | `scripts/deixis-audit` | l'intestazione dello script, e il `.deixis-rules` del repo audito |
 | Chiederti se i tre file di regole di un repo dichiarano la stessa pagina su tutti gli assi che la riguardano | `scripts/rules-audit` | l'intestazione dello script |
-| Dover aprire un function repo in più su un'istanza che esiste | la skill `llm-wiki-setup`, e `scripts/setup-instance --add-function` | `templates/org-annex/README.md`, sezione «Un function repo in più, su un'istanza che esiste» |
-| Dover costruire da zero i repo di un'organizzazione | la skill di istanziazione `llm-wiki-setup`, e `scripts/setup-instance` | `templates/org-annex/README.md` per la specifica, `setup/README.md` per partire |
-| Dover costruire da zero una kb personale, la radice e i suoi tier | la skill `llm-wiki-setup` con `kind: personal`, e `scripts/setup-instance` | le guide di `templates/personal-umbrella/` e di `templates/personal-tier/` per la specifica, `setup/README.md` per partire |
+| Dover aprire un function repo in più su un'istanza che esiste | la skill `kb:setup`, e `scripts/setup-instance --add-function` | `templates/org-annex/README.md`, sezione «Un function repo in più, su un'istanza che esiste» |
+| Dover costruire da zero i repo di un'organizzazione | la skill di istanziazione `kb:setup`, e `scripts/setup-instance` | `templates/org-annex/README.md` per la specifica, `setup/README.md` per partire |
+| Dover costruire da zero una kb personale, la radice e i suoi tier | la skill `kb:setup` con `kind: personal`, e `scripts/setup-instance` | le guide di `templates/personal-umbrella/` e di `templates/personal-tier/` per la specifica, `setup/README.md` per partire |
 | Onboardare una persona, o farti onboardare | niente da eseguire | `docs/onboarding-owner.md` per chi detiene le chiavi, `templates/org-annex/umbrella/onboarding.md` per chi arriva |
 | Dover concedere o togliere a qualcuno l'accesso ai file cifrati | `git-crypt`, `gpg` | `docs/encryption.md` |
 | Avere davanti un messaggio di uno strumento del kit, o di Claude Code mentre lo usi, e non sapere che cosa voglia dire | niente da eseguire | `docs/troubleshooting.md`, che dal messaggio porta alla causa e a un rimedio, e dove serve al documento che tiene il contratto dello strumento |

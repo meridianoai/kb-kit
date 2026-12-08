@@ -1,6 +1,6 @@
 # Changelog
 
-All notable changes to llm-wiki-ingest (the ingestion engine of this kit). Semver: MAJOR for contract breaks
+All notable changes to kb:ingest (the ingestion engine of this kit). Semver: MAJOR for contract breaks
 (record shape, manifest fields, gate semantics), MINOR for new capabilities,
 PATCH for fixes and doc corrections.
 

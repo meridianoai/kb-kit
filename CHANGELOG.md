@@ -14,6 +14,39 @@ come si verifica di essere arrivati.
 **Questo file parte dal primo rilascio di questo repository**, e non è una perdita: quello che è
 successo prima è già dentro i file che hai in mano. Le versioni sono quelle di `.kb-kit-source`,
 non le date di lavorazione del kit.
+## 2026-12-08 (duecentoquarantaseiesimo giro: le cinque skill del kit si chiamano `kb:setup`, `kb:update`, `kb:triage`, `kb:curate` e `kb:ingest`)
+### Le skill del kit cambiano nome
+
+**ISTANZE.** Cambiano i nomi delle cinque skill del kit, e con loro i passi 11 e 12 di
+`onboarding.md`, che arriva alla versione 2026-12-08.
+
+- Le skill che si chiamavano `llm-wiki-setup`, `llm-wiki-update`, `llm-wiki-triage`,
+  `llm-wiki-curate` e `llm-wiki-ingest` si chiamano `setup`, `update`, `triage`, `curate` e
+  `ingest`, e il plugin le mostra come `kb:setup`, `kb:update`, `kb:triage`, `kb:curate` e
+  `kb:ingest`. Si invocano con quel nome, per esempio `/kb:triage`, e dal plugin i nomi di prima
+  non si invocano più. Nei testi una skill si cita sempre nella forma intera: il nome corto da solo non
+  si promette più, perché dove un altro plugin ha una skill con lo stesso nome (quello di Codex ha
+  `codex:setup`) è ambiguo.
+- **Dal plugin `kb@kb-kit`**: `claude plugin update kb@kb-kit`, poi una sessione nuova o
+  `/reload-plugins`.
+- **Dal clone diretto di kb-kit**: dopo il `git pull` i link per-utente fatti col gesto del README
+  di kb-kit puntano a cartelle che non esistono più, perché `skills/llm-wiki-<nome>` è diventata
+  `skills/<nome>`. Si tolgono i cinque link di prima da `~/.claude/skills` e da `~/.agents/skills`
+  e si rifà il gesto del README, che adesso li chiama `kb-<nome>`: su Claude Code compaiono con quel
+  nome, su Codex come `kb:<nome>`.
+- **Dai passi 11 e 12 di `onboarding.md`**: il link `llm-wiki-triage` del punto b del passo 12 e,
+  per chi lavora con un altro agente, i link `llm-wiki-curate`, `llm-wiki-ingest`, `llm-wiki-setup` e
+  `llm-wiki-update` del passo 11 puntano alle cartelle del kit e funzionano ancora, ma su Claude Code
+  compaiono col nome di prima. Si tolgono e si rifanno coi nomi `kb-<nome>`, come dicono adesso i due
+  passi. Il passo 11 dice anche che Codex le mostra col prefisso `kb:` solo da un clone che porta
+  il manifest del plugin, cioè della sorgente del plugin, e altrimenti col nome corto.
+- **Cosa fare:** i testi dell'istanza che citano i nomi di prima, comprese le skill scritte
+  nell'istanza, si aggiornano a mano alla forma `kb:<nome>`, che è il nome con cui la skill si cita e con cui la
+  invoca chi ha il plugin; chi le ha dal clone diretto, su Claude Code, le invoca col nome del link,
+  `kb-<nome>`. Li trova, in ogni repo dell'istanza,
+  `git grep -n -E 'llm-wiki-([^k]|$)'`, che prende anche la forma tronca `/kb:llm-wiki-`. Le voci
+  di journal, che registrano che cosa è successo, restano come sono.
+
 ## 2026-12-08 (duecentoquarantacinquesimo giro: `template-check` tiene il commit che chiude un merge, e chiede a git come tratta gli a capo CRLF dell'indice)
 ### `template-check`: il commit durante un merge, gli a capo CRLF nell'indice, e una promessa della voce precedente ristretta
 

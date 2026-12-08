@@ -1,4 +1,4 @@
-# llm-wiki-triage
+# kb:triage
 
 Il materiale entra da una porta sola e ne esce come PR. Sette passi, e le due decisioni che
 questa skill non prende da sola sono l'ingresso e l'audience: le propone e le fa confermare.

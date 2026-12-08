@@ -355,7 +355,7 @@ per conto del repo.
 
 ## Farselo proporre dalla skill di cura
 
-Gli otto passi qui sopra restano la specifica: la skill `llm-wiki-curate` li esegue, non li
+Gli otto passi qui sopra restano la specifica: la skill `kb:curate` li esegue, non li
 sostituisce. È una skill engine, installata per-utente come quella di triage, ed è
 **propose-first**: mostra il piano — la pagina, la voce di indice con la sezione dell'`index.md`
 in cui va a finire, la voce di journal, e le righe di regole che presidiano l'area nuova — come un

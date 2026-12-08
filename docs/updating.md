@@ -8,7 +8,7 @@ quel repository, e sta qui per dire che il punto è aperto e ha una casa, non pe
 leggerla.
 
 Il kit cambia; le istanze non si aggiornano da sole. Il giro è sempre lo stesso, e la skill
-`llm-wiki-update` lo esegue al posto tuo, da una sessione aperta nella radice dell'istanza: dopo
+`kb:update` lo esegue al posto tuo, da una sessione aperta nella radice dell'istanza: dopo
 aver aggiornato il kit le dici «aggiorna questa kb al kit nuovo», e si ferma solo dove serve una
 persona. Questa pagina resta la procedura che la skill esegue e cita:
 

@@ -13,14 +13,14 @@ le fasi si incontrano.
 
 ## Installazione del plugin
 
-### `Unknown command: /kb:llm-wiki-setup`
+### `Unknown command: /kb:setup`
 
-Lo stesso messaggio esce per ognuna delle cinque skill, con o senza il prefisso `kb:`.
+Lo stesso messaggio esce per ognuna delle cinque skill.
 
-**Causa.** Questa sessione di Claude Code non ha caricato il plugin `kb`: è stata aperta prima
-che il plugin fosse installato o aggiornato da un terminale, oppure il plugin non è installato.
-Non è il nome senza prefisso: quando il plugin è caricato, `/llm-wiki-setup` digitato e inviato
-diventa da solo `/kb:llm-wiki-setup` e parte (misurato con Claude Code 2.1.322).
+**Causa.** Questa sessione di Claude Code non ha la skill del plugin `kb`: è stata aperta prima
+che il plugin fosse installato o aggiornato da un terminale, oppure il plugin non è installato,
+oppure è installato a una versione di prima della rinomina delle skill, in cui `kb:setup` aveva un
+altro nome.
 
 **Rimedio.** Nella sessione aperta:
 
@@ -28,12 +28,13 @@ diventa da solo `/kb:llm-wiki-setup` e parte (misurato con Claude Code 2.1.322).
 /reload-plugins
 ```
 
-Se dopo la ricarica la skill non c'è ancora, il plugin non è installato: `claude plugin list` da
-un terminale non mostra `kb@kb-kit`, e l'installazione è nella sezione «Installazione» del README
-di kb-kit.
+Se dopo la ricarica la skill non c'è ancora, guarda `claude plugin list` da un terminale: se non
+mostra `kb@kb-kit` il plugin non è installato, e l'installazione è nella sezione «Installazione» del
+README di kb-kit; se lo mostra a una versione di prima della rinomina, il gesto è `claude plugin
+update kb@kb-kit`, poi di nuovo `/reload-plugins`.
 
 **Quando ha funzionato.** La ricarica risponde con una riga `Reloaded: <n> plugins · <n> skills ·
-…`, e digitando `/kb:llm-wiki-` il menu elenca le skill del kit.
+…`, e digitando `/kb:` il menu elenca `kb:setup` e le altre skill del kit.
 
 ## Istanziazione
 

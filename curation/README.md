@@ -39,7 +39,7 @@ scrivi (`CLAUDE.md` e `.claude/rules/curated-layer.md`).
 
 ## I file
 
-- `SKILL.md` / `AGENTS.md` — gli entrypoint della skill `llm-wiki-curate` (frontmatter Claude
+- `SKILL.md` / `AGENTS.md` — gli entrypoint della skill `kb:curate` (frontmatter Claude
   Code e mirror per agenti generici; stesso corpo).
 - `references/plan.md` — il contratto del file di piano, cioè che cosa un umano conferma e che
   cosa lo strumento scrive.
@@ -61,8 +61,8 @@ per org sono N copie della stessa logica che divergono al primo caso particolare
 
 Le strade per installarla sono due, e il README di kb-kit, il repository di distribuzione, le
 descrive nella sezione «Installazione»: il plugin di Claude Code `kb@kb-kit`, da cui compare
-come `kb:llm-wiki-curate`, e il clone diretto con un link per-utente, da cui su Claude Code
-compare come `llm-wiki-curate`.
+come `kb:curate`, e il clone diretto con un link per-utente, da cui su Claude Code
+compare come `kb-curate`.
 
 L'engine non conosce nessuna istanza: tutto ciò che è specifico lo inietta il manifest, che
 scrive l'host. Il kit spedisce il motore che lo legge, non il file — stessa forma di `triage/` e

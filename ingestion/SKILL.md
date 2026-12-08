@@ -1,10 +1,10 @@
 ---
-name: llm-wiki-ingest
+name: ingest
 description: An ingestion pattern for LLM-curated knowledge bases; an LLM linker bracketed by two deterministic guards (novelty detector in front, verifier behind), writing typed, provenance-carrying edges through a validated CLI into a staging area, promoted into an append-only registry only after re-checking. Ships the three generic scripts plus the integration contract for OpenClaw hosts. Extracted from rene-agent's interlink pipeline (validated end-to-end per phase on a live certifier instance; shipped default-off there, not yet in continuous production).
 when_to_use: When an agent system must turn free-form source material (member profiles, notes, documents) into typed knowledge-base links WITHOUT trusting the model's output; when you need an append-only, foldable edge registry with provenance and revocability; when wiring an OpenClaw admin agent as the LLM linker of such a pipeline.
 ---
 
-# llm-wiki-ingest
+# kb:ingest
 
 Some references below point to material in the kit's development repository
 (design decisions, the full changelog, the working notebook): they do not

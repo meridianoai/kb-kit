@@ -1,4 +1,4 @@
-# llm-wiki-ingest
+# kb:ingest
 
 Some references below point to material in the kit's development repository
 (design decisions, the full changelog, the working notebook): they do not

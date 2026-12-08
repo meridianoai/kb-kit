@@ -1,4 +1,4 @@
-# llm-wiki-setup
+# kb:setup
 
 Istanziare è una procedura in nove passi, da 0 a 8, che una persona esegue leggendo la guida
 `templates/org-annex/README.md`. Questa skill la esegue al posto suo nella parte che una
@@ -37,8 +37,8 @@ Vale per tutti e due i canali di installazione, perché in tutti e due la direct
 è raggiunta attraverso un symlink che punta dentro l'albero del kit:
 
 ```
-<copia installata come plugin>/skills/llm-wiki-setup  ->  ../setup
-~/.claude/skills/llm-wiki-setup                       ->  <clone del kit>/setup
+<copia installata come plugin>/skills/setup  ->  ../setup
+~/.claude/skills/kb-setup                    ->  <clone del kit>/setup
 ```
 
 **Lo strumento vuole un clone git del kit**: chiede a git quali file il template spedisce, e
@@ -326,6 +326,6 @@ esce 2 in tutti i casi.
   di una conferma esplicita sull'albero già costruito;
 - **non aggiorna un'istanza che esiste**: costruisce da zero, un'istanza in una cartella vuota
   o un function repo in più dentro un umbrella, e per il resto c'è la skill di aggiornamento,
-  `llm-wiki-update`, che porta un'istanza al kit nuovo con `template-check` e il changelog;
+  `kb:update`, che porta un'istanza al kit nuovo con `template-check` e il changelog;
 - **non riscrive il testo del template**: ricompone solo i paragrafi in cui una sostituzione
   è atterrata, e le righe oltre misura che il template già porta restano sue.

@@ -20,7 +20,7 @@ I passi li fa una persona leggendo la guida (`templates/org-annex/README.md`); q
 strumento fa la parte che una persona sbaglia e uno script no - sostituzioni, rinomine,
 cancellazioni di varianti, commit nell'ordine giusto - e si ferma dove serve una persona:
 quanti repo e con quali nomi, la prosa di perimetro, la cifratura, l'org sul forge. Quelle
-decisioni arrivano gia' prese nel manifest, che e' il modo in cui la skill `llm-wiki-setup`
+decisioni arrivano gia' prese nel manifest, che e' il modo in cui la skill `kb:setup`
 gliele consegna dopo averle chieste.
 
 ## Il manifest

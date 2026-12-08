@@ -1,5 +1,5 @@
 ---
-name: llm-wiki-triage
+name: triage
 description: >-
   La porta d'ingresso del materiale di un'istanza LLM-wiki multi-persona: staging unico a livello
   umbrella, tre decisioni in ordine (se il materiale debba entrare affatto, per quale audience,
@@ -11,7 +11,7 @@ description: >-
 when_to_use: Quando qualcuno ha un file in mano e non sa dove va; quando serve decidere se un materiale debba entrare affatto, prima ancora di dove; quando una cartella di staging va smaltita dentro i repo di un'istanza costruita su questo kit; quando serve decidere l'audience di un documento prima ancora della sua collocazione. NON per costruire relazioni tipizzate da materiale già entrato (quella è la pipeline di ingestion) né per misurare cosa non è ancora stato indicizzato.
 ---
 
-# llm-wiki-triage
+# kb:triage
 
 Il materiale entra da una porta sola e ne esce come PR. Sette passi, e le due decisioni che
 questa skill non prende da sola sono l'ingresso e l'audience: le propone e le fa confermare.

@@ -823,9 +823,8 @@ detiene le chiavi, e finché non è fatto quel materiale non entra in quel repo.
     già salvato. Se il comando fallisce sull'accesso, chiedi a chi ti ha onboardato di darti la
     lettura di quel repository.
 
-    **Le skill compaiono col prefisso del plugin**: `kb:llm-wiki-triage`, `kb:llm-wiki-curate`,
-    `kb:llm-wiki-ingest`, `kb:llm-wiki-setup`, `kb:llm-wiki-update`. Il nome senza prefisso funziona lo stesso:
-    digitando `/llm-wiki-setup` Claude Code propone e invoca `/kb:llm-wiki-setup`. Si vedono nella **prossima sessione** che apri, o in
+    **Le skill compaiono col prefisso del plugin**: `kb:triage`, `kb:curate`,
+    `kb:ingest`, `kb:setup`, `kb:update`. Si vedono nella **prossima sessione** che apri, o in
     una già aperta dopo `/reload-plugins`: una sessione aperta prima non le vede. La verifica:
 
     ```sh
@@ -833,16 +832,17 @@ detiene le chiavi, e finché non è fatto quel materiale non entra in quel repo.
     ```
 
     deve mostrare `kb@kb-kit` con lo stato `enabled`, e in una sessione nuova, digitando `/`,
-    compaiono i comandi `/kb:llm-wiki-`. Il plugin non si aggiorna da solo finché non ne accendi
+    compaiono `/kb:setup` e gli altri comandi del kit. Il plugin non si aggiorna da solo finché non ne accendi
     l'aggiornamento automatico dal pannello `/plugin`: il gesto è `claude plugin update kb@kb-kit`.
 
     **Se lavori con un altro agente** (Codex, per esempio), il plugin di Claude Code non ti
     serve: la strada è un clone del kit e un link per ogni skill che ti serve, nella forma del
     punto **b** del passo qui sotto, che collega la cartella `triage` del kit col nome
-    `llm-wiki-triage`. Le altre quattro stanno nelle cartelle `curation`, `ingestion`, `setup` e
-    `update`, e il nome del link è `llm-wiki-curate`, `llm-wiki-ingest`, `llm-wiki-setup` e
-    `llm-wiki-update`. Codex le mostra
-    col prefisso `kb:` anche da lì.
+    `kb-triage`. Le altre quattro stanno nelle cartelle `curation`, `ingestion`, `setup` e
+    `update`, e il nome del link è `kb-curate`, `kb-ingest`, `kb-setup` e
+    `kb-update`. Codex le mostra
+    col prefisso `kb:` anche da lì se il clone porta il manifest del plugin, cioè se è un clone
+    della sorgente del plugin; da un clone che non lo porta, col nome corto, `triage` e così via.
 12. **Il materiale in ingresso**, se questa istanza fa triage. Due cose che nessun `git pull`
     ti porta e che nessun errore ti segnala: la cartella di staging non arriva col clone, e la
     skill che esegue il flusso non sta in questi repo.
@@ -895,7 +895,7 @@ detiene le chiavi, e finché non è fatto quel materiale non entra in quel repo.
       quando lì dentro c'è un file tracciato: è l'allarme sbagliato su un `.gitignore` corretto.
 
     **b. La skill che esegue il triage viene dal kit, e si installa per-utente.** Se hai
-    installato il plugin al passo 11, ce l'hai già, come `kb:llm-wiki-triage`, e questo punto è
+    installato il plugin al passo 11, ce l'hai già, come `kb:triage`, e questo punto è
     fatto: quello che segue è la strada del clone. È un *engine*:
     vale per più istanze, quindi sta sul tuo nodo e non si copia dentro un function repo, che è
     la regola del passo «Strumenti» qui sopra. Vive nel kit di architettura dell'org, che è
@@ -905,12 +905,12 @@ detiene le chiavi, e finché non è fatto quel materiale non entra in quel repo.
     clonare il kit dipende dall'org: è una cosa che si chiede, non che si presume.
 
     A clone fatto, un link in **ognuna** delle due radici di skill per-utente. Il nome del link
-    è quello della skill, non quello della cartella dentro il kit:
+    è `kb-triage`, non quello della cartella dentro il kit:
 
     ```sh
     KIT=~/percorso/del/clone-del-kit          # te lo dice chi ti ha onboardato
     for r in ~/.claude/skills ~/.agents/skills; do
-      mkdir -p "$r" && ln -sfn "$KIT/triage" "$r/llm-wiki-triage"
+      mkdir -p "$r" && ln -sfn "$KIT/triage" "$r/kb-triage"
     done
     ```
 
@@ -931,7 +931,7 @@ detiene le chiavi, e finché non è fatto quel materiale non entra in quel repo.
 
     ```sh
     for r in ~/.claude/skills ~/.agents/skills; do
-      [ -r "$r/llm-wiki-triage/SKILL.md" ] && echo "$r: trovata" || echo "$r: NON trovata"
+      [ -r "$r/kb-triage/SKILL.md" ] && echo "$r: trovata" || echo "$r: NON trovata"
     done
     ```
 
@@ -1114,7 +1114,7 @@ cloni.
 ---
 Questo documento è la copia, dentro questo repo, del template
 `org-annex/umbrella/onboarding.md` del kit di architettura dell'org, che è documentazione
-interna e non viaggia con questi repo. Versione **2026-12-06**: la data è quella della
+interna e non viaggia con questi repo. Versione **2026-12-08**: la data è quella della
 revisione del template, il suffisso distingue più revisioni nello stesso giorno.
 
 Serve a chi mantiene la copia per sapere da dove viene; a te che leggi non chiede niente.

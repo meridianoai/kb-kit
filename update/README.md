@@ -14,7 +14,7 @@ e le cita invece di ricopiarle.
 ## Non è
 
 - **Non è l'istanziazione.** Un'istanza nuova, o un function repo in più dentro un umbrella che
-  esiste, li costruisce la skill `llm-wiki-setup` (`setup/`).
+  esiste, li costruisce la skill `kb:setup` (`setup/`).
 - **Non è il secondo stadio della cifratura.** Aggiornare non accende la cifratura, e non tocca
   `.gitattributes`, credenziali o chiavi senza la conferma di chi aggiorna.
 - **Non è un foglio della deriva.** Il record di quanto un'istanza è indietro è l'output di
@@ -23,7 +23,7 @@ e le cita invece di ricopiarle.
 
 ## Che cosa c'è qui
 
-- `SKILL.md` / `AGENTS.md` — gli entrypoint della skill `llm-wiki-update` (frontmatter Claude
+- `SKILL.md` / `AGENTS.md` — gli entrypoint della skill `kb:update` (frontmatter Claude
   Code e specchio per gli agenti generici; stesso corpo).
 - Gli strumenti che esegue sono quelli di `scripts/`, accanto agli altri: `template-check`,
   `refs-audit` e gli altri controlli, e il review gate dove l'istanza ne ha uno.

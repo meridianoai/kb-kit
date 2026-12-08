@@ -1,5 +1,5 @@
 ---
-name: llm-wiki-update
+name: update
 description: >-
   Porta un'istanza che esiste già, costruita con una versione vecchia del kit, allo stato della
   versione installata adesso: un'istanza di org (umbrella e function repo), una kb personale
@@ -9,10 +9,10 @@ description: >-
   template tenendo ciò che l'istanza ha scritto di suo, e porta ogni repo a zero divergenze con
   lo strumento di confronto, fino alle spinte attraverso il gate. La procedura resta in
   `docs/updating.md`, che vale dove i due testi divergono: la skill la esegue, e per i comandi della fusione rimanda a lei. Non tocca cifratura, credenziali né chiavi senza conferma.
-when_to_use: Quando qualcuno ha aggiornato il plugin del kit (o il clone) e dice «aggiorna questa kb al kit nuovo», «porta l'istanza alla versione nuova», «template-check dice che sono indietro»; quando un'istanza esce con divergenze dopo un aggiornamento del kit; quando una kb personale o un suo tier, costruiti o adottati mesi fa, vanno riallineati. NON per creare un'istanza o un function repo che non esiste (quella è la skill di istanziazione, `llm-wiki-setup`), NON per accendere la cifratura (secondo stadio), NON per far entrare materiale (quella è la skill di triage).
+when_to_use: Quando qualcuno ha aggiornato il plugin del kit (o il clone) e dice «aggiorna questa kb al kit nuovo», «porta l'istanza alla versione nuova», «template-check dice che sono indietro»; quando un'istanza esce con divergenze dopo un aggiornamento del kit; quando una kb personale o un suo tier, costruiti o adottati mesi fa, vanno riallineati. NON per creare un'istanza o un function repo che non esiste (quella è la skill di istanziazione, `kb:setup`), NON per accendere la cifratura (secondo stadio), NON per far entrare materiale (quella è la skill di triage).
 ---
 
-# llm-wiki-update
+# kb:update
 
 Aggiornare un'istanza è una procedura scritta, e resta scritta dove sta: `docs/updating.md`
 per chi possiede l'istanza, e `clone-update.md` dell'umbrella per ogni clone, compreso quello
@@ -380,7 +380,7 @@ Si chiude con tre elenchi, per repo:
 ## Che cosa questa skill non fa
 
 - **Non crea** un'istanza, un function repo o un tier: l'istanza e il function repo li costruisce
-  `llm-wiki-setup`, un tier in più si costruisce dalla guida del template del tier;
+  `kb:setup`, un tier in più si costruisce dalla guida del template del tier;
 - **non tocca `.gitattributes`, credenziali o chiavi senza conferma** di chi aggiorna: una riga
   che il confronto chiede in `.gitattributes` si mostra e si aggiunge solo dopo un sì, e la
   cifratura non si accende da qui;

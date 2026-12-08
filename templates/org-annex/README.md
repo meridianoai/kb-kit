@@ -128,7 +128,7 @@ capo.
 
 ## Passi di istanziazione
 
-0. **Invoca la skill `llm-wiki-setup`**, che il kit spedisce accanto alle altre quattro ed è
+0. **Invoca la skill `kb:setup`**, che il kit spedisce accanto alle altre quattro ed è
    l'unica cosa installata nel momento in cui si istanzia: niente di quello che segue esiste
    ancora. La skill fa le domande (quanti repo, con quali nomi, con quale perimetro), scrive
    un manifest che leggi e confermi, e passa la parte meccanica a `scripts/setup-instance`,
@@ -138,7 +138,7 @@ capo.
    è: lanciato da lì esce 3 dicendo `NON HO GUARDATO`. La skill passa allo strumento con
    `--kit` il clone che il plugin tiene già sul disco, quello della marketplace
    (`<cartella di configurazione di Claude Code>/plugins/marketplaces/kb-kit`). Dal plugin la
-   skill compare come `kb:llm-wiki-setup`. I passi qui sotto
+   skill compare come `kb:setup`; dal clone diretto, su Claude Code, col nome del link, `kb-setup`. I passi qui sotto
    restano la specifica di quello che la skill fa, e il modo di farlo a mano se la skill non
    parte; chi li esegue a mano accanto a
    una skill che non sa di avere fa il lavoro due volte, ed è il modo in cui una skill
@@ -347,7 +347,7 @@ capo.
      **Non si scrive adesso, mentre copi i template: si scrive prima del primo giro di triage o
      di cura.** Dichiara lo strato curato, cioè dove il triage non deposita mai e dove la cura
      scrive, e mentre copi i template quelle cartelle non sono ancora decise. È lo stesso momento che `scripts/setup-instance` stampa in
-     coda e che la skill `llm-wiki-setup` ripete.
+     coda e che la skill `kb:setup` ripete.
 
      **Non crearlo vuoto, da compilare più avanti**: un manifest che non dice niente fa lavorare
      le due skill su un file vuoto. Si scrive quando serve a uno dei tre che lo leggono.
@@ -652,7 +652,7 @@ capo.
 ## Un function repo in più, su un'istanza che esiste
 
 Le condizioni per aprirlo sono quelle di «Quante case servono». Il gesto non è copiare il template:
-ciò che si dimentica non dà nessun segnale. Dalla skill `llm-wiki-setup`, o a mano con un manifest
+ciò che si dimentica non dà nessun segnale. Dalla skill `kb:setup`, o a mano con un manifest
 della stessa forma e **una** voce in `functions`:
 
 ```sh
