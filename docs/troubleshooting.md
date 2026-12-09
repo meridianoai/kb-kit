@@ -19,8 +19,9 @@ Lo stesso messaggio esce per ognuna delle cinque skill.
 
 **Causa.** Questa sessione di Claude Code non ha la skill del plugin `kb`: è stata aperta prima
 che il plugin fosse installato o aggiornato da un terminale, oppure il plugin non è installato,
-oppure è installato a una versione di prima della rinomina delle skill, in cui `kb:setup` aveva un
-altro nome.
+oppure è installato a una versione di prima della 1.4.113, in cui nessuna skill si chiama `kb:setup`.
+Se le skill le hai dai link del gesto per-utente del README di kb-kit e non dal plugin, su Claude
+Code si invocano col nome del link, `/kb-setup`.
 
 **Rimedio.** Nella sessione aperta:
 
@@ -30,11 +31,26 @@ altro nome.
 
 Se dopo la ricarica la skill non c'è ancora, guarda `claude plugin list` da un terminale: se non
 mostra `kb@kb-kit` il plugin non è installato, e l'installazione è nella sezione «Installazione» del
-README di kb-kit; se lo mostra a una versione di prima della rinomina, il gesto è `claude plugin
-update kb@kb-kit`, poi di nuovo `/reload-plugins`.
+README di kb-kit; se lo mostra `enabled`, il gesto è `claude plugin update kb@kb-kit`, poi di nuovo
+`/reload-plugins`.
 
-**Quando ha funzionato.** La ricarica risponde con una riga `Reloaded: <n> plugins · <n> skills ·
-…`, e digitando `/kb:` il menu elenca `kb:setup` e le altre skill del kit.
+**Quando ha funzionato.** Col plugin, la ricarica risponde con una riga `Reloaded: <n> plugins ·
+<n> skills · …`, e digitando `/kb:` il menu elenca `kb:setup` e le altre skill del kit; coi link del
+gesto per-utente, `/kb-setup` fa partire la skill.
+
+### `Unknown command: /kb:llm-wiki-<nome>` o `Unknown command: /llm-wiki-<nome>`
+
+**Causa.** È il nome di una skill del kit di prima della 1.4.113, col prefisso del plugin o senza:
+da quella versione `llm-wiki-<nome>` si chiama `<nome>`. Può venire dai testi di un'istanza non
+ancora aggiornata alla rinomina: che cosa si fa a mano lo dice la voce del changelog di kb-kit
+«Dopo la rinomina delle skill: che cosa si rifà a mano».
+
+**Rimedio.** Lo stesso comando col nome nuovo, `/kb:<nome>`: per esempio `/kb:triage`. Coi link del
+gesto per-utente del README di kb-kit, su Claude Code, si invoca col nome del link, `/kb-triage`,
+dopo averli rifatti come dice quella voce del changelog.
+
+**Quando ha funzionato.** Col plugin, digitando `/kb:` il menu elenca le skill col nome nuovo; coi
+link del gesto per-utente, `/kb-triage` fa partire la skill.
 
 ## Istanziazione
 

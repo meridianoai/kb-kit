@@ -36,7 +36,7 @@ org-annex/umbrella/onboarding.md               # riferimento che il kit di svilu
 penfieldlabs/obsidian-wikilink-types           # riferimento che il kit di sviluppo dichiara accettato: non e' un file di questo repository
 scripts/dev/                                   # esiste nel kit di sviluppo, fuori dal perimetro distribuito
 scripts/tests/                                 # esiste nel kit di sviluppo, fuori dal perimetro distribuito
-skills/llm-wiki-setup                          # convenzione di layout di un'istanza, descritta nel kit di sviluppo
+skills/llm-wiki-setup                          # riferimento che il kit di sviluppo dichiara accettato: non e' un file di questo repository
 tools/llm-wiki.py                              # riferimento che il kit di sviluppo dichiara accettato: non e' un file di questo repository
 wiki/sources/                                  # riferimento che il kit di sviluppo dichiara accettato: non e' un file di questo repository
 writing/voices.md                              # riferimento che il kit di sviluppo dichiara accettato: non e' un file di questo repository

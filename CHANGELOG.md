@@ -14,6 +14,48 @@ come si verifica di essere arrivati.
 **Questo file parte dal primo rilascio di questo repository**, e non è una perdita: quello che è
 successo prima è già dentro i file che hai in mano. Le versioni sono quelle di `.kb-kit-source`,
 non le date di lavorazione del kit.
+## 2026-12-08 (duecentoquarantasettesimo giro: che cosa si rifà a mano dopo la rinomina delle skill)
+### Dopo la rinomina delle skill: che cosa si rifà a mano
+
+**ISTANZE (manuale).** La voce del giro precedente, sulla rinomina delle skill, chiede azioni che
+nessuno strumento consegna, ma era marcata soltanto ISTANZE: `template-check` ne segnalava solo
+`onboarding.md`, come `VECCHIO`, e su un repo che non lo ha, un function repo o una kb personale,
+esce `0 divergenze` senza nominarla. Le azioni sono queste, nell'ordine.
+
+- **Dal plugin `kb@kb-kit`**: `claude plugin update kb@kb-kit`, poi una sessione nuova o
+  `/reload-plugins`.
+- **`onboarding.md` non si corregge a mano**: è un documento derivato, e `template-check` lo dice
+  `VECCHIO` finché non lo rigeneri dal template, come al passo 3 di `docs/updating.md`. Il
+  `git grep` della voce del giro precedente trova anche le sue righe, e sostituire lì il nome di
+  prima con `kb:<nome>` fa prescrivere ai passi 11 e 12 link chiamati `kb:triage` e così via,
+  invece di `kb-triage`.
+- **I testi dell'istanza**: a mano si aggiornano i testi che fanno usare una skill, cioè le
+  istruzioni e le skill scritte nell'istanza; `onboarding.md` si rigenera, e le voci di journal e
+  gli originali sotto `_raw/` restano come sono.
+- **I link per-utente di prima.** Chi ha fatto prima della rinomina il gesto del README di kb-kit,
+  o i passi 11 e 12 di `onboarding.md`, ha in `~/.claude/skills` e in `~/.agents/skills` dei link
+  che si chiamano `llm-wiki-<nome>`. La verifica del README legge i link nuovi, `kb-<nome>`, e
+  risponde `trovata` dieci volte anche con quelli di prima ancora lì. Si tolgono così:
+
+  ```sh
+  for r in ~/.claude/skills ~/.agents/skills; do
+    for s in ingest triage curate setup update; do
+      if [ -L "$r/llm-wiki-$s" ]; then rm "$r/llm-wiki-$s"; fi
+      if [ -e "$r/llm-wiki-$s" ] || [ -L "$r/llm-wiki-$s" ]; then echo "$r/llm-wiki-$s: c'è ancora"; fi
+    done
+  done
+  ```
+
+  Toglie solo i link, e non stampa niente quando li ha tolti tutti: una cartella vera con uno di
+  quei nomi resta dov'è, e il comando la nomina. Poi si rifà il gesto del README, o dei passi 11
+  e 12 dell'`onboarding.md` rigenerato, che chiamano i link `kb-<nome>`.
+- **Chi digita ancora un nome di prima**, tolti i link di prima, riceve
+  `Unknown command: /kb:llm-wiki-<nome>`, o `Unknown command: /llm-wiki-<nome>` senza il prefisso
+  del plugin, e `docs/troubleshooting.md` ha adesso una voce per tutti e due i messaggi. La voce
+  `Unknown command: /kb:setup` della stessa pagina dice da quale versione del plugin le skill hanno
+  il nome nuovo, la 1.4.113, e con quale nome si invocano su Claude Code coi link del gesto
+  per-utente, `kb-<nome>`.
+
 ## 2026-12-08 (duecentoquarantaseiesimo giro: le cinque skill del kit si chiamano `kb:setup`, `kb:update`, `kb:triage`, `kb:curate` e `kb:ingest`)
 ### Le skill del kit cambiano nome
 
