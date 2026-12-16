@@ -319,6 +319,12 @@ Diverso dal kit, un link al posto del file, o `.github/` o `.github/workflows/` 
 la sezione 1 dice `MANCA`. Gli altri workflow dell'istanza, nella stessa cartella, non si guardano. Un template il cui
 workflow e' un link e' malformato, uscita 2; uno che non si legge da' una Nota che conta.
 
+Il profilo decide anche quale `CLAUDE.md` si chiede (#1188): il template ne porta due, `CLAUDE.md` per il profilo semplice e
+`CLAUDE-strict.md` per il rigoroso, e per i blocchi `kit:normativo` e i residui di quel file si confronta l'istanza con quello
+del profilo che dichiara. `CLAUDE-strict.md` non e' un file spedito: l'istanza non lo porta, e non esce `MANCA`. Un repo che non
+dichiara un profilo che il kit legge non ne ha scelto nessuno, e il kit non ne sceglie uno al suo posto: quei blocchi non si
+confrontano, la Nota lo dice e conta, e la riga della sezione 9 dice perche' il profilo non si legge.
+
 Exit: 0 allineato, 1 divergenze, 2 uso o template malformato (anche un suo markdown che non si
 legge, il suo `settings.json` che non si legge, o in cui la chiave `hooks`, un suo evento, un gruppo o
 una voce non sono un oggetto o una lista dove serve (#651), o una voce ha un `type` che Claude Code non
@@ -417,6 +423,73 @@ def leggi_profilo(dati):
     if valore is None:
         return None, "non dichiara nessun profilo: manca la riga `profile:`"
     return valore, None
+
+
+# Un file del template che porta il testo dell'istanza in due varianti, una per profilo d'uso (#1188): il file col nome
+# dell'istanza e' quello del profilo semplice, il default, e per l'altro profilo ne sta uno accanto, che l'istanza non
+# riceve con quel nome (non e' un file in piu': e' lo stesso file nell'altro profilo). Una variante nuova si dichiara qui.
+VARIANTI_PER_PROFILO = {"CLAUDE.md": {"strict": "CLAUDE-strict.md"}}
+FILE_DI_VARIANTE = frozenset(v for d in VARIANTI_PER_PROFILO.values() for v in d.values())
+# l'attributo con cui un pattern del .gitattributes dichiara cifrato un file con git-crypt: la forma di `e_cifrato`
+CIFRATO_PER_ATTRIBUTO = re.compile(rb": filter: git-crypt(-[^\s]*)?\s*$")
+
+
+def profilo_dichiarato(repo):
+    """Il profilo d'uso che `repo` dichiara in `.kit-profile`, o None se non ne dichiara uno che il kit legge: senza il file,
+    con un valore o una grammatica che `leggi_profilo` rifiuta, con un file cifrato per attributo (la dichiarazione la
+    leggono anche strumenti senza la chiave) o che non e' un file regolare. Il perche' lo dice la sezione 9, con la sua riga:
+    qui basta sapere quale testo del template chiedere, e che quando non si sa non se ne sceglie uno (#1188)."""
+    dst = os.path.join(repo, PROFILO)
+    if os.path.islink(dst) or not os.path.isfile(dst):
+        return None
+    attr = git("-C", repo, "check-attr", "filter", "--", PROFILO)
+    if attr is not None and attr.returncode == 0 and CIFRATO_PER_ATTRIBUTO.search(attr.stdout):
+        return None
+    try:
+        with apri(dst, "rb") as fh:
+            return leggi_profilo(fh.read())[0]
+    except OSError:
+        return None
+
+
+def sorgente_del_template(tpl, rel, profilo_d_uso, versionati_tpl=None, tpl_name=None):
+    """Il path, dentro il template, del testo con cui si confronta `rel` dell'istanza. Quello stesso `rel` se il template non
+    dichiara un profilo d'uso (non ha `.kit-profile`) o `rel` non ha varianti. Per un file che ne ha: il suo per il profilo
+    semplice, la variante per il rigoroso, e None se l'istanza non dichiara un profilo (`profilo_d_uso` None): un valore che
+    non si legge non ripiega su nessuno dei due, e il confronto non si fa, perche' sceglierne uno direbbe «manca» o «e' di
+    troppo» di un testo che l'istanza forse non doveva avere (#1188).
+
+    Un template che dichiara i profili e non ha la variante che il profilo chiede, sul disco o fra i file che il kit versiona
+    (`versionati_tpl`, quando git risponde), e' una copia del kit rotta, e si rifiuta (uscita 2): ripiegare sul testo semplice
+    lasciava un'istanza rigorosa con le istruzioni del semplice, e dava per buono un appunto che il kit non versiona."""
+    varianti = VARIANTI_PER_PROFILO.get(rel)
+    # il template dichiara i profili se porta `.kit-profile` o una variante, sul disco o fra i file che il kit versiona: la
+    # sola presenza sul disco lasciava un repo rigoroso confrontato col testo semplice quando il kit perdeva `.kit-profile`
+    if not varianti or not (os.path.isfile(os.path.join(tpl, PROFILO))
+                            or any(os.path.isfile(os.path.join(tpl, v)) for v in varianti.values())
+                            or (versionati_tpl is not None
+                                and (PROFILO in versionati_tpl or any(v in versionati_tpl for v in varianti.values())))):
+        return rel
+    if profilo_d_uso is None:
+        return None
+    scelta = varianti.get(profilo_d_uso, rel)
+    if scelta != rel and (not os.path.isfile(os.path.join(tpl, scelta))
+                          or (versionati_tpl is not None and scelta not in versionati_tpl)):
+        rifiuta_template("templates/%s/%s" % (una_riga(tpl_name or os.path.basename(os.path.normpath(tpl))),
+                                              una_riga(scelta)), 0,
+                         "il template dichiara il profilo %s e non porta il file con il testo di quel profilo (o il kit "
+                         "non lo versiona)" % una_riga(profilo_d_uso),
+                         "  La copia del kit che sta girando e' rotta: rifalla (un clone nuovo).\n")
+    return scelta
+
+
+def testi_del_template(tpl, rel, profilo_d_uso, versionati_tpl=None, tpl_name=None):
+    """I path del template con cui puo' essere confrontato `rel`: quello del profilo dichiarato, e se l'istanza non ne
+    dichiara uno tutti quelli che esistono (chi cerca una riga uguale al template la cerca in ciascuno, #1188)."""
+    sorg = sorgente_del_template(tpl, rel, profilo_d_uso, versionati_tpl, tpl_name)
+    if sorg is not None:
+        return [sorg]
+    return [rel] + [v for v in VARIANTI_PER_PROFILO[rel].values() if os.path.isfile(os.path.join(tpl, v))]
 
 # Ma fra i due estremi c'e' una terza specie, ed e' quella che nessuno confrontava (#505):
 # `.frontmatter-rules`, `.index-rules` e `.deixis-rules` esistono perche' ogni repo ci
@@ -1455,10 +1528,14 @@ def copre_pattern(presente, atteso):
     return presente in (atteso, "**", "**/*", "**/" + atteso)
 
 
-def controparti(tpl, rel):
+def controparti(tpl, rel, profilo_d_uso=None, versionati_tpl=None, tpl_name=None):
     """I file del template di cui `rel` dell'istanza e' la copia. Una cartella sotto
     `.claude/skills/` viene rinominata all'istanziazione, quindi li' si cerca per cio' che sta
-    sotto la cartella della skill, in tutte le skill del template."""
+    sotto la cartella della skill, in tutte le skill del template. Per un file con una variante
+    per profilo (#1188) quella del profilo dichiarato, o la base se non ne dichiara uno."""
+    testi = testi_del_template(tpl, rel, profilo_d_uso, versionati_tpl, tpl_name)
+    if len(testi) > 1 or testi[0] != rel:
+        return [os.path.join(tpl, x) for x in testi if os.path.isfile(os.path.join(tpl, x))]
     if os.path.isfile(os.path.join(tpl, rel)):
         return [os.path.join(tpl, rel)]
     parti = rel.split("/")
@@ -1842,7 +1919,7 @@ def shipped(tpl_dir):
         dirs[:] = [d for d in dirs if d != ".git"]
         for f in files + [d for d in dirs if os.path.islink(os.path.join(base, d))]:
             rel = os.path.relpath(os.path.join(base, f), tpl_dir)
-            if rel not in resta:
+            if rel not in resta and rel not in FILE_DI_VARIANTE:
                 out.append(rel)
     return sorted(out)
 
@@ -4240,6 +4317,16 @@ def controlla(repo, tpl, tpl_name, passo):
     di contenuto (sezioni 1-5, 7 e 8); con passo "istanza" `repo` e' l'istanza, e si fa la configurazione locale che
     un clone non riceve: gli hook (sezione 6). Torna (divergenze, segnaposto, note di forma, controlli non eseguiti)"""
     residui = forme = 0
+    # il profilo d'uso (#1188) decide quale testo del template si chiede ai file che ne hanno uno per profilo. Si legge in cima,
+    # prima di chi lo usa, e non dalla sezione 9, che gira dopo e non lascia un valore in giro. Chi non lo dichiara non ne ha
+    # scelto uno, e quei file non si confrontano: la Nota della sezione 3 lo dice, e conta
+    # solo nel passo che confronta il contenuto: il passo «istanza» guarda la configurazione locale, e una chiamata a git in
+    # piu' li' (su un repo il cui `.gitattributes` e' una FIFO) cambiava le Note che quel passo da' sullo stato di git
+    profilo_d_uso = profilo_dichiarato(repo) if passo == "albero" else None
+
+    def modello_del_kit(rel):
+        """Il file del template che e' il modello di `rel` per il profilo dichiarato, per i rimedi che lo nominano."""
+        return sorgente_del_template(tpl, rel, profilo_d_uso, versionati_tpl, tpl_name) or rel
     # Quali file il kit VERSIONA sotto questo template, o None se git non puo' rispondere
     # (un kit copiato senza `.git`, che e' uno stato reale: la suite ne costruisce uno). La
     # domanda si fa una volta sola, e la usano le sezioni che non devono prendere per spedito un
@@ -4613,7 +4700,7 @@ def controlla(repo, tpl, tpl_name, passo):
             else:
                 quale = "l'indice di git qui non si legge, e l'ultimo commit non lo ha come file"
             poi = "rimettici il tuo %s (il modello e' templates/%s/%s del kit): %s" % (
-                una_riga(rel), tpl_name, una_riga(rel), quale)
+                una_riga(rel), tpl_name, una_riga(modello_del_kit(rel)), quale)
         elif git("-C", repo, "ls-tree", "HEAD", "--", rel).stdout.split()[:2] in (
                 [b"100644", b"blob"], [b"100755", b"blob"], [b"120000", b"blob"]):
             # qui l'indice non porta il file, e per costruzione e' diverso dall'ultimo commit: quel comando butta
@@ -4648,7 +4735,7 @@ def controlla(repo, tpl, tpl_name, passo):
                         " e ".join(cmd), add, " e ".join("il bit " + b for b in bit))
             poi = ("rimettici il tuo %s, che git non ha come file ne' nell'indice ne' nell'ultimo commit (il modello e'"
                    " templates/%s/%s del kit), e mettilo in staging con %s" % (
-                       una_riga(rel), tpl_name, una_riga(rel), add))
+                       una_riga(rel), tpl_name, una_riga(modello_del_kit(rel)), add))
         # la sola cartella, non `togli_il_posto`: con `core.symlinks` spento quello toglie anche il link dall'indice,
         # da cui qui il file si rimette, e il `git checkout --` dopo non trovava niente (gate, giro 2)
         return "e' una cartella, non un file: %s%s" % (togli_la_cartella(rel), poi)
@@ -8676,14 +8763,26 @@ def controlla(repo, tpl, tpl_name, passo):
         forme = 0
         gia_dichiarati = set()  # file che la sezione 3 non ha letto e ha gia' nominato (#320)
         note_skill_dette = False
+        senza_profilo_detto = False
         for rel in shipped(tpl):
             if not rel.endswith(".md"):
                 continue
             if versionati_tpl is not None and rel not in versionati_tpl:
                 continue   # #672 anche qui: un appunto che il kit non versiona non spedisce blocchi, e un
                            # suo blocco usciva MANCA BLOCCO su ogni istanza (rilievo della rilettura)
-            src = os.path.join(tpl, rel)
-            blocks = blocchi_normativi(src, "templates/%s/%s" % (tpl_name, rel))
+            sorg = sorgente_del_template(tpl, rel, profilo_d_uso, versionati_tpl, tpl_name)
+            if sorg is None:
+                if presente(os.path.join(repo, rel)) and not senza_profilo_detto:
+                    senza_profilo_detto = True
+                    print("Nota: %s ha un testo del kit per ciascun profilo d'uso, e questo repo non ne dichiara uno che il"
+                          " kit legge (lo dice la riga sul profilo d'uso): i suoi blocchi del kit e quelli residui non sono"
+                          " stati confrontati, perche' sceglierne uno direbbe che manca, o che e' di troppo, un testo che il"
+                          " repo forse non doveva avere." % una_riga(rel))
+                    non_eseguiti += 1
+                gia_dichiarati.add(rel)
+                continue
+            src = os.path.join(tpl, sorg)
+            blocks = blocchi_normativi(src, "templates/%s/%s" % (tpl_name, sorg))
             if not blocks:
                 continue
             e_skill = rel.startswith(".claude/skills/")
@@ -9009,7 +9108,7 @@ def controlla(repo, tpl, tpl_name, passo):
                 # `sed` resta sempre sul path del kit, skill compresa: e' gia' corretto e
                 # dichiarato ("Dalla root del kit"), non lo tocca la correzione qui sopra.
                 print("                sed -n '%d,%dp' templates/%s/%s"
-                      % (prima, ultima, tpl_name, rel))
+                      % (prima, ultima, tpl_name, sorg))
 
         # 3-bis. il verso opposto: un blocco che l'istanza porta e il template no. E' cio' che resta
         #    quando il kit SPOSTA un blocco da un file a un altro: senza, la copia nuova entra (MANCA)
@@ -9041,7 +9140,10 @@ def controlla(repo, tpl, tpl_name, passo):
             # usciva anche una Nota contata sullo stesso vuoto (#650, rilievo della rilettura)
             if (rel.endswith(".md") and not rel.startswith(".claude/skills/") and presente(dst)
                     and not (rel.startswith(".claude/rules/") and not os.path.isfile(dst))):
-                with apri(os.path.join(tpl, rel), encoding="utf-8") as fh:
+                sorg = sorgente_del_template(tpl, rel, profilo_d_uso, versionati_tpl, tpl_name)
+                if sorg is None:
+                    continue   # senza profilo non se ne sceglie uno: la sezione 3 l'ha detto, con la sua Nota (#1188)
+                with apri(os.path.join(tpl, sorg), encoding="utf-8") as fh:
                     residui_da_cercare.append((rel, os.path.join(repo, rel), fh.read(),
                                                "il template in questo file non lo porta"))
         presenza_skills = skills_presenti(repo)
@@ -9689,14 +9791,19 @@ def controlla(repo, tpl, tpl_name, passo):
         for rel in (versionati_ist or ()):   # la stessa domanda della sezione 1, fatta li' (#668)
             # un file identico al template non e' stato istanziato, e' stato copiato: segnalarne
             # i placeholder significa segnalare il contenuto del kit (caso reale: tools/README.md)
-            src_eq = os.path.join(tpl, rel)
-            if os.path.exists(src_eq):
-                try:
-                    with apri(src_eq, encoding="utf-8") as a, apri(os.path.join(repo, rel), encoding="utf-8") as b:
-                        if a.read() == b.read():
-                            continue
-                except (OSError, UnicodeDecodeError):
-                    pass
+            uguale_al_template = False
+            for x in testi_del_template(tpl, rel, profilo_d_uso, versionati_tpl, tpl_name):
+                src_eq = os.path.join(tpl, x)
+                if os.path.exists(src_eq):
+                    try:
+                        with apri(src_eq, encoding="utf-8") as a, apri(os.path.join(repo, rel), encoding="utf-8") as b:
+                            if a.read() == b.read():
+                                uguale_al_template = True
+                                break
+                    except (OSError, UnicodeDecodeError):
+                        pass
+            if uguale_al_template:
+                continue
             try:
                 with apri(os.path.join(repo, rel), encoding="utf-8") as fh:
                     lines = fh.readlines()
@@ -9727,7 +9834,7 @@ def controlla(repo, tpl, tpl_name, passo):
             # di tutte farebbe passare per copia una riga dell'istanza uguale a un'altra skill.
             righe_tpl, in_comune = [], 0
             proprie = {r.strip() for r in lines}
-            for c in controparti(tpl, rel):
+            for c in controparti(tpl, rel, profilo_d_uso, versionati_tpl, tpl_name):
                 try:
                     with apri(c, encoding="utf-8") as fh:
                         candidate = fh.read().splitlines()
@@ -10903,7 +11010,7 @@ def controlla(repo, tpl, tpl_name, passo):
             _attr = (git("-C", repo, "check-attr", "filter", "--", PROFILO)
                      if os.path.isfile(dst) and not os.path.islink(dst) else None)
             if _attr is not None and _attr.returncode == 0 and \
-                    re.search(rb": filter: git-crypt(-[^\s]*)?\s*$", _attr.stdout):
+                    CIFRATO_PER_ATTRIBUTO.search(_attr.stdout):
                 forma_detta.add(PROFILO)
                 print("DIVERGE  %s: un pattern del .gitattributes lo dichiara cifrato con git-crypt, e la dichiarazione"
                       " la leggono anche strumenti senza la chiave, che ricevono il blob cifrato (togli dal"

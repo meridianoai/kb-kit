@@ -61,6 +61,10 @@ JSON, un oggetto. Chiavi sconosciute si rifiutano, cosi' un refuso non sparisce 
     profile           (opzionale) righe del profilo: legal_name, legal_form, vat,
                       registered_office, pec, representative, founded; cio' che manca
                       esce «da compilare», che e' uno stato dichiarato e non un segnaposto
+    kit_profile       (opzionale, «simple» o «strict», default «simple»): il profilo d'uso dell'istanza
+                      (ADR 0018), che finisce in `.kit-profile` di ogni repo e sceglie quale dei due
+                      `CLAUDE.md` del template si porta: il corto del semplice o il completo del
+                      rigoroso. Non e' `profile`, che sono le righe del profilo dell'org
     roles             (opzionale) righe dell'access matrix oltre all'owner: role, access
                       (`{"<function>": "rw"|"r"|"-"}`, le funzioni non nominate escono
                       `-`), services
@@ -148,7 +152,7 @@ repo con quel nome finirebbe dentro di lei (misurato: l'umbrella usciva senza `h
 
 La destinazione e' l'umbrella e il manifest ha la stessa forma, con UNA voce in `functions`: il
 repo nasce in `<umbrella>/<name>` con gli stessi commit, gli stessi hook e lo stesso stato atteso.
-`roles`, `profile` e `kind` si rifiutano, perche' descrivono l'umbrella e qui non avrebbero nessun
+`roles`, `profile`, `kind` e `kit_profile` si rifiutano, perche' descrivono l'umbrella e qui non avrebbero nessun
 effetto. Il profilo d'uso del repo nuovo, `.kit-profile`, e' quello che l'umbrella ha committato: un
 umbrella che non lo dichiara, o non in una forma che regge, lascia il default del template, e il
 piano lo dice. `github_org` si confronta con `origin` dell'umbrella, e non combaciare esce 2: finirebbe
@@ -323,7 +327,7 @@ def versionati(kit, prefisso):
 
 CHIAVI = {"org", "org_name", "github_org", "path_umbrella", "primary_node", "owner",
           "functions", "mirror_nodes", "commit_signature", "date", "clones_path", "tier",
-          "visibility", "kind", "profile", "roles"}
+          "visibility", "kind", "profile", "roles", "kit_profile"}
 CHIAVI_FUNZIONE = {"name", "description", "covers", "excludes", "audience", "team",
                    "content_owner"}
 CHIAVI_PROFILO = {"legal_name", "legal_form", "vat", "registered_office", "pec",
@@ -414,6 +418,7 @@ def leggi_manifest(path):
         "tier": _stringa(m, "tier") if "tier" in m else "private",
         "visibility": _stringa(m, "visibility") if "visibility" in m else "private",
         "kind": _stringa(m, "kind") if "kind" in m else "company",
+        "kit_profile": _stringa(m, "kit_profile") if "kit_profile" in m else "simple",
         "dichiarate": set(m),
     }
     if cfg["commit_signature"] not in ("richiesta", "non richiesta"):
@@ -647,7 +652,7 @@ def rendi_umbrella(cfg, tpl, files):
     out = {}
     slug = cfg["org"]
     for rel in files:
-        src = os.path.join(tpl, rel)
+        src = os.path.join(tpl, cfg["scegli"](tpl, rel))
         if os.path.islink(src):
             out[rel] = ("link", os.readlink(src))
             continue
@@ -726,10 +731,19 @@ def rendi_umbrella(cfg, tpl, files):
                                  "umbrella skill name")
             testo = togli_nota_di_istanziazione(testo, "umbrella skill")
             dest = ".claude/skills/%s-block/SKILL.md" % slug
+        elif rel == ".kit-profile":
+            testo = scrivi_profilo(testo, cfg)
         if rel.endswith(".md"):
             testo = sostituzioni_comuni(testo, cfg)
         out[dest] = testo
     return out
+
+
+def scrivi_profilo(testo, cfg):
+    """La riga `profile:` del `.kit-profile` del template, che porta il valore del default, col profilo d'uso dell'istanza."""
+    if cfg["profilo_d_uso"] == "simple":
+        return testo
+    return replace_once(testo, "\nprofile: simple\n", "\nprofile: %s\n" % cfg["profilo_d_uso"], ".kit-profile")
 
 
 def rendi_function_repo(cfg, f, tpl, files):
@@ -737,7 +751,7 @@ def rendi_function_repo(cfg, f, tpl, files):
     slug, fn = cfg["org"], f["name"]
     variante = ".gitattributes-encrypted-overlay"
     for rel in files:
-        src = os.path.join(tpl, rel)
+        src = os.path.join(tpl, cfg["scegli"](tpl, rel))
         if os.path.islink(src):
             out[rel] = ("link", os.readlink(src))
             continue
@@ -800,6 +814,8 @@ def rendi_function_repo(cfg, f, tpl, files):
                                  "name: %s-%s-ops\n" % (slug, fn), fn + " skill name")
             testo = togli_nota_di_istanziazione(testo, fn + " skill")
             dest = ".claude/skills/%s-%s-ops/SKILL.md" % (slug, fn)
+        elif rel == ".kit-profile":
+            testo = scrivi_profilo(testo, cfg)
         if rel.endswith(".md"):
             testo = sostituzioni_comuni(testo, cfg, fn)
         out[dest] = testo
@@ -1254,6 +1270,11 @@ def stampa_piano(cfg, dest, kit, n_umb, n_fun, hooks):
              cfg["primary_node"], cfg["mirror_nodes"]))
     print("firma dei commit: %s; tier: %s; repo sul forge: %s; profilo: %s; data: %s"
           % (cfg["commit_signature"], cfg["tier"], cfg["visibility"], cfg["kind"], cfg["date"]))
+    print("profilo d'uso: %s (`.kit-profile` di ogni repo, e il CLAUDE.md del template per quel profilo)"
+          % cfg["profilo_d_uso"])
+    if cfg["profilo_d_uso"] == "simple":
+        print("firma dei commit e nodo primario: il profilo semplice non li scrive in nessun file (stanno nel CLAUDE.md del"
+              " rigoroso): ciò che il piano dice sopra vale solo se scegli `kit_profile: strict`")
     print("kit: %s (hook spediti: %s)" % (una_riga(kit), ", ".join(hooks)))
     stampa_identita(dest)
     print("repo: kb-meta (%d file dal template umbrella) + %d function repo (%d file ciascuno):"
@@ -1533,7 +1554,7 @@ def controlla_umbrella(cfg, dest, tc):
     """Si ferma, senza scrivere, se la destinazione non e' l'umbrella che il manifest descrive."""
     if len(cfg["functions"]) != 1:
         esci_uso("--add-function vuole UNA voce in `functions`, non %d" % len(cfg["functions"]))
-    inutili = sorted(cfg["dichiarate"] & {"roles", "profile", "kind"})
+    inutili = sorted(cfg["dichiarate"] & {"roles", "profile", "kind", "kit_profile"})
     if inutili:
         esci_uso("--add-function: %s descrive l'umbrella, che qui non si tocca: togli la chiave"
                  % ", ".join("`%s`" % k for k in inutili))
@@ -1700,11 +1721,12 @@ def stampa_coda_aggiunta(cfg, dest, radice):
           "in %s." % una_riga(radice))
 
 
-def originali(tpl, files):
-    """I testi del template, per file: il confronto da cui la ricomposizione e i residui partono."""
+def originali(tpl, files, scegli=None):
+    """I testi del template, per file: il confronto da cui la ricomposizione e i residui partono. `scegli` e' il testo del
+    template che l'istanza porta a `rel` (#1188): per un file con una variante per profilo, quella del profilo d'uso."""
     o = {}
     for rel in files:
-        p = os.path.join(tpl, rel)
+        p = os.path.join(tpl, scegli(tpl, rel) if scegli else rel)
         if os.path.islink(p):
             continue
         with open(p, "rb") as fh:
@@ -1714,6 +1736,18 @@ def originali(tpl, files):
         except UnicodeDecodeError:
             pass
     return o
+
+
+def dichiarazione_dell_umbrella(dest, tc):
+    """(valore, perche, byte) della dichiarazione che l'umbrella ha committato: il valore se `leggi_profilo` lo legge, altrimenti
+    None e la causa. Letta dal commit e non dal disco, in byte e solo da un file regolare (gate, giri 1 e 3 della #1187)."""
+    dichiarata = subprocess.run(["git", "-C", dest, "show", "HEAD:" + tc.PROFILO], capture_output=True)
+    modo = subprocess.run(["git", "-C", dest, "ls-tree", "HEAD", "--", tc.PROFILO], capture_output=True).stdout
+    valore, perche = (tc.leggi_profilo(dichiarata.stdout) if dichiarata.returncode == 0
+                      and modo.startswith((b"100644 ", b"100755 "))
+                      else (None, "l'umbrella non lo dichiara in un file regolare") if dichiarata.returncode == 0
+                      else (None, "l'umbrella non lo dichiara"))
+    return valore, perche, dichiarata.stdout
 
 
 def main():
@@ -1754,14 +1788,32 @@ def main():
         return costruisci_personale(cfg, dest, apply, kit, tc, hooks)
     tpl_umb = os.path.join(kit, "templates", "org-annex", "umbrella")
     tpl_fun = os.path.join(kit, "templates", "org-annex", "function-repo")
-    files_umb = versionati(kit, "templates/org-annex/umbrella/")
-    files_fun = versionati(kit, "templates/org-annex/function-repo/")
+    tutti_umb = versionati(kit, "templates/org-annex/umbrella/")
+    tutti_fun = versionati(kit, "templates/org-annex/function-repo/")
+    files_umb = [f for f in tutti_umb if f not in tc.FILE_DI_VARIANTE]
+    files_fun = [f for f in tutti_fun if f not in tc.FILE_DI_VARIANTE]
+    # il profilo d'uso (#1188) sceglie quale CLAUDE.md del template si porta, e che valore va in `.kit-profile`. In un function
+    # repo aggiunto, e' quello che l'umbrella ha committato; se non ne dichiara uno che il kit legge, il default del template
+    if cfg["kit_profile"] not in tc.PROFILI:
+        esci_uso("`kit_profile` vale %s, non %r" % (" o ".join("«%s»" % v for v in tc.PROFILI), cfg["kit_profile"]))
+    dichiarato_umbrella = dichiarazione_dell_umbrella(dest, tc) if aggiunta else None
+    cfg["profilo_d_uso"] = (dichiarato_umbrella[0] or "simple") if aggiunta else cfg["kit_profile"]
+    cfg["scegli"] = lambda tpl, rel: tc.sorgente_del_template(tpl, rel, cfg["profilo_d_uso"]) or rel
+    # la variante che il profilo chiede deve essere un file che il kit VERSIONA: un appunto non versionato, o una variante
+    # sparita dal disco, costruiva un'istanza col testo sbagliato e «nello stato atteso» (lente 1 del blocco)
+    for tutti, nome in ((tutti_umb, "umbrella"), (tutti_fun, "function-repo")):
+        for base, varianti in tc.VARIANTI_PER_PROFILO.items():
+            v = varianti.get(cfg["profilo_d_uso"])
+            if v and base in tutti and v not in tutti:
+                esci_non_guardato("il kit in %s non versiona templates/org-annex/%s/%s, il testo del profilo %s: la copia"
+                                  " del kit e' rotta, rifalla (un clone nuovo)"
+                                  % (una_riga(kit), nome, una_riga(v), cfg["profilo_d_uso"]))
 
     # rendering in memoria: le prime due condizioni si incontrano prima di ogni scrittura
     try:
         resi = {}
         if not aggiunta:
-            orig_umb = originali(tpl_umb, files_umb)
+            orig_umb = originali(tpl_umb, files_umb, cfg["scegli"])
             reso = rendi_umbrella(cfg, tpl_umb, files_umb)
             for rel, t in list(reso.items()):
                 src = rel
@@ -1772,7 +1824,7 @@ def main():
                 if isinstance(t, str) and rel.endswith(".md"):
                     reso[rel] = ricomponi(t, orig_umb[src], "umbrella/" + rel)
             resi[dest] = (reso, orig_umb)
-        orig_fun = originali(tpl_fun, files_fun)
+        orig_fun = originali(tpl_fun, files_fun, cfg["scegli"])
         for f in cfg["functions"]:
             reso = rendi_function_repo(cfg, f, tpl_fun, files_fun)
             for rel, t in list(reso.items()):
@@ -1813,18 +1865,15 @@ def main():
         # che `leggi_profilo` ha per lui (gate, giro 1)
         # e solo da un file regolare: di un link `git show` restituisce il testo del bersaglio, che non e' una
         # dichiarazione (gate, giro 3)
-        dichiarata = subprocess.run(["git", "-C", dest, "show", "HEAD:" + tc.PROFILO], capture_output=True)
-        modo = subprocess.run(["git", "-C", dest, "ls-tree", "HEAD", "--", tc.PROFILO], capture_output=True).stdout
-        valore, perche = (tc.leggi_profilo(dichiarata.stdout) if dichiarata.returncode == 0
-                          and modo.startswith((b"100644 ", b"100755 "))
-                          else (None, "l'umbrella non lo dichiara in un file regolare") if dichiarata.returncode == 0
-                          else (None, "l'umbrella non lo dichiara"))
+        valore, perche, dichiarata = dichiarato_umbrella
         if valore:
-            resi[radice_nuova][0][tc.PROFILO] = dichiarata.stdout.decode("utf-8")
+            resi[radice_nuova][0][tc.PROFILO] = dichiarata.decode("utf-8")
             print("profilo d'uso: %s, quello che l'umbrella dichiara in %s." % (valore, tc.PROFILO))
         else:
             print("profilo d'uso: simple, il default del template, perche' %s: se l'istanza e' rigorosa, scrivi"
-                  " `profile: strict` nel %s del repo nuovo e committalo." % (perche, tc.PROFILO))
+                  " `profile: strict` nel %s del repo nuovo, sostituisci il suo CLAUDE.md col testo del rigoroso (il"
+                  " CLAUDE-strict.md del template di function repo, ricopiato come CLAUDE.md, con i segnaposto sostituiti: un"
+                  " testo uguale al template non esce fra i segnaposto da guardare) e committa." % (perche, tc.PROFILO))
     else:
         stampa_piano(cfg, dest, kit, len(resi[dest][0]), n_fun, hooks)
     if not apply:

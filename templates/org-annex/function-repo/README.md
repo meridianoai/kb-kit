@@ -30,7 +30,9 @@ script viaggiano col repo perché servono a chi scrive il primo script, non dopo
 
 ## Come si lavora qui
 
-- Branch `u/<github-username>`, mai commit diretti su `main`; merge dopo review gate.
-- Gli agenti scrivono solo `_raw/` e l'overlay; lo strato curato lo scrive l'umano.
+- Branch `u/<github-username>` (nel profilo semplice `u/<username>/<slug>`), mai commit diretti su `main`;
+  merge dopo review gate, o nel semplice quando il controllo del kit è verde.
+- Gli agenti scrivono `_raw/` e l'overlay; lo strato curato lo scrive l'umano, o nel profilo semplice
+  chi non ne è content owner vi aggiunge e il resto lo unisce il content owner.
 - I valori rotanti (token OAuth, cookie) non vivono qui: stanno nello store di nodo.
 - Regole complete: `CLAUDE.md` e `.claude/rules/` di questo repo.

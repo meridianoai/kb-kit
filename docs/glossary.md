@@ -56,7 +56,8 @@ dichiara nel proprio corpo: `source_*`, che è macchinario condiviso e ha un ele
 
 **coverage** (watermark) — la riga `coverage: <sha>` in coda a una voce `ingest` del journal: dice
 fin dove le fonti sono state esaminate. *Dove vive nel kit*:
-`templates/org-annex/function-repo/CLAUDE.md`, e `docs/curation.md`.
+`templates/org-annex/function-repo/CLAUDE-strict.md` (il testo del profilo rigoroso: il semplice non
+lo prescrive), e `docs/curation.md`.
 
 **credenziale delegata** — una credenziale che agisce a nome di una persona e con i suoi permessi
 (un token OAuth a tre parti, un token personale), contro una **dell'org**, che agisce come

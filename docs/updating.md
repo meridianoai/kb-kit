@@ -119,14 +119,17 @@ persona. Questa pagina resta la procedura che la skill esegue e cita:
    K="$H/kit"
    N=$(git -C <clone del kit> rev-parse HEAD)
    A=$(git -C <repo> log --format=%s | grep -oE 'kit \([0-9a-f]{7,40}\)$' | head -1 | sed -E 's/.*\((.*)\)/\1/')
-   f="<template>/<path>"
+   f="<template>/<path>"; fb="$f"   # per CLAUDE-strict.md: fb="<template>/CLAUDE.md", vedi sotto
    if [ -f <copia> ] && [ ! -L <copia> ] && git -C "$K" ls-tree "$N" -- "$f" | grep -qE '^100(644|755) '; then
-     if [ -n "$A" ] && git -C "$K" cat-file -e "$A:$f" 2>/dev/null; then B=$A; else
-       B=$(git -C "$K" log --reverse --format=%H "$N" -- "$f" | while read -r c; do
-             printf '%s %s\n' "$(git -C "$K" show "$c:$f" 2>/dev/null | diff - <copia> | grep -c '^[<>]')" "$c"
-           done | sort -n -s -k1,1 | head -1 | cut -d' ' -f2)
+     if [ -n "$A" ] && git -C "$K" cat-file -e "$A:$f" 2>/dev/null; then B=$A; P=$f
+     elif [ -n "$A" ] && git -C "$K" cat-file -e "$A:$fb" 2>/dev/null; then B=$A; P=$fb
+     else
+       set -- $(for p in "$f" "$fb"; do git -C "$K" log --reverse --format=%H "$N" -- "$p" | while read -r c; do
+             printf '%s %s %s\n' "$(git -C "$K" show "$c:$p" 2>/dev/null | diff - <copia> | grep -c '^[<>]')" "$c" "$p"
+           done; done | sort -n -s -k1,1 | head -1 | cut -d' ' -f2,3)
+       B=${1:-}; P=${2:-}
      fi
-     test -n "$B" && git -C "$K" show "$B:$f" > "$H/base" && git -C "$K" show "$N:$f" > "$H/nuovo" &&
+     test -n "$B" && git -C "$K" show "$B:$P" > "$H/base" && git -C "$K" show "$N:$f" > "$H/nuovo" &&
        case "$f" in
          */.gitattributes) git merge-file -p --diff3 -L istanza -L base -L kit <copia> "$H/base" "$H/nuovo" > "$H/gitattributes" ;;
          *) git merge-file --diff3 -L istanza -L base -L kit <copia> "$H/base" "$H/nuovo" ;;
@@ -135,6 +138,20 @@ persona. Questa pagina resta la procedura che la skill esegue e cita:
      echo "<copia>: non si fonde: non è un file regolare nella copia o nel template, o \$K non ha \$N"
    fi
    ```
+
+   **Il `CLAUDE.md` di un'org ha due testi nel template, uno per profilo d'uso**: `CLAUDE.md` è quello del
+   semplice e `CLAUDE-strict.md` quello del rigoroso, e l'istanza porta uno solo dei due, col nome
+   `CLAUDE.md`. Per un repo che dichiara `profile: strict` in `.kit-profile` il `<path>` del template è
+   `CLAUDE-strict.md`, non `CLAUDE.md`: fonderlo col testo del semplice gli toglierebbe le regole del
+   rigoroso. **La base si cerca però anche sul path di prima**: la storia di `CLAUDE-strict.md` comincia col giro che l'ha
+   introdotto, e prima di quel giro il testo del rigoroso stava in `CLAUDE.md`. Per un repo rigoroso si imposta
+   `f` su `CLAUDE-strict.md` e `fb` su `<template>/CLAUDE.md`: la ricetta prende la base da `f` se il commit
+   base `A` lo porta, da `fb` se `A` è anteriore, e se `A` manca cerca la base più vicina alla copia su tutti e due.
+   Con `fb` uguale a `f` per una base anteriore la base coincide col testo nuovo, la fusione non porta niente
+   ed esce 0. Mai `CLAUDE.md` come `f` per un repo rigoroso: lì `CLAUDE.md` è il testo del semplice. Per un repo che dichiara `profile: simple` il `<path>` è `CLAUDE.md`, e se la sua copia è
+   ancora il testo di prima la fusione non basta (porta divergenze che `template-check` elenca): passare
+   al semplice è una scelta di chi mantiene l'istanza, e la procedura che la fa per te arriva in un giro
+   successivo.
 
    **Si fondono solo i file regolari**, ed è la prima condizione della ricetta: la copia è un file
    regolare e non un link, e il template alla versione installata lo spedisce come file (modo

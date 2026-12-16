@@ -4,17 +4,40 @@ Function repo <function> dell'org **<org>**: <descrizione dei domini dati>, più
 l'harness operativo (`tools/`, `credentials/`, skill `<org>-<function>-ops`,
 eventuale `.mcp.json`).
 
-## Node ownership
-- Primary: <primary-node> (`<path-umbrella>/<function>`)
-- Secondaries: <nodi mirror> — lettura (con chiave git-crypt esportata se serve);
-  le scritture passano dal primary o da branch `u/*`/`agent/*` pushati al remote
+<!-- kit:normativo -->
+## Come si porta una modifica a main
+
+Chi lavora chiede a Claude, da Claude Code o dalla chat, e Claude porta la modifica fino a
+`main`: non si ferma alla PR.
+
+1. Branch nuovo da `main` di adesso, `u/<username>/<slug>`; mai un commit su `main`.
+2. Da quel branch legge il `CLAUDE.md` del repo e i file da modificare, journal compreso.
+3. Tutte le modifiche in un commit solo, con la voce di journal per ultima.
+4. PR; merge quando il controllo del kit è verde, il diff tocca solo ciò che è stato chiesto
+   e, sullo strato curato, chi ha chiesto ha approvato quel diff.
+5. PR in conflitto: branch nuovo da `main`, file riletti da lì, stesse modifiche, PR nuova.
+6. Un rosso di `template-check` è una issue per il maintainer, e non ferma il merge. Ogni altro
+   controllo rosso su ciò che la modifica non ha toccato (il file che segnala non sta nel diff,
+   o `main` è rosso allo stesso modo) si corregge **prima**, in una PR a parte, se quel file è
+   nell'overlay, nell'indice o nel journal; unita quella, la PR della modifica si rifà come al
+   punto 5 e si unisce col suo controllo verde. Fuori da quei file, o se non sai correggerlo, ti
+   fermi: una PR con un controllo rosso diverso da `template-check` non si unisce mai.
+
+La PR resta aperta, assegnata a chi decide, se: il file sta sotto un pattern cifrato (dalla
+chat mai); tocca `.gitattributes`, `.github/`, `hooks/`, `.claude/`, `tools/`, `credentials/`,
+`.kit-tier`, la dichiarazione del profilo, i file di regole, un `CLAUDE.md` o un blocco del
+kit (la unisce un maintainer); cambia o toglie righe di un curato di cui chi chiede non è
+content owner (la unisce il content owner); un altro controllo resta rosso e non si sa
+correggerlo. I commit di Claude portano il trailer `Co-Authored-By`.
+<!-- /kit:normativo -->
 
 <!-- kit:normativo -->
 ## Content ownership
 
-Il node ownership dice **da quale macchina si scrive**. Questa sezione dice **chi decide che cosa
-è vero** in questo repo: chi riconcilia le incoerenze e giudica se il contenuto è corretto. Sono
-due domande, e le risposte possono essere due persone diverse.
+Questa sezione dice **chi decide che cosa è vero** in questo repo: chi riconcilia le incoerenze,
+giudica se il contenuto è corretto e unisce le modifiche che cambiano o tolgono righe dello strato
+curato di cui chi le chiede non è content owner. Chi preme il bottone di una modifica e chi decide
+che cosa è vero possono essere due persone diverse.
 
 La dichiarazione è la riga subito sotto questo blocco, **fuori dal blocco** perché è di questo
 repo, e porta **un nome di persona, non un ruolo**. Se la riga manca il repo non ha dichiarato
@@ -31,22 +54,6 @@ quella parte dichiarano in `owner:`. Delega: a chi, da quando, e che si revoca c
 decisione sotto delega porta una riga cercabile, e nominano sempre chi possiede il ruolo la riga del
 content owner e gli `owner:`. Il prezzo: chi propone e chi decide diventano la stessa persona. -->
 
-<!-- kit:normativo -->
-## Le regole che si caricano su innesco
-
-Stanno in `.claude/rules/` e **non sono caricate a ogni sessione**: entrano leggendo o modificando
-un file che matcha il loro `paths:`, anche dalla radice dell'umbrella. La prima scrittura le fa
-arrivare **dopo**; una scrittura da Bash (`cp`, un heredoc) non le fa arrivare affatto.
-
-- `intake.md`, se e come un file entra: sotto `_raw/` e su `log.md`. **Si legge prima di portare
-  dentro materiale da fuori, e prima di scrivere sotto un pattern cifrato, in qualunque cartella.**
-- `curated-layer.md`, cosa può stare nello strato curato e come si scrive: su ogni markdown. **Si
-  legge prima di scrivere un documento curato.**
-- `repo-declarations.md`, i tre file di regole e i controlli `frontmatter-audit`, `index-audit`,
-  `deixis-audit` e `rules-audit`, **da eseguire prima di committare**: su quei file e sulle pagine.
-- **Prima di committare e del gate si legge** `../.claude/skills/*-block/SKILL.md`: `Skill` qui non lo trova.
-<!-- /kit:normativo -->
-
 ## LLM-wiki overlay (strato 2)
 
 Questo repo porta un overlay LLM-wiki **per function repo**. Le regole operative complete
@@ -57,10 +64,11 @@ di architettura dell'org, **non distribuita con questo repo**: chiedila all'owne
   query/ingest), `log.md` (append-only, prefisso `## [YYYY-MM-DD] <op> | <titolo>`;
   vocabolario degli `<op>` sotto),
   entity/concept page in `people/`, `orgs/`, `concepts/` (create on demand).
-- **Domini di scrittura**: gli agenti scrivono SOLO `_raw/` (originali da ingerire,
+- **Domini di scrittura**: gli agenti scrivono liberamente `_raw/` (originali da ingerire,
   creata on demand) e l'overlay (`index.md`, `log.md`, `people/`, `orgs/`,
-  `concepts/`). Lo strato curato (domini dati, README, tools) lo scrive l'umano o
-  passa da review.
+  `concepts/`). Nello strato curato (domini dati, README, tools) scrivono per chi lo chiede, e
+  chi non ne è content owner **aggiunge**, un documento nuovo o righe nuove; ciò che cambia o
+  toglie righe che c'erano lo unisce il content owner.
 - **Vocabolario degli `<op>` del journal** (elenco **estendibile**: chi conia un valore
   nuovo lo aggiunge qui, cosi' il prossimo lo trova invece di reinventarlo; un campo che
   ognuno riempie a intuito e' un campo libero travestito da strutturato):
@@ -69,7 +77,7 @@ di architettura dell'org, **non distribuita con questo repo**: chiedila all'owne
   |---|---|
   | `init` | l'overlay o un'area nascono |
   | `seed` | materiale nuovo entra nel repo |
-  | `ingest` | fonti esaminate e indicizzate (porta la riga `coverage:`) |
+  | `ingest` | fonti esaminate e indicizzate |
   | `finding` | si scopre qualcosa che non si sapeva |
   | `verify` | si conferma sul campo qualcosa che si supponeva |
   | `correction` | una voce precedente diceva il falso: corregge il **record** |
@@ -87,16 +95,6 @@ di architettura dell'org, **non distribuita con questo repo**: chiedila all'owne
 - **Granularità**: pagine per concetti, serie/formati ricorrenti ed entità durevoli,
   con aggregati; MAI una pagina per singolo record: i record restano strato 0/1 e le
   pagine li linkano.
-- **Coverage watermark**: ogni voce `ingest` in `log.md` termina con una riga
-  `coverage: <sha>` = HEAD del repo al momento dell'esame delle fonti. Controllo
-  incrementale, eseguibile qui senza altri strumenti:
-  `git diff --name-only <ultimo coverage>..HEAD` sui path di strato 0/1 (esclusi overlay
-  e harness); i domini mai ingeriti sono i marker "(non ancora indicizzato)" in
-  `index.md`. Lo script che automatizza il controllo è `ingest-audit`, e viaggia col kit,
-  non con questo repo: si esegue dal clone del kit sulla radice di questo.
-- `log.md` ha `merge=union` (`.gitattributes`): journal append-only multi-writer.
-  Non combinare union con file cifrati: un overlay cifrato (es. repo admin/finance)
-  rinuncia allo union.
 
 ## Strati 0/1 in questo repo
 

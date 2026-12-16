@@ -217,6 +217,12 @@ più vicina alla copia, che la ricetta cerca nella storia), il template alla ver
 `N`. Vale per i markdown (`CLAUDE.md`, il `README.md` dell'umbrella e del function repo, i documenti derivati, `access-matrix.md`, il
 profilo, la skill rinominata) e per i dotfile e i file di regole.
 
+**Il `CLAUDE.md` di un'org ha due testi nel template, uno per profilo d'uso**: `CLAUDE.md` per il semplice e
+`CLAUDE-strict.md` per il rigoroso. Per un repo che dichiara `profile: strict` il path del template da fondere è
+`CLAUDE-strict.md`, mai `CLAUDE.md` (gli toglierebbe le regole del rigoroso); per uno che dichiara `profile: simple` è
+`CLAUDE.md`, e se la copia è il testo di prima non si fonde: lo dice `template-check`, e portarlo al semplice è una scelta
+di chi mantiene l'istanza.
+
 **Quali path.** Quelli che `git -C "$K" ls-tree -r --name-only "$N" -- <template>/` elenca, con
 `<template>` la cartella del template nel kit (`templates/org-annex/umbrella`,
 `templates/org-annex/function-repo`, `templates/personal-umbrella` o `templates/personal-tier`),

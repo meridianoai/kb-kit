@@ -14,6 +14,90 @@ come si verifica di essere arrivati.
 **Questo file parte dal primo rilascio di questo repository**, e non è una perdita: quello che è
 successo prima è già dentro i file che hai in mano. Le versioni sono quelle di `.kb-kit-source`,
 non le date di lavorazione del kit.
+## 2026-12-16 (duecentocinquantunesimo giro: i due `CLAUDE.md` hanno una variante per profilo d'uso)
+### I due `CLAUDE.md` del template hanno un testo per profilo, e `template-check` chiede quello che il repo dichiara
+
+**ISTANZE.** Il template dell'umbrella e quello del function repo portano ora due testi del
+`CLAUDE.md`: `CLAUDE.md` è quello del profilo **semplice**, corto, e accanto sta `CLAUDE-strict.md`,
+quello del profilo **rigoroso**, che è il testo di prima, byte per byte. L'istanza porta uno solo dei
+due, col nome `CLAUDE.md`: l'altro non è un file in più e `template-check` non lo chiede. Il testo che
+`template-check` chiede, per i blocchi del kit mancanti e per quelli di troppo, è quello del profilo che
+il repo dichiara in `.kit-profile`.
+
+Che cosa porta il semplice, e che cosa toglie, misurato il 2026-12-16 sul template di quel giorno con
+`wc -l -m templates/org-annex/umbrella/CLAUDE-strict.md templates/org-annex/umbrella/CLAUDE.md
+templates/org-annex/function-repo/CLAUDE-strict.md templates/org-annex/function-repo/CLAUDE.md`:
+
+| file | rigoroso | semplice | differenza |
+|---|---|---|---|
+| `CLAUDE.md` dell'umbrella | 199 righe, 13.937 caratteri | 54 righe, 3.617 caratteri | −73% in righe, −74% in caratteri |
+| `CLAUDE.md` del function repo | 196 righe, 11.569 caratteri | 194 righe, 11.583 caratteri | −1% in righe, meno dell'1% in caratteri |
+| una sessione in un function repo (i due insieme) | 395 righe, 25.506 caratteri | 248 righe, 15.200 caratteri | −37% in righe, −40% in caratteri |
+
+Il function repo cala poco perché quello che porta è quasi tutto contenuto (perimetro, soglia del dato
+personale, overlay) e vale in tutti e due i profili, e perché riceve anche lui la sezione nuova: in una
+sessione la carica due volte, ed è il prezzo di farla arrivare anche in chat. Le righe dei marcatori
+`kit:normativo` stanno nel conto del comando e non si caricano (cominciano a colonna 0): 2 nel semplice
+dell'umbrella, 8 in quello del function repo. Il semplice toglie «Node ownership», la «Firma dei
+commit», il «Branch per persona», «Da dove si lavora», lo «Scoping delle sessioni», la tabella delle
+regole su innesco, il coverage watermark e la riga su `merge=union`; riscrive la prima frase di «Content
+ownership», la riga sullo strato curato, e la parentesi della riga `ingest` nella tabella degli `op`; e al
+posto di «Node ownership» porta la sezione **«Come si porta una modifica a main»**, in un blocco
+`kit:normativo` identico nei due file.
+
+**Il controllo che il punto 4 di quella sezione aspetta** («merge quando il controllo del kit è verde») è il workflow sul
+forge, `.github/workflows/kit-checks.yml`, che il template spedisce dal giro precedente: un'istanza che dichiara il
+semplice lo ha se ha rifatto la fusione di quel giro, e senza non ha nessun controllo da aspettare.
+
+Quella sezione dice anche, e il testo di partenza non lo diceva, **in che ordine si porta una modifica
+davanti a un controllo rosso lasciato da altri**: se il file che il controllo segnala non sta nel diff, o
+`main` è rosso allo stesso modo, il rosso si corregge **prima**, in una PR a parte, e unita quella la PR
+della modifica si rifà da `main` di adesso e si unisce col suo controllo verde. Una PR con un
+controllo rosso diverso da `template-check` non si unisce mai; un rosso di `template-check` resta una issue per
+il maintainer e non ferma il merge.
+
+**Un repo che non dichiara un profilo che il kit legge** (`.kit-profile` assente, con un valore o una
+forma che il kit rifiuta, cifrato o non regolare) non ne ha scelto uno, e `template-check` non ne sceglie
+uno al suo posto: i blocchi del kit e i residui del suo `CLAUDE.md` non si confrontano, e una Nota, che
+conta fra i controlli non eseguiti, lo dice. La riga sul profilo d'uso (`MANCA` o `DIVERGE`) dice già perché.
+
+**Che cosa rifare su un'istanza esistente**, e una correzione alla voce del giro precedente: lì c'era
+scritto che dichiarare il semplice non cambiava ancora niente e che `template-check` chiedeva a un repo
+semplice le stesse cose che a uno rigoroso. **Da questo giro non è più vero.**
+
+- **Un repo che dichiara `profile: strict` non ha niente da rifare**: il suo `CLAUDE.md` è già il testo
+  del rigoroso, e `template-check` lo confronta con lo stesso. Attenzione alla fusione a tre vie di
+  `docs/updating.md` e della skill di aggiornamento: per quel repo il file del template da fondere è
+  `CLAUDE-strict.md`, mai `CLAUDE.md`, che gli toglierebbe le regole del rigoroso; e la base della fusione si cerca
+  ancora sul path `CLAUDE.md`, perché la storia di `CLAUDE-strict.md` comincia con questo giro (la ricetta ha ora
+  una variabile `fb` per questo: senza, la fusione non porta niente ed esce 0).
+- **Un repo che ha dichiarato `profile: simple` col `CLAUDE.md` di prima esce con divergenze**: un
+  **`MANCA BLOCCO`** per la sezione «Come si porta una modifica a main», col comando `sed` che stampa il
+  blocco, e un **`RESIDUO`** per ogni blocco che il semplice non porta più: nell'umbrella tre («Da dove si lavora»,
+  «Scoping delle sessioni» e le regole su innesco), nel function repo due (le regole su innesco e il blocco di
+  «Content ownership» nella forma vecchia, che ha accanto un `MANCA BLOCCO` per la forma nuova, più quello della
+  sezione nuova). Per passare davvero al
+  semplice: inserisci il blocco che manca, togli i blocchi di troppo, e togli a mano il testo
+  dell'istanza che il semplice non porta (la sezione «Node ownership» e le altre elencate sopra); la
+  procedura che lo fa per te è nella skill di aggiornamento e arriva in un giro successivo. Per restare
+  com'è basta scrivere `profile: strict` in `.kit-profile` di ogni repo e committarlo.
+- **Un'istanza nuova**: `setup-instance` ha una chiave opzionale del manifest, `kit_profile` (`simple`,
+  il default, o `strict`), che scrive la riga giusta in `.kit-profile` di ogni repo e porta il
+  `CLAUDE.md` del profilo; un valore che non conosce esce 2 e non scrive niente. Non è `profile`, che
+  sono le righe del profilo dell'org. Con `--add-function` la chiave si rifiuta: il function repo nuovo
+  prende il profilo che l'umbrella ha committato, e ne porta il `CLAUDE.md`. La skill `kb:setup` lo dice.
+
+Nel template cambiano anche, fuori dai blocchi del kit e senza nessuna azione su un'istanza esistente (sono testo
+che l'istanza possiede, e `template-check` non li confronta): `templates/org-annex/umbrella/README.md` (la policy
+dell'onboarding dice che nel semplice sta nella sezione nuova del `CLAUDE.md`),
+`templates/org-annex/umbrella/.claude/skills/org-block/SKILL.md` (due rimandi al `CLAUDE.md` dicono «nel profilo
+rigoroso»), `templates/org-annex/function-repo/README.md` (branch e chi scrive lo strato curato, nei due profili) e
+`templates/org-annex/function-repo/log.md` (il watermark è del rigoroso). Il piano di `setup-instance` dice che nel
+semplice la firma dei commit e il nodo primario non si scrivono in nessun file.
+
+Chi costruisce un'istanza a mano (`templates/org-annex/README.md`, passo 3) copia uno solo dei due
+`CLAUDE.md`, col nome `CLAUDE.md`.
+
 ## 2026-12-16 (duecentocinquantesimo giro: i controlli del kit girano anche sul forge, per chi non passa dagli hook)
 ### Un workflow di GitHub Actions fa sul forge i controlli che gli hook fanno su un clone
 

@@ -17,14 +17,14 @@ La parte del ciclo di lavorazione di un blocco che si **esegue**.
 
 ## Cosa non c'è qui
 
-Le regole stanno in questo repo, l'umbrella: nel `CLAUDE.md` cos'è un blocco e lo scoping delle
-sessioni, in `.claude/rules/review-gate.md` come si legge il verdetto del review gate e quando il
+Le regole stanno in questo repo, l'umbrella: nel `CLAUDE.md` del profilo rigoroso cos'è un blocco e lo
+scoping delle sessioni, in `.claude/rules/review-gate.md` come si legge il verdetto del review gate e quando il
 gate ha finito, in `.claude/rules/claims.md` come si afferma qualcosa in questi repo. Questa skill
 non le ricopia: se leggendo qui sembra mancare una regola, sta in uno di quei file; se manca anche
 lì, si aggiunge lì e non qui.
 
-**Se stai leggendo questo file da una sessione aperta in un function repo**, ci sei arrivato dal suo
-`CLAUDE.md`: lì la skill non si invoca. `review-gate.md`, `claims.md` e `onboarding.md` stanno nella
+**Se stai leggendo questo file da una sessione aperta in un function repo**, ci sei arrivato da un
+rimando (nel profilo rigoroso, dal `CLAUDE.md` di quel repo): lì la skill non si invoca. `review-gate.md`, `claims.md` e `onboarding.md` stanno nella
 cartella sopra, e i comandi si eseguono comunque dalla radice del repo su cui stai lavorando.
 
 Le convenzioni proprie di quest'org — chi possiede il merge, come si citano le issue a monte —

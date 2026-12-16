@@ -313,6 +313,12 @@ capo.
      c'è e `DIVERGE` se dichiara un valore che non conosce. Una modifica a questo file la deve
      unire una persona: nel profilo rigoroso lo impone anche il gate, che su questo file chiede
      il merge umano; nel semplice lo impone soltanto un forge configurato per farlo.
+   - `CLAUDE.md` ha due testi, uno per profilo d'uso: `CLAUDE.md` nel template è quello del profilo
+     semplice, corto, e accanto sta `CLAUDE-strict.md`, quello del rigoroso. Copia **uno solo** dei due,
+     col nome `CLAUDE.md`, nel repo: per il rigoroso, `CLAUDE-strict.md` ricopiato come `CLAUDE.md`. L'altro non
+     è un file in più dell'istanza e non si porta. `template-check` chiede il testo del profilo che `.kit-profile`
+     dichiara, e se il repo non ne dichiara uno che il kit legge non confronta i blocchi di quel file e lo dice.
+     `scripts/setup-instance` sceglie da solo, con la chiave `kit_profile` del manifest.
    - Nel `.gitignore` dell'umbrella: una riga per ogni function repo.
    - Rinomina la cartella skill in `<org>-<function>-ops` e allinea `name:` nel
      frontmatter (DEVE coincidere col nome cartella; description su UNA riga fisica,

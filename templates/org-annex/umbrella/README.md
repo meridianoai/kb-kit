@@ -38,7 +38,9 @@ Questo repo, l'umbrella, non ha overlay: è handbook e basta.
 
 ## Onboarding
 Policy che l'onboarding presuppone e che questo handbook deve dichiarare: firma dei
-commit (vedi Conventions in `CLAUDE.md`), branch per persona, review prima del merge.
+commit (vedi Conventions in `CLAUDE.md`), branch per persona, review prima del merge: nel profilo rigoroso.
+Nel profilo semplice branch e merge sono la sezione «Come si porta una modifica a main» di `CLAUDE.md`, e la firma
+dei commit non è prescritta.
 
 Chi entra segue [`onboarding.md`](onboarding.md) in questo repo: contiene tutta la
 procedura e non manda a cercare istruzioni altrove (dove cita documentazione interna lo

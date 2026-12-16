@@ -128,7 +128,7 @@ sottocartella dell'umbrella che non sia la radice di un function repo, aperta l�
 `/cd`, perché Claude Code legge `.claude/settings.json` dalla cartella in cui la sessione sta.
 Chi deve lavorare su un function repo apre la sessione lì, o ci si
 sposta con `/cd`. La regola, con la sua unica eccezione, sta
-nella sezione «Da dove si lavora» di `templates/org-annex/umbrella/CLAUDE.md`, e i limiti del
+nella sezione «Da dove si lavora» di `templates/org-annex/umbrella/CLAUDE-strict.md`, il testo del profilo rigoroso, e i limiti del
 controllo in
 `templates/org-annex/umbrella/.claude/rules/nested-repo-writes.md`; nell'istanza lo stesso testo vive
 agli stessi path dell'umbrella materializzato.
