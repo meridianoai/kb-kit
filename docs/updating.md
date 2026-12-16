@@ -67,7 +67,8 @@ persona. Questa pagina resta la procedura che la skill esegue e cita:
 
    File mancanti, righe normative dei dotfile assenti, documento derivato da una versione
    precedente, copia di `hooks/` (anche su una kb personale, dove però un repo senza la cartella
-   `hooks/` non viene segnalato) o di `.claude/hooks/` indietro, voce di `.claude/settings.json`
+   `hooks/` non viene segnalato), di `.claude/hooks/` o del workflow `.github/workflows/kit-checks.yml`
+   indietro, voce di `.claude/settings.json`
    che registra un hook assente, `paths:` di una regola di `.claude/rules/` ristretto, blocco
    normativo residuo in un file da cui il kit lo ha spostato o riscritto, o in una skill.
    Residuo è anche un blocco scritto da te fra i marcatori del kit: lì si tolgono i marcatori e

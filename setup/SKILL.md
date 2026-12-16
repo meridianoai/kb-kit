@@ -212,8 +212,11 @@ variabile dentro `-R` non passa quel hook). Quindi i comandi li stampa in coda, 
 e li esegui tu, **uno alla volta e solo dopo che la persona ha riletto l'albero e ha detto
 sì**: da qui in poi le cose sono irreversibili.
 
-Nell'ordine: per ogni repo `gh repo create` (crea il remoto e imposta `origin`) e subito dopo
-la prima spinta di `main`, `REVIEW_GATE_OK=1 git -C <repo> push -u origin main`. Il bypass
+Nell'ordine: per ogni repo `gh repo create` (crea il remoto e imposta `origin`); solo se il kit
+non viene dal repository di distribuzione pubblico, le variabili dei controlli sul forge
+`KB_KIT_REPO` e `KB_KIT_REF`, e il segreto `KB_KIT_TOKEN` se quel kit è privato (passo 1 della guida
+di istanziazione), perché il workflow `.github/workflows/kit-checks.yml` parte già alla prima spinta;
+e subito dopo la prima spinta di `main`, `REVIEW_GATE_OK=1 git -C <repo> push -u origin main`. Il bypass
 dichiarato non è un'eccezione da evitare: lo strumento ha già installato su ogni repo il guard
 che rifiuta `main`, anche su un remoto dove non esiste ancora, e senza bypass la spinta esce
 con `blocked: push senza review-gate su refs/heads/main.` Per questo la creazione non porta

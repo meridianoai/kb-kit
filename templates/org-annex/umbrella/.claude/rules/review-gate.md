@@ -27,8 +27,8 @@ il rilievo successivo; quelle che *tolgono* no, e la differenza si vede in antic
 guardando se il rimedio accorcia o allunga.
 
 **Un `[UPSTREAM]` non è un rilievo su codice tuo, ed è l'unico che non chiede niente al
-branch.** Il kit spedisce `hooks/` e gli hook di Claude Code sotto `.claude/hooks/` byte per
-byte, quindi ogni volta che ne adotti un giro quei file entrano nel diff della tua PR con il
+branch.** Il kit spedisce `hooks/`, gli hook di Claude Code sotto `.claude/hooks/` e il workflow
+dei controlli sul forge sotto `.github/workflows/` byte per byte, quindi ogni volta che ne adotti un giro quei file entrano nel diff della tua PR con il
 contenuto che ha il kit: un difetto che il reviewer ci
 trova è un difetto del kit, e per i file che il kit confronta byte per byte correggerlo qui ti
 farebbe per giunta uscire una divergenza dal template. Il gate li riconosce chiedendo a git

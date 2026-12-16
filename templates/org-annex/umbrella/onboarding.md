@@ -299,7 +299,9 @@ detiene le chiavi, e finché non è fatto quel materiale non entra in quel repo.
    **E guardano solo quello che passa da questo clone.** Una modifica fatta dal sito del
    forge o dalla sua app, una scrittura via API o da un server MCP a cui hai dato il permesso
    di scrivere, un commit da un altro clone su cui questo passo non è stato fatto: nessuna
-   incontra questi controlli, e nessuna te lo dice. Dove il forge non protegge `main`, una
+   incontra questi controlli. Una parte di loro la rifà il workflow dei controlli sul forge, su
+   ogni PR e dopo ogni push su `main`, ma **dopo**: segnala, e il file è già nella storia del
+   branch. Dove il forge non protegge `main`, una
    scrittura così ci atterra direttamente. Quindi **si scrive da un clone su cui questo passo e il
    9 sono fatti**: questo attiva i controlli al commit, il 9 il rifiuto del push su `main`. Il sito
    e le chat servono a leggere.
@@ -1114,7 +1116,7 @@ cloni.
 ---
 Questo documento è la copia, dentro questo repo, del template
 `org-annex/umbrella/onboarding.md` del kit di architettura dell'org, che è documentazione
-interna e non viaggia con questi repo. Versione **2026-12-08**: la data è quella della
+interna e non viaggia con questi repo. Versione **2026-12-16**: la data è quella della
 revisione del template, il suffisso distingue più revisioni nello stesso giorno.
 
 Serve a chi mantiene la copia per sapere da dove viene; a te che leggi non chiede niente.

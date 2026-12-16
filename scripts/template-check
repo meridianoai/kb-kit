@@ -12,7 +12,7 @@ Senza `--template` prova a dedurlo dal contenuto del repo e da quello della cart
 
   template-check --classi-verbatim
 
-stampa le due classi di file che il kit spedisce verbatim, cioè che le sezioni 6 e 7 confrontano byte per byte: una riga
+stampa le tre classi di file che il kit spedisce verbatim, cioè che le sezioni 6, 7 e 10 confrontano byte per byte: una riga
 per classe, il prefisso del path nell'istanza, `modo` o `byte` (se il bit di esecuzione fa parte della copia), e poi,
 separate da tabulazioni, le cartelle del kit dove sta l'originale.
 La legge `scripts/review-gate` per marcare [UPSTREAM] un rilievo su una copia identica, così la regola è una sola. Esce
@@ -156,9 +156,9 @@ di una riga):
   DIVERGE  una riga normativa dei dotfile del template assente nell'istanza, o un `.gitattributes`
            o un `.gitignore` che e' un link, nell'indice o sul solo disco: git non lo segue, e le sue
            righe non valgono (#715); oppure una
-           copia byte per byte (`hooks/`, `.claude/hooks/`) diversa dal kit, o un link al posto
-           della copia, di un file (anche di una regola sotto `.claude/rules/`), di una delle due
-           cartelle intere, di `.claude/rules/` intera (#706) o di `.claude/` che le contiene, dove
+           copia byte per byte (`hooks/`, `.claude/hooks/`, `.github/workflows/`) diversa dal kit, o un link al posto
+           della copia, di un file (anche di una regola sotto `.claude/rules/`), di `hooks/` o
+           `.claude/hooks/` intere, di `.github/` o `.github/workflows/` (sezione 10), di `.claude/rules/` intera (#706) o di `.claude/` che le contiene, dove
            se e' un link lo dice l'indice quando porta il path (#682), e
            anche il disco: un link sul solo disco al posto del file o della cartella che l'indice
            porta, che il prossimo `git add -A` consegnerebbe (#704, #706), e un link nell'indice esce
@@ -258,7 +258,7 @@ letta, e l'elenco si ferma li'. La scrive il comando che stampa sotto l'elenco, 
 tu: lo strumento non scrive mai. Dichiara che qualcuno ha letto, non che abbia fatto.
 
 Eccezione: `hooks/`, che sta nella root del kit e non sotto `templates/`. I controlli sono
-la prima delle due classi che il kit spedisce **byte per byte** (nessun placeholder, nessuna
+la prima delle tre classi che il kit spedisce **byte per byte** (nessun placeholder, nessuna
 istanziazione), quindi li' il confronto e' l'uguaglianza esatta del file. Non vale per
 `pre-commit`, che e' lo slot: git ne tiene uno per evento e l'istanza puo' averne gia' uno
 suo, quindi li' si verifica che i controlli del kit vengano **invocati**, non che il file
@@ -312,11 +312,18 @@ contano. Un template il cui `.kit-profile` non regge la stessa lettura e' malfor
 una Nota che conta. Che il valore sia lo stesso in tutti i
 repo dell'istanza qui non si verifica: ogni giro guarda un repo solo.
 
+Il workflow dei controlli sul forge (#1189): dove il template spedisce `.github/workflows/kit-checks.yml` (umbrella e
+function repo, nei due profili), la sezione 10 lo confronta byte per byte, come gli hook di Claude Code: e' la versione
+che sta su `main` a girare sul forge, e un workflow indebolito e unito toglierebbe il controllo a tutte le PR dopo.
+Diverso dal kit, un link al posto del file, o `.github/` o `.github/workflows/` collegate escono `DIVERGE`; senza il file
+la sezione 1 dice `MANCA`. Gli altri workflow dell'istanza, nella stessa cartella, non si guardano. Un template il cui
+workflow e' un link e' malformato, uscita 2; uno che non si legge da' una Nota che conta.
+
 Exit: 0 allineato, 1 divergenze, 2 uso o template malformato (anche un suo markdown che non si
 legge, il suo `settings.json` che non si legge, o in cui la chiave `hooks`, un suo evento, un gruppo o
 una voce non sono un oggetto o una lista dove serve (#651), o una voce ha un `type` che Claude Code non
 conosce, un `command` che non e' una stringa, un `matcher` o un `onFailure` fuori dal contratto
-(#655), o una sua cartella che non si elenca), 3
+(#655), o una sua cartella che non si elenca, o il suo workflow dei controlli sul forge che e' un link), 3
 nessuna divergenza trovata ma un
 controllo non eseguito, che e' la quarta cifra del riepilogo e non e' un pass. Quella cifra conta
 le `Nota` sopra il riepilogo che dicono di non aver confrontato, cercato o eseguito qualcosa (#605,
@@ -1612,12 +1619,17 @@ def kit_e_un_clone():
     return top.returncode == 0 and os.path.realpath(os.fsdecode(top.stdout.strip())) == os.path.realpath(kit_root())
 
 
-# Le due classi che il kit spedisce verbatim: si copiano identiche, nessun segnaposto, e la sezione 6 e la sezione 7 le
+# Le tre classi che il kit spedisce verbatim: si copiano identiche, nessun segnaposto, e le sezioni 6, 7 e 10 le
 # confrontano byte per byte. Il prefisso e' il path nell'istanza; l'originale sta allo stesso path nella radice del kit per
-# la prima, e nella cartella di ogni template per la seconda. `scripts/review-gate` le legge da qui (`--classi-verbatim`)
+# la prima, e nella cartella di ogni template per le altre due. `scripts/review-gate` le legge da qui (`--classi-verbatim`)
 # per riconoscere le copie su cui un rilievo e' [UPSTREAM] (#588): chi confronta e chi giudica leggono la stessa regola.
 VERBATIM_DEL_KIT = "hooks/"
 VERBATIM_DEI_TEMPLATE = ".claude/hooks/"
+# Il workflow dei controlli sul forge (#1189, ADR 0018, Decisione 5): l'umbrella e il function repo lo spediscono uguale
+# nei due profili, e la sezione 10 lo confronta byte per byte. Gli altri workflow di un'istanza stanno nella stessa cartella
+# e non sono del kit: il gate li riconosce come copie solo se identici a un file del template allo stesso path.
+VERBATIM_DEL_FORGE = ".github/workflows/"
+VERBATIM_DEI_TEMPLATE_TUTTE = (VERBATIM_DEI_TEMPLATE, VERBATIM_DEL_FORGE)
 # Dove il bit di esecuzione fa parte della copia: in `hooks/` git esegue i file e salta in silenzio uno slot non
 # eseguibile, che la sezione 6 segnala. Sotto `.claude/hooks/` no: `settings.json` li registra come `python3 <path>`, la
 # sezione 7 confronta i soli byte, e `setup-instance` li scrive senza il bit (rilettura del blocco della #588).
@@ -1626,23 +1638,24 @@ VERBATIM_COL_MODO = (VERBATIM_DEL_KIT,)
 
 def classi_verbatim():
     """Le righe di `--classi-verbatim`: (prefisso nell'istanza, [cartelle del kit dove sta l'originale]). Le cartelle dei
-    template sono quelle che spediscono qualcosa sotto `.claude/hooks/` nel commit `HEAD` del kit, cioe' lo stesso
+    template sono quelle che spediscono qualcosa sotto il prefisso della classe nel commit `HEAD` del kit, cioe' lo stesso
     albero con cui il gate confronta le copie (gate, giro 1: dall'indice, un hook tolto senza commit faceva sparire la
     sua cartella mentre `HEAD` lo porta ancora), e un template e' uno di quelli che `--template` risolve: un nome di
     `TEMPLATE_DI_PRIMO_LIVELLO` o `org-annex/<nome>`. None al posto delle cartelle se il kit non e' un clone o git non
     risponde."""
     if not kit_e_un_clone():
-        return [(VERBATIM_DEL_KIT, None), (VERBATIM_DEI_TEMPLATE, None)]
+        return [(VERBATIM_DEL_KIT, None)] + [(c, None) for c in VERBATIM_DEI_TEMPLATE_TUTTE]
     ls = git("-C", kit_root(), "ls-tree", "-r", "-z", "--name-only", "HEAD", "--", "templates/")
     if ls.returncode != 0:
-        return [(VERBATIM_DEL_KIT, None), (VERBATIM_DEI_TEMPLATE, None)]
-    radici = set()
+        return [(VERBATIM_DEL_KIT, None)] + [(c, None) for c in VERBATIM_DEI_TEMPLATE_TUTTE]
+    radici = {c: set() for c in VERBATIM_DEI_TEMPLATE_TUTTE}
     for x in ls.stdout.split(b"\0"):
         rel = os.fsdecode(x)[len("templates/"):]
-        nome, sep, _ = rel.partition("/" + VERBATIM_DEI_TEMPLATE)
-        if sep and (nome in TEMPLATE_DI_PRIMO_LIVELLO or (nome.startswith("org-annex/") and nome.count("/") == 1)):
-            radici.add("templates/%s/%s" % (nome, VERBATIM_DEI_TEMPLATE))
-    return [(VERBATIM_DEL_KIT, [VERBATIM_DEL_KIT]), (VERBATIM_DEI_TEMPLATE, sorted(radici))]
+        for c in VERBATIM_DEI_TEMPLATE_TUTTE:
+            nome, sep, _ = rel.partition("/" + c)
+            if sep and (nome in TEMPLATE_DI_PRIMO_LIVELLO or (nome.startswith("org-annex/") and nome.count("/") == 1)):
+                radici[c].add("templates/%s/%s" % (nome, c))
+    return [(VERBATIM_DEL_KIT, [VERBATIM_DEL_KIT])] + [(c, sorted(radici[c])) for c in VERBATIM_DEI_TEMPLATE_TUTTE]
 
 
 def shipped_hooks():
@@ -10920,6 +10933,65 @@ def controlla(repo, tpl, tpl_name, passo):
                                                       " checkout HEAD -- .kit-profile` se l'ultimo commit lo porta, o ricopialo dal"
                                                       " template, o scrivi `profile: strict`",
                                                       PROFILO), nota))
+                    problems += 1
+
+        # 10. il workflow dei controlli sul forge (#1189), byte per byte, come gli hook della sezione 7. E' l'unico controllo
+        #    che gira per chi scrive dalla chat, dall'API o dal sito, e lo fa con la versione che sta su `main`
+        #    (`pull_request_target`): una PR che lo indebolisce, una volta unita, toglie il controllo a tutte le PR dopo, e
+        #    la sola presenza della sezione 1 usciva 0. Il file e' uguale in ogni istanza (cio' che cambia sta nelle
+        #    variabili del repository). L'assenza la dice la sezione 1, una cartella al suo posto la riga della #737; gli
+        #    altri workflow dell'istanza, nella stessa cartella, non si guardano.
+        wf_tpl = sorted(r for r in (versionati_tpl if versionati_tpl is not None else spediti_1)
+                        if r.startswith(VERBATIM_DEL_FORGE))
+        cartella_wf_detta = False
+        for rel in wf_tpl:
+            atteso = None
+            if rel in link_tpl or os.path.islink(os.path.join(tpl, rel)):
+                rifiuta_template("templates/%s/%s" % (tpl_name, rel), 0,
+                                 "e' un link simbolico, non il workflow che il kit spedisce",
+                                 "  Il file sta nella copia del kit che sta girando, non nella tua\n"
+                                 "  istanza: quella copia e' rotta, rifalla (un clone nuovo, o il\n"
+                                 "  plugin reinstallato).\n")
+            try:
+                with apri(os.path.join(tpl, rel), "rb") as fh:
+                    atteso = fh.read()
+            except OSError as e:
+                print("Nota: %s del template non si legge (%s): il workflow dell'istanza non e' stato confrontato. La"
+                      " copia del kit che sta girando e' rotta." % (una_riga(rel), perche_non_si_legge(e)))
+                non_eseguiti += 1
+            dst = os.path.join(repo, rel)
+            # una delle due cartelle collegata: chi clona, e il forge, ricevono il solo link, e i byte giusti letti
+            # attraverso il link uscivano 0. La regola della sezione 7 per `.claude/hooks/`, con lo stesso rimedio, detta
+            # una volta sola per cartella
+            for cart in (".github", VERBATIM_DEL_FORGE.rstrip("/")):
+                causa, nota_c = cartella_collegata(cart)
+                if causa:
+                    forma_detta.add(rel)
+                    if not cartella_wf_detta:
+                        cartella_wf_detta = True
+                        righe_link.add(cart)
+                        print("DIVERGE  %s/: %s, non una copia (il workflow si copia identico in una cartella %s"
+                              " versionata%s)%s"
+                              % (cart, causa, VERBATIM_DEL_FORGE,
+                                 "" if rimedio_in_coda(cart, causa)
+                                 else ", %sricopialo dal template del kit" % togli_il_link(cart), nota_c))
+                        problems += 1
+                    atteso = None
+                    break
+            if atteso is not None and presente(dst):
+                trovato, perche, nota = _leggi(dst, rel)
+                if perche == "non e' un file regolare" and os.path.isdir(dst) and not os.path.islink(dst):
+                    pass   # la riga della #737, col suo rimedio
+                elif perche:
+                    forma_detta.add(rel)
+                    print("DIVERGE  %s: %s%s%s" % (
+                        una_riga(rel), perche,
+                        rimedio(perche, "il workflow si copia identico, %sricopialo dal template del kit", rel), nota))
+                    problems += 1
+                elif trovato != atteso:
+                    print("DIVERGE  %s: contenuto diverso dal kit%s%s" % (
+                        una_riga(rel), rimedio_sul_contenuto(
+                            rel, "il workflow si copia identico: ricopialo dal template del kit, e committalo"), nota))
                     problems += 1
 
         # #737: un file spedito che nessuna sezione apre, perche' non porta righe ne' blocchi del kit (`.deixis-rules` del

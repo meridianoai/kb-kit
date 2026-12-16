@@ -14,6 +14,66 @@ come si verifica di essere arrivati.
 **Questo file parte dal primo rilascio di questo repository**, e non è una perdita: quello che è
 successo prima è già dentro i file che hai in mano. Le versioni sono quelle di `.kb-kit-source`,
 non le date di lavorazione del kit.
+## 2026-12-16 (duecentocinquantesimo giro: i controlli del kit girano anche sul forge, per chi non passa dagli hook)
+### Un workflow di GitHub Actions fa sul forge i controlli che gli hook fanno su un clone
+
+**ISTANZE.** Finora ogni controllo del kit girava negli hook di un clone, e chi scrive dalla chat,
+dall'API o dal sito del forge non passa da nessuno di loro. Da questo giro l'umbrella e
+il function repo portano `.github/workflows/kit-checks.yml`, uguale nei due profili, che su ogni PR
+verso `main` e dopo ogni push su `main` esegue senza modello e senza chiave:
+
+- il privacy guard sull'albero, e gli audit `refs-audit`, `frontmatter-audit`, `index-audit`,
+  `deixis-audit` e `rules-audit`. Un audit che esce 3, «non ho guardato niente», è un avviso e non un
+  rosso, salvo che lo stesso audit, sulla base dell'intervallo, guardasse: lì il 3 lo produce la PR
+  (un file di regole tolto, svuotato o commentato);
+- `template-check`, in un job a parte, «kit: template-check (consultivo)»: dice se il repo è indietro
+  rispetto al kit, e un suo rosso si apre come issue per chi mantiene l'istanza. Dove un ruleset
+  rende obbligatori i controlli, quel job non va fra quelli richiesti.
+
+Il workflow gira su `pull_request_target`, cioè con la versione che sta su `main`: una PR che lo
+riscrive non cambia il controllo che parte da `main` su di lei (ma può registrarne uno con lo stesso
+nome, vedi sotto), e il controllo parte anche su una PR in conflitto. Se il job che clona il kit fallisce (una variabile sbagliata, un token
+scaduto), i controlli escono rossi invece di risultare saltati: un check richiesto saltato, per
+GitHub, vale come superato. Niente
+della PR si esegue: gli strumenti vengono da un clone del kit, il segreto per clonarlo sta in un job
+che non vede la PR, e i job che leggono la PR hanno il solo permesso di lettura. I check compaiono
+sulla PR col loro nome («kit: controlli», «kit: clone degli strumenti»), registrati sulla testa
+della PR.
+
+**Il file in chiaro sotto un pattern cifrato non lo controlla ancora**: un file scritto dalla chat,
+dall'API o dal sito sotto un pattern cifrato entra in chiaro (la cifratura la fa il filtro di un
+clone, e un file scritto dall'API sotto `*.secret.*` resta il testo in chiaro, byte per byte), e
+oggi lo rifiuta solo il pre-commit di un clone con gli hook. Quel controllo sul forge arriva in un
+giro successivo.
+
+Che cosa rifare, in ogni repo dell'istanza:
+
+- copia `.github/workflows/kit-checks.yml` dal template (lo stesso file nei due) e committalo;
+  `template-check` esce **`MANCA .github/workflows/kit-checks.yml`** finché non c'è, e
+  **`DIVERGE`** se è diverso dal kit o se il file, o una delle cartelle sopra, è un link: il file si
+  copia identico, e ciò che cambia da un'istanza all'altra sta nelle impostazioni del repository;
+- nient'altro, se gli strumenti li prendi dal repository di distribuzione del kit, che è pubblico e
+  il workflow usa di default. Solo chi tiene un kit altrove imposta le variabili del repository
+  `KB_KIT_REPO` (proprietario e nome del repository del kit, separati da una barra) e `KB_KIT_REF`
+  (tag, branch o commit; senza, il branch principale), e, se quel repository è privato, il segreto
+  `KB_KIT_TOKEN`: un kit privato senza il segreto esce rosso con un messaggio che lo nomina;
+- ricopia dal template dell'umbrella `.claude/rules/review-gate.md` (il blocco del kit ora nomina il
+  workflow fra i file che il kit spedisce byte per byte, e `template-check` lo chiede);
+- rigenera `onboarding.md` nell'umbrella (`VECCHIO` finché non lo fai): il passo che dice che chi
+  scrive dal sito o dall'API non incontra i controlli del clone ora dice anche che una parte di loro
+  la rifà il workflow, dopo.
+
+Cambia anche l'output del review gate su un diff che tocca `.github/`: il workflow copiato identico
+dal kit è riconosciuto come copia del kit, e un rilievo su di lui esce `[UPSTREAM]` invece di
+`[FAIL]`, come per gli hook; e ogni file sotto `.github/` è etichettato come configurazione, non
+come documento dello strato curato. Il merge resta di una persona.
+
+Che cosa vale il controllo dipende dal piano del forge: sul piano gratuito segnala e non ferma il
+merge. Un'avvertenza per chi rende i controlli obbligatori: una PR scritta da chi ha il
+permesso di scrittura può aggiungere un workflow suo, che gira sul proprio branch e registra un
+check con lo stesso nome; chi richiede «kit: controlli» per nome deve quindi proteggere anche
+`.github/` con la review di chi mantiene l'istanza.
+
 ## 2026-12-16 (duecentoquarantanovesimo giro: ogni repo dichiara il proprio profilo d'uso in `.kit-profile`)
 ### Il profilo d'uso si dichiara in `.kit-profile`, e `template-check` lo legge
 

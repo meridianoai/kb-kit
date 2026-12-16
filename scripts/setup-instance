@@ -1287,6 +1287,16 @@ def stampa_spinta_spiegata():
     print("   bypass che il kit dichiara caso per caso.")
 
 
+def stampa_variabili_del_forge():
+    """#1189: il workflow dei controlli sul forge parte gia' alla prima spinta, e prende il kit dal repository di
+    distribuzione pubblico. Chi tiene un kit altrove lo dichiara fra la creazione del repo e la spinta, quindi la riga sta
+    prima delle due."""
+    print("   I controlli sul forge (`.github/workflows/kit-checks.yml`, in ogni repo) partono gia'")
+    print("   alla prima spinta e prendono il kit dal repository di distribuzione, pubblico: niente da")
+    print("   impostare. Solo per un kit altrove, fra `gh repo create` e la spinta, KB_KIT_REPO e")
+    print("   KB_KIT_REF, e il segreto KB_KIT_TOKEN se e' privato (passo 1 della guida di istanziazione).")
+
+
 def stampa_creazione_e_prima_spinta(gh, nome, vis, radice):
     """#893: `gh repo create --push` spingeva `main` attraverso il guard appena installato, che
     la rifiuta. La creazione resta a `gh`, la spinta esce a parte col bypass: e' l'unica delle
@@ -1305,6 +1315,7 @@ def stampa_coda(cfg, dest):
     print("1. Il forge, SOLO dopo aver riletto l'albero: un comando per riga, nell'ordine, cosi'")
     print("   i controlli del tuo canale `gh` li vedono (un ciclo `for` li salta).")
     stampa_spinta_spiegata()
+    stampa_variabili_del_forge()
     for nome, radice in repi:
         stampa_creazione_e_prima_spinta(gh, nome, vis, radice)
     print("   Le quattro label di stato, su ogni repo (nascono senza, e non si propagano):")
@@ -1664,6 +1675,7 @@ def stampa_coda_aggiunta(cfg, dest, radice):
               "file che li nominano: falla a mano.")
     print("2. Il forge, SOLO dopo aver riletto il repo: un comando per riga.")
     stampa_spinta_spiegata()
+    stampa_variabili_del_forge()
     stampa_creazione_e_prima_spinta(
         gh, "kb-" + nome, "--private" if cfg["visibility"] == "private" else "--public", radice)
     print("   Le quattro label di stato, senza `-f`: se l'istanza si e' scritta glosse sue, usa "

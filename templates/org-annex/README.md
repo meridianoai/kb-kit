@@ -252,6 +252,31 @@ capo.
    canali: dove si registrano le decisioni di quel repo, e chi le rilegge. Il kit non ha un
    default da proporre, ed è una scelta dell'org e non una convenzione che uno strumento
    possa verificare.
+   **I controlli sul forge non chiedono niente**, se il kit lo prendi dal repository di
+   distribuzione. Ogni repo porta `.github/workflows/kit-checks.yml`, che su ogni PR verso `main` e dopo
+   ogni push su `main` fa, senza modello, i controlli che gli hook fanno su un clone, per chi
+   scrive dalla chat, dall'API o dal sito e non passa da nessun hook: il privacy guard sull'albero,
+   gli audit, e `template-check` in un job a parte,
+   consultivo, che non va fra i controlli richiesti se un ruleset li rende obbligatori. Gli strumenti li prende da un clone del kit, e il file è uguale in ogni
+   istanza: di default il repository di distribuzione, pubblico, dal suo branch principale, senza
+   nessuna credenziale. **Solo chi tiene un kit altrove**, per esempio una copia privata, lo dichiara
+   con due variabili del repository, e con un segreto se quel repository è privato:
+
+   ```sh
+   gh variable set KB_KIT_REPO -R <github-org>/<repo> --body <owner>/<repository del kit>
+   gh variable set KB_KIT_REF  -R <github-org>/<repo> --body <tag, branch o commit del kit>
+   gh secret set KB_KIT_TOKEN  -R <github-org>/<repo>     # solo per un kit privato
+   ```
+
+   Si impostano fra `gh repo create` e la prima spinta, che fa già partire il workflow. Un kit
+   privato senza il segreto esce rosso, con un messaggio che lo nomina: è voluto, perché un
+   controllo che non ha preso gli strumenti non ha guardato niente. Il segreto lo legge solo il job
+   che clona il kit, che non vede i file della PR. Che cosa vale il
+   controllo dipende dal piano del forge: sul piano gratuito segnala e non ferma il merge; con un
+   ruleset che lo rende obbligatorio, ferma il merge solo se anche `.github/` è protetta dalla
+   review di chi mantiene l'istanza, perché una PR può aggiungere un workflow suo che registra un
+   check con lo stesso nome.
+
 2. Clona in locale: prima `kb-meta` (umbrella), poi ogni `kb-<function>` DENTRO
    l'umbrella (cloni annidati gitignored, NON submodule), con il nome della funzione come
    cartella: `git clone <url di kb-<function>> <function>`. Il `.gitignore` dell'umbrella
@@ -673,7 +698,7 @@ nello stato atteso della nascita. **L'umbrella e i repo accanto non si toccano**
 righe da aggiungere nell'umbrella, misurando che cosa manca dove si può (`.gitignore`, voce di
 `triage.json`, altri file che nominano i function repo), più quelle da aggiungere se mancano (riga
 di clone al passo 1 di `onboarding.md`, tabella del `README.md`, colonna di `access-matrix.md`),
-poi i comandi per il forge. Le label si creano **senza `-f`**, che sovrascriverebbe le glosse di quelle
+poi i comandi per il forge, con le variabili dei controlli sul forge del passo 1. Le label si creano **senza `-f`**, che sovrascriverebbe le glosse di quelle
 che esistono già. Restano dell'istanza, e qui non sono scritti: il Project dell'org, il testo delle
 glosse, il ruleset di partenza.
 
@@ -711,7 +736,7 @@ sceglierla sotto pressione.
 
 | Classe | Contratto | Esempi | Cosa ne verifica `template-check` |
 |---|---|---|---|
-| **Verbatim** | si copia byte per byte, non si edita mai | `hooks/*.sh`, `.claude/hooks/*.py` | uguaglianza esatta |
+| **Verbatim** | si copia byte per byte, non si edita mai | `hooks/*.sh`, `.claude/hooks/*.py`, `.github/workflows/kit-checks.yml` | uguaglianza esatta |
 | **Render target** | si rigenera dal template, mai si corregge a mano; versionato nel footer | `onboarding.md`, `clone-update.md` | la versione del footer contro quella del template, **e i blocchi `kit:normativo`**: che ci siano quelli del template, e che non ce ne siano altri (`RESIDUO`) |
 | **Regola su innesco** | si copia dal template sotto `.claude/rules/`, e l'istanza può aggiungere pattern al `paths:` senza toglierne | `.claude/rules/*.md` | presenza del file, presenza dei blocchi `kit:normativo` e assenza di blocchi che il template in quel file non porta (`RESIDUO`), e che `paths:` copra tutto ciò che copre nel template |
 | **Seed** | l'istanza lo possiede dopo l'istanziazione e lo fa suo | `CLAUDE.md`, `README.md`, `access-matrix.md`, il `settings.json` sotto `.claude/` | presenza del file, presenza dei blocchi `kit:normativo` e assenza di blocchi che il template in quel file non porta (`RESIDUO`); nel `settings.json`, che non è un markdown, la presenza di ogni voce che registra un hook del kit |

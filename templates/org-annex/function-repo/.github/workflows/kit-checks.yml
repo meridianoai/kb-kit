@@ -1,0 +1,308 @@
+# I controlli del kit sul forge: gli stessi che gli hook fanno su un clone, per chi scrive dalla
+# chat, dall'API o dal sito e non passa da nessun hook. Il file è uguale in ogni repo dell'istanza
+# e si copia identico: `template-check` lo confronta byte per byte. Gli strumenti vengono dal
+# repository di distribuzione del kit, pubblico, senza nessuna impostazione. Chi vuole altro lo
+# dichiara nelle impostazioni del repository o dell'org, non qui:
+#
+#   variabile KB_KIT_REPO   un altro repository del kit, owner/nome (senza: meridianoai/kb-kit)
+#   variabile KB_KIT_REF    il tag, il branch o il commit del kit (senza: il branch principale)
+#   segreto   KB_KIT_TOKEN  solo per chi tiene un kit in un repository privato: un token che lo
+#                           legga. Senza, il kit si clona senza credenziali, o col token del job
+#                           se sta in questo stesso repository; un kit privato senza il segreto
+#                           esce rosso con un messaggio che lo dice
+#
+# Come gira, e perché così:
+#
+# - sulle PR verso main con `pull_request_target`, cioè con il workflow e le variabili di main:
+#   una PR che modifica questo file non cambia il controllo che parte da main su di lei (ma può
+#   registrare un check con lo stesso nome da un workflow suo: vedi sotto, sui ruleset), e il
+#   controllo parte anche su una PR in conflitto, dove `pull_request` non parte. In cambio niente
+#   della PR si esegue: gli
+#   strumenti vengono dal clone del kit e si lanciano per path assoluto, Python con `-I`, e i file
+#   della PR sono un checkout che si legge come dato;
+# - dopo ogni push su main, sull'intervallo che il push ha portato;
+# - il segreto sta solo nel job `kit`, che clona il kit e non vede la PR; i job che leggono la PR
+#   hanno `contents: read` e nessun segreto, e il kit lo ricevono come artifact;
+# - il kit si prende come clone git, non come archivio, e il repo con tutta la storia: un clone
+#   parziale fa rifiutare a `frontmatter-audit` la lettura di `fresh`.
+#
+# Che cosa decide ogni uscita: 0 è verde; per gli audit un 3 vuol dire «non ho guardato niente»
+# (l'esito normale di `index-audit` sull'umbrella e di `deixis-audit` su un function repo appena
+# nato) ed esce come avviso, salvo che lo stesso audit sulla base dell'intervallo guardasse; ogni
+# altra uscita è rossa. Per
+# `privacy-precheck.sh` anche il 3 è rosso: lì vuol dire che ha rifiutato la propria
+# configurazione.
+#
+# `template-check` gira in un job a parte: dice se il repo è indietro rispetto al kit, e il rimedio
+# (la skill di aggiornamento) è di chi mantiene l'istanza, non di chi ha aperto la PR. Un suo rosso
+# si apre come issue; dove un ruleset rende obbligatori i controlli, quel job non va fra quelli
+# richiesti. E un ruleset da solo non basta: una PR può aggiungere un workflow suo che registra un
+# check con lo stesso nome, quindi la cartella `.github/` va protetta con la review di chi
+# mantiene l'istanza (`CODEOWNERS` e la regola che la chiede).
+
+name: kit-checks
+
+on:
+  pull_request_target:
+    branches: [main]
+    # `edited` per una PR la cui base passa a main dopo l'apertura (parte anche sui cambi di titolo o di
+    # descrizione, e rifà gli stessi controlli)
+    types: [opened, synchronize, reopened, edited]
+  push:
+    branches: [main]
+
+permissions: {}
+
+# Su una PR una spinta nuova sostituisce la run vecchia: l'intervallo nuovo contiene il vecchio. Sui push su main no:
+# ognuno guarda il proprio intervallo, e una run cancellata lascerebbe commit che nessuno ha guardato.
+concurrency:
+  group: kit-checks-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request_target' }}
+
+jobs:
+  kit:
+    name: "kit: clone degli strumenti"
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Clona il kit
+        env:
+          KIT_REPO: ${{ vars.KB_KIT_REPO }}
+          KIT_REF: ${{ vars.KB_KIT_REF }}
+          KIT_SECRET: ${{ secrets.KB_KIT_TOKEN }}
+          JOB_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          export GIT_TERMINAL_PROMPT=0
+          KIT_REPO="${KIT_REPO:-meridianoai/kb-kit}"   # il repository di distribuzione, pubblico
+          kit="$RUNNER_TEMP/kit"
+          url="https://github.com/$KIT_REPO.git"
+          # con un token: il segreto se c'è, o quello del job, che legge il solo repo in cui gira
+          con_token() {
+            auth=$(printf 'x-access-token:%s' "$1" | base64 -w0)
+            echo "::add-mask::$auth"
+            GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.https://github.com/.extraheader \
+              GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $auth" git clone --quiet --no-checkout "$url" "$kit"
+          }
+          if [ -n "$KIT_SECRET" ]; then
+            con_token "$KIT_SECRET" || {
+              echo "::error title=kit-checks::il clone di $KIT_REPO col segreto KB_KIT_TOKEN non è riuscito: il repository non esiste, o il token non lo legge (scaduto, revocato, senza quel repository)"
+              exit 1
+            }
+          elif git clone --quiet --no-checkout "$url" "$kit" 2>/dev/null; then
+            : # un'origine pubblica: nessun segreto
+          elif [ "$KIT_REPO" = "$GITHUB_REPOSITORY" ]; then
+            con_token "$JOB_TOKEN" || {
+              echo "::error title=kit-checks::il clone del kit da questo stesso repository, col token del job, non è riuscito"
+              exit 1
+            }
+          else
+            echo "::error title=kit-checks::$KIT_REPO non si clona senza credenziali: è privato, o non esiste. Per un kit in un repository privato imposta il segreto KB_KIT_TOKEN con un token che lo legga; quello di distribuzione è pubblico e non ne chiede nessuno"
+            exit 1
+          fi
+          rev=HEAD
+          if [ -n "$KIT_REF" ]; then
+            rev=$(git -C "$kit" rev-parse -q --verify "refs/tags/$KIT_REF^{commit}" \
+               || git -C "$kit" rev-parse -q --verify "refs/remotes/origin/$KIT_REF^{commit}" \
+               || git -C "$kit" rev-parse -q --verify "$KIT_REF^{commit}") || {
+              echo "::error title=kit-checks::KB_KIT_REF=$KIT_REF non è un tag, un branch o un commit di $KIT_REPO"
+              exit 1
+            }
+          fi
+          git -C "$kit" -c advice.detachedHead=false checkout --quiet --detach "$rev"
+          echo "kit: $KIT_REPO a $(git -C "$kit" rev-parse HEAD)"
+          tar -C "$RUNNER_TEMP" -cf "$RUNNER_TEMP/kit.tar" kit
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: kit
+          path: ${{ runner.temp }}/kit.tar
+          retention-days: 1
+          if-no-files-found: error
+
+  checks:
+    name: "kit: controlli"
+    needs: kit
+    # anche se il job del kit fallisce: un job saltato per `needs` esce «skipped», che per un check richiesto vale
+    # come un verde, e un token scaduto farebbe passare ogni PR
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Il kit c'è
+        env:
+          KIT_RESULT: ${{ needs.kit.result }}
+        run: |
+          if [ "$KIT_RESULT" != success ]; then
+            echo "::error title=kit-checks::il job che clona il kit è uscito $KIT_RESULT: nessun controllo è stato fatto"
+            exit 1
+          fi
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          name: kit
+          path: ${{ runner.temp }}
+      - name: Prendi il repo, senza eseguirne niente
+        env:
+          TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+          MAIN_SHA: ${{ github.sha }}
+          PR: ${{ github.event.pull_request.number }}
+          PR_SHA: ${{ github.event.pull_request.head.sha }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          tar -C "$RUNNER_TEMP" -xf "$RUNNER_TEMP/kit.tar"
+          echo "KIT=$RUNNER_TEMP/kit" >> "$GITHUB_ENV"
+          auth=$(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)
+          echo "::add-mask::$auth"
+          export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.https://github.com/.extraheader
+          export GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $auth"
+          repo="$RUNNER_TEMP/repo"
+          git init --quiet "$repo"
+          cd "$repo"
+          url="https://github.com/$GITHUB_REPOSITORY.git"
+          git fetch --quiet --no-tags "$url" "+refs/heads/main:refs/remotes/origin/main"
+          if [ "$EVENT" = pull_request_target ]; then
+            git fetch --quiet --no-tags "$url" "+refs/pull/$PR/head:refs/remotes/pr/head"
+            if ! git cat-file -e "$PR_SHA^{commit}" 2>/dev/null; then
+              echo "::error title=kit-checks::la testa della PR non è più $PR_SHA: il controllo riparte sull'evento della spinta nuova"
+              exit 1
+            fi
+            head=$PR_SHA
+            base=$(git merge-base "$MAIN_SHA" "$head")
+          else
+            git cat-file -e "$MAIN_SHA^{commit}"
+            head=$MAIN_SHA
+            base=
+            # la base è BEFORE ogni volta che git ha quel commit, antenato o no: dopo un force-push non è raggiungibile
+            # da main e il fetch di main non lo porta, quindi si chiede da solo; se il forge non lo da', la base resta
+            # vuota e un 3 degli audit è un avviso, come al primo push di un repo (gate, giro 11)
+            if [ -n "$BEFORE" ]; then git fetch --quiet --no-tags "$url" "$BEFORE" 2>/dev/null || true; fi
+            if [ -n "$BEFORE" ] && git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
+              base=$BEFORE
+            fi
+          fi
+          git -c advice.detachedHead=false checkout --quiet --detach "$head"
+          {
+            echo "REPO=$repo"
+            echo "HEAD_SHA=$head"
+            echo "BASE_SHA=$base"
+          } >> "$GITHUB_ENV"
+          echo "repo a $head${base:+, intervallo da $base}"
+      - name: privacy-precheck.sh tree
+        if: ${{ !cancelled() && env.REPO != '' }}
+        working-directory: ${{ runner.temp }}/repo
+        run: bash "$KIT/hooks/privacy-precheck.sh" tree
+      - name: audit del kit
+        if: ${{ !cancelled() && env.REPO != '' }}
+        working-directory: ${{ runner.temp }}/repo
+        run: |
+          set -uo pipefail
+          rosso=0
+          # un 3 vale «non ho guardato» se lo stesso audit esce 3 anche sulla base dell'intervallo; se sulla base
+          # guardava, il 3 lo produce l'intervallo (un file di regole tolto, svuotato o commentato), ed è rosso
+          base_dir=
+          sulla_base() {
+            [ -n "$BASE_SHA" ] || return 3
+            if [ -z "$base_dir" ]; then
+              base_dir="$RUNNER_TEMP/base"
+              git worktree add --quiet --detach "$base_dir" "$BASE_SHA" >/dev/null 2>&1 || return 98
+            fi
+            (cd "$base_dir" && python3 -I "$KIT/scripts/$1" . >/dev/null 2>&1)
+          }
+          for t in refs-audit frontmatter-audit index-audit deixis-audit rules-audit; do
+            echo "::group::$t"
+            rc=0
+            python3 -I "$KIT/scripts/$t" . || rc=$?
+            echo "::endgroup::"
+            case $rc in
+              0) echo "$t: 0" ;;
+              3)
+                rb=0
+                sulla_base "$t" || rb=$?
+                if [ "$rb" -eq 98 ]; then
+                  echo "::error title=$t::uscita 3, e la base dell'intervallo non si è potuta preparare per confrontarla"; rosso=1
+                elif [ "$rb" -ne 3 ]; then
+                  echo "::error title=$t::uscita 3, e sulla base dell'intervallo usciva $rb: il «non ho guardato» lo produce questo intervallo"; rosso=1
+                else
+                  echo "::warning title=$t::uscita 3, non ho guardato niente"
+                fi ;;
+              *) echo "::error title=$t::uscita $rc"; rosso=1 ;;
+            esac
+          done
+          exit "$rosso"
+
+  template-check:
+    name: "kit: template-check (consultivo)"
+    needs: kit
+    # anche se il job del kit fallisce: un job saltato per `needs` esce «skipped», che per un check richiesto vale
+    # come un verde, e un token scaduto farebbe passare ogni PR
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Il kit c'è
+        env:
+          KIT_RESULT: ${{ needs.kit.result }}
+        run: |
+          if [ "$KIT_RESULT" != success ]; then
+            echo "::error title=kit-checks::il job che clona il kit è uscito $KIT_RESULT: nessun controllo è stato fatto"
+            exit 1
+          fi
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          name: kit
+          path: ${{ runner.temp }}
+      - name: Prendi il repo, senza eseguirne niente
+        env:
+          TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+          MAIN_SHA: ${{ github.sha }}
+          PR: ${{ github.event.pull_request.number }}
+          PR_SHA: ${{ github.event.pull_request.head.sha }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          tar -C "$RUNNER_TEMP" -xf "$RUNNER_TEMP/kit.tar"
+          echo "KIT=$RUNNER_TEMP/kit" >> "$GITHUB_ENV"
+          auth=$(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)
+          echo "::add-mask::$auth"
+          export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.https://github.com/.extraheader
+          export GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $auth"
+          repo="$RUNNER_TEMP/repo"
+          git init --quiet "$repo"
+          cd "$repo"
+          url="https://github.com/$GITHUB_REPOSITORY.git"
+          git fetch --quiet --no-tags "$url" "+refs/heads/main:refs/remotes/origin/main"
+          if [ "$EVENT" = pull_request_target ]; then
+            git fetch --quiet --no-tags "$url" "+refs/pull/$PR/head:refs/remotes/pr/head"
+            if ! git cat-file -e "$PR_SHA^{commit}" 2>/dev/null; then
+              echo "::error title=kit-checks::la testa della PR non è più $PR_SHA: il controllo riparte sull'evento della spinta nuova"
+              exit 1
+            fi
+            head=$PR_SHA
+            base=$(git merge-base "$MAIN_SHA" "$head")
+          else
+            git cat-file -e "$MAIN_SHA^{commit}"
+            head=$MAIN_SHA
+            base=
+            # la base è BEFORE ogni volta che git ha quel commit, antenato o no: dopo un force-push non è raggiungibile
+            # da main e il fetch di main non lo porta, quindi si chiede da solo; se il forge non lo da', la base resta
+            # vuota e un 3 degli audit è un avviso, come al primo push di un repo (gate, giro 11)
+            if [ -n "$BEFORE" ]; then git fetch --quiet --no-tags "$url" "$BEFORE" 2>/dev/null || true; fi
+            if [ -n "$BEFORE" ] && git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
+              base=$BEFORE
+            fi
+          fi
+          git -c advice.detachedHead=false checkout --quiet --detach "$head"
+          {
+            echo "REPO=$repo"
+            echo "HEAD_SHA=$head"
+            echo "BASE_SHA=$base"
+          } >> "$GITHUB_ENV"
+          echo "repo a $head${base:+, intervallo da $base}"
+      - name: template-check
+        working-directory: ${{ runner.temp }}/repo
+        run: python3 -I "$KIT/scripts/template-check" .

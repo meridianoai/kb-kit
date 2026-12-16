@@ -35,7 +35,7 @@ numerali di una lista chiusa, confronta le cifre che citano uno dei quattro term
 di riepilogo di refs-audit col valore appena misurato, esegue `scripts/frontmatter-audit`
 contro le regole che il repo in review dichiara nel proprio `.frontmatter-rules`, e riconosce i
 file del diff che sono copie **byte-identiche** di quelle che il kit spedisce verbatim, in `hooks/` e sotto
-`.claude/hooks/` di un template. Il
+`.claude/hooks/` o `.github/workflows/` di un template. Il
 secondo è la **review LLM**: riceve la restrizione effettiva di quel giro, la classificazione,
 la misura di refs-audit, l'elenco dei numerali, il confronto sulle cifre, la misura di
 frontmatter-audit, l'elenco delle copie verbatim del kit e il
@@ -664,9 +664,10 @@ entra nel verdetto** e prescrive l'unica azione possibile: aprire una issue sul 
 non correggere sul branch e non rilanciare.
 
 **Quali cartelle sono verbatim non lo decide il gate**: lo chiede a `template-check
---classi-verbatim`, che stampa le stesse due classi che le sue sezioni 6 e 7 confrontano byte per
-byte, con le cartelle del kit dove sta l'originale — la radice per `hooks/`, la cartella di ogni
-template per `.claude/hooks/`. Una regola sola per chi confronta e per chi giudica: con un elenco
+--classi-verbatim`, che stampa le stesse classi che le sue sezioni 6, 7 e 10 confrontano byte per
+byte (dal 2026-12-16 anche `.github/workflows/`, il workflow dei controlli sul forge), con le cartelle
+del kit dove sta l'originale — la radice per `hooks/`, la cartella di ogni template per
+`.claude/hooks/` e per `.github/workflows/`. Una regola sola per chi confronta e per chi giudica: con un elenco
 suo il gate aveva lasciato fuori `.claude/hooks/` dal giorno in cui il kit ha cominciato a
 spedirla, e un'istanza aggiornata usciva `FAIL` su un file che non poteva correggere (`#588`,
 `#969`). Per `.claude/hooks/` gli originali sono uno per template, e una copia vale se è identica

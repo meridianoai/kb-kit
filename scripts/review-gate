@@ -1060,9 +1060,10 @@ is_secret_by_convention() {
 # numerano: nel prompt sono numerati e si rinumerano.
 # Questa e' la correzione MINIMA e non la risposta alla domanda di fondo: questa lista duplica a
 # mano cio' che il repo gia' dichiara, ed e' la #198. Se quella si lavora, questi token
-# spariscono dentro di lei.
+# spariscono dentro di lei. `.github/*` (#1189): il workflow dei controlli sul forge che il kit spedisce, e accanto la
+# configurazione del forge che l'istanza scrive (`CODEOWNERS`, altri workflow): nessuno dei due e' strato curato.
 is_harness_meta() { is_secret_by_convention "$1" && return 0
-  case "$1" in .gitattributes*|.gitignore|.frontmatter-rules|.index-rules|.deixis-rules|.changelog-seen|.kit-tier|.kit-profile|.refs-allow|.refs-external|.refs-ignore|CLAUDE.md|README.md|onboarding.md|tools/*|credentials/*|.claude/*|.agents/*|harness.json) return 0;; *) return 1;; esac; }
+  case "$1" in .gitattributes*|.gitignore|.frontmatter-rules|.index-rules|.deixis-rules|.changelog-seen|.kit-tier|.kit-profile|.refs-allow|.refs-external|.refs-ignore|CLAUDE.md|README.md|onboarding.md|tools/*|credentials/*|.claude/*|.agents/*|.github/*|harness.json) return 0;; *) return 1;; esac; }
 
 # is_encrypted chiede a git invece di ricostruire i pattern del .gitattributes a mano
 # (#211, risposta consigliata della issue - gia' prescritta per lo stesso motivo da
