@@ -162,7 +162,8 @@ python3 <kit>/scripts/setup-instance manifest.json <cartella dell'umbrella> --ap
 Costruisce l'umbrella e un function repo per voce, ciascuno `git init` sul branch principale
 con gli hook del kit attivati (`core.hooksPath hooks`, i quattro file, il guard su `main`), due
 commit (prima `.kit-tier` da solo, poi il resto: è l'ordine che la guida prescrive, così i
-controlli governano già il secondo commit), e poi esegue i sei strumenti su ogni repo e li
+controlli governano già il secondo commit; nel resto c'è `.kit-profile` col profilo d'uso
+semplice, `profile: simple`, che è il default e che il manifest non sceglie), e poi esegue i sei strumenti su ogni repo e li
 confronta con lo stato che un repo appena nato **deve** avere:
 
 | strumento | umbrella | function repo |
@@ -260,7 +261,8 @@ materiale, con la skill di triage; o l'onboarding) parte da là, non da qui.
 Il passo 0 non serve, e il passo 1 si riduce alle domande su quella funzione: prima di tutto se
 serve un repo, con il criterio della guida, e solo l'audience obbliga. Il manifest ha la forma di
 sempre, con **una** voce in `functions` e i valori dell'istanza; `roles`, `profile` e `kind` si
-rifiutano, perché descrivono l'umbrella. La sessione gira dall'umbrella.
+rifiutano, perché descrivono l'umbrella. La sessione gira dall'umbrella. Il repo nuovo prende il
+profilo d'uso che l'umbrella dichiara in `.kit-profile`, e il piano lo dice.
 
 ```sh
 python3 <kit>/scripts/setup-instance manifest.json <umbrella> --add-function

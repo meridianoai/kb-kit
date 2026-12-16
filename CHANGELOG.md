@@ -14,6 +14,48 @@ come si verifica di essere arrivati.
 **Questo file parte dal primo rilascio di questo repository**, e non è una perdita: quello che è
 successo prima è già dentro i file che hai in mano. Le versioni sono quelle di `.kb-kit-source`,
 non le date di lavorazione del kit.
+## 2026-12-16 (duecentoquarantanovesimo giro: ogni repo dichiara il proprio profilo d'uso in `.kit-profile`)
+### Il profilo d'uso si dichiara in `.kit-profile`, e `template-check` lo legge
+
+**ISTANZE.** Il kit ha due profili d'uso: il **semplice**, il default, in cui chi contribuisce
+chiede a Claude e la modifica arriva a `main` passando dai controlli sul forge; e il **rigoroso**,
+per chi lo sceglie, con hook attivati su ogni clone, gate prima del merge e merge umano per le classi
+che la politica del gate gli assegna, cioè quello
+che il kit fa oggi. Da questo giro ogni repo dell'istanza, l'umbrella e ogni function repo, dichiara
+in quale dei due sta con un file nuovo alla radice, `.kit-profile`, che i due template portano:
+
+```
+profile: simple
+```
+
+oppure `profile: strict`. Una riga sola, minuscolo, con la stessa grammatica di `.kit-tier`
+(commenti su una riga propria, una dichiarazione sola); lo stesso valore in tutti i repo
+dell'istanza; una modifica a questo file la deve unire una persona: nel profilo rigoroso lo impone
+anche il gate, che su questo file chiede il merge umano, e nel semplice lo impone soltanto un forge
+configurato per farlo.
+
+Che cosa vedi su un'istanza esistente: `template-check` esce **`MANCA .kit-profile`** in ogni repo,
+con uscita 1, finché il file non c'è. Che cosa rifare, in ogni repo:
+
+- **per passare al profilo semplice**, che per il kit è il default anche per le istanze esistenti,
+  ricopia `.kit-profile` dal template (`templates/org-annex/umbrella/.kit-profile` nell'umbrella,
+  `templates/org-annex/function-repo/.kit-profile` in un function repo) e committalo;
+- **per restare col profilo rigoroso**, scrivi `profile: strict` nello stesso file e committalo.
+
+Dichiarare il semplice oggi dice la scelta, e non cambia ancora niente altro: i `CLAUDE.md` corti
+del profilo semplice, il workflow sul forge e la procedura che porta un'istanza esistente da un
+profilo all'altro arrivano nei giri successivi, e fino ad allora `template-check` chiede a un repo
+semplice le stesse cose che chiede a uno rigoroso. Un valore che il kit non conosce, o un file che
+non si legge come una dichiarazione, esce **`DIVERGE .kit-profile`**, uscita 1, e la riga ne dice la
+causa: un valore sconosciuto non vale come nessuno dei due profili. Se il file manca dal solo disco,
+la riga `MANCA` manda a rimetterlo com'era, non a ricopiare il template. Un'istanza nuova nasce con
+`profile: simple`: lo scrive `setup-instance`, cioè la skill `kb:setup`; un function repo aggiunto
+dopo a un'istanza esistente prende il valore che l'umbrella ha committato.
+
+Cambia anche l'output del gate su un diff che tocca `.kit-profile`: lo etichetta come file di
+configurazione, accanto a `.kit-tier`, invece che come documento dello strato curato. Il tier resta
+quello di prima, cioè il merge lo fa una persona.
+
 ## 2026-12-08 (duecentoquarantasettesimo giro: che cosa si rifà a mano dopo la rinomina delle skill)
 ### Dopo la rinomina delle skill: che cosa si rifà a mano
 

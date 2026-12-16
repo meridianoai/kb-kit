@@ -149,7 +149,9 @@ repo con quel nome finirebbe dentro di lei (misurato: l'umbrella usciva senza `h
 La destinazione e' l'umbrella e il manifest ha la stessa forma, con UNA voce in `functions`: il
 repo nasce in `<umbrella>/<name>` con gli stessi commit, gli stessi hook e lo stesso stato atteso.
 `roles`, `profile` e `kind` si rifiutano, perche' descrivono l'umbrella e qui non avrebbero nessun
-effetto. `github_org` si confronta con `origin` dell'umbrella, e non combaciare esce 2: finirebbe
+effetto. Il profilo d'uso del repo nuovo, `.kit-profile`, e' quello che l'umbrella ha committato: un
+umbrella che non lo dichiara, o non in una forma che regge, lascia il default del template, e il
+piano lo dice. `github_org` si confronta con `origin` dell'umbrella, e non combaciare esce 2: finirebbe
 nei file del repo nuovo senza che niente lo dica. Il piano dice quando quel confronto non si e'
 potuto fare (nessun `origin`), e quando slug o path non trovano riscontro nell'umbrella: li' un
 umbrella scritto a mano puo' divergere a ragione, quindi e' una nota da leggere e non un rifiuto.
@@ -1791,6 +1793,26 @@ def main():
         print("org: %s (slug `%s`, sul forge `%s`); nodo primario %s; l'umbrella non si tocca."
               % (cfg["org_name"], cfg["org"], cfg["github_org"], cfg["primary_node"]))
         note_sull_umbrella(cfg, dest)
+        # #1187: il profilo d'uso e' lo stesso in tutti i repo dell'istanza, quindi il repo nuovo prende quello che
+        # l'umbrella ha committato, non il default del template: su un'istanza rigorosa nasceva semplice, e lo stato
+        # atteso lo confermava (rilettura del secondo giro). Un umbrella senza dichiarazione, o con una che non regge,
+        # lascia il default e lo dice
+        # in byte: `g` decodifica in modo stretto, e un file con byte non UTF-8 faceva cadere lo strumento prima del rifiuto
+        # che `leggi_profilo` ha per lui (gate, giro 1)
+        # e solo da un file regolare: di un link `git show` restituisce il testo del bersaglio, che non e' una
+        # dichiarazione (gate, giro 3)
+        dichiarata = subprocess.run(["git", "-C", dest, "show", "HEAD:" + tc.PROFILO], capture_output=True)
+        modo = subprocess.run(["git", "-C", dest, "ls-tree", "HEAD", "--", tc.PROFILO], capture_output=True).stdout
+        valore, perche = (tc.leggi_profilo(dichiarata.stdout) if dichiarata.returncode == 0
+                          and modo.startswith((b"100644 ", b"100755 "))
+                          else (None, "l'umbrella non lo dichiara in un file regolare") if dichiarata.returncode == 0
+                          else (None, "l'umbrella non lo dichiara"))
+        if valore:
+            resi[radice_nuova][0][tc.PROFILO] = dichiarata.stdout.decode("utf-8")
+            print("profilo d'uso: %s, quello che l'umbrella dichiara in %s." % (valore, tc.PROFILO))
+        else:
+            print("profilo d'uso: simple, il default del template, perche' %s: se l'istanza e' rigorosa, scrivi"
+                  " `profile: strict` nel %s del repo nuovo e committalo." % (perche, tc.PROFILO))
     else:
         stampa_piano(cfg, dest, kit, len(resi[dest][0]), n_fun, hooks)
     if not apply:

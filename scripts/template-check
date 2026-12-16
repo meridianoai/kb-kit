@@ -300,6 +300,18 @@ Da dove sa che cosa il kit spedisce in `hooks/`: da git su un clone, dalle righe
 di `.kb-kit-source` su una copia installata, che git non ce l'ha. Se nessuno dei due risponde,
 quel controllo non e' stato eseguito, e `0 divergenze` da solo non vorrebbe dire niente.
 
+Il profilo d'uso (#1187): dove il template spedisce `.kit-profile` (umbrella e function repo), il file si confronta col
+template solo per la presenza, perche' il valore e' dell'istanza. Senza il file la riga e' `MANCA .kit-profile`, che
+conta, con un rimedio che nomina i due valori: ricopiarlo dal template sceglie il profilo semplice, e chi vuole restare
+col rigoroso scrive `profile: strict`. Con il file, la sezione 9 lo legge con la grammatica di `.kit-tier` (`chiave:
+valore`, commenti su una riga propria, una sola dichiarazione, valori minuscoli) e pretende `profile: simple` o `profile:
+strict`: un valore sconosciuto, una chiave sconosciuta, una seconda dichiarazione, una riga che non si legge, un BOM,
+byte NUL, un file che un pattern del `.gitattributes` dichiara cifrato con git-crypt (anche su un clone sbloccato, dove
+si legge in chiaro: lo si chiede all'attributo) o un file che non e' un file regolare escono `DIVERGE .kit-profile` e
+contano. Un template il cui `.kit-profile` non regge la stessa lettura e' malformato, uscita 2; uno che non si legge da'
+una Nota che conta. Che il valore sia lo stesso in tutti i
+repo dell'istanza qui non si verifica: ogni giro guarda un repo solo.
+
 Exit: 0 allineato, 1 divergenze, 2 uso o template malformato (anche un suo markdown che non si
 legge, il suo `settings.json` che non si legge, o in cui la chiave `hooks`, un suo evento, un gruppo o
 una voce non sono un oggetto o una lista dove serve (#651), o una voce ha un `type` che Claude Code non
@@ -347,6 +359,57 @@ import codecs, errno, io, os, posixpath, re, shlex, shutil, signal, stat, subpro
 # ogni istanza dichiara i propri riferimenti, e i propri token che path non sono - quindi
 # di righe del kit non ne hanno nessuna e restano fuori.
 DOTFILES = (".gitattributes", ".gitignore")
+
+# La dichiarazione del profilo d'uso (ADR 0018, Decisione 1): un file per repo, accanto a `.kit-tier`, con una riga
+# `profile: <valore>`. La grammatica e' quella di `.kit-tier` letta da `hooks/privacy-precheck.sh`, perche' due file di
+# dichiarazione affiancati che si scrivono in due modi diversi farebbero sbagliare il secondo a chi ha imparato il primo:
+# `chiave: valore` con un valore senza spazi, commenti solo su una riga propria, righe vuote ammesse, una dichiarazione
+# sola, valori minuscoli. Non e' fra i DOTFILES ne' porta marcatori, quindi nessuna sezione lo confronta col template:
+# il valore e' dell'istanza, e lo legge la sezione 9. Nome e valori, e da dove vengono: ADR 0018, addendum del 2026-12-16.
+PROFILO = ".kit-profile"
+PROFILI = ("simple", "strict")
+
+
+def leggi_profilo(dati):
+    """(valore, None) se `dati` (i byte del file) dichiarano un profilo che il kit conosce, altrimenti (None, perche'),
+    con `perche'` che dice la riga e la causa. Un valore sconosciuto non ripiega su nessuno dei due: chi l'ha scritto
+    crederebbe di averne dichiarato uno (la stessa ragione del rifiuto di `.kit-tier`)."""
+    if b"\0" in dati:
+        # anche l'intestazione di git-crypt, che comincia con un NUL: la dichiarazione la leggono strumenti senza chiave
+        return None, ("porta byte NUL (%s), quindi non e' il testo semplice in cui si scrive una dichiarazione"
+                      % ("e' cifrato con git-crypt, e la dichiarazione la leggono anche strumenti senza la chiave"
+                         if dati.startswith(b"\0GITCRYPT") else "letti come testo sparirebbero"))
+    try:
+        testo = dati.decode("utf-8")
+    except UnicodeDecodeError:
+        return None, "non decodifica come UTF-8"
+    if testo.startswith("\ufeff"):
+        return None, "comincia con un BOM UTF-8, che la grammatica della dichiarazione non ammette: salvalo senza"
+    valore = None
+    # spazi ASCII soltanto: `\s` di Python prenderebbe ogni spazio Unicode, e `[[:space:]]` di bash, con cui il kit legge
+    # `.kit-tier`, dipende dal locale (in C.UTF-8 prende lo spazio em, in C no). La forma stretta e' l'unica su cui i due
+    # lettori concordano in ogni locale (lente 1 e rilettura del primo giro)
+    sp = "[ \t\r\v\f]"
+    for n, riga in enumerate(testo.split("\n"), 1):
+        if re.match(r"^%s*(#|$)" % sp, riga):
+            continue
+        m = re.match(r"^" + sp + r"*([A-Za-z0-9_-]+)" + sp + r"*:" + sp + r"*([^ \t\r\v\f]*)" + sp + r"*$", riga)
+        if not m:
+            return None, "la riga %d non e' una dichiarazione `chiave: valore` (il valore non ha spazi, e un commento" \
+                         " sta su una riga sua)" % n
+        if m.group(1) != "profile":
+            return None, "la riga %d dichiara una chiave che il kit non conosce: %s (l'unica e' `profile`)" % (
+                n, una_riga(m.group(1)))
+        if valore is not None:
+            return None, "dichiara `profile` piu' di una volta (riga %d): sceglierne una applicherebbe un profilo" \
+                         " che il file non dice" % n
+        if m.group(2) not in PROFILI:
+            return None, "la riga %d dichiara un profilo che il kit non conosce, %s: i valori sono %s, minuscoli" % (
+                n, ascii(m.group(2)), " e ".join(PROFILI))   # `ascii`: una riga sola, e uno spazio non separabile si vede
+        valore = m.group(2)
+    if valore is None:
+        return None, "non dichiara nessun profilo: manca la riga `profile:`"
+    return valore, None
 
 # Ma fra i due estremi c'e' una terza specie, ed e' quella che nessuno confrontava (#505):
 # `.frontmatter-rules`, `.index-rules` e `.deixis-rules` esistono perche' ogni repo ci
@@ -8253,7 +8316,40 @@ def controlla(repo, tpl, tpl_name, passo):
             if cartella:
                 skill_md_dette.add(rel)
                 forma_detta.add(rel)
-            print("MANCA    %s%s" % (rel, " (c'e' ma e' una cartella, non un profilo)" if profilo_cartella
+            # #1187: senza la dichiarazione il profilo d'uso del repo non e' detto, e un'istanza costruita prima della
+            # dichiarazione ne e' priva per costruzione. L'assenza e' un MANCA e conta, come per ogni file spedito: non
+            # tace (un'istanza resterebbe senza profilo senza saperlo) e non vale rigoroso in silenzio (la scelta 1A
+            # dell'owner porta le istanze esistenti al semplice, salvo che dichiarino il rigoroso). Il rimedio nomina i due
+            # valori, perche' ricopiare il file del template sceglie il semplice, e chi vuole restare com'e' deve saperlo
+            # Se il file manca dal solo disco, l'indice o l'ultimo commit lo portano ancora: li' il rimedio e' rimetterlo
+            # com'era, e ricopiare il template sceglierebbe il semplice per un repo che aveva dichiarato altro (rilettura
+            # del secondo giro). Lo si chiede al repo: sull'albero ricevuto non risponde mai, sul disco si', e la riga del
+            # disco porta il testo. L'indice per primo: e' cio' che il prossimo commit consegna, e rimettere da HEAD
+            # buttava una dichiarazione cambiata e messa in staging (gate, giro 1)
+            # Solo un file regolare: un link rotto nell'indice o in HEAD il rimedio lo rimetterebbe identico, e la riga
+            # tornerebbe uguale (gate, giro 2)
+            dichiarato_in = None
+            if rel == PROFILO and not presente(target):
+                if git("-C", repo, "ls-files", "-s", "--", PROFILO).stdout.startswith((b"100644 ", b"100755 ")):
+                    dichiarato_in = "indice"
+                elif git("-C", repo, "ls-tree", "HEAD", "--", PROFILO).stdout.startswith((b"100644 ", b"100755 ")):
+                    dichiarato_in = "HEAD"
+            print("MANCA    %s%s" % (rel, " (l'ultimo commit dichiara il profilo d'uso del repo, e ne' l'indice ne' il"
+                                     " disco portano piu' quel file: il prossimo commit lo toglierebbe. Rimettilo com'era,"
+                                     " dalla radice del repo, con `git checkout HEAD -- .kit-profile`)"
+                                     if dichiarato_in == "HEAD" else
+                                     " (l'indice porta la dichiarazione del profilo d'uso, e sul disco il file non c'e':"
+                                     " rimettilo com'era, dalla radice del repo, con `git checkout -- .kit-profile`)"
+                                     if dichiarato_in else
+                                     " (il profilo d'uso del repo non e' dichiarato. %sicopialo dal template, che porta"
+                                     " `profile: simple`, il profilo di default, oppure, per restare col profilo"
+                                     " rigoroso, cioe' hook attivati su ogni clone, gate prima del merge e merge umano"
+                                     " per le classi che la politica del gate gli assegna, scrivi `profile: strict`;"
+                                     " lo stesso valore in ogni repo dell'istanza, e committalo)"
+                                     % ("Al suo posto c'e' un link che non arriva a un file: toglilo, e r"
+                                        if os.path.islink(target) else "R")
+                                     if rel == PROFILO and not presente(target) else
+                                     " (c'e' ma e' una cartella, non un profilo)" if profilo_cartella
                                      else " (c'e' ma %s; Claude Code intanto non carica la skill)" % cartella
                                      if cartella else
                                      " (l'indice di questo clone lo marca assume-unchanged, e senza il file sul disco git"
@@ -10756,6 +10852,75 @@ def controlla(repo, tpl, tpl_name, passo):
                       " file%s%s" % (rel, ", ".join(mancanti),
                                      rimedio_sul_contenuto(rel, "rimettilo, puoi aggiungerne altri"), nota))
                 problems += 1
+
+        # 9. il profilo d'uso dichiarato (#1187). Il file si confronta col template solo per la presenza (sezione 1): il
+        #    valore e' dell'istanza, e qui si pretende che sia uno che il kit conosce. Il file del template si legge con la
+        #    stessa grammatica, e un template che non la rispetta e' rotto (uscita 2): il kit spedirebbe a ogni istanza una
+        #    dichiarazione che il suo stesso strumento rifiuta. Il valore letto qui non decide ancora niente: un controllo
+        #    che dipende dal profilo lo chiede a `leggi_profilo`, prima della propria sezione.
+        # su un clone del kit si chiede a git, non al disco del template: un file che il kit versiona e che il disco non ha
+        # (o ha come cartella) non entra in `spediti_1`, e il controllo spariva con uscita 0 (gate, giro 2). Lo stesso
+        # difetto vale per ogni file spedito, ed e' la #1194; qui la lettura sotto lo dice con una Nota che conta
+        if (PROFILO in versionati_tpl) if versionati_tpl is not None else (PROFILO in spediti_1):
+            try:
+                # un link nel template non e' una dichiarazione, come non lo e' nell'istanza: nell'indice del kit o sul suo
+                # disco, perche' quello che si legge e' il disco (gate, giri 4 e 5)
+                if PROFILO in link_tpl or os.path.islink(os.path.join(tpl, PROFILO)):
+                    perche_tpl = "e' un link simbolico, non un file"
+                else:
+                    with apri(os.path.join(tpl, PROFILO), "rb") as fh:
+                        _, perche_tpl = leggi_profilo(fh.read())
+            except OSError as e:
+                # come per un dotfile del template che non si legge: lo si dice e conta, e la dichiarazione dell'istanza
+                # si legge lo stesso (lente 1: usciva 1 con una traceback)
+                print("Nota: %s del template non si legge (%s): il controllo della dichiarazione del kit non e' stato"
+                      " eseguito, e se manca dal disco del kit non e' stato cercato nemmeno se l'istanza la porti. La"
+                      " copia del kit che sta girando e' rotta." % (PROFILO, perche_non_si_legge(e)))
+                non_eseguiti += 1
+                perche_tpl = None
+            if perche_tpl:
+                rifiuta_template("templates/%s/%s" % (tpl_name, PROFILO), 0, perche_tpl,
+                                 "  La dichiarazione che il template spedisce e' una riga `profile: <valore>`, con uno\n"
+                                 "  dei valori %s.\n" % ", ".join(PROFILI))
+            dst = os.path.join(repo, PROFILO)
+            # cifrato per un attributo, non per i byte: su un clone sbloccato il file si legge in chiaro, e solo la
+            # domanda all'attributo dice che un clone senza la chiave, o un workflow sul forge, riceve il blob cifrato
+            # (lente 1: con la chiave usciva 0). La forma dell'attributo e' quella di `e_cifrato`
+            # solo su un file regolare: una cartella o un link li dicono le righe sulla forma, col loro rimedio (gate, giro 7)
+            _attr = (git("-C", repo, "check-attr", "filter", "--", PROFILO)
+                     if os.path.isfile(dst) and not os.path.islink(dst) else None)
+            if _attr is not None and _attr.returncode == 0 and \
+                    re.search(rb": filter: git-crypt(-[^\s]*)?\s*$", _attr.stdout):
+                forma_detta.add(PROFILO)
+                print("DIVERGE  %s: un pattern del .gitattributes lo dichiara cifrato con git-crypt, e la dichiarazione"
+                      " la leggono anche strumenti senza la chiave, che ricevono il blob cifrato (togli dal"
+                      " .gitattributes il pattern che lo prende e, da un clone sbloccato e dalla radice del repo,"
+                      " rimettilo in chiaro con `git rm --cached -- .kit-profile` e `git add -- .gitattributes .kit-profile`, poi committa"
+                      " i due insieme)" % PROFILO)
+                problems += 1
+            elif presente(dst):
+                dati, perche, nota = _leggi(dst, PROFILO)
+                if not perche:
+                    _, perche = leggi_profilo(dati)
+                    if perche:
+                        print("DIVERGE  %s: %s%s%s"
+                              % (PROFILO, perche,
+                                 rimedio_sul_contenuto(PROFILO, "scrivi una riga `profile: simple` o `profile: strict`, lo"
+                                                       " stesso valore in ogni repo dell'istanza, e committalo"), nota))
+                        problems += 1
+                elif perche == "non e' un file regolare" and os.path.isdir(dst) and not os.path.islink(dst):
+                    # una cartella la dice la riga della #737, che porta anche come rimetterla nell'indice: dirla qui la
+                    # copriva, e il rimedio di questa riga, eseguito alla lettera, lasciava nel commit la cartella
+                    # (rilettura del secondo giro)
+                    pass
+                else:
+                    forma_detta.add(PROFILO)
+                    print("DIVERGE  %s: %s, e quindi non e' una dichiarazione che il kit puo' leggere%s%s"
+                          % (PROFILO, perche, rimedio(perche, "%srimettilo com'era, dalla radice del repo, con `git"
+                                                      " checkout HEAD -- .kit-profile` se l'ultimo commit lo porta, o ricopialo dal"
+                                                      " template, o scrivi `profile: strict`",
+                                                      PROFILO), nota))
+                    problems += 1
 
         # #737: un file spedito che nessuna sezione apre, perche' non porta righe ne' blocchi del kit (`.deixis-rules` del
         # function repo), con una cartella al suo posto usciva 0, anche dopo un commit che la consegnava ai clone. La riga

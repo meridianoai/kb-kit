@@ -280,6 +280,14 @@ capo.
      `<domain>` (un pattern per OGNI dominio dati), `<primary-node>`, `<nodi mirror>`,
      `<path-umbrella>`, `<owner>`, `<content-owner>`, `<ruolo>`, `<servizi>`, `<YYYY-MM-DD>`,
      `<descrizione ...>`.
+   - `.kit-profile`, alla radice di ogni repo, dichiara il **profilo d'uso** del repo con una
+     riga sola: `profile: simple`, il default che il template porta, o `profile: strict` per il
+     profilo rigoroso (hook attivati su ogni clone, gate prima del merge, merge umano per le
+     classi che la politica del gate gli assegna). Lo
+     stesso valore in tutti i repo dell'istanza. `template-check` esce `MANCA` se il file non
+     c'è e `DIVERGE` se dichiara un valore che non conosce. Una modifica a questo file la deve
+     unire una persona: nel profilo rigoroso lo impone anche il gate, che su questo file chiede
+     il merge umano; nel semplice lo impone soltanto un forge configurato per farlo.
    - Nel `.gitignore` dell'umbrella: una riga per ogni function repo.
    - Rinomina la cartella skill in `<org>-<function>-ops` e allinea `name:` nel
      frontmatter (DEVE coincidere col nome cartella; description su UNA riga fisica,

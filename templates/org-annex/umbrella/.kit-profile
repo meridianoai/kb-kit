@@ -1,0 +1,13 @@
+# Il profilo d'uso di questo repo, letto da template-check.
+#
+#   simple  il profilo di default, pensato perché chi contribuisce chieda a Claude e la
+#           modifica arrivi a main senza hook locali né gate, con la verifica affidata ai
+#           controlli sul forge.
+#   strict  il profilo rigoroso: in più gli hook attivati su ogni clone, il gate prima del
+#           merge e il merge umano per le classi che la politica del gate gli assegna.
+#
+# Una riga sola, `profile: simple` o `profile: strict`, minuscolo. Il valore è lo stesso in
+# tutti i repo dell'istanza. Una modifica a questo file la deve unire una persona, in tutti e
+# due i profili. Nel rigoroso lo impone anche il gate, che su questo file chiede il merge
+# umano; nel semplice lo impone soltanto un forge configurato per farlo.
+profile: simple
