@@ -119,7 +119,7 @@ persona. Questa pagina resta la procedura che la skill esegue e cita:
    K="$H/kit"
    N=$(git -C <clone del kit> rev-parse HEAD)
    A=$(git -C <repo> log --format=%s | grep -oE 'kit \([0-9a-f]{7,40}\)$' | head -1 | sed -E 's/.*\((.*)\)/\1/')
-   f="<template>/<path>"; fb="$f"   # per CLAUDE-strict.md: fb="<template>/CLAUDE.md", vedi sotto
+   f="<template>/<path>"; fb="$f"   # per una variante del rigoroso: fb = il file col nome dell'istanza (per CLAUDE-strict.md, "<template>/CLAUDE.md"), vedi sotto
    if [ -f <copia> ] && [ ! -L <copia> ] && git -C "$K" ls-tree "$N" -- "$f" | grep -qE '^100(644|755) '; then
      if [ -n "$A" ] && git -C "$K" cat-file -e "$A:$f" 2>/dev/null; then B=$A; P=$f
      elif [ -n "$A" ] && git -C "$K" cat-file -e "$A:$fb" 2>/dev/null; then B=$A; P=$fb
@@ -152,6 +152,14 @@ persona. Questa pagina resta la procedura che la skill esegue e cita:
    ancora il testo di prima la fusione non basta (porta divergenze che `template-check` elenca): passare
    al semplice è una scelta di chi mantiene l'istanza, e la procedura che la fa per te arriva in un giro
    successivo.
+
+   **Lo stesso vale per gli altri file con due testi**: il `README.md` e il `.refs-allow` dell'umbrella
+   (`README-strict.md`, `.refs-allow-strict`), e `.claude/rules/intake.md` e `.frontmatter-rules` del function
+   repo (`.claude/rules/intake-strict.md`, `.frontmatter-rules-strict`). Per un repo rigoroso `f` è la variante e `fb` il file col nome
+   dell'istanza; l'elenco vivo è `VARIANTI_PER_PROFILO` in `scripts/template-check`. **E un repo semplice
+   non riceve i file del solo rigoroso** (`SOLO_NEL_PROFILO`, nello stesso strumento): se li porta,
+   `template-check` li dice `DIVERGE`, e non si fondono: se sono la copia del kit si tolgono, se ci avete scritto
+   testo vostro si tolgono i blocchi fra i marcatori `kit:normativo` e si tiene il resto, come la riga dice.
 
    **Si fondono solo i file regolari**, ed è la prima condizione della ricetta: la copia è un file
    regolare e non un link, e il template alla versione installata lo spedisce come file (modo

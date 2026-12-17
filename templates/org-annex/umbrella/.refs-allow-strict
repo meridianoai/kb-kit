@@ -1,0 +1,26 @@
+# .refs-allow — riferimenti che escono dal perimetro di questo repo e sono accettati
+# consapevolmente. Formato: <pattern>  # <motivo>
+#
+# Il motivo non è decorativo: è la marcatura che la regola di audience richiede. Un
+# riferimento che il lettore non può seguire e non è dichiarato qui è un difetto.
+# Controllo: `refs-audit <repo>` (strumento del kit di architettura dell'org).
+
+# Nota di lettura: per gli hit di `.refs-external` il confronto è sulla RIGA, non
+# sul token. Una voce come `ADR 0002` dichiara la riga che lo nomina, non il pattern
+# che l'ha intercettata. Tre agenti indipendenti hanno sbagliato questo punto
+# leggendo i file invece di eseguire refs-audit: se hai un dubbio, esegui lo strumento.
+
+docs/guide.md  # la guida d'uso del kit, nel repository da cui il kit si installa: non è un file di questo repo
+
+# Le voci qui sotto le portano i documenti che il template spedisce (`onboarding.md`,
+# `clone-update.md`, un blocco normativo di `access-matrix.md`), quindi servono già al
+# primo commit: arrivano attive, non da scommentare. Misurato su un umbrella appena
+# costruito: senza, `refs-audit` esce con avvisi su righe che sono tutte del kit.
+.git-crypt/keys      # directory creata da git-crypt init nei repo che tengono segreti
+org-annex/umbrella   # provenienza del template, nel kit di architettura non distribuito qui
+hooks/pre-push       # guard su main, generato per-clone dall'installer e gitignored: non è un file tracciato di questo repo
+.git/hooks           # directory interna di git, non un file di questo repo
+.git/git-crypt       # chiave locale di git-crypt, per-clone: dalla 0.6 sta qui e non in .git-crypt/
+.git/info/exclude    # file interno di git, per-clone: non è un file di questo repo
+.claude/settings.local.json  # impostazioni di Claude Code per-clone, tenute fuori da git: non è un file tracciato di questo repo
+.claude/worktrees/   # dove Claude Code apre i suoi worktree, dentro il clone e ignorata dal .gitignore: non è un file tracciato di questo repo

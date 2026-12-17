@@ -2,7 +2,7 @@
 
 A chi serve: a **chi istanzia e detiene le chiavi**. La procedura complementare, quella
 che la persona esegue sul suo nodo, è un file diverso: `onboarding.md` nell'handbook
-dell'org, che ogni istanza materializza dal template `templates/org-annex/umbrella/`.
+dell'org, che ogni istanza del profilo rigoroso materializza dal template `templates/org-annex/umbrella/`.
 
 Sono due file perché sono due audience: chi viene onboardato non ha questo kit, e per la
 regola di audience non può ricevere un rimando a un documento che non possiede. La
@@ -11,6 +11,14 @@ duplicazione qui non c'è: i due file contengono cose diverse.
 Questa procedura **resta nel kit e non viene materializzata nelle istanze**: contiene passi
 che esegue solo chi detiene le chiavi. L'assenza però va dichiarata dove qualcuno la
 cercherà, cioè nell'access matrix dell'org: il template ne porta già la riga.
+
+**Questa procedura è quella del profilo rigoroso**, ed è lì che l'istanza riceve `onboarding.md`.
+In un'istanza che dichiara il profilo semplice quel file non c'è: chi entra fa i tre passi della
+sezione «Onboarding» del `README.md` dell'umbrella (l'invito all'org, il connettore di GitHub in
+claude.ai se lavora dalla chat, il clone e il plugin se lavora da Claude Code), il messaggio qui
+sotto si riduce a mandarlo lì, e scrive dalla chat o dal clone come dice il `CLAUDE.md`. La Fase 2, per
+chi riceve materiale cifrato, vale nei due profili dal tuo lato; i passi che la persona fa dal suo (la chiave
+GPG, lo sblocco) li dice `onboarding.md`, e nel semplice non li porta ancora nessun file spedito.
 
 Prerequisito: `access-matrix.md` dell'org aggiornata (ruoli, repo, chiavi e servizi), PRIMA di
 toccare credenziali.

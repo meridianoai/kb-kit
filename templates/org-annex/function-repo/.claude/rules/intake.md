@@ -274,8 +274,8 @@ la soglia di questo repo non dice altro — il controllo di ingresso risponde `u
 su quei path, ed è l'esito atteso, non una falla.
 
 **Il triage non è un permesso di scrittura: è un modo di preparare una PR.** Produce
-commit sul proprio branch e una PR; `main` resta raggiungibile solo dal gate, che continua
-a fare tutto quello che già fa.
+commit sul proprio branch e una PR, che arriva a `main` come ogni altra modifica: lo dice la
+sezione «Come si porta una modifica a main» del `CLAUDE.md`.
 
 **Una voce di journal per ogni ingresso, e nessun registro parallelo.** Si usa `log.md`
 con `op` `seed`, **una voce per sessione di triage e per repo di destinazione**, con
@@ -283,8 +283,8 @@ l'elenco dei file. Non una per file: il dettaglio per file sta nel diff del comm
 è la fonte della provenienza, che non si duplica. Se un giro di triage atterra in due
 function repo, sono due voci, una per repo. `seed` e `ingest` restano due momenti diversi:
 il triage chiude con `seed`, l'indicizzazione che porta il materiale nell'overlay chiude
-con `ingest` e il suo watermark. Un triage che scrivesse `ingest` mentirebbe al conteggio
-di copertura.
+con `ingest`. Un triage che scrivesse `ingest` direbbe indicizzato un materiale che
+nell'overlay non è ancora arrivato.
 
 **La stessa voce porta i file considerati e non entrati**, uno per riga, con il motivo. Non
 è una duplicazione del diff, è il suo complemento: git registra ciò che è entrato e non può

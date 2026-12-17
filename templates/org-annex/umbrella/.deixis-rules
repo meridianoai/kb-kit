@@ -34,13 +34,13 @@
 #
 # COSA NON SI DICHIARA, e ognuno per una ragione diversa:
 #
-#   - `onboarding.md`, `README.md`, `CLAUDE.md`: sono harness/meta, cioè fuori dallo strato
-#     curato già per la classificazione che il review gate fa dei file toccati;
-#   - le PROCEDURE, cioè i documenti che dicono come si esegue qualcosa (`clone-update.md` è
-#     la procedura che il kit spedisce). Lì «adesso», «ieri» e «oggi» non hanno bisogno del
-#     momento in cui il testo è stato scritto: hanno bisogno del momento in cui si **esegue**,
-#     che il lettore ha per definizione. Misurato sul testo che il kit spedisce: dichiarare
-#     `clone-update.md` produce tre rilievi, tutti e tre su usi corretti;
+#   - `README.md`, `CLAUDE.md` e, nel profilo rigoroso, `onboarding.md`: sono harness/meta, cioè
+#     fuori dallo strato curato già per la classificazione che il review gate fa dei file toccati;
+#   - le PROCEDURE, cioè i documenti che dicono come si esegue qualcosa (nel profilo rigoroso
+#     `clone-update.md`, la procedura che il kit spedisce). Lì «adesso», «ieri» e «oggi» non
+#     hanno bisogno del momento in cui il testo è stato scritto: hanno bisogno del momento in
+#     cui si **esegue**, che il lettore ha per definizione. Misurato nel profilo rigoroso:
+#     dichiarare `clone-update.md` produce tre rilievi, tutti e tre su usi corretti;
 #   - `log.md` e `_raw/`, se questo repo li ha: portano con sé la propria data, il primo nel
 #     prefisso di ogni voce e il secondo perché è congelato.
 #

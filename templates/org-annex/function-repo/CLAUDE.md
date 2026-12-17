@@ -56,9 +56,10 @@ content owner e gli `owner:`. Il prezzo: chi propone e chi decide diventano la s
 
 ## LLM-wiki overlay (strato 2)
 
-Questo repo porta un overlay LLM-wiki **per function repo**. Le regole operative complete
-stanno qui e in `.claude/rules/`: il repo è self-contained. (I razionali di design vivono nella documentazione
-di architettura dell'org, **non distribuita con questo repo**: chiedila all'owner.)
+Questo repo porta un overlay LLM-wiki **per function repo**. Le regole complete stanno qui e in `.claude/rules/`,
+che Claude Code carica solo dopo la prima scrittura: `intake.md` **si legge prima** di portare dentro materiale
+da fuori o di scrivere sotto un pattern cifrato, e `curated-layer.md` prima di scrivere un documento curato. (I
+razionali di design sono nella documentazione dell'org, **non distribuita qui**: chiedila all'owner.)
 
 - Layout tier-root: `index.md` (catalogo; **index-first**: leggilo prima di ogni
   query/ingest), `log.md` (append-only, prefisso `## [YYYY-MM-DD] <op> | <titolo>`;
@@ -109,10 +110,10 @@ Che cosa di questa org sta qui dentro, e che cosa no. Viene prima di ogni altra 
 repo: le altre dicono **come** entra una cosa e sotto quale regime, questa dice **se** è di
 questo repo.
 
-**Il perimetro si dichiara qui, e non solo nell'handbook dell'org**, e la ragione è meccanica: il
-reviewer del review gate ha davanti **questo file** e non l'handbook, quindi è l'unico posto in
-cui una riga di perimetro diventa citabile. Senza, un diff che porta materiale fuori perimetro è
-contestabile solo con un'impressione, e un'impressione non regge contro un verdetto.
+**Il perimetro si dichiara qui, e non solo nell'handbook dell'org**, e la ragione è meccanica: chi
+porta una modifica a `main` legge **questo file** e non l'handbook (punto 2 della sezione «Come si
+porta una modifica a main»), quindi è l'unico posto in cui una riga di perimetro diventa citabile.
+Senza, un diff che porta materiale fuori perimetro è contestabile solo con un'impressione.
 
 Una dichiarazione di perimetro porta due elenchi e nient'altro: **che cosa questo repo copre** e
 **che cosa non copre**, dove il secondo nomina il repo che tiene ciascuna cosa esclusa. Il

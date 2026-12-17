@@ -287,12 +287,22 @@ capo.
    arriva alla fine.
 3. Copia i template: `umbrella/` dentro il clone di `kb-meta`, `function-repo/` dentro
    ogni function repo. L'umbrella porta anche `company-profile.md` (da rinominare
-   `community-profile.md` per una community) e i **due documenti derivati**:
-   **`onboarding.md`**, che è la procedura lato collaboratore, e **`clone-update.md`**, che
-   è cosa fare su un clone che esiste già quando il repo a monte è cambiato. Viaggiano
-   dentro l'istanza per lo stesso motivo: né chi viene onboardato né chi aggiorna un clone
-   ha questo kit. Il function repo porta il suo `README.md`, controparte umana del
-   `CLAUDE.md`. Poi:
+   `community-profile.md` per una community) e, nel profilo rigoroso, i **due documenti
+   derivati**: **`onboarding.md`**, che è la procedura lato collaboratore, e
+   **`clone-update.md`**, che è cosa fare su un clone che esiste già quando il repo a monte è
+   cambiato. Viaggiano dentro l'istanza per lo stesso motivo: né chi viene onboardato né chi
+   aggiorna un clone ha questo kit. Il function repo porta il suo `README.md`, controparte
+   umana del `CLAUDE.md`.
+
+   **Nel profilo semplice alcuni file non si copiano**, perché sono procedure e regole del
+   rigoroso e rimandano a sezioni che il `CLAUDE.md` del semplice non porta: dall'umbrella
+   `onboarding.md`, `clone-update.md`, le quattro regole di `.claude/rules/` (`claims.md`,
+   `kit-drift.md`, `nested-repo-writes.md`, `review-gate.md`), la skill
+   `.claude/skills/org-block/` e il link `.agents/skills`; dal function repo
+   `.claude/rules/repo-declarations.md`. L'elenco vivo è `SOLO_NEL_PROFILO` in
+   `scripts/template-check`, che in un repo semplice li dice `DIVERGE` se ci sono. Chi entra in
+   un'istanza semplice trova i suoi tre passi nella sezione «Onboarding» del `README.md`
+   dell'umbrella. Poi:
    - **Due specie di placeholder, e vanno distinte prima di toccarli.** Quelli che
      sostituisci tu all'istanziazione (`<org>`, `<github-org>`, `<function>`, `<domain>`,
      `<primary-node>`, `<path-umbrella>`, `<owner>`, `<content-owner>`, `<ruolo>`, `<servizi>`,
@@ -319,12 +329,16 @@ capo.
      col nome `CLAUDE.md`, nel repo: per il rigoroso, `CLAUDE-strict.md` ricopiato come `CLAUDE.md`. L'altro non
      è un file in più dell'istanza e non si porta. `template-check` chiede il testo del profilo che `.kit-profile`
      dichiara, e se il repo non ne dichiara uno che il kit legge non confronta i blocchi di quel file e lo dice.
-     `scripts/setup-instance` sceglie da solo, con la chiave `kit_profile` del manifest.
+     `scripts/setup-instance` sceglie da solo, con la chiave `kit_profile` del manifest. Allo stesso modo hanno
+     due testi il `README.md` e il `.refs-allow` dell'umbrella (`README-strict.md`, `.refs-allow-strict`), e la
+     regola `.claude/rules/intake.md` e il `.frontmatter-rules` del function repo (`intake-strict.md`,
+     `.frontmatter-rules-strict`). I file `-strict` non si copiano mai col loro nome: l'elenco vivo è
+     `VARIANTI_PER_PROFILO` in `scripts/template-check`.
    - Nel `.gitignore` dell'umbrella: una riga per ogni function repo.
    - Rinomina la cartella skill in `<org>-<function>-ops` e allinea `name:` nel
      frontmatter (DEVE coincidere col nome cartella; description su UNA riga fisica,
      senza `:`); elimina il blocco-nota di istanziazione dentro SKILL.md.
-   - Nell'umbrella: rinomina allo stesso modo `.claude/skills/org-block/` in
+   - Nell'umbrella del rigoroso: rinomina allo stesso modo `.claude/skills/org-block/` in
      `<org>-block`. Se l'umbrella ha già una skill scritta a mano per il ciclo di
      lavorazione di un blocco, non sostituirla: la nota di istanziazione dentro
      `.claude/skills/org-block/SKILL.md` dice cosa fare invece (aggiungere il blocco
@@ -366,7 +380,7 @@ capo.
      passata sull'esistente. Sull'umbrella invece esce a zero, perché i due documenti che
      dichiara — `access-matrix.md` e `company-profile.md` — il template li spedisce.
      Quello che aggiungi tu viene dopo, e `.claude/rules/repo-declarations.md` del function repo
-     dice cosa e quando, nella sezione «Che cosa questo repo dichiara di sé». Senza uno dei tre file lo
+     rigoroso dice cosa e quando, nella sezione «Che cosa questo repo dichiara di sé». Senza uno dei tre file lo
      strumento corrispondente esce **3** stampando `NON HO GUARDATO`, che non è un pass. E
      che i tre dichiarino la stessa pagina su tutti gli assi che la riguardano lo verifica
      `scripts/rules-audit`, il quarto controllo: una pagina dichiarata su un asse solo esce
@@ -684,8 +698,9 @@ capo.
    unica `harness.json` è previsto dal design (ADR 0002 D5.2) ma NON è ancora nel kit.
 8. Onboarding delle persone, due documenti per due audience: `docs/onboarding-owner.md`
    nel kit (cosa fai tu: verifica della chiave, concessione, registro key holder) e
-   `onboarding.md` nell'handbook dell'istanza (cosa fa la persona sul suo nodo).
-   Quando il kit aggiorna il template, ricopia il secondo: porta in fondo la data della
+   `onboarding.md` nell'handbook dell'istanza (cosa fa la persona sul suo nodo), nel profilo
+   rigoroso; nel semplice il lato della persona sono i tre passi della sezione «Onboarding» del
+   `README.md` dell'umbrella. Quando il kit aggiorna il template, nel rigoroso ricopia il secondo: porta in fondo la data della
    versione da cui deriva, e il `CHANGELOG.md` del kit dice cosa è cambiato in mezzo. Audit periodico dell'overlay: `scripts/ingest-audit`;
    riferimenti non risolvibili: `scripts/refs-audit`.
 
@@ -704,7 +719,8 @@ Il repo nasce in `<umbrella>/<funzione>` con gli stessi due commit, gli stessi h
 nello stato atteso della nascita. **L'umbrella e i repo accanto non si toccano**: la coda stampa le
 righe da aggiungere nell'umbrella, misurando che cosa manca dove si può (`.gitignore`, voce di
 `triage.json`, altri file che nominano i function repo), più quelle da aggiungere se mancano (riga
-di clone al passo 1 di `onboarding.md`, tabella del `README.md`, colonna di `access-matrix.md`),
+di clone al passo 1 di `onboarding.md` se l'umbrella non dichiara il semplice, tabella del `README.md`, colonna di
+`access-matrix.md`),
 poi i comandi per il forge, con le variabili dei controlli sul forge del passo 1. Le label si creano **senza `-f`**, che sovrascriverebbe le glosse di quelle
 che esistono già. Restano dell'istanza, e qui non sono scritti: il Project dell'org, il testo delle
 glosse, il ruleset di partenza.

@@ -207,7 +207,11 @@ profilo, la skill rinominata) e per i dotfile e i file di regole.
 `CLAUDE-strict.md` per il rigoroso. Per un repo che dichiara `profile: strict` il path del template da fondere è
 `CLAUDE-strict.md`, mai `CLAUDE.md` (gli toglierebbe le regole del rigoroso); per uno che dichiara `profile: simple` è
 `CLAUDE.md`, e se la copia è il testo di prima non si fonde: lo dice `template-check`, e portarlo al semplice è una scelta
-di chi mantiene l'istanza.
+di chi mantiene l'istanza. Gli altri file con due testi (il `README.md` e il `.refs-allow` dell'umbrella, la regola
+`intake.md` e il `.frontmatter-rules` del function repo: l'elenco vivo è `VARIANTI_PER_PROFILO` in `scripts/template-check`)
+seguono la stessa scelta del path, e la loro copia di prima in un repo semplice si fonde col testo del semplice; un repo
+semplice non riceve i file del solo rigoroso (`SOLO_NEL_PROFILO`, stesso strumento): se li porta, `template-check` li
+dice `DIVERGE`, e non si fondono: si tolgono, o se portano testo vostro se ne tolgono i blocchi del kit.
 
 **Quali path.** Quelli che `git -C "$K" ls-tree -r --name-only "$N" -- <template>/` elenca, con
 `<template>` la cartella del template nel kit (`templates/org-annex/umbrella`,

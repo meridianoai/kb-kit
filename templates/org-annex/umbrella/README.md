@@ -21,7 +21,7 @@ repo che chiunque sia onboardato possiede.
 
 | Strato | Cos'è | Chi lo scrive |
 |---|---|---|
-| Contenuto curato | i domini dati della funzione | l'umano, o un agente ma passando da review |
+| Contenuto curato | i domini dati della funzione | chi lo chiede, anche tramite un agente: chi non ne è content owner aggiunge, e ciò che cambia o toglie righe che c'erano lo unisce il content owner del repo |
 | Overlay LLM-wiki | `index.md` (catalogo, si legge per primo), `log.md` (journal append-only), pagine entità | anche gli agenti, ed è l'unico strato dove lo fanno da soli |
 | Harness | `tools/`, `credentials/`, hook, skill | chi mantiene la funzione |
 
@@ -37,14 +37,19 @@ contenuto esso stesso.
 Questo repo, l'umbrella, non ha overlay: è handbook e basta.
 
 ## Onboarding
-Policy che l'onboarding presuppone e che questo handbook deve dichiarare: firma dei
-commit (vedi Conventions in `CLAUDE.md`), branch per persona, review prima del merge: nel profilo rigoroso.
-Nel profilo semplice branch e merge sono la sezione «Come si porta una modifica a main» di `CLAUDE.md`, e la firma
-dei commit non è prescritta.
+Chi contribuisce chiede a Claude, da Claude Code o dalla chat di claude.ai, e Claude porta la
+modifica fino a `main`: come, lo dice la sezione «Come si porta una modifica a main» del
+`CLAUDE.md`. Non servono hook da attivare a mano né una firma dei commit. Chi entra fa tre passi:
 
-Chi entra segue [`onboarding.md`](onboarding.md) in questo repo: contiene tutta la
-procedura e non manda a cercare istruzioni altrove (dove cita documentazione interna lo
-dichiara come provenienza). Ruoli, servizi e key holder stanno in
+1. accetta l'invito all'organizzazione `<github-org>` sul forge, con l'account con cui
+   lavorerà;
+2. se lavora dalla chat, collega il connettore di GitHub in claude.ai, con lo stesso account;
+3. se lavora da Claude Code, clona questo repo e i function repo che il suo ruolo riceve,
+   ciascuno nella cartella che la tabella «Repos» qui sopra gli assegna, imposta come email
+   dei commit quella dell'org per la sola cartella di questi repo (un `includeIf` nel suo
+   `~/.gitconfig`), e installa il plugin del kit, che chi possiede l'istanza gli indica.
+
+Che cosa riceve ciascun ruolo, con i servizi e chi tiene le chiavi, lo dice
 [`access-matrix.md`](access-matrix.md).
 
 ## La guida d'uso del kit
@@ -56,7 +61,7 @@ dei termini — non vive qui dentro: vive nella cartella `docs/` del repository 
 installa, e comincia da `docs/guide.md`. È uguale per ogni organizzazione, quindi il kit non ne
 materializza una copia in questi repo: una copia divergerebbe al primo aggiornamento.
 
-**Se hai installato il plugin di Claude Code** (passo 11 di `onboarding.md`) ne hai già un
+**Se hai installato il plugin di Claude Code** (passo 3 della sezione «Onboarding» qui sopra) ne hai già un
 clone, in `~/.claude/plugins/marketplaces/kb-kit`, o sotto la cartella di configurazione di
 Claude Code se l'hai spostata. **Se no, chiedilo a chi ti ha onboardato.** Non è una lettura
 facoltativa e non è materiale per chi sviluppa il kit: è il documento che risponde a «ho un file
@@ -67,8 +72,8 @@ in mano, che cosa ne faccio?», che qui dentro nessun file risponde per intero.
 Prima ancora della collocazione: "quel materiale deve entrare?". Un registro il cui valore è
 essere corrente — chi abbiamo contattato, a che stadio sta una trattativa — ha già il proprio
 proprietario nel sistema che lo tiene, e qui dentro entra al più uno snapshot datato o un
-derivato che lo cita. Il criterio per esteso sta sotto `.claude/rules/` di ogni function repo,
-nella regola `intake`, sezione "Ingresso di materiale".
+derivato che lo cita. Il criterio per esteso sta in ogni function repo, nella regola `intake`
+che il suo `CLAUDE.md` chiede di leggere, sezione "Ingresso di materiale".
 
 Poi: "chi può vederlo?". L'audience sceglie il repo; il tipo di contenuto sceglie la
 sottocartella. E che cosa un repo copra e che cosa no lo dichiara la sezione "Perimetro" del suo

@@ -12,15 +12,7 @@
 
 docs/guide.md  # la guida d'uso del kit, nel repository da cui il kit si installa: non è un file di questo repo
 
-# Le voci qui sotto le portano i documenti che il template spedisce (`onboarding.md`,
-# `clone-update.md`, un blocco normativo di `access-matrix.md`), quindi servono già al
-# primo commit: arrivano attive, non da scommentare. Misurato su un umbrella appena
-# costruito: senza, `refs-audit` esce con avvisi su righe che sono tutte del kit.
+# La voce qui sotto la porta un blocco normativo di `access-matrix.md` che il template spedisce,
+# quindi serve già al primo commit: arriva attiva, non da scommentare. Misurato su un umbrella
+# appena costruito: senza, `refs-audit` esce con un avviso su una riga che è del kit.
 .git-crypt/keys      # directory creata da git-crypt init nei repo che tengono segreti
-org-annex/umbrella   # provenienza del template, nel kit di architettura non distribuito qui
-hooks/pre-push       # guard su main, generato per-clone dall'installer e gitignored: non è un file tracciato di questo repo
-.git/hooks           # directory interna di git, non un file di questo repo
-.git/git-crypt       # chiave locale di git-crypt, per-clone: dalla 0.6 sta qui e non in .git-crypt/
-.git/info/exclude    # file interno di git, per-clone: non è un file di questo repo
-.claude/settings.local.json  # impostazioni di Claude Code per-clone, tenute fuori da git: non è un file tracciato di questo repo
-.claude/worktrees/   # dove Claude Code apre i suoi worktree, dentro il clone e ignorata dal .gitignore: non è un file tracciato di questo repo

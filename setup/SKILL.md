@@ -175,7 +175,7 @@ confronta con lo stato che un repo appena nato **deve** avere:
 |---|---|---|
 | `template-check` | 0 divergenze, 0 controlli non eseguiti | idem |
 | `refs-audit` | 0 errori, 0 avvisi, 0 voci inutili | idem |
-| `frontmatter-audit` | 0 rilievi, 1 file in perimetro (la `SKILL.md`) | 0 rilievi, 2 file (`index.md` e la `SKILL.md`) |
+| `frontmatter-audit` | 0 rilievi, 1 file in perimetro (la `SKILL.md`); nel profilo semplice 0 file e 1 regola inutile, la riga del kit `**/SKILL.md`, perché l'umbrella del semplice non ha skill | 0 rilievi, 2 file (`index.md` e la `SKILL.md`) |
 | `index-audit` | 3: non ha overlay, quindi non ha `.index-rules` | `VUOTO`, uscita 0 |
 | `deixis-audit` | 0 rilievi sui due documenti curati | 3, «non dichiara nessuna voce» |
 | `rules-audit` | 0 rilievi, con l'asse `.index-rules` dichiarato assente | 0 rilievi |
@@ -337,7 +337,7 @@ Che cosa cambia nei passi:
 
 `--add-function` non vale per una kb personale, e non fa nascere un function repo dentro una
 cartella che non porta i file da cui si riconosce l'umbrella di un'org (`onboarding.md` o
-`clone-update.md`), quindi nemmeno dentro una radice personale, vecchia o nuova: lo strumento
+`clone-update.md`, o nel profilo semplice `.kit-profile` accanto ad `access-matrix.md`), quindi nemmeno dentro una radice personale, vecchia o nuova: lo strumento
 esce 2 in tutti i casi.
 
 ## Che cosa questa skill non fa

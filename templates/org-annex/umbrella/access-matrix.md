@@ -10,7 +10,7 @@ di collocare credenziali condivise. Dove va una credenziale lo decide il blocco 
 credenziale» qui sotto, su chi ha ciascuna chiave e non sul nome del repo.
 
 Il root (`kb-meta`) è l'**handbook condiviso**: ogni onboardato lo clona (r), zero segreti.
-La procedura di onboarding è [`onboarding.md`](onboarding.md), in questo stesso repo.
+Che cosa fa chi entra lo dice la sezione «Onboarding» del `README.md`, in questo stesso repo.
 
 Legenda della tabella dei ruoli: rw = clone e chiave di default del repo; r = clone senza la
 chiave di default; - = nessun clone. Una named key non sta in questa tabella: un ruolo che ne ha

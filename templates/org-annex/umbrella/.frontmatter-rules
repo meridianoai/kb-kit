@@ -21,9 +21,11 @@
 #
 # QUI C'E' UNA REGOLA SOLA, e la ragione e' che l'umbrella e' un handbook: non ha overlay,
 # quindi non ha frontmatter di ontologia, e i suoi markdown sono prosa senza intestazione. Cio'
-# che ha e' una skill, e una `SKILL.md` senza `name` o senza `description` non viene scoperta
-# dall'harness e non lo dice: e' l'unico frontmatter di questo repo che, sbagliato, fa sparire
-# qualcosa in silenzio.
+# che puo' avere e' una skill (nel profilo rigoroso quella di blocco del kit, nel semplice solo
+# quelle che l'org aggiunge), e una `SKILL.md` senza `name` o senza `description` non viene
+# scoperta dall'harness e non lo dice: e' l'unico frontmatter di questo repo che, sbagliato, fa
+# sparire qualcosa in silenzio. Finche' l'umbrella non ha una skill la regola esce `INUTILE`, ed
+# e' lo stato atteso: presidia quella che verra'.
 #
 # Per la stessa ragione l'umbrella non ha un `.index-rules`, mentre i function repo ce l'hanno:
 # senza overlay non c'e' nessun indice da confrontare con nessuna pagina, e li' `index-audit`

@@ -325,6 +325,14 @@ del profilo che dichiara. `CLAUDE-strict.md` non e' un file spedito: l'istanza n
 dichiara un profilo che il kit legge non ne ha scelto nessuno, e il kit non ne sceglie uno al suo posto: quei blocchi non si
 confrontano, la Nota lo dice e conta, e la riga della sezione 9 dice perche' il profilo non si legge.
 
+Lo stesso vale per gli altri file che il template porta in due testi (#1196: il `README.md` e il `.refs-allow`
+dell'umbrella, la regola `intake.md` e il `.frontmatter-rules` del function repo), e la tabella `VARIANTI_PER_PROFILO` li dichiara template per template. Altri file il
+template li spedisce in un profilo solo (`SOLO_NEL_PROFILO`: l'onboarding, `clone-update.md`, le regole e la skill di
+blocco del rigoroso): in un repo che dichiara l'altro profilo non si chiedono, e se ci sono come il kit li spedisce (con
+un suo blocco `kit:normativo`; il link `.agents/skills` mai, perche' un'org lo crea uguale per le sue skill) escono `DIVERGE`, perche' rimandano a sezioni che il
+suo `CLAUDE.md` non porta o dicono il contrario; un file con lo stesso nome scritto dall'org e' suo. In un repo che non
+dichiara un profilo che il kit legge non si chiedono se mancano, e una Nota che conta lo dice; se ci sono si confrontano.
+
 Exit: 0 allineato, 1 divergenze, 2 uso o template malformato (anche un suo markdown che non si
 legge, il suo `settings.json` che non si legge, o in cui la chiave `hooks`, un suo evento, un gruppo o
 una voce non sono un oggetto o una lista dove serve (#651), o una voce ha un `type` che Claude Code non
@@ -427,9 +435,56 @@ def leggi_profilo(dati):
 
 # Un file del template che porta il testo dell'istanza in due varianti, una per profilo d'uso (#1188): il file col nome
 # dell'istanza e' quello del profilo semplice, il default, e per l'altro profilo ne sta uno accanto, che l'istanza non
-# riceve con quel nome (non e' un file in piu': e' lo stesso file nell'altro profilo). Una variante nuova si dichiara qui.
-VARIANTI_PER_PROFILO = {"CLAUDE.md": {"strict": "CLAUDE-strict.md"}}
-FILE_DI_VARIANTE = frozenset(v for d in VARIANTI_PER_PROFILO.values() for v in d.values())
+# riceve con quel nome (non e' un file in piu': e' lo stesso file nell'altro profilo). Una variante nuova si dichiara qui,
+# sotto il template che la porta (#1196): `README.md` ha una variante nell'umbrella e non nel function repo, e una chiave
+# valida per tutti i template mandava a cercare `README-strict.md` anche dove non c'e', cioe' a rifiutare il template.
+# La variante del rigoroso e' il testo che il template spediva prima, byte per byte: un'istanza rigorosa non vede cambiare
+# niente, e quella semplice riceve il testo che regge col suo `CLAUDE.md`.
+VARIANTI_PER_PROFILO = {
+    "umbrella": {"CLAUDE.md": {"strict": "CLAUDE-strict.md"},
+                 "README.md": {"strict": "README-strict.md"},
+                 ".refs-allow": {"strict": ".refs-allow-strict"}},
+    "function-repo": {"CLAUDE.md": {"strict": "CLAUDE-strict.md"},
+                      ".claude/rules/intake.md": {"strict": ".claude/rules/intake-strict.md"},
+                      ".frontmatter-rules": {"strict": ".frontmatter-rules-strict"}},
+}
+FILE_DI_VARIANTE = frozenset(v for t in VARIANTI_PER_PROFILO.values() for d in t.values() for v in d.values())
+# I file che il template spedisce in un profilo solo (#1196, ADR 0018, Decisione 2): nell'altro non arrivano, e un
+# repo che dichiara l'altro non li riceve e non se li sente chiedere. Sono procedure e regole del rigoroso (gli hook
+# attivati per clone, il gate, la deriva, il nodo da cui si scrive): spediti a un'istanza semplice rimandavano a sezioni
+# che il suo `CLAUDE.md` non porta, o dicevano il contrario («il sito e le chat servono a leggere»). Un repo che non
+# dichiara un profilo che il kit legge non ne ha scelto nessuno: se il file manca non si chiede, se c'e' si confronta.
+SOLO_NEL_PROFILO = {
+    "umbrella": {rel: "strict" for rel in (
+        "onboarding.md", "clone-update.md", ".claude/rules/claims.md", ".claude/rules/kit-drift.md",
+        ".claude/rules/nested-repo-writes.md", ".claude/rules/review-gate.md", ".claude/skills/org-block/SKILL.md",
+        ".agents/skills")},
+    "function-repo": {".claude/rules/repo-declarations.md": "strict"},
+}
+
+
+def _nome_del_template(tpl, tpl_name=None):
+    """La chiave delle due tabelle qui sopra: l'ultima cartella del template (`org-annex/umbrella` -> `umbrella`), che
+    sia il nome passato da riga di comando o il path del template sul disco."""
+    return os.path.basename(os.path.normpath(tpl_name or tpl))
+
+
+def varianti_del_file(tpl, rel, tpl_name=None):
+    """Le varianti per profilo di `rel` nel template `tpl` ({profilo: path}), o None se non ne ha."""
+    return VARIANTI_PER_PROFILO.get(_nome_del_template(tpl, tpl_name), {}).get(rel)
+
+
+def profilo_del_file(tpl, rel, tpl_name=None):
+    """Il profilo d'uso a cui il template riserva `rel`, o None se lo spedisce in tutti e due."""
+    return SOLO_NEL_PROFILO.get(_nome_del_template(tpl, tpl_name), {}).get(rel)
+
+
+def fuori_dal_profilo(tpl, rel, profilo_d_uso, tpl_name=None):
+    """True se il template riserva `rel` a un profilo e il repo ne dichiara un altro: il file non gli spetta."""
+    solo = profilo_del_file(tpl, rel, tpl_name)
+    return solo is not None and profilo_d_uso is not None and profilo_d_uso != solo
+
+
 # l'attributo con cui un pattern del .gitattributes dichiara cifrato un file con git-crypt: la forma di `e_cifrato`
 CIFRATO_PER_ATTRIBUTO = re.compile(rb": filter: git-crypt(-[^\s]*)?\s*$")
 
@@ -462,7 +517,7 @@ def sorgente_del_template(tpl, rel, profilo_d_uso, versionati_tpl=None, tpl_name
     Un template che dichiara i profili e non ha la variante che il profilo chiede, sul disco o fra i file che il kit versiona
     (`versionati_tpl`, quando git risponde), e' una copia del kit rotta, e si rifiuta (uscita 2): ripiegare sul testo semplice
     lasciava un'istanza rigorosa con le istruzioni del semplice, e dava per buono un appunto che il kit non versiona."""
-    varianti = VARIANTI_PER_PROFILO.get(rel)
+    varianti = varianti_del_file(tpl, rel, tpl_name)
     # il template dichiara i profili se porta `.kit-profile` o una variante, sul disco o fra i file che il kit versiona: la
     # sola presenza sul disco lasciava un repo rigoroso confrontato col testo semplice quando il kit perdeva `.kit-profile`
     if not varianti or not (os.path.isfile(os.path.join(tpl, PROFILO))
@@ -489,7 +544,7 @@ def testi_del_template(tpl, rel, profilo_d_uso, versionati_tpl=None, tpl_name=No
     sorg = sorgente_del_template(tpl, rel, profilo_d_uso, versionati_tpl, tpl_name)
     if sorg is not None:
         return [sorg]
-    return [rel] + [v for v in VARIANTI_PER_PROFILO[rel].values() if os.path.isfile(os.path.join(tpl, v))]
+    return [rel] + [v for v in varianti_del_file(tpl, rel, tpl_name).values() if os.path.isfile(os.path.join(tpl, v))]
 
 # Ma fra i due estremi c'e' una terza specie, ed e' quella che nessuno confrontava (#505):
 # `.frontmatter-rules`, `.index-rules` e `.deixis-rules` esistono perche' ogni repo ci
@@ -1636,11 +1691,19 @@ TEMPLATE_DI_PRIMO_LIVELLO = ("personal-tier", "personal-umbrella")
 def _umbrella(repo):
     """Quale umbrella e' `repo`, da file che solo quel template spedisce: lo script dell'hook di avvio per quello
     personale; per quello di un'org `onboarding.md` o `clone-update.md`, cosi' che un'istanza vecchia a cui manca uno
-    dei due resti riconosciuta (review prima del merge: un umbrella senza `onboarding.md` usciva `personal-tier`). Non
+    dei due resti riconosciuta (review prima del merge: un umbrella senza `onboarding.md` usciva `personal-tier`), o
+    `.kit-profile` con `access-matrix.md` e senza `index.md`, che e' l'umbrella del profilo semplice (#1196). Non
     il nome di una skill: un nome lo puo' portare chiunque, e una skill `*-block` faceva prendere un tier per un
     umbrella (seconda passata). None se non porta nessuno dei due indizi, «?» se li porta tutti e due."""
     personale = os.path.isfile(os.path.join(repo, ".claude", "hooks", "session-routing.py"))
-    org = os.path.isfile(os.path.join(repo, "onboarding.md")) or os.path.isfile(os.path.join(repo, "clone-update.md"))
+    # #1196: nel profilo semplice l'umbrella non riceve ne' `onboarding.md` ne' `clone-update.md`, e si riconosce da
+    # `.kit-profile` accanto ad `access-matrix.md` e senza `index.md`: la dichiarazione la spediscono solo i template di
+    # un'org, l'access matrix fra quelli il solo umbrella, e l'indice dell'overlay il solo function repo, che un'access
+    # matrix sua puo' tenerla (rilettura indipendente: un `kb-admin` con la propria usciva umbrella, con 24 divergenze).
+    # La radice e il tier capofila personali non hanno `.kit-profile`
+    org = os.path.isfile(os.path.join(repo, "onboarding.md")) or os.path.isfile(os.path.join(repo, "clone-update.md")) \
+        or (os.path.isfile(os.path.join(repo, PROFILO)) and os.path.isfile(os.path.join(repo, "access-matrix.md"))
+            and not os.path.exists(os.path.join(repo, "index.md")))
     if personale and org:
         return "?"
     return "personal-umbrella" if personale else "org-annex/umbrella" if org else None
@@ -1656,16 +1719,18 @@ def guess(repo):
     spedisce, non dall'access matrix, che porta anche un tier capofila, e un repo d'audience dall'umbrella che lo
     contiene: un function repo sta dentro l'umbrella di un'org, un
     tier dentro quello personale. Prima di dove sta, un function repo si riconosce da
-    `.claude/rules/repo-declarations.md`, che solo il suo template spedisce; un tier senza umbrella sopra (la forma con
+    `.claude/rules/repo-declarations.md`, che solo il suo template spedisce, o da `.kit-profile` senza essere un umbrella
+    (il function repo del profilo semplice, #1196); un tier senza umbrella sopra (la forma con
     capofila) come prima, se non ha un `index.md`; con un `index.md` e nessuno dei due indizi, lo dice e si ferma.
-    Restano due casi in cui indovina male, ed e' la ragione per cui la riga «template dedotto» si stampa sempre: un
+    Restano tre casi in cui indovina male, ed e' la ragione per cui la riga «template dedotto» si stampa sempre: un
     function repo anteriore a `repo-declarations.md` (2026-10-31) clonato direttamente sotto la radice personale esce
-    `personal-tier`; un umbrella di un'org senza `onboarding.md` ne' `clone-update.md` esce `personal-tier` se ha
-    `.claude/skills`, e senza si ferma (secondo giro di sweep prima del merge)."""
+    `personal-tier`; un umbrella di un'org senza `onboarding.md`, `clone-update.md` e `.kit-profile` esce `personal-tier` se ha
+    `.claude/skills`, e senza si ferma (secondo giro di sweep prima del merge); e un umbrella del semplice con `.kit-profile`
+    ma senza `access-matrix.md` esce `org-annex/function-repo` (#1196, lente 3)."""
     quale = _umbrella(repo)
     if quale == "?":
-        sys.exit("template-check: template non deducibile: ci sono sia un file dell'umbrella di un'org (onboarding.md"
-                 " o clone-update.md) sia .claude/hooks/session-routing.py (umbrella di una kb personale); usa"
+        sys.exit("template-check: template non deducibile: ci sono sia un file dell'umbrella di un'org (onboarding.md,"
+                 " clone-update.md, o .kit-profile con access-matrix.md) sia .claude/hooks/session-routing.py (umbrella di una kb personale); usa"
                  " --template umbrella o --template personal-umbrella")
     if quale:
         return quale
@@ -1673,7 +1738,10 @@ def guess(repo):
     # di una kb personale senza radice (giro 1 del gate), che si riconosce qui sotto come ogni tier.
     # Una regola del kit che solo il function repo spedisce decide prima di dove sta il repo: un function repo clonato
     # sotto la radice personale e' un function repo, non un tier (review prima del merge)
-    if os.path.isfile(os.path.join(repo, ".claude", "rules", "repo-declarations.md")):
+    if os.path.isfile(os.path.join(repo, ".claude", "rules", "repo-declarations.md")) \
+            or os.path.isfile(os.path.join(repo, PROFILO)):
+        # `.kit-profile` lo spediscono solo i template di un'org, e l'umbrella l'ha gia' riconosciuto `_umbrella`: e' il
+        # function repo del profilo semplice, che `repo-declarations.md` non lo riceve (#1196)
         return "org-annex/function-repo"
     sopra = _umbrella(os.path.dirname(os.path.abspath(repo)))
     if sopra == "personal-umbrella":
@@ -4323,6 +4391,54 @@ def controlla(repo, tpl, tpl_name, passo):
     # solo nel passo che confronta il contenuto: il passo «istanza» guarda la configurazione locale, e una chiamata a git in
     # piu' li' (su un repo il cui `.gitattributes` e' una FIFO) cambiava le Note che quel passo da' sullo stato di git
     profilo_d_uso = profilo_dichiarato(repo) if passo == "albero" else None
+    # quali file del template gli spettano (#1196). Anche nel passo che rilegge il disco, che spiega le righe dell'albero: con
+    # lo stesso profilo filtra gli stessi file, e le sue righe restano quelle dell'albero con la causa accanto
+    profilo_dei_file = profilo_dichiarato(repo) if passo in ("albero", "disco") else None
+
+    def spediti_al_profilo():
+        """I file che il template spedisce a questo repo: senza quelli che riserva a un profilo che il repo non dichiara
+        (#1196). La sezione 1 li guarda tutti, per dire `DIVERGE` di quelli che il repo porta e non gli spettano; le altre
+        no: un blocco, un residuo o una versione di un file da togliere davano un secondo rimedio che diceva di
+        rigenerarlo, e la skill di blocco del rigoroso faceva chiedere i suoi blocchi a ogni skill dell'org."""
+        return [r for r in shipped(tpl) if not fuori_dal_profilo(tpl, r, profilo_dei_file, tpl_name)]
+
+    rigorosi_non_chiesti = []   # i file di un profilo solo che un repo senza profilo dichiarato non porta (#1196)
+
+    def copie_del_kit(rel):
+        """Dove `repo` porta il file `rel` del template come lo spedisce il kit, con che cosa e': un markdown che porta uno dei
+        blocchi `kit:normativo` di quel file del template (la skill di blocco anche rinominata, in qualunque cartella delle
+        skill). Un file col nome giusto e
+        senza niente del kit e' dell'org, e non si tocca; un link a una cartella non si riconosce mai (#1196)."""
+        if link_a_cartella(rel) is not None:
+            # il link alle skill un'org lo crea uguale per le skill sue (rilettura indipendente): dal bersaglio non si sa di
+            # chi e', e non si dice di toglierlo
+            return []
+        # un blocco del file del template, non un blocco qualunque: una skill dell'org puo' portarne uno di un altro file
+        # del kit, e il rimedio la cancellava intera (rilettura indipendente)
+        suoi = [b[0] for b in (blocchi_normativi(os.path.join(tpl, rel), "templates/%s/%s" % (tpl_name, una_riga(rel))) or [])
+                if b[0].strip()]
+
+        def ha_un_blocco(p):
+            try:
+                with apri(p, encoding="utf-8", errors="replace") as fh:
+                    testo = fh.read()
+            except OSError:
+                return False
+            return any(b in testo for b in suoi)
+        if rel.startswith(".claude/skills/"):
+            # ogni markdown di ogni skill, non il solo `SKILL.md`: la nota di istanziazione della skill di blocco manda ad
+            # aggiungere i suoi blocchi a una skill esistente, in un suo file qualunque (gate, giro 1)
+            trovati = []
+            radice = os.path.join(repo, ".claude", "skills")
+            for base, dirs, files in os.walk(radice):
+                dirs[:] = sorted(d for d in dirs if not os.path.islink(os.path.join(base, d)))
+                for f in sorted(files):
+                    p = os.path.join(base, f)
+                    if f.lower().endswith(".md") and not os.path.islink(p) and os.path.isfile(p) and ha_un_blocco(p):
+                        trovati.append((os.path.relpath(p, repo), "porta i blocchi della skill di blocco"))
+            return trovati
+        p = os.path.join(repo, rel)
+        return [(rel, "porta i blocchi del file")] if os.path.isfile(p) and ha_un_blocco(p) else []
 
     def modello_del_kit(rel):
         """Il file del template che e' il modello di `rel` per il profilo dichiarato, per i rimedi che lo nominano."""
@@ -4491,8 +4607,8 @@ def controlla(repo, tpl, tpl_name, passo):
                            # albero, e leggerlo una volta sola evita un walk per skill; lo chiede
                            # gia' la sezione 1 (#673), e la 3 e la 3-bis lo riusano
 
-    spedisce_hook_cc = any(r.startswith(".claude/hooks/") for r in shipped(tpl))
-    spedisce_regole = any(r.startswith(".claude/rules/") for r in shipped(tpl))   # #706
+    spedisce_hook_cc = any(r.startswith(".claude/hooks/") for r in spediti_al_profilo())
+    spedisce_regole = any(r.startswith(".claude/rules/") for r in spediti_al_profilo())   # #706
 
     def rifiutato_come_link(rel):
         """Un link sulla strada di `rel` che un'altra sezione rifiuta gia' come «symlink, non una
@@ -6709,7 +6825,7 @@ def controlla(repo, tpl, tpl_name, passo):
     # il template spedisce: il loro verdetto lo da' la sezione 1, e un link che non c'entra lo cambiava (lenti del primo
     # giro: `.claude/rules/` raggiunta da una skill passava da MANCA a Nota; quello stato e' della #793)
     if sparse_attiva:
-        spediti_qui = set(shipped(tpl))
+        spediti_qui = set(spediti_al_profilo())
         fuori_pattern_ist.update(fuori_dai_pattern(sorted(
             v for v in versionati_set if e_markdown(v) and v not in con_bit_ist and v not in spediti_qui
             and not os.path.lexists(os.path.join(repo, v)) and sotto_una_cartella_per_link(v))))
@@ -8171,6 +8287,38 @@ def controlla(repo, tpl, tpl_name, passo):
                 continue   # #672: il kit non versiona quel file, quindi non lo spedisce: e' un appunto
                            # nell'albero di chi esegue, e dirlo MANCA su ogni istanza mandava a copiarlo.
                            # La stessa domanda delle sezioni 2 e 3-bis
+            solo = profilo_del_file(tpl, rel, tpl_name)
+            if solo is not None and profilo_dei_file != solo:
+                # #1196: un file che il template spedisce in un profilo solo. Un repo che non dichiara un profilo che il kit
+                # legge non ha scelto, e il kit non sceglie per lui: assente non si chiede (la Nota in fondo al ciclo lo
+                # dice), presente si confronta come ogni file spedito, qui sotto
+                if profilo_dei_file is None:
+                    if (skills_presenti(repo) if rel.startswith(".claude/skills/")
+                            else os.path.lexists(os.path.join(repo, rel))):
+                        pass
+                    else:
+                        rigorosi_non_chiesti.append(rel)
+                        continue
+                else:
+                    # un repo che dichiara l'altro profilo non lo riceve, e se lo porta lo porta contro il proprio
+                    # `CLAUDE.md`. Si riconosce dal contenuto del kit, non dal nome: un `onboarding.md` o una skill
+                    # `*-block` scritti dall'org sono suoi, e il rimedio li cancellerebbe (lenti 1 e 4)
+                    for v, cosa in copie_del_kit(rel):
+                        # il rimedio non cancella niente a scatola chiusa: un file o una skill del kit possono portare
+                        # anche testo dell'org (la nota di istanziazione della skill di blocco manda ad aggiungere i suoi
+                        # blocchi a una skill esistente), e allora si tolgono i blocchi e si tiene il resto (gate, giri 1 e 2)
+                        if rel.startswith(".claude/skills/") or not citabile(v):
+                            copia = "toglila"
+                        elif git("-C", repo, "ls-files", "-z", "--", v).stdout:
+                            copia = "toglila con `git %srm -r -- %s` e committa" % (letterale([v]), shlex.quote(v))
+                        else:
+                            copia = "toglila con `rm -r -- %s` (git non la versiona)" % shlex.quote(v)
+                        print("DIVERGE  %s: %s del kit, del solo profilo d'uso %s, e questo repo dichiara %s in %s: se e'"
+                              " la copia del kit %s; se ci avete scritto testo vostro, togliete i blocchi fra i marcatori"
+                              " `kit:normativo` e tenete il resto; o dichiarate `profile: %s` se il repo e' rigoroso"
+                              % (una_riga(v), cosa, solo, profilo_dei_file, PROFILO, copia, solo))
+                        problems += 1
+                    continue
             if link_a_cartella(rel) is not None:
                 # #683: un link a una cartella che il template spedisce (oggi `.agents/skills ->
                 # ../.claude/skills`) si confronta come link: c'e' sul disco, e' un link, ha lo stesso
@@ -8459,6 +8607,15 @@ def controlla(repo, tpl, tpl_name, passo):
                                           " skill)" if presente(target) else ""))
             problems += 1
 
+        if rigorosi_non_chiesti:
+            # #1196: senza un profilo che il kit legge i file di un profilo solo che mancano non si chiedono, e senza questa
+            # riga nessuno lo diceva: un'istanza rigorosa che ne perdeva uno lo scopriva solo dichiarando il profilo
+            print("Nota: questo repo non dichiara un profilo d'uso che il kit legge (lo dice la riga sul profilo d'uso), e"
+                  " il kit spedisce %s al solo profilo %s: mancano, e la loro assenza non e' stata confrontata col"
+                  " template. Dichiarato il profilo, si chiedono a chi lo riceve." % (", ".join(una_riga(r) for r in rigorosi_non_chiesti),
+                                                 "/".join(sorted({profilo_del_file(tpl, r, tpl_name)
+                                                                  for r in rigorosi_non_chiesti}))))
+            non_eseguiti += 1
         # #727: lo `SKILL.md` cartella di ogni skill che l'indice porta, anche rinominata o accanto a un'altra skill
         for v in skill_md_cartelle():
             if v not in skill_md_dette:
@@ -8476,7 +8633,7 @@ def controlla(repo, tpl, tpl_name, passo):
         # cio' che sta dentro l'istanza, come per il resto della #668; un pezzo fuori, dietro un link, lo
         # consegna il repo in cui vive.
         if (versionati_tpl is None or "company-profile.md" in versionati_tpl) and \
-                "company-profile.md" in shipped(tpl) and versionati_ist is not None:
+                "company-profile.md" in spediti_al_profilo() and versionati_ist is not None:
             profili, solo_indice, _ = profili_candidati()
             esiti = {f: non_versionato(repo, f, versionati_set, link_ist, cartelle_ist) for f in profili}
             # uno dell'indice che sul disco non c'e' arriva lo stesso: e' nel commit che un clone riceve
@@ -8502,7 +8659,7 @@ def controlla(repo, tpl, tpl_name, passo):
                                        " `<x>-profile.md` della radice arriva ai clone",
                                     "toglilo" if len(profili) > 1 else None)
         if any(r.startswith(".claude/skills/") and (versionati_tpl is None or r in versionati_tpl)
-               for r in shipped(tpl)) and versionati_ist is not None and skills_presenti(repo):
+               for r in spediti_al_profilo()) and versionati_ist is not None and skills_presenti(repo):
             skill_haystack = leggi_skills(repo, caricate_non_ricevute())
             # quali skill arrivano, dal loro `SKILL.md`: False certo, None non si sa, True arriva
             arrivo = {}
@@ -8635,7 +8792,7 @@ def controlla(repo, tpl, tpl_name, passo):
             problems += 1
 
         # 2. righe normative dei dotfile
-        for rel in shipped(tpl):
+        for rel in spediti_al_profilo():
             base = os.path.basename(rel)
             if not base.startswith("."):
                 continue   # il marcatore di un dotfile e' una riga di commento `#`: cercarlo anche
@@ -8675,8 +8832,12 @@ def controlla(repo, tpl, tpl_name, passo):
                              if e_link else "", nota))
                     problems += 1
             tutto = base in DOTFILES
-            attese = righe_normative(os.path.join(tpl, rel),
-                                     "templates/%s/%s" % (tpl_name, rel), tutto)
+            # il testo del profilo dichiarato per un dotfile che ne ha due (#1196, `.frontmatter-rules`): le righe del kit
+            # erano lette sempre dal testo del semplice, e una riga che il rigoroso porta e il semplice no non si chiedeva.
+            # Senza un profilo che il kit legge, il testo del semplice, come prima
+            sorg_dot = sorgente_del_template(tpl, rel, profilo_d_uso, versionati_tpl, tpl_name) or rel
+            attese = righe_normative(os.path.join(tpl, sorg_dot),
+                                     "templates/%s/%s" % (tpl_name, sorg_dot), tutto)
             if attese is None:
                 # `None` e non una lista vuota: «non l'ho letto» e «non ha righe del kit» sono due
                 # stati diversi, e collassarli e' il silenzio che questo strumento rifiuta altrove.
@@ -8764,7 +8925,7 @@ def controlla(repo, tpl, tpl_name, passo):
         gia_dichiarati = set()  # file che la sezione 3 non ha letto e ha gia' nominato (#320)
         note_skill_dette = False
         senza_profilo_detto = False
-        for rel in shipped(tpl):
+        for rel in spediti_al_profilo():
             if not rel.endswith(".md"):
                 continue
             if versionati_tpl is not None and rel not in versionati_tpl:
@@ -8772,13 +8933,23 @@ def controlla(repo, tpl, tpl_name, passo):
                            # suo blocco usciva MANCA BLOCCO su ogni istanza (rilievo della rilettura)
             sorg = sorgente_del_template(tpl, rel, profilo_d_uso, versionati_tpl, tpl_name)
             if sorg is None:
-                if presente(os.path.join(repo, rel)) and not senza_profilo_detto:
+                if not senza_profilo_detto:
+                    # una Nota sola, che nomina tutti i file con due testi che il repo porta: quando erano uno, la prima
+                    # bastava, e con `intake.md` accanto al `CLAUDE.md` nominava solo il primo in ordine (#1196)
                     senza_profilo_detto = True
-                    print("Nota: %s ha un testo del kit per ciascun profilo d'uso, e questo repo non ne dichiara uno che il"
-                          " kit legge (lo dice la riga sul profilo d'uso): i suoi blocchi del kit e quelli residui non sono"
-                          " stati confrontati, perche' sceglierne uno direbbe che manca, o che e' di troppo, un testo che il"
-                          " repo forse non doveva avere." % una_riga(rel))
-                    non_eseguiti += 1
+                    tutti = sorted((r for r in spediti_al_profilo() if r.endswith(".md") and varianti_del_file(tpl, r, tpl_name)
+                                    and (versionati_tpl is None or r in versionati_tpl)
+                                    and presente(os.path.join(repo, r))),
+                                   key=lambda r: (r != "CLAUDE.md", r))
+                    if tutti:
+                        print("Nota: %s ha un testo del kit per ciascun profilo d'uso%s, e questo repo non ne dichiara uno"
+                              " che il kit legge (lo dice la riga sul profilo d'uso): %s blocchi del kit e quelli residui non"
+                              " sono stati confrontati, perche' sceglierne uno direbbe che manca, o che e' di troppo, un testo"
+                              " che il repo forse non doveva avere."
+                              % (una_riga(tutti[0]),
+                                 ", come %s" % ", ".join(una_riga(r) for r in tutti[1:]) if tutti[1:] else "",
+                                 "i loro" if tutti[1:] else "i suoi"))
+                        non_eseguiti += 1
                 gia_dichiarati.add(rel)
                 continue
             src = os.path.join(tpl, sorg)
@@ -9129,6 +9300,9 @@ def controlla(repo, tpl, tpl_name, passo):
         # sezioni 7 e 8: un markdown non tracciato nella cartella del template, gli appunti di chi
         # mantiene il kit, non e' un file del template, e trattarlo come tale faceva uscire RESIDUO
         # un blocco dell'istanza nel file omonimo (rilievo del gate).
+        # tutti i file del template, anche quelli di un profilo che il repo non dichiara (#1196): qui servono a riconoscere
+        # un blocco come del kit, e la skill di blocco del rigoroso in un repo semplice dava, accanto al suo DIVERGE, un
+        # RESIDUO per blocco che diceva «nessuna skill del template lo porta»
         spediti = [r for r in shipped(tpl) if versionati_tpl is None or r in versionati_tpl]
         residui_da_cercare = []
         for rel in spediti:
@@ -9668,7 +9842,7 @@ def controlla(repo, tpl, tpl_name, passo):
                     continue
                 # #727 (rilievo di una lente): un file spedito senza blocchi del kit (`index.md`, `log.md` del function
                 # repo) la sezione 3 lo salta e arriva qui: una cartella al suo posto esce con la riga e il rimedio
-                cartella = cartella_al_posto(rel) if rel in shipped(tpl) else None
+                cartella = cartella_al_posto(rel) if rel in spediti_al_profilo() else None
                 if cartella:
                     print("DIVERGE  %s: %s (i blocchi residui in quel file non sono stati cercati)" % (una_riga(rel), cartella))
                     forma_detta.add(rel)
@@ -9872,7 +10046,7 @@ def controlla(repo, tpl, tpl_name, passo):
         #    `onboarding.md` finche' era l'unico, il controllo lasciava ogni altro documento
         #    derivato senza modo di risultare indietro: la sezione 1 dice se manca, nessuno se e'
         #    vecchio, e le due cose si somigliano solo finche' non ne esiste un secondo.
-        for rel in shipped(tpl):
+        for rel in spediti_al_profilo():
             if not rel.endswith(".md"):
                 continue
             src = os.path.join(tpl, rel)
@@ -10637,7 +10811,7 @@ def controlla(repo, tpl, tpl_name, passo):
         #    Un path dell'istanza presente ma che non e' un file regolare leggibile (una directory,
         #    un file senza permessi) non e' una copia: Claude Code non lo eseguirebbe, quindi e' un
         #    DIVERGE e non un salto silenzioso. Dal lato del kit lo stesso caso e' una Nota (#642).
-        hook_cc = sorted(r for r in shipped(tpl) if r.startswith(VERBATIM_DEI_TEMPLATE)
+        hook_cc = sorted(r for r in spediti_al_profilo() if r.startswith(VERBATIM_DEI_TEMPLATE)
                          and (versionati_tpl is None or r in versionati_tpl))
         inst_hook_cc = os.path.join(repo, ".claude", "hooks")
         inst_claude = os.path.join(repo, ".claude")
@@ -10888,7 +11062,7 @@ def controlla(repo, tpl, tpl_name, passo):
         #    uguale. Lo stesso per un `paths:` tolto: la regola si carica sempre, che non la perde
         #    ma riporta nel contesto di ogni sessione proprio cio' che il kit ne ha tolto.
         rules_link, rules_nota = forma_link(".claude/rules", cartella=True)   # #682
-        regole_tpl = sorted(r for r in shipped(tpl) if r.startswith(".claude/rules/") and r.endswith(".md")
+        regole_tpl = sorted(r for r in spediti_al_profilo() if r.startswith(".claude/rules/") and r.endswith(".md")
                             and (versionati_tpl is None or r in versionati_tpl))
         rules_causa, rules_nota_c = cartella_collegata(".claude/rules")
         if regole_tpl and rules_causa and not dentro_tace:

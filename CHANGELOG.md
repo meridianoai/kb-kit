@@ -14,6 +14,89 @@ come si verifica di essere arrivati.
 **Questo file parte dal primo rilascio di questo repository**, e non è una perdita: quello che è
 successo prima è già dentro i file che hai in mano. Le versioni sono quelle di `.kb-kit-source`,
 non le date di lavorazione del kit.
+## 2026-12-17 (duecentocinquantacinquesimo giro: un'istanza semplice riceve solo i file del suo profilo)
+### Un'istanza semplice non riceve più i file del profilo rigoroso, e quelli che riceve non rimandano a ciò che il suo `CLAUDE.md` non porta
+
+**ISTANZE.** Dal giro precedente il `CLAUDE.md` del profilo **semplice** non porta più «Node ownership», «Da dove
+si lavora», lo «Scoping delle sessioni» e la tabella delle regole su innesco, ma il template spediva ancora a ogni
+istanza file che rimandavano a quelle sezioni o dicevano il contrario: l'onboarding diceva che «il sito e le chat
+servono a leggere» mentre il `CLAUDE.md` dice che Claude porta la modifica a `main` «da Claude Code o dalla chat»; una
+regola rimandava alla sezione «Da dove si lavora»; la skill operativa del function repo diceva che si modifica dal
+nodo primario. Una sessione che seguiva il rimando non trovava niente, e nessun controllo se ne accorgeva.
+
+**Che cosa il semplice non riceve più**: dall'umbrella `onboarding.md`, `clone-update.md`, le regole
+`.claude/rules/claims.md`, `kit-drift.md`, `nested-repo-writes.md` e `review-gate.md`, la skill di blocco
+`.claude/skills/org-block/` (nell'istanza `<org>-block`) e il link `.agents/skills`; dal function repo
+`.claude/rules/repo-declarations.md`. Sono procedure e regole del rigoroso: gli hook attivati su ogni clone, il gate,
+la deriva dal kit, il nodo da cui si scrive. **Chi entra in un'istanza semplice** fa i tre passi della sezione
+«Onboarding» del `README.md` dell'umbrella: accetta l'invito all'organizzazione sul forge, collega il connettore di
+GitHub in claude.ai se lavora dalla chat, e se lavora da Claude Code clona i repo del suo ruolo, imposta l'email
+dell'org per i commit di quei repo e installa il plugin del kit.
+
+**Che cosa ha ora due testi, uno per profilo**, come il `CLAUDE.md` dal giro precedente: il `README.md` e il
+`.refs-allow` dell'umbrella (`README-strict.md` e `.refs-allow-strict` accanto, il testo di prima byte per byte), e la
+regola `.claude/rules/intake.md` e il `.frontmatter-rules` del function repo (`intake-strict.md`,
+`.frontmatter-rules-strict`). Nel semplice il `README.md` porta i tre passi dell'onboarding, il `.refs-allow` non porta
+le voci che servivano solo a `onboarding.md` e `clone-update.md`, `intake.md` dice che il triage arriva a `main` come
+ogni altra modifica invece che «solo dal gate» e non nomina il watermark di copertura, che è del rigoroso, e un
+commento del `.frontmatter-rules` non rimanda più a `repo-declarations.md`. Il `CLAUDE.md` semplice del function repo
+dice ora di leggere `intake.md` e `curated-layer.md` prima di scrivere, che è ciò che le due regole affermano di lui, e
+dice che il perimetro si dichiara lì perché chi porta la modifica a `main` legge quel file, non più per il reviewer del
+gate, che il semplice non ha. I file `-strict` non arrivano mai a un'istanza col loro nome.
+
+**Che cosa rifare su un'istanza esistente:**
+
+- **Un repo che dichiara `profile: strict` non ha niente da rifare**: riceve gli stessi file, e `template-check` gli
+  chiede gli stessi testi di prima. Cambiano solo testi che l'istanza possiede e che nessuno strumento confronta
+  (l'elenco è in fondo a questa voce), quindi una copia costruita prima resta allineata.
+- **Un repo che non dichiara un profilo** (oggi ogni istanza costruita prima della dichiarazione): `template-check` gli
+  chiede già la dichiarazione con `MANCA .kit-profile`, e per un'istanza rigorosa basta scrivere `profile: strict`;
+  ricopiare il file del template, come dice il rimedio, sceglie il semplice e fa uscire tutte le divergenze del punto
+  dopo. Finché non la scrive, il kit non sceglie il profilo al suo posto: un file del solo rigoroso che gli manca non
+  si chiede, e una Nota nuova, che conta fra i controlli non eseguiti, lo nomina; i blocchi del kit dei file con due
+  testi non si confrontano, e la Nota che lo dice, che prima nominava il solo `CLAUDE.md`, ora li nomina tutti
+  (nell'umbrella anche il `README.md`, nel function repo anche `.claude/rules/intake.md`). Scritto `profile: strict`,
+  tutto torna a confrontarsi come prima. Nella fusione a tre vie di `docs/updating.md` e della skill di aggiornamento,
+  per un repo rigoroso il file del template da fondere è la variante (`README-strict.md`, `.refs-allow-strict`,
+  `intake-strict.md`, `.frontmatter-rules-strict`), come per `CLAUDE-strict.md`.
+- **Un repo che dichiara `profile: simple` e porta ancora i file del rigoroso esce `DIVERGE`**, uno per file: per
+  esempio `DIVERGE  clone-update.md: porta i blocchi del file del kit, del solo profilo d'uso strict, e questo repo
+  dichiara simple in .kit-profile`. Il file si riconosce dal contenuto del kit (uno dei blocchi normativi di quel file
+  del template), non dal nome: un `onboarding.md` o una skill `*-block` scritti dall'org restano suoi e non escono; e la
+  skill di blocco si cerca in ogni markdown di ogni skill, perché la nota di istanziazione del rigoroso manda ad
+  aggiungerne i blocchi a una skill dell'org. Il rimedio non cancella a scatola chiusa: se è la copia del kit si toglie
+  (per un file la riga porta il comando `git rm`), se ci avete scritto testo vostro si tolgono i blocchi fra i marcatori
+  e si tiene il resto; o si dichiara il rigoroso. Il link `.agents/skills` non esce mai, perché un'org lo crea uguale
+  per le sue skill: tolta la skill di blocco, se nell'umbrella non resta nessuna skill il link non punta più a niente e si
+  toglie a mano. In `access-matrix.md` la riga che rimandava a `onboarding.md` si riscrive come nel template («Che cosa
+  fa chi entra lo dice la sezione «Onboarding» del `README.md`»), o `refs-audit` esce con un link rotto. Il `README.md`
+  dell'umbrella, `intake.md` e il `CLAUDE.md` del function repo, nella copia di prima, escono con un blocco del kit del
+  semplice che manca e uno di troppo (`MANCA BLOCCO` e `RESIDUO`), e si fondono col testo del semplice con la fusione a
+  tre vie, che porta anche la riga del `README.md` fuori dai blocchi che linkava `onboarding.md`; anche un repo semplice
+  costruito col kit del giro precedente, perché in quel `CLAUDE.md` cambia il blocco «Perimetro». Dal `.refs-allow` si
+  tolgono le voci che `refs-audit` dice inutili, e il `.frontmatter-rules` del function repo si fonde (finché resta il
+  testo di prima, una riga del suo commento esce `PLACEHOLDER?`).
+- **Un'istanza nuova**: `setup-instance` non copia nel semplice i file del solo rigoroso e porta il testo del profilo
+  per i file che ne hanno due. Il suo stato atteso per l'umbrella del semplice ha una regola inutile, la riga del kit
+  `**/SKILL.md` di `.frontmatter-rules`, finché l'org non aggiunge una skill sua; e il piano dice dove sta l'onboarding
+  del semplice.
+- **`--add-function`**: su un umbrella che dichiara il semplice non stampa più la riga per `onboarding.md` né la nota
+  sulla skill di blocco, che lì non ci sono; su uno che non dichiara un profilo le stampa come prima. Il rimedio per
+  rendere rigoroso il repo nuovo nato sotto un umbrella senza profilo nomina ora tutti i file che il rigoroso cambia,
+  non il solo `CLAUDE.md`.
+- **`template-check` riconosce da sé l'umbrella e il function repo del semplice**: li riconosceva da `onboarding.md`,
+  `clone-update.md` e `repo-declarations.md`, che nel semplice non arrivano, e senza `--template` si fermava. Ora
+  anche da `.kit-profile`: l'umbrella con `access-matrix.md` e senza `index.md`, così un function repo che tiene una
+  propria matrice degli accessi resta un function repo.
+
+Nel template cambiano anche, fuori dai blocchi del kit, testo che l'istanza possiede e che `template-check` non
+confronta, quindi senza nessuna azione: `templates/org-annex/umbrella/access-matrix.md` (chi entra legge la sezione
+«Onboarding» del `README.md`), `templates/org-annex/function-repo/.claude/skills/org-function-ops/SKILL.md` (la
+sezione sul nodo primario dice che skill e segreti si modificano come ogni altro file, secondo il `CLAUDE.md`), e i
+commenti che rimandavano a file o passi del rigoroso in `templates/org-annex/umbrella/.deixis-rules`,
+`templates/org-annex/umbrella/.frontmatter-rules`, `templates/org-annex/umbrella/.gitignore` e
+`templates/org-annex/function-repo/.gitignore`.
+
 ## 2026-12-17 (duecentocinquantaquattresimo giro: la skill `kb:contribute` porta nella chat di claude.ai le regole con cui una modifica arriva a `main`)
 ### Una skill nuova nel plugin, `kb:contribute`, per chi scrive dalla chat
 

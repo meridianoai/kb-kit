@@ -118,8 +118,8 @@ li confronta come per un'org, salvo che un repo senza la cartella `hooks/` non l
 un tier un file nuovo di `hooks/`, ignorato dal `.gitignore`, risulta presente anche se nessun
 clone lo riceve.
 `--add-function` non vale con questo `kind`, e pretende come destinazione l'umbrella di un'org
-riconosciuto dalla regola di `template-check` (`_umbrella`, letta da li': `onboarding.md` o
-`clone-update.md`), quindi rifiuta anche una radice personale nata prima del suo template.
+riconosciuto dalla regola di `template-check` (`_umbrella`, letta da li': `onboarding.md`,
+`clone-update.md`, o `.kit-profile` con `access-matrix.md` nel profilo semplice), quindi rifiuta anche una radice personale nata prima del suo template.
 
 Lo stato atteso di una kb personale appena nata, radice e tier:
 
@@ -201,13 +201,15 @@ Lo stato atteso, che e' quello che la guida dichiara e questo strumento misura:
     template-check      0 divergenze, 0 controlli non eseguiti
     refs-audit          0 errori, 0 avvisi, 0 voci inutili
     frontmatter-audit   0 rilievi, 0 regole inutili, perimetro ESATTO: 1 file sull'umbrella
-                        (la SKILL.md), 2 sul function repo (index.md e la SKILL.md)
+                        (la SKILL.md), 2 sul function repo (index.md e la SKILL.md); sull'umbrella
+                        del profilo semplice 0 file e 1 regola inutile, la riga del kit `**/SKILL.md`,
+                        perche' non riceve la skill di blocco (#1196)
     index-audit         umbrella: 3 (non ha overlay, quindi non ha `.index-rules`);
                         function repo: `VUOTO`, uscita 0
     deixis-audit        umbrella: 0 rilievi; function repo: 3, «non dichiara nessuna
                         voce», perche' una pagina curata alla nascita non c'e' (#574)
     rules-audit         0 rilievi su entrambi (sull'umbrella con l'asse `.index-rules`
-                        dichiarato assente)
+                        dichiarato assente, e nel semplice 0 file con regole di frontmatter)
 
 Le cifre «non leggibili» delle righe di riepilogo devono essere zero come le altre: un file
 in perimetro che lo strumento non ha aperto esce 0 insieme a un repo pulito (#266).
@@ -1190,8 +1192,12 @@ def riepilogo(out, nome):
     return (out.strip().split("\n") or [""])[-1]
 
 
-def verifica(kit, radice, umbrella):
-    """I sei strumenti su un repo, contro lo stato atteso. Torna le righe inattese."""
+def verifica(kit, radice, umbrella, profilo="simple"):
+    """I sei strumenti su un repo, contro lo stato atteso. Torna le righe inattese. Il profilo d'uso cambia l'atteso del
+    solo umbrella: nel semplice non riceve la skill di blocco (#1196), quindi la riga del kit `**/SKILL.md` di
+    `.frontmatter-rules` non ha ancora un file da presidiare, e lo dice come regola inutile finche' l'org non aggiunge
+    una skill sua."""
+    skill_umb = not (umbrella and profilo == "simple")
     inattese = []
     rc, out = strumento(kit, "template-check", radice,
                         "--template", "umbrella" if umbrella else "function-repo")
@@ -1208,12 +1214,15 @@ def verifica(kit, radice, umbrella):
     # il perimetro si pretende ESATTO, non solo non vuoto: se una delle righe attive del
     # template sparisce lo strumento continua a uscire 0 e a cambiare e' il perimetro, che
     # nessun exit code distingue da un repo pulito (#471)
-    n_attesi = 1 if umbrella else 2
-    if rc != 0 or r != ("-- frontmatter-audit: 0 rilievi, 0 regole inutili (%d file in perimetro, "
-                        "0 non leggibili) --" % n_attesi):
-        inattese.append("frontmatter-audit: uscita %d, atteso 0 rilievi, 0 regole inutili, "
+    n_attesi = (1 if skill_umb else 0) if umbrella else 2
+    inutili = 0 if skill_umb else 1
+    if rc != 0 or r != ("-- frontmatter-audit: 0 rilievi, %d regole inutili (%d file in perimetro, "
+                        "0 non leggibili) --" % (inutili, n_attesi)):
+        inattese.append("frontmatter-audit: uscita %d, atteso 0 rilievi, %d regole inutili, "
                         "%d file in perimetro (%s) e 0 non leggibili\n%s"
-                        % (rc, n_attesi, "la SKILL.md" if umbrella else "index.md e la SKILL.md",
+                        % (rc, inutili, n_attesi,
+                           ("la SKILL.md" if skill_umb else "nessuno: l'umbrella del semplice non ha skill, e la"
+                            " regola inutile e' quella del kit su `**/SKILL.md`") if umbrella else "index.md e la SKILL.md",
                            textwrap.indent(out.strip(), "    ")))
     rc, out = strumento(kit, "index-audit", radice)
     if umbrella:
@@ -1237,8 +1246,8 @@ def verifica(kit, radice, umbrella):
                         % (rc, textwrap.indent(out.strip(), "    ")))
     rc, out = strumento(kit, "rules-audit", radice)
     r = riepilogo(out, "rules-audit")
-    atteso = ("-- rules-audit: 0 rilievi (2 curati, - pagine, 1 con regole di frontmatter; assi "
-              "non dichiarati: .index-rules) --" if umbrella
+    atteso = ("-- rules-audit: 0 rilievi (2 curati, - pagine, %d con regole di frontmatter; assi "
+              "non dichiarati: .index-rules) --" % (1 if skill_umb else 0) if umbrella
               else "-- rules-audit: 0 rilievi (0 curati, 0 pagine, 2 con regole di frontmatter) --")
     if rc != 0 or r != atteso:
         inattese.append("rules-audit: uscita %d, atteso 0 con `%s`\n%s"
@@ -1362,9 +1371,16 @@ def stampa_coda(cfg, dest):
     print("   (`templates/org-annex/README.md`), e chiavi in `triage/references/manifest.md`.")
     print("6. La configurazione MCP (`.mcp.json`) non si versiona finche' il repo non cifra: e' un")
     print("   file che i template dichiarano cifrato, e il pre-commit lo rifiuterebbe.")
-    print("7. L'onboarding delle persone: due documenti per due audience (passo 8 della guida).")
-    print("8. La sessione cambia cartella: da qui in poi il lavoro su questi repo si fa da una")
-    print("   sessione aperta in %s, come le regole spedite prescrivono." % una_riga(dest))
+    if cfg["profilo_d_uso"] == "simple":
+        # #1196: il semplice non riceve `onboarding.md` ne' le regole su da dove si lavora
+        print("7. L'onboarding delle persone: i tre passi della sezione «Onboarding» del README.md")
+        print("   dell'umbrella, e per chi detiene le chiavi il passo 8 della guida.")
+        print("8. La sessione cambia cartella: da qui in poi il lavoro su questi repo si fa da una")
+        print("   sessione aperta in %s, o dalla chat, come dice il CLAUDE.md di ogni repo." % una_riga(dest))
+    else:
+        print("7. L'onboarding delle persone: due documenti per due audience (passo 8 della guida).")
+        print("8. La sessione cambia cartella: da qui in poi il lavoro su questi repo si fa da una")
+        print("   sessione aperta in %s, come le regole spedite prescrivono." % una_riga(dest))
 
 
 # --- la kb personale: verifica, piano, coda, costruzione (#953) ----------------------------
@@ -1577,9 +1593,10 @@ def controlla_umbrella(cfg, dest, tc):
         esci_uso("%s porta sia i file dell'umbrella di un'org sia l'hook di avvio di una radice "
                  "personale: non si sa che cosa sia, e un function repo non ci nasce" % una_riga(dest))
     if quale != "org-annex/umbrella":
-        esci_uso("%s non porta ne' `onboarding.md` ne' `clone-update.md`, da cui si riconosce "
-                 "l'umbrella di un'org: se e' la radice di una kb personale, un function repo non "
-                 "ci nasce; se e' l'umbrella di un'org, rimetti uno dei due dal template"
+        esci_uso("%s non porta ne' `onboarding.md` ne' `clone-update.md`, ne' `.kit-profile` con "
+                 "`access-matrix.md`, da cui si riconosce l'umbrella di un'org: se e' la radice di una kb "
+                 "personale, un function repo non ci nasce; se e' l'umbrella di un'org, rimetti dal "
+                 "template i file del suo profilo d'uso"
                  % una_riga(dest))
     r = g(dest, "remote", "get-url", "origin")
     if r.returncode == 0 and not re.search(r"[:/]%s/" % re.escape(cfg["github_org"]),
@@ -1603,7 +1620,10 @@ def note_sull_umbrella(cfg, dest):
     if g(dest, "remote", "get-url", "origin").returncode != 0:
         print("Nota: l'umbrella non ha `origin`, quindi `github_org` non si e' potuto confrontare: "
               "rileggilo.")
-    if not os.path.isdir(os.path.join(dest, ".claude", "skills", "%s-block" % cfg["org"])):
+    # un umbrella che dichiara il semplice la skill di blocco non la riceve (#1196): li' la sua assenza non dice niente dello
+    # slug. Uno che non dichiara un profilo la porta, come ogni istanza nata prima della dichiarazione
+    if cfg.get("umbrella_dichiara") != "simple" \
+            and not os.path.isdir(os.path.join(dest, ".claude", "skills", "%s-block" % cfg["org"])):
         print("Nota: l'umbrella non ha la skill `%s-block`: controlla che `org` sia lo slug di "
               "questa istanza." % cfg["org"])
     if os.path.realpath(os.path.expanduser(cfg["path_umbrella"])) != os.path.realpath(dest):
@@ -1668,10 +1688,14 @@ def stampa_coda_aggiunta(cfg, dest, radice):
     # Non si cerca se il passo 1 la porta gia': il passo e' prosa che l'istanza scrive come
     # vuole, e ogni riconoscimento provato aveva un bordo che lo faceva sbagliare. La riga
     # esce sempre, e chi la aggiunge guarda il passo.
-    print("   `onboarding.md`, passo 1, se non la porta gia', la riga di clone del repo nuovo, con "
-          "la cartella (senza, git clonerebbe in `kb-%s/`, che il `.gitignore` non esclude):"
-          % nome)
-    print("  " + riga_clone(nome).rstrip("\n"))
+    if cfg.get("umbrella_dichiara") != "simple":
+        # un umbrella che dichiara il semplice non riceve `onboarding.md` (#1196): il passo di clone del suo README rimanda
+        # alla tabella dei repo, che la riga qui sotto aggiorna. Altrimenti la riga esce sempre, anche senza il file: un
+        # umbrella che non dichiara un profilo e' oggi ogni istanza nata prima della dichiarazione, e porta `onboarding.md`
+        print("   `onboarding.md`, passo 1, se non la porta gia', la riga di clone del repo nuovo, con "
+              "la cartella (senza, git clonerebbe in `kb-%s/`, che il `.gitignore` non esclude):"
+              % nome)
+        print("  " + riga_clone(nome).rstrip("\n"))
     print("   `README.md`, tabella dei repo:")
     print("     | `kb-%s` | `%s/%s/` | %s | %s | git-crypt dichiarato (domini + segreti), non "
           "acceso |" % (nome, cfg["path_umbrella"], nome, f["audience"], f["description"]))
@@ -1790,19 +1814,24 @@ def main():
     tpl_fun = os.path.join(kit, "templates", "org-annex", "function-repo")
     tutti_umb = versionati(kit, "templates/org-annex/umbrella/")
     tutti_fun = versionati(kit, "templates/org-annex/function-repo/")
-    files_umb = [f for f in tutti_umb if f not in tc.FILE_DI_VARIANTE]
-    files_fun = [f for f in tutti_fun if f not in tc.FILE_DI_VARIANTE]
-    # il profilo d'uso (#1188) sceglie quale CLAUDE.md del template si porta, e che valore va in `.kit-profile`. In un function
-    # repo aggiunto, e' quello che l'umbrella ha committato; se non ne dichiara uno che il kit legge, il default del template
+    # il profilo d'uso (#1188) sceglie quale testo del template si porta per i file che ne hanno uno per profilo, quali file
+    # si portano (#1196: quelli del solo rigoroso non arrivano a un'istanza semplice), e che valore va in `.kit-profile`.
+    # In un function repo aggiunto, e' quello che l'umbrella ha committato; se non ne dichiara uno che il kit legge, il
+    # default del template
     if cfg["kit_profile"] not in tc.PROFILI:
         esci_uso("`kit_profile` vale %s, non %r" % (" o ".join("«%s»" % v for v in tc.PROFILI), cfg["kit_profile"]))
     dichiarato_umbrella = dichiarazione_dell_umbrella(dest, tc) if aggiunta else None
     cfg["profilo_d_uso"] = (dichiarato_umbrella[0] or "simple") if aggiunta else cfg["kit_profile"]
+    cfg["umbrella_dichiara"] = dichiarato_umbrella[0] if aggiunta else cfg["kit_profile"]
+    files_umb = [f for f in tutti_umb if f not in tc.FILE_DI_VARIANTE
+                 and not tc.fuori_dal_profilo(tpl_umb, f, cfg["profilo_d_uso"])]
+    files_fun = [f for f in tutti_fun if f not in tc.FILE_DI_VARIANTE
+                 and not tc.fuori_dal_profilo(tpl_fun, f, cfg["profilo_d_uso"])]
     cfg["scegli"] = lambda tpl, rel: tc.sorgente_del_template(tpl, rel, cfg["profilo_d_uso"]) or rel
     # la variante che il profilo chiede deve essere un file che il kit VERSIONA: un appunto non versionato, o una variante
     # sparita dal disco, costruiva un'istanza col testo sbagliato e «nello stato atteso» (lente 1 del blocco)
     for tutti, nome in ((tutti_umb, "umbrella"), (tutti_fun, "function-repo")):
-        for base, varianti in tc.VARIANTI_PER_PROFILO.items():
+        for base, varianti in tc.VARIANTI_PER_PROFILO.get(nome, {}).items():
             v = varianti.get(cfg["profilo_d_uso"])
             if v and base in tutti and v not in tutti:
                 esci_non_guardato("il kit in %s non versiona templates/org-annex/%s/%s, il testo del profilo %s: la copia"
@@ -1870,10 +1899,18 @@ def main():
             resi[radice_nuova][0][tc.PROFILO] = dichiarata.decode("utf-8")
             print("profilo d'uso: %s, quello che l'umbrella dichiara in %s." % (valore, tc.PROFILO))
         else:
+            # #1196: il rigoroso non cambia il solo CLAUDE.md. L'elenco si legge dalle tabelle di `template-check`, non si
+            # ricopia: un file con due testi nuovo, o uno del solo rigoroso, entra qui da se'
+            varianti = tc.VARIANTI_PER_PROFILO.get("function-repo", {})
+            due_testi = ", ".join("%s (il %s del template di function repo, ricopiato come %s)" % (b, d["strict"], b)
+                                  for b, d in sorted(varianti.items(), key=lambda x: (x[0] != "CLAUDE.md", x[0]))
+                                  if "strict" in d)
+            solo = ", ".join(sorted(r for r, p in tc.SOLO_NEL_PROFILO.get("function-repo", {}).items() if p == "strict"))
             print("profilo d'uso: simple, il default del template, perche' %s: se l'istanza e' rigorosa, scrivi"
-                  " `profile: strict` nel %s del repo nuovo, sostituisci il suo CLAUDE.md col testo del rigoroso (il"
-                  " CLAUDE-strict.md del template di function repo, ricopiato come CLAUDE.md, con i segnaposto sostituiti: un"
-                  " testo uguale al template non esce fra i segnaposto da guardare) e committa." % (perche, tc.PROFILO))
+                  " `profile: strict` nel %s del repo nuovo, sostituisci col testo del rigoroso %s, con i segnaposto"
+                  " sostituiti (un testo uguale al template non esce fra i segnaposto da guardare), aggiungi dal template %s,"
+                  " e committa; `template-check` sul repo nuovo dice se manca ancora qualcosa."
+                  % (perche, tc.PROFILO, due_testi, solo))
     else:
         stampa_piano(cfg, dest, kit, len(resi[dest][0]), n_fun, hooks)
     if not apply:
@@ -1913,7 +1950,7 @@ def main():
     problemi = 0
     for radice, _ in resi.items():
         umbrella = radice == dest
-        inattese = verifica(kit, radice, umbrella)
+        inattese = verifica(kit, radice, umbrella, cfg["profilo_d_uso"])
         nome = "kb-meta" if umbrella else "kb-" + os.path.basename(radice)
         if inattese:
             problemi += len(inattese)
@@ -1921,9 +1958,12 @@ def main():
             for r in inattese:
                 print(textwrap.indent(r, "  "))
         else:
+            senza_skill = umbrella and cfg["profilo_d_uso"] == "simple"
             print("%s: nello stato atteso (template-check 0, refs 0/0, frontmatter 0 su %d "
-                  "file, index %s, deixis %s, rules 0)"
-                  % (nome, 1 if umbrella else 2, "3: nessun overlay" if umbrella else "VUOTO",
+                  "file%s, index %s, deixis %s, rules 0)"
+                  % (nome, (0 if senza_skill else 1) if umbrella else 2,
+                     " e la regola del kit su `**/SKILL.md` inutile finche' non c'e' una skill" if senza_skill else "",
+                     "3: nessun overlay" if umbrella else "VUOTO",
                      "0" if umbrella else "3: nessuna area curata ancora"))
     if problemi:
         print("\nsetup-instance: FERMO, %d esiti inattesi: l'albero e' costruito e committato, "

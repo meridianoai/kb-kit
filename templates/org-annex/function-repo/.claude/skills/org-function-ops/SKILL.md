@@ -37,8 +37,8 @@ secondo il suo transport, aggiungi `references/<service>.md`. Tutto qui. (Le car
 
 - <playbook ricorrente> → `references/<service>.md`.
 
-## Node ownership
+## Dove si modifica
 
-Primary: <primary-node>. Le modifiche a skill, script, registry e segreti avvengono
-sul primary (o via branch + review); i mirror fanno pull. Eseguire i tool (chiamate
-API, download) è possibile da ogni nodo col repo git-crypt-unlocked.
+Skill, script, registry e segreti si modificano come ogni altro file di questo repo: lo
+dice il `CLAUDE.md`, e questa skill non ne porta una regola propria. Eseguire i tool
+(chiamate API, download) è possibile da ogni clone col repo git-crypt-unlocked.

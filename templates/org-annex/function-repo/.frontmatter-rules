@@ -24,8 +24,8 @@
 # `INUTILE` pur presidiando benissimo. Non c'e' niente da correggere in quello stato.
 #
 # ISTANZIAZIONE: le due righe marcate qui sotto valgono per ogni repo costruito su questo
-# template e si copiano come sono. Il resto lo dichiara questo repo, e la sezione «Che cosa
-# questo repo dichiara di se'» di .claude/rules/repo-declarations.md dice cosa e quando.
+# template e si copiano come sono. Il resto lo dichiara questo repo: il commento in testa a
+# ciascuno dei tre file di regole ne dice la sintassi.
 #
 # I DUE MARCATORI SONO PER `template-check`, che confronta le righe fra loro e ignora il resto
 # del file: senza, un'istanza che non le aggiungeva non aveva nessun segnale da nessuno dei due

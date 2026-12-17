@@ -144,8 +144,8 @@ parte con quella lista. Gli altri controlli del clone guardano un commit o un pu
 non hanno una forma che si rilanci dopo.
 
 **Nel profilo semplice la regola è un'altra**: scrivono anche la chat e l'API, dove l'org abilita la
-scrittura, e il sito, e i controlli sono quelli del forge. L'`onboarding.md` che il kit spedisce prescrive a tutti gli hook e il guard su `main`; un
-onboarding breve per il semplice il kit non lo spedisce ancora. Chi attiva gli hook li ha, e per
+scrittura, e il sito, e i controlli sono quelli del forge. L'`onboarding.md`, che il kit spedisce al solo rigoroso, prescrive a tutti gli hook e il guard su `main`; il
+semplice non lo riceve, e i suoi tre passi stanno nella sezione «Onboarding» del `README.md` dell'umbrella, senza hook. Chi attiva gli hook li ha, e per
 chi no il workflow gira sul forge. Quello che non fa è **fermare prima**: il file è già sul branch
 quando il workflow lo guarda.
 
@@ -263,7 +263,7 @@ cifrati e conflitti fra nodi.
 **L'identità del job** si configura per-clone, e il commit del job la porta: è così che nel `git
 log` del registry si distingue un giro automatico da una modifica di una persona.
 
-**Se il clone del server ha gli hook del kit** — `core.hooksPath hooks`, che l'`onboarding.md` dell'istanza prescrive a tutti — il commit del job passa dal **privacy guard** come quello di una persona:
+**Se il clone del server ha gli hook del kit** — `core.hooksPath hooks`, che nel profilo rigoroso l'`onboarding.md` dell'istanza prescrive a tutti — il commit del job passa dal **privacy guard** come quello di una persona:
 su un repo `tier: public`, o senza `.kit-tier`, un indirizzo email dentro un arco promosso lo fa
 uscire **1**, mentre su un repo `tier: private` passa. Dove serve, si dichiara una volta per repo
 in `.kit-tier`, come dice il passo 7 di `docs/onboarding-owner.md`, e **non si mette `--no-verify` in
