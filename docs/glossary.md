@@ -73,9 +73,13 @@ registry è il file append-only in cui gli archi promossi vivono, ed è la fonte
 *Dove vive nel kit*: `ingestion/references/pipeline-contract.md`.
 
 **engine skill** — una skill multi-tenant, che opera su più istanze e vive fuori dai repo su cui
-lavora. Le cinque del kit sono quella di istanziazione, quella di aggiornamento, quella di
-triage, quella di cura e quella di ingest. *Dove vive nel kit*: `setup/README.md`,
-`update/README.md`, `triage/README.md`, `curation/README.md`, `ingestion/README.md`.
+lavora, ed esegue comandi e strumenti su un clone. Le cinque del kit sono quella di istanziazione,
+quella di aggiornamento, quella di triage, quella di cura e quella di ingest. Il plugin ne porta
+una sesta che vive fuori dai repo come loro ma non è una engine, quella di contributo
+(`kb:contribute`): non esegue niente, porta in una chat le regole con cui una modifica arriva a
+`main`, e per questo in chat è la sola che serve. *Dove vive nel kit*: `setup/README.md`,
+`update/README.md`, `triage/README.md`, `curation/README.md`, `ingestion/README.md`, e per quella di
+contributo `contribute/README.md`.
 
 **fold** — la lettura del registry che riduce la storia di un arco al suo stato corrente: per ogni
 arco vince l'ultima operazione, il primo inserimento fissa la data di creazione e l'ultimo fissa la

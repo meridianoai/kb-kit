@@ -50,13 +50,18 @@ viaggiano fin qui, e da questo repository non c'è modo di dedurne l'esistenza.
   partizione, un manifest che una persona legge e conferma, poi `scripts/setup-instance`
   costruisce umbrella e function repo in locale, committa nell'ordine giusto, esegue i sei
   strumenti e si ferma prima del forge, che si tocca un comando alla volta. È la prima delle
-  cinque in ordine d'uso: le altre quattro presuppongono un'istanza che esiste. Con `--add-function`
+  sei in ordine d'uso: le altre cinque presuppongono un'istanza che esiste. Con `--add-function`
   lo stesso strumento aggiunge un function repo a un'istanza che esiste.
 - `update/` (skill `kb:update`) — l'aggiornamento di un'istanza che esiste, di org o tier
   personale, al kit che hai installato adesso: riconosce da quale versione viene, verifica che il
   kit sia aggiornato, legge le voci del changelog da lì in poi, fonde i file del template tenendo
   ciò che l'istanza ha scritto di suo, e porta ogni repo a zero divergenze con `template-check`.
   Si invoca dopo `claude plugin update kb@kb-kit`, dicendo «aggiorna questa kb al kit nuovo».
+- `contribute/` (skill `kb:contribute`) — la scrittura dalla chat di claude.ai su un'istanza nel
+  profilo semplice: il flusso col connettore di GitHub che porta una modifica fino a `main`,
+  strumento per strumento, i casi in cui ci si ferma e ciò che dalla chat non si fa. Non esegue
+  niente: porta in chat le regole che lì il `CLAUDE.md` del repository non porta da solo, e lo fa
+  leggere.
 - `.kb-kit-source` — da quale commit del kit di sviluppo e con quale versione questo repository è
   stato generato, e quali file spedisce in `hooks/`.
 
@@ -116,8 +121,8 @@ claude plugin details  kb@kb-kit
 ```
 
 **Con che nome compaiono le skill.** Il plugin si chiama `kb`, e Claude Code ne prefissa le skill
-col nome del plugin: le cinque skill compaiono come `kb:setup`, `kb:update`,
-`kb:triage`, `kb:curate` e `kb:ingest`, e in una sessione si invocano con `/kb:triage`
+col nome del plugin: le sei skill compaiono come `kb:setup`, `kb:update`,
+`kb:triage`, `kb:curate`, `kb:ingest` e `kb:contribute`, e in una sessione si invocano con `/kb:triage`
 e così via. Col nome del link, `kb-setup` e così via, le skill
 compaiono su Claude Code solo dal canale 2, sotto. `claude plugin details kb@kb-kit` le elenca
 senza prefisso, perché elenca il contenuto del plugin e non i nomi con cui una sessione le carica.
@@ -191,7 +196,7 @@ che la copia non è un clone git.
 ```sh
 git clone https://github.com/meridianoai/kb-kit.git
 # Codex e gli host dello standard aperto: nessun gesto, se si lavora dentro il clone.
-# Per averle disponibili ovunque, il gesto per-utente, con tutte e cinque le skill:
+# Per averle disponibili ovunque, il gesto per-utente, con tutte e sei le skill:
 KIT=~/percorso/del/clone-kb-kit
 for r in ~/.claude/skills ~/.agents/skills; do
   mkdir -p "$r"
@@ -200,10 +205,11 @@ for r in ~/.claude/skills ~/.agents/skills; do
   ln -sfn "$KIT/skills/curate" "$r/kb-curate"
   ln -sfn "$KIT/skills/setup" "$r/kb-setup"
   ln -sfn "$KIT/skills/update" "$r/kb-update"
+  ln -sfn "$KIT/skills/contribute" "$r/kb-contribute"
 done
 # La verifica: che l'agente la TROVI, non che il link ci sia.
 for r in ~/.claude/skills ~/.agents/skills; do
-  for s in kb-ingest kb-triage kb-curate kb-setup kb-update; do
+  for s in kb-ingest kb-triage kb-curate kb-setup kb-update kb-contribute; do
     [ -r "$r/$s/SKILL.md" ] && echo "$r/$s: trovata" || echo "$r/$s: NON trovata"
   done
 done
@@ -213,8 +219,8 @@ Su un clone con `core.symlinks=false` (tipicamente Windows senza il permesso per
 i percorsi di scoperta di sopra si rompono: è un limite noto, non misurato oltre a questo.
 
 Un effetto che vale la pena sapere: **.claude-plugin/plugin.json** non è inerte per Codex, che lo
-legge e usa il suo `name` come spazio dei nomi — le cinque skill compaiono come `kb:ingest`,
-`kb:triage`, `kb:curate`, `kb:setup` e `kb:update` da qualunque cwd, anche fuori dal clone, per il solo
+legge e usa il suo `name` come spazio dei nomi — le sei skill compaiono come `kb:ingest`,
+`kb:triage`, `kb:curate`, `kb:setup`, `kb:update` e `kb:contribute` da qualunque cwd, anche fuori dal clone, per il solo
 fatto che il clone esista e il gesto sopra sia stato fatto. Su Claude Code, che le carica come
 skill utente, compaiono col nome del link, `kb-ingest` e così via.
 

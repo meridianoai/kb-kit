@@ -5,15 +5,15 @@
     "name": "Francesco Vadicamo"
   },
   "metadata": {
-    "description": "Motore e template per istanziare una LLM-wiki e un company brain: la skill che istanzia un'organizzazione o una kb personale e quella che porta un'istanza esistente al kit nuovo, il triage del materiale in ingresso, la cura delle pagine, i profili di ingestion validati, gli strumenti di verifica di un'istanza contro il template da cui deriva.",
-    "version": "1.5.5"
+    "description": "Motore e template per istanziare una LLM-wiki e un company brain: la skill che istanzia un'organizzazione o una kb personale e quella che porta un'istanza esistente al kit nuovo, il triage del materiale in ingresso, la cura delle pagine, le regole con cui una modifica chiesta nella chat di claude.ai arriva a main, i profili di ingestion validati, gli strumenti di verifica di un'istanza contro il template da cui deriva.",
+    "version": "1.5.6"
   },
   "plugins": [
     {
       "name": "kb",
       "source": "./",
-      "description": "Motore e template per istanziare una LLM-wiki e un company brain: la skill che istanzia un'organizzazione o una kb personale e quella che porta un'istanza esistente al kit nuovo, il triage del materiale in ingresso, la cura delle pagine, i profili di ingestion validati, gli strumenti di verifica di un'istanza contro il template da cui deriva.",
-      "version": "1.5.5",
+      "description": "Motore e template per istanziare una LLM-wiki e un company brain: la skill che istanzia un'organizzazione o una kb personale e quella che porta un'istanza esistente al kit nuovo, il triage del materiale in ingresso, la cura delle pagine, le regole con cui una modifica chiesta nella chat di claude.ai arriva a main, i profili di ingestion validati, gli strumenti di verifica di un'istanza contro il template da cui deriva.",
+      "version": "1.5.6",
       "strict": true,
       "skills": ["./skills/"]
     }

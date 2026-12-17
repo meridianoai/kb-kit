@@ -14,6 +14,53 @@ come si verifica di essere arrivati.
 **Questo file parte dal primo rilascio di questo repository**, e non è una perdita: quello che è
 successo prima è già dentro i file che hai in mano. Le versioni sono quelle di `.kb-kit-source`,
 non le date di lavorazione del kit.
+## 2026-12-17 (duecentocinquantaquattresimo giro: la skill `kb:contribute` porta nella chat di claude.ai le regole con cui una modifica arriva a `main`)
+### Una skill nuova nel plugin, `kb:contribute`, per chi scrive dalla chat
+
+**ISTANZE (manuale).** Il plugin `kb` porta una sesta skill, `kb:contribute`. Serve a chi lavora
+dalla chat di claude.ai su un'istanza nel profilo semplice, in un'org che ha abilitato la scrittura
+dalla chat col connettore di GitHub. In chat il `CLAUDE.md` di un repository non si carica da solo e
+gli hook non girano, quindi fino a questo giro una chat che scriveva non riceveva nessuna regola del
+kit. La skill le porta:
+
+- il flusso, strumento per strumento: il branch nuovo da `main` **prima** di leggere ciò che si
+  modifica, i file letti da quel branch, un commit solo con la voce di journal per ultima, la PR,
+  l'attesa del controllo «kit: controlli» per nome, il diff vero della PR letto e, sullo strato
+  curato, approvato da chi ha chiesto, il merge sulla testa che il controllo ha visto. L'ordine conta:
+  lo strumento che scrive i file li sostituisce senza controllare la versione, quindi un file letto
+  da `main` e scritto su un branch creato dopo cancellerebbe in silenzio ciò che altri hanno unito;
+- quando si ferma: un file sotto un pattern cifrato, la classe protetta, righe cambiate o tolte di
+  un documento curato (sempre, anche quando l'account collegato è del content owner), un controllo rosso che non sa
+  correggere; e, prima di creare qualunque cosa, un repository che non dichiara `profile: simple` in
+  `.kit-profile`, e l'umbrella, dove dalla chat non si scrive: lì una modifica la fa chi lavora da
+  Claude Code o chi mantiene l'istanza;
+- che cosa dalla chat non si fa: niente file cifrati, niente binari né file eseguibili (lo strumento
+  che scrive toglierebbe il permesso di esecuzione), niente motore di ingestion né audit, niente
+  cancellazioni. Triage e cura sì, sui path in chiaro;
+- dove si segnala un difetto del kit trovato lavorando, che non lo si corregge nella copia, e che lo
+  si descrive per meccanica senza nominare l'istanza.
+
+La skill fa leggere il `CLAUDE.md` del repository prima di scrivere, e quello resta il testo che
+comanda; porta in copia, dichiarata, il solo blocco «Come si porta una modifica a main».
+
+**Che cosa fare**, solo dove l'org abilita la scrittura dalla chat: aggiornare il plugin
+sincronizzato nell'org alla versione che porta la skill, e renderlo **obbligatorio** per i membri
+(«Required»), perché dove si scrive la skill è la sola strada da cui le regole arrivano in chat.
+Prima di contarci si verifica in una chat dell'org che la skill ci sia: che la sincronizzazione dei
+plugin dell'org la porti non è ancora stato provato. Dove la chat legge soltanto, il plugin resta
+«Installed by default» e la skill non serve. Da Claude Code il plugin si aggiorna come sempre,
+`claude plugin update kb@kb-kit`; chi ha le skill dal clone diretto rifà il gesto per-utente della
+sezione «Canale 2» del `README.md` del repository di distribuzione, che adesso crea anche il link
+`kb-contribute`, e la verifica che lo segue.
+
+**I documenti della guida che cambiano**, fuori da ogni blocco e senza footer, quindi nessuno
+strumento lo segnala: `docs/hosting.md` (le due righe che dicevano che la skill di contributo non
+c'era, e quella su «Un segreto non entra in chiaro»), `docs/guide.md` (una riga nella tabella di «Quale strumento, e quando» e il nome nell'elenco delle
+skill), `docs/flow.md` (una riga nella tabella delle skill per fase, e il nome nell'elenco del plugin),
+`docs/glossary.md` (la voce «engine skill» dice che la sesta non lo è), `docs/troubleshooting.md`
+(le skill sono sei), e il `README.md` del repository di distribuzione (la cartella `contribute/`,
+le sei skill, il link del canale 2).
+
 ## 2026-12-17 (duecentocinquantatreesimo giro: i controlli sul forge vedono un file in chiaro sotto un pattern cifrato)
 ### Il workflow dei controlli sul forge rileva un file in chiaro sotto un pattern cifrato
 

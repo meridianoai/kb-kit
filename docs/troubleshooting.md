@@ -15,11 +15,13 @@ le fasi si incontrano.
 
 ### `Unknown command: /kb:setup`
 
-Lo stesso messaggio esce per ognuna delle cinque skill.
+Lo stesso messaggio esce per ognuna delle sei skill.
 
 **Causa.** Questa sessione di Claude Code non ha la skill del plugin `kb`: è stata aperta prima
 che il plugin fosse installato o aggiornato da un terminale, oppure il plugin non è installato,
 oppure è installato a una versione di prima della 1.4.113, in cui nessuna skill si chiama `kb:setup`.
+Per `kb:contribute` vale anche una versione del plugin che non la porta ancora: la porta dal giro
+del changelog che la aggiunge.
 Se le skill le hai dai link del gesto per-utente del README di kb-kit e non dal plugin, su Claude
 Code si invocano col nome del link, `/kb-setup`.
 

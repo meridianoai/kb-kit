@@ -211,6 +211,7 @@ watermark. Un triage che scrivesse `ingest` mentirebbe al conteggio di copertura
 | triage | `kb:triage` | skill engine, installata per-utente |
 | cura | `kb:curate` | skill engine, installata per-utente |
 | ingest | `kb:ingest` | skill engine, installata per-utente |
+| scrittura dalla chat di claude.ai, nel profilo semplice | `kb:contribute` | nel plugin, accanto alle skill engine; non è una skill engine: non esegue niente, porta in chat il flusso e le fermate, e fa leggere il `CLAUDE.md` del repo |
 | trasversale, sull'umbrella | `<org>-block`, la skill di blocco dell'org | dentro l'umbrella dell'istanza; da una sessione in un function repo non si invoca, se ne legge il file |
 | trasversale, su un function repo | `<org>-<function>-ops`, la skill di ops della funzione | dentro ogni function repo |
 | trasversale, su un tier personale | `<tier>-ops`, la skill di ops del tier | dentro il tier |
@@ -224,7 +225,8 @@ due nella sezione «Installazione»:
 
 - **il plugin di Claude Code** (sezione «Canale 1»): due comandi, senza clonare niente a mano, e le skill
   compaiono col prefisso del plugin, `kb:setup`, `kb:update`,
-  `kb:triage`, `kb:curate` e `kb:ingest`. È la strada di chi usa la kb;
+  `kb:triage`, `kb:curate` e `kb:ingest`, con accanto la skill di contributo, `kb:contribute`. È
+  la strada di chi usa la kb;
 - **il clone diretto** (sezione «Canale 2»): un clone git di kb-kit e un link per-utente per
   ogni skill, che su Claude Code compaiono col nome del link, `kb-setup` e così via. È la strada di chi usa Codex.
 
@@ -240,8 +242,10 @@ da un clone che porta il manifest del plugin; dal clone diretto, su Claude Code,
 e così via.
 
 **Tre delle quattro fasi hanno una skill spedita dal kit**, e l'acquisizione resta l'unica senza;
-le altre due skill stanno fuori dalle fasi, ed è la tabella qui sopra a dirlo: quella di
-istanziazione viene prima di tutte, quella di aggiornamento torna ogni volta che il kit cambia.
+le altre tre skill stanno fuori dalle fasi, ed è la tabella qui sopra a dirlo: quella di
+istanziazione viene prima di tutte, quella di aggiornamento torna ogni volta che il kit cambia,
+e quella di contributo è la strada da cui una modifica chiesta in chat arriva a `main`, qualunque
+sia la fase.
 
 ## Dove sta il perché
 

@@ -25,7 +25,7 @@ installata, e se non sa che cosa il kit spedisce in `hooks/` esce 3 invece di da
 pulito. La sezione «Installazione» di quel README porta il dettaglio.
 
 **E una sui nomi delle skill.** La guida le nomina nella forma intera, `kb:setup`,
-`kb:update`, `kb:triage`, `kb:curate`, `kb:ingest`: dal plugin di Claude Code compaiono col
+`kb:update`, `kb:triage`, `kb:curate`, `kb:ingest`, `kb:contribute`: dal plugin di Claude Code compaiono col
 prefisso del plugin, e si invocano con quel nome. Dal clone diretto, su Claude Code, compaiono
 col nome del link, `kb-setup` e così via.
 
@@ -112,6 +112,7 @@ e il file che cita dicono cose diverse ha ragione il file.
 | Chiederti se un documento curato porta un deittico che ha bisogno del momento in cui è stato scritto | `scripts/deixis-audit` | l'intestazione dello script, e il `.deixis-rules` del repo audito |
 | Chiederti se i tre file di regole di un repo dichiarano la stessa pagina su tutti gli assi che la riguardano | `scripts/rules-audit` | l'intestazione dello script |
 | Chiederti se un file sotto un pattern cifrato è finito in chiaro in qualche commit, per esempio scritto dal sito o dall'API | `scripts/crypt-audit`, che il workflow dei controlli sul forge lancia su ogni PR e dopo ogni push su `main` | l'intestazione dello script |
+| Dover portare a `main` una modifica chiesta nella chat di claude.ai, su un'istanza nel profilo semplice | la skill di contributo `kb:contribute`, che la chat carica dal plugin | `contribute/README.md` per partire, e il `CLAUDE.md` del repo in cui si scrive |
 | Dover aprire un function repo in più su un'istanza che esiste | la skill `kb:setup`, e `scripts/setup-instance --add-function` | `templates/org-annex/README.md`, sezione «Un function repo in più, su un'istanza che esiste» |
 | Dover costruire da zero i repo di un'organizzazione | la skill di istanziazione `kb:setup`, e `scripts/setup-instance` | `templates/org-annex/README.md` per la specifica, `setup/README.md` per partire |
 | Dover costruire da zero una kb personale, la radice e i suoi tier | la skill `kb:setup` con `kind: personal`, e `scripts/setup-instance` | le guide di `templates/personal-umbrella/` e di `templates/personal-tier/` per la specifica, `setup/README.md` per partire |
