@@ -9,6 +9,56 @@ A chi serve: a chi ha un'istanza che funziona e non vuole che qualcuno debba ric
 lanciare i giri a mano. Si legge per decidere un'impiantazione, e i suoi passi si eseguono una
 volta sola.
 
+## Due profili d'uso, e che cosa vale in ciascuno
+
+Un'istanza dichiara il proprio **profilo d'uso** in un file, `.kit-profile`, alla radice di ogni
+suo repo: `profile: simple` o `profile: strict`. Il **semplice** è il default per un'istanza
+nuova: chi contribuisce chiede a Claude e la modifica arriva a `main` da una PR, e la verifica sono
+i controlli che girano sul forge. Il **rigoroso** è per chi vuole più limiti: hook attivati su ogni
+clone, guard su `main`, gate con un modello prima del merge. Il valore è lo stesso in tutti i repo
+dell'istanza. Un repo che non ha il file lo segnala `template-check` (`MANCA .kit-profile`), e il
+file lo si scrive col valore che l'istanza ha scelto: ricopiare quello del template sceglie il
+semplice.
+
+Questa pagina vale per tutti e due, e dove cambia lo dice. Il riepilogo, riga per riga; le sezioni
+sotto dicono il resto:
+
+| che cosa | profilo rigoroso | profilo semplice |
+|---|---|---|
+| da dove si scrive | dai cloni con i controlli attivi; il sito, l'API e una chat servono a leggere, e una scrittura da lì non incontra i controlli del clone | anche dalla chat e dall'API, dove l'org abilita la scrittura, e dal sito: la modifica arriva a `main` da una PR, e i controlli sono quelli del forge |
+| che cosa guarda la modifica prima di `main` | gli hook del clone, il guard su `main` e il gate, dove sono attivi; poi il workflow sul forge, come nel semplice | il workflow sul forge, su ogni PR e dopo ogni push su `main`; gli hook restano nel repo, e li ha chi li attiva |
+| chiave privata in un commit | **impedita** sui cloni con gli hook attivi, fuori da `hooks/` e `.github/` che il guard salta; su un altro clone, o da una scrittura che non passa da un clone, non è fermata | **rilevata**, non fermata prima (salvo su un clone che ha gli hook attivi, dove vale la riga rigorosa): dal workflow, quando c'è una PR verso `main` o un push su `main`, e solo fuori da `hooks/` e `.github/`, che il guard salta; un push su un altro branch senza PR non lo guarda nessuno |
+| file in chiaro sotto un pattern cifrato | **impedito** sui cloni con gli hook attivi; una scrittura che non passa da un clone (l'API, il sito) lo porta in chiaro e il workflow **non lo guarda**: il kit non spedisce quel controllo | **solo dichiarato**: «dalla chat mai» è una regola del `CLAUDE.md` del profilo semplice che il kit spedisce, e vale solo se il modello lo legge (la skill di contributo del plugin non c'è); una scrittura dall'API lo porta in chiaro e il workflow **non lo guarda**: il kit non spedisce quel controllo |
+| chi unisce in `main` | una persona, dopo il gate, per ciò a cui la politica del gate assegna livello 2 o 3 e per ogni file tier human | chi ha chiesto la modifica, quando i controlli sono verdi; una persona per la classe protetta (`.gitattributes`, `.github/`, `hooks/`, `.claude/`, `.kit-tier`, `.kit-profile`, i tre file di regole, i `CLAUDE.md`, `tools/`, `credentials/`, i blocchi normativi); il content owner per le righe cambiate o tolte in un documento curato che non è suo; e non da sola un file sotto un pattern cifrato |
+| branch del job di ingestion | lo unisce una persona, dal gate | lo unisce una persona; **il job** solo dove l'istanza ha aggiunto il passo che unisce (il kit non lo spedisce), e solo se il diff sta nei domini di scrittura degli agenti, i controlli sul forge sono verdi e il repo non cifra |
+
+**Contro chi vale ciascuna riga, per gradi**, perché una garanzia che si riafferma senza dire contro
+chi vale copre proprio i casi che ha appena regalato:
+
+- **I controlli del forge fermano il merge solo con GitHub Team** (o un piano superiore, o su un
+  repository pubblico) e un ruleset su `main` che li richiede, e solo se anche `.github/` è protetta dalla review di chi
+  mantiene l'istanza (`CODEOWNERS` e la regola che chiede la review dei code owner): senza,
+  una PR può aggiungere un workflow suo che registra un check con lo stesso nome, e quello della PR
+  è verde accanto a quello di `main` rosso. Il ruleset con quella protezione **non è stato provato**
+  su un forge: la lettura viene dalla documentazione di GitHub e da una prova su un repository che
+  non lo offre. **Su un repository privato di un'organizzazione sul piano gratuito sono solo
+  rilevabili**, perché lì branch protection e ruleset non ci sono: girano e
+  segnalano, e una persona che unisce dal sito una PR rossa, o scrive direttamente su `main`, non
+  incontra nessun rifiuto.
+- **La classe protetta la unisce una persona** come regola del `CLAUDE.md` del profilo semplice che il kit
+  spedisce, se il modello lo legge (la skill di contributo del plugin non c'è); con GitHub Team la impone `CODEOWNERS`, se
+  l'istanza lo ha scritto (il kit non lo spedisce); su un repository privato del piano gratuito è
+  **solo dichiarata**.
+- **«Un segreto non entra in chiaro»** vale come prevenzione solo contro un clone con gli hook
+  attivi. Contro la chat e l'API il kit **non lo impedisce**: lo dichiara, come regola del `CLAUDE.md` del
+  profilo semplice che vale se il modello lo legge, e il controllo del forge che lo rileverebbe non c'è. Un file entrato così
+  resta nella storia del branch, e git-crypt non sa revocare.
+- **Nel profilo semplice la scrittura dalla chat ha un raggio**: materiale non fidato letto nella
+  stessa chat può far scrivere al modello, su ogni repository su cui la persona ha il permesso di
+  scrittura, e su ogni PR aperta che l'account può unire. Un danno dentro la kb si disfa con un
+  revert, salvo un segreto entrato in chiaro, che resta nella storia; una fuga di contenuto verso un
+  repository leggibile da altri non si disfa.
+
 ## Che cosa cambia mettendo un'istanza su un server
 
 Il kit non chiede un server per funzionare: chiede un posto dove qualcosa possa girare senza che
@@ -26,18 +76,20 @@ la prima:
 | i sei controlli della skill di blocco, al commit | no | niente | sono una lista che una persona lancia: **nessun hook li esegue al commit**, quindi un commit fatto senza lanciarli non li ha visti girare |
 | il triage | no | lo strato 0 e il journal | è propose-first, e le due decisioni che non prende da sola sono se il materiale debba entrare affatto e per quale audience |
 | la cura | no | lo strato curato, l'indice, il journal | è propose-first come il triage: l'ammissione e il nome li conferma una persona, e lo strumento che scrive non committa; `docs/curation.md` |
-| il review gate | a richiesta | niente, salvo quando lo si invoca per mergiare | il merge di un file **tier human**, o di un diff a cui la politica del gate assegna livello 2 o 3, resta di una persona, ed è la ragione vera; `docs/gate.md` |
+| il review gate | a richiesta, ed è del profilo rigoroso: nel semplice restano gli audit sul forge | niente, salvo quando lo si invoca per mergiare | il merge di un file **tier human**, o di un diff a cui la politica del gate assegna livello 2 o 3, resta di una persona, ed è la ragione vera; `docs/gate.md` |
 | i controlli al commit: il privacy guard, il rifiuto di un file dichiarato cifrato che entrerebbe in chiaro, il rifiuto di un commit durante una review | sì, a ogni commit, **ma solo sul clone che li ha attivati** con `git config core.hooksPath hooks` | niente: rifiutano il commit | sono hook di git, e la configurazione che li attiva non viaggia col clone: un clone fresco ha la cartella `hooks/` e non ne esegue nessuno. Vedi la sezione «Che cosa salta i controlli» qui sotto |
-| il guard su `main` al push | sì, a ogni push, **sul solo clone dove è girato `scripts/install-main-guard`** | niente: rifiuta il push su `main` | il file che lo implementa lo genera lo strumento sul clone, ed è ignorato da git: non arriva col clone, e attivare gli hook del commit non lo installa |
+| il guard su `main` al push (profilo rigoroso) | sì, a ogni push, **sul solo clone dove è girato `scripts/install-main-guard`** | niente: rifiuta il push su `main` | il file che lo implementa lo genera lo strumento sul clone, ed è ignorato da git: non arriva col clone, e attivare gli hook del commit non lo installa |
+| i controlli sul forge: privacy guard sull'albero, cinque audit, `template-check` | sì, su ogni PR verso `main` e dopo ogni push su `main`, in tutti e due i profili | niente: segnalano, e fermano il merge solo dove un ruleset li rende obbligatori (sezione «Che cosa fa il workflow sul forge») | è un workflow di GitHub Actions, `.github/workflows/kit-checks.yml`, che l'istanza riceve col template; gira sul forge e non su un clone, quindi vede anche una scrittura dal sito o dall'API, ma **dopo** che il file è sul branch |
 | il controllo «leggi prima di scrivere» | sì, in ogni sessione di Claude Code che sulla tua macchina sta nella **radice** di un repo dell'istanza, aperta lì o arrivata lì con `/cd`, dopo che ne hai accettato la fiducia; una sessione che sta in una sua sottocartella che non sia a sua volta la radice di un repo dell'istanza, aperta lì o portata lì da `/cd`, non lo ha, e scrive senza; per una sessione cloud, la sezione qui sotto | niente: nega la scrittura | è un hook di Claude Code registrato nel `.claude/settings.json` del repo, e Claude Code legge quel file dalla cartella in cui la sessione sta, non da quelle sopra (misurato con la CLI 2.1.322: aperta in una sottocartella dell'umbrella, una sessione ha scritto in un function repo senza averne letto niente, e dalla radice la stessa scrittura è stata negata; aperta nella radice e spostata con `/cd` in una sottocartella, la scrittura è passata); guarda le sole scritture fatte con gli strumenti Write, Edit e NotebookEdit: una scrittura da shell non la guarda |
 | l'aggiornamento del plugin `kb@kb-kit` | no, finché non lo accendi | la copia installata del plugin | per una marketplace aggiunta da un repository, come questa, Claude Code lo tiene spento di default; senza, si aggiorna con `claude plugin update kb@kb-kit` |
 
 ## Che cosa salta i controlli: ogni scrittura che non passa da un clone configurato
 
-I controlli della tabella qui sopra girano **sul clone**: gli hook di git su quello che li ha
-attivati, il controllo «leggi prima di scrivere» nella sessione di Claude Code che sta nella sua
-radice, aperta lì o arrivata lì con `/cd`. Una scrittura che arriva al repository da un'altra parte non ne incontra nessuno, e
-chi la fa non riceve nessun avviso:
+I controlli della tabella qui sopra, salvo quelli del forge, girano **sul clone**: gli hook di git su
+quello che li ha attivati, il controllo «leggi prima di scrivere» nella sessione di Claude Code che sta
+nella sua radice, aperta lì o arrivata lì con `/cd`. Una scrittura che arriva al repository da un'altra
+parte non incontra **quelli**, e chi la fa non riceve nessun avviso. Nel profilo rigoroso è un buco da
+evitare; nel semplice è il caso d'uso, e a guardare la scrittura c'è il workflow del forge, dopo:
 
 - una modifica dal sito del forge, o dalla sua app per il telefono;
 - una scrittura via API, compresa quella di un server MCP a cui hai dato il permesso di scrivere,
@@ -55,7 +107,7 @@ su `main` finché sul clone non gira `scripts/install-main-guard`.
 **Dove il forge non protegge `main`, una scrittura così atterra su `main`**, cioè senza review e
 senza gate. Su GitHub è il caso di un repository privato di un'organizzazione sul piano gratuito,
 dove chiedere la protezione del branch risponde `403`: lì `main` lo protegge solo il guard di ogni
-clone, e il sito e l'API non passano da nessun clone.
+clone che lo ha installato, e il sito e l'API non passano da nessun clone.
 
 **Una sessione cloud di Claude Code sta a metà**, e non è misurata su questo kit. Secondo la
 documentazione di Claude Code, in un ambiente ospitato da Anthropic parte da un clone fresco e ne riceve il `CLAUDE.md`; gli hook del
@@ -65,10 +117,10 @@ gira solo nel primo caso. Non riceve la configurazione di git del clone, quindi 
 non girano, a meno che la sessione non esegua il passo che li attiva; e il proxy con cui spinge
 non limita su quale branch.
 
-Da cui la regola, che vale per ogni superficie: **le scritture passano dai cloni con i controlli
-attivi.** Il sito, l'API e una chat servono a leggere. Una scrittura fatta da lì è una scrittura
-senza controlli, e il modo di ricontrollarla dopo esiste per una parte sola del privacy guard:
-dalla radice di un clone aggiornato a quel `main`,
+**Nel profilo rigoroso la regola è questa, e vale per ogni superficie: le scritture passano dai
+cloni con i controlli attivi.** Il sito, l'API e una chat servono a leggere. Una scrittura fatta da
+lì è una scrittura senza i controlli del clone, e il modo di ricontrollarla dopo esiste per una parte
+sola del privacy guard: dalla radice di un clone aggiornato a quel `main`,
 
 ```sh
 bash hooks/privacy-precheck.sh tree
@@ -87,8 +139,57 @@ ha rifiutato la propria configurazione, ed è un controllo che non è avvenuto. 
 trova, quindi l'output eredita la sensibilità del repo. **Non rilegge la denylist per-clone**, il
 file `.local/privacy-denylist.txt` che al commit fa girare `hooks/kit-precommit.sh`, cioè l'elenco
 dei termini che chi ha il clone ha dichiarato da non far uscire: per quelli serve una ricerca a
-parte con quella lista. Gli altri
-controlli guardano un commit o un push mentre succedono, e non hanno una forma che si rilanci dopo.
+parte con quella lista. Gli altri controlli del clone guardano un commit o un push mentre succedono, e
+non hanno una forma che si rilanci dopo.
+
+**Nel profilo semplice la regola è un'altra**: scrivono anche la chat e l'API, dove l'org abilita la
+scrittura, e il sito, e i controlli sono quelli del forge. L'`onboarding.md` che il kit spedisce prescrive a tutti gli hook e il guard su `main`; un
+onboarding breve per il semplice il kit non lo spedisce ancora. Chi attiva gli hook li ha, e per
+chi no il workflow gira sul forge. Quello che non fa è **fermare prima**: il file è già sul branch
+quando il workflow lo guarda.
+
+## Che cosa fa il workflow sul forge
+
+Il template porta `.github/workflows/kit-checks.yml`, uguale in ogni repo dell'istanza e in tutti e
+due i profili, che `template-check` confronta byte per byte. Letto dal file:
+
+- **Quando gira**: su ogni PR verso `main` con `pull_request_target` (eventi `opened`,
+  `synchronize`, `reopened`, `edited`), cioè con la versione del workflow che sta su `main`, e dopo
+  ogni push su `main`, con la base dell'intervallo che il push ha portato per decidere se un 3 è un
+  avviso. Su un push a un altro branch **non gira**. Una PR che riscrive il workflow non
+  cambia il controllo che parte da `main` su di lei, ma può aggiungerne uno suo con lo stesso
+  nome (vedi sopra).
+- **Che cosa esegue**, senza modello e senza chiave: `privacy-precheck.sh tree` e i cinque audit
+  (`refs-audit`, `frontmatter-audit`, `index-audit`, `deixis-audit`, `rules-audit`), in un job che
+  si chiama «kit: controlli»; e `template-check`, in un job a parte, «kit: template-check
+  (consultivo)», che dice se il repo è indietro rispetto al kit e il cui rosso, che nessuno step apre da solo, chi mantiene l'istanza lo apre come issue
+  per chi mantiene l'istanza.
+- **Che cosa non esegue**: niente che stia nella PR. Gli strumenti vengono da un clone del kit, i
+  file della PR sono un checkout che si legge come dato, e Python gira con `-I`.
+- **Un audit che esce 3** («non ho guardato niente») è un avviso, salvo che lo stesso audit, sulla
+  base dell'intervallo, guardasse: lì il 3 lo produce la PR (un file di regole tolto, svuotato o
+  commentato), ed è rosso. Per `privacy-precheck.sh` anche il 3 è rosso.
+- **Se il job che clona il kit fallisce**, i controlli escono rossi invece di risultare saltati:
+  per GitHub un check richiesto saltato vale come superato.
+- **Da dove prende il kit**: di default dal repository di distribuzione, che è pubblico, senza
+  nessuna credenziale. Chi tiene un kit altrove lo dichiara con le variabili del repository
+  `KB_KIT_REPO` e `KB_KIT_REF`, e con il segreto `KB_KIT_TOKEN` se quel repository è privato.
+
+**Che cosa non fa, e contro chi non vale**:
+
+- **Non guarda i file in chiaro sotto un pattern cifrato.** È misurato che un file scritto
+  dall'API sotto un pattern cifrato resta il testo in chiaro, e lo rifiuta solo il pre-commit
+  di un clone con gli hook. Quel controllo sul forge il kit non lo spedisce, e quindi
+  una scrittura dall'API o dal sito sotto un pattern cifrato **non è rilevata** da nessuno
+  strumento del kit.
+- **Non guarda `hooks/` e `.github/`** per il privacy guard, che li salta: una PR ci può scrivere
+  senza che il guard la veda. Sono nella classe protetta, che unisce una persona: come regola dove la
+  impone solo il `CLAUDE.md`, e con GitHub Team solo se `CODEOWNERS` la assegna a chi mantiene l'istanza.
+- **Non legge la denylist per-clone**, che sul forge non c'è.
+- **Non ferma niente su un repository privato del piano gratuito**, perché lì branch protection e
+  ruleset non ci sono.
+- **Una run che fallisce per l'infrastruttura** del forge si rilancia a mano, e nessuno strumento lo
+  ricorda: finché non si rilancia, quell'intervallo non l'ha guardato nessuno.
 
 ## Che cosa consigliamo
 
@@ -96,7 +197,8 @@ La forma consigliata è un **VPS Linux del cliente**, proprio o affittato, con c
 prima è quella senza cui nessun comando di questa pagina né di `docs/maintenance.md` ha qualcosa
 da invocare.
 
-0. **Un clone di kb-kit sul server**, che è dove stanno gli strumenti: il job invoca
+0. **Un clone di kb-kit sul server**, che è dove stanno gli strumenti (il repository di
+   distribuzione è pubblico, e si clona senza nessuna credenziale): il job invoca
    `<kit>/ingestion/scripts/wiki-pipeline.py`, e gli audit invocano `<kit>/scripts/…`. **Un repo
    istanziato non li porta**: un'istanza costruita dal template ha zero file sotto `scripts/`,
    perché il kit spedisce i tre file di regole dentro i repo e non gli eseguibili. Si aggiorna
@@ -137,7 +239,7 @@ Sono alternative, non consigli, e ognuna ha un costo che vale la pena leggere pr
 
 ## Le chiavi e le identità sul server
 
-**Il clone del job va sbloccato**, e questo è il primo controllo che il job fa di sé: su un clone
+**Dove il repo cifra, il clone del job va sbloccato**, ed è il secondo controllo che il job fa di sé (il primo è che il clone di kb-kit ci sia): su un clone
 non sbloccato il giro si ferma sul primo file di un dominio cifrato, con un traceback e uscita 1.
 Il perché sta in `docs/ingestion.md`.
 
@@ -156,32 +258,57 @@ cifrati e conflitti fra nodi.
 **L'identità del job** si configura per-clone, e il commit del job la porta: è così che nel `git
 log` del registry si distingue un giro automatico da una modifica di una persona.
 
-**Se il clone del server ha gli hook del kit** — `core.hooksPath hooks`, che l'`onboarding.md`
-dell'istanza prescrive — il commit del job passa dal **privacy guard** come quello di una persona:
+**Se il clone del server ha gli hook del kit** — `core.hooksPath hooks`, che l'`onboarding.md` dell'istanza prescrive a tutti — il commit del job passa dal **privacy guard** come quello di una persona:
 su un repo `tier: public`, o senza `.kit-tier`, un indirizzo email dentro un arco promosso lo fa
 uscire **1**, mentre su un repo `tier: private` passa. Dove serve, si dichiara una volta per repo
 in `.kit-tier`, come dice il passo 7 di `docs/onboarding-owner.md`, e **non si mette `--no-verify` in
 un job**: sarebbe un guard installato che non protegge più, su un canale che nessuno rilegge.
 
-## Dove scrive il job: un branch suo, e il merge lo fa una persona
+## Dove scrive il job: un branch suo, e chi lo unisce dipende dal profilo
 
-I cloni di un'istanza portano un pre-push che rifiuta `main`, ed è il kit a prescriverlo. **Su un
-server quel guard blocca un job che committi su `main`**: il commit atterra in locale e il push
+Un clone su cui gira `scripts/install-main-guard` porta un pre-push che rifiuta `main`: l'`onboarding.md` lo prescrive su ogni clone, e il profilo
+semplice non lo richiede. **Su un server dove c'è, quel
+guard blocca un job che committi su `main`**: il commit atterra in locale e il push
 esce **1** con `blocked: push senza review-gate su refs/heads/main.`
 
 **La forma consigliata non è aggirare quel guard: è non incontrarlo.** Il job lavora su un branch
 suo — `git checkout -b agent/ingest` la prima volta — e spinge quel branch, che **passa senza
-nessun bypass** anche con il guard installato. Il merge in `main` lo fa una persona, dal gate, a
-cadenza settimanale — ed è la riga che `docs/maintenance.md` porta nella tabella del ritmo.
+nessun bypass** anche con il guard installato. Chi lo unisce in `main` dipende dal profilo:
 
-**Perché non il bypass, ed è una misura e non una preferenza.** L'unica definizione del tier auto
+- **Nel profilo rigoroso lo unisce una persona, dal gate**, a cadenza settimanale: è la riga che
+  `docs/maintenance.md` porta nella tabella del ritmo.
+- **Nel profilo semplice lo unisce il job**, dove l'istanza ha aggiunto il passo (vedi sotto), ma solo se sono vere **tutte e tre** le cose: il diff
+  sta nei domini di scrittura degli agenti (`index.md`, `log.md`, `people/`, `orgs/`, `concepts/`,
+  `_raw/`), i controlli sul forge sono verdi, e il repo non cifra niente. **Se il repo cifra, cioè se
+  il clone del job è sbloccato, lo unisce una persona**, anche con i controlli verdi. Lo script qui
+  sotto pretende un clone sbloccato (esce 3 senza), quindi **com'è scritto non gira su un repo che non
+  cifra**: per quel caso il suo primo controllo si adatta. Un clone sbloccato vede
+  il testo decifrato, e un testo decifrato copiato in un file in chiaro finirebbe unito senza
+  nessuno che lo guardi. Lo stesso vale se il diff esce dai domini: nel caso di default il registry
+  **non** è in quell'elenco, quindi anche nel semplice il branch che porta solo il registry lo
+  unisce una persona.
+
+**Che cosa il kit spedisce di questo, e che cosa no.** Lo script qui sotto si ferma al push del
+branch, in tutti e due i profili: **un passo che unisca il branch da solo il kit non lo spedisce, e
+questa pagina non ne prescrive uno perché non è stato eseguito.** Dove l'istanza lo aggiunge, le tre
+condizioni sono quelle sopra. E «i controlli sono verdi» è una regola del job, non un rifiuto del
+forge, salvo che un ruleset di GitHub Team richieda quei controlli: su un repository privato del piano gratuito nessuno
+impedisce al job di unire con un controllo rosso, e la sola difesa è che il suo passo li aspetti.
+
+**La riparazione dopo un merge rosso**, per chi la vuole, può girare su questo stesso server: un
+esecutore che, quando su `main` un controllo è rosso, corregge e apre una PR da un branch
+`agent/<nome>`. Il kit non la spedisce. La forma raccomandata è che giri su un clone **senza** la
+chiave git-crypt, perché reagisce a contenuto che può venire dalla chat di chiunque e unisce da sola
+nell'overlay, che è in chiaro; quella che deve vedere i file cifrati la fa una persona.
+
+**Nel profilo rigoroso, perché non il bypass, ed è una misura e non una preferenza.** L'unica definizione del tier auto
 nel kit è la funzione del review gate che riconosce i **domini di scrittura degli agenti**, e il
 registry non è in quell'elenco. La chiave `store` non ha un default proprio perché dove finisca il
 registry lo decide l'istanza: nel caso di default quei commit sono **tier human**, e il bypass
 salterebbe il gate proprio su di loro. E `docs/gate.md` ci aggiunge che le cancellazioni sono
 human anche dentro i domini, quindi una rotazione del file del registry lo è comunque.
 
-**Il bypass resta come alternativa condizionata**, e la condizione si scrive per esteso: vale
+**Nel profilo rigoroso il bypass resta come alternativa condizionata** (nel semplice il gate non c'è, e non serve), e la condizione si scrive per esteso: vale
 **solo se** il tuo `store` sta dentro uno dei domini di scrittura degli agenti, cioè `index.md`,
 `log.md`, `people/`, `orgs/`, `concepts/` o `_raw/`, **e** la politica del gate tiene `dominio` a
 1, che è il default: un'istanza che l'ha alzata ha chiesto una persona anche lì, e il bypass la
@@ -195,14 +322,16 @@ serva concedere una chiave a qualcuno: `git-crypt add-gpg-user -n` non crea il c
 committa sul proprio branch e si passa dal gate. Per il **job** vale l'altra strada, perché un
 commit lo deve fare davvero.
 
-**Il branch non lo cancella nessuno.** Il gate non tocca i branch, e l'unico che crea è un branch
-di soccorso, che è un'altra cosa. Dopo che una persona ha mergiato con `--no-ff`, il giro
-successivo del job riparte da lì: il `git merge origin/main` dentro il branch è un fast-forward, e
-il branch riprende ad avanzare di un commit per giro.
+**Nel profilo rigoroso il branch non lo cancella nessuno.** Il gate non tocca i branch, e l'unico
+che crea è un branch di soccorso, che è un'altra cosa. Dopo che una persona ha mergiato con
+`--no-ff`, il giro successivo del job riparte da lì: il `git merge origin/main` dentro il branch è un
+fast-forward, e il branch riprende ad avanzare di un commit per giro. Nel semplice l'istanza accende
+l'impostazione del forge che cancella il branch dopo il merge: che cosa faccia il job quando il
+branch remoto sparisce dopo ogni merge **non è stato misurato**.
 
 **Il caso di conflitto ha una sua uscita.** Se una persona ha toccato il file del registry su
 `main` mentre il job ne aveva una riga nuova sul branch, il merge va in conflitto: il job fa
-`git merge --abort`, esce **4**, e lascia il clone **pulito** — nessun merge a metà, ancora sul
+`git merge --abort`, esce **4**, e lascia il clone **pulito** (se il registry non è rimasto modificato da un commit rifiutato) — nessun merge a metà, ancora sul
 proprio branch. Lo risolve una persona, e il registry è append-only, quindi le due metà si tengono
 entrambe.
 
@@ -212,8 +341,11 @@ Lo script fa **sei** cose, in quest'ordine, e ognuna ha la propria uscita: verif
 di kb-kit ci sia (**2** se manca); verifica che il clone sia sbloccato (**3**); porta a casa
 `main` dentro il proprio branch (**4** sul conflitto); esegue il giro (**5** se la pipeline
 fallisce); committa il solo registry (**6** se il commit è rifiutato); spinge il branch (**7** se
-il push è rifiutato). E scrive tutto in un file di log, con l'ora di inizio e di fine e una riga
-`ESITO:` per ogni uscita.
+il push è rifiutato). E scrive tutto in un file di log, con l'ora di inizio e una riga `ESITO:` per
+ognuna di queste uscite; l'ora di fine la scrive solo chi arriva in fondo (le due uscite a 0). Escono
+fuori da questo elenco, senza riga `ESITO:`, un errore di `git fetch`, un `REPO` che non esiste e
+un `git merge` che rifiuta per modifiche locali rimaste da un commit rifiutato: il log, in quei
+casi, finisce senza dire dove il giro si è fermato.
 
 **Perché il commit e il push hanno una loro uscita**, ed è la parte che si perde riscrivendo lo
 script «semplificandolo»: sono i due punti in cui il job si ferma **senza che la pipeline lo
@@ -275,7 +407,7 @@ fi
 if ! git push -q origin "$BRANCH"; then
   echo "ESITO: il push di $BRANCH e' stato rifiutato: il commit resta locale"; exit 7
 fi
-echo "ESITO: committato e spinto su $BRANCH; il merge in main lo fa una persona dal gate"
+echo "ESITO: committato e spinto su $BRANCH; questo script non unisce in main"
 echo "== $(date -Iseconds) fine =="
 ```
 
@@ -295,7 +427,9 @@ costa.
 portata a un minuto, e due giri fatti partire da cron hanno prodotto i due esiti che questa pagina
 dichiara: il primo ha promosso, committato e spinto sul branch del job, il secondo ha risposto
 `novel=0` e `ESITO: niente di nuovo nel registry`. Quello che non è stato eseguito da chi ha
-scritto questa pagina è il timer systemd, e la sezione «Che cosa consigliamo» lo dice.
+scritto questa pagina è il timer systemd, e la sezione «Che cosa consigliamo» lo dice. **Dopo quella
+prova lo script è cambiato in un solo punto**, il testo dell'ultima riga di `ESITO:`, che non
+dichiara più chi unisce il branch; nessun comando è cambiato.
 
 ## Come si rivede che cosa il cron ha fatto
 
@@ -358,6 +492,13 @@ e fuori da questa pagina e da `docs/maintenance.md`, che ne parlano per mestiere
 compare solo nelle note di cablaggio del motore sotto `ingestion/` e nella riga della tabella
 «Quale strumento, e quando» di `docs/guide.md` che manda qui.
 
+**Nessun passo che unisca da solo il branch del job**, per il profilo semplice, e **nessuna
+riparazione dopo il merge**: il kit spedisce la regola (le tre condizioni, il clone senza chiave) e
+non il comando che le esegue.
+
+**Nessun controllo sul forge dei file in chiaro sotto un pattern cifrato**: lo dice la sezione sul
+workflow, e vale in tutti e due i profili.
+
 **Nessuno strumento verifica che il job sia impiantato bene.** Se il cron non gira, niente lo dice
 tranne il registry che smette di crescere, ed è la ragione per cui il log e il `git log` si
 guardano a un ritmo, che `docs/maintenance.md` dichiara.
@@ -368,7 +509,9 @@ Il perché di queste scelte sta nelle decisioni di progettazione del repository 
 kit, che non viaggiano con questo repository: `adr/0004-harness-taxonomy.md` (il confine di
 fiducia dell'host e le tre specie di credenziali), `adr/0002-multi-person-distribution.md` (il
 confine delle credenziali è l'istanza, e il guard su `main`) e
-`adr/0003-ingestion-engine-e-profili.md` (il motore e che cosa resta all'host).
+`adr/0003-ingestion-engine-e-profili.md` (il motore e che cosa resta all'host) e
+`adr/0018-simple-and-strict-profiles.md` (i due profili d'uso, che cosa vale in ciascuno, e contro chi
+vale ogni promessa).
 
 Un documento del perché viaggia invece con questo repository e si legge:
 `ingestion/references/integration-openclaw.md`, le note di cablaggio dentro un host con un agente

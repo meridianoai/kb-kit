@@ -140,8 +140,12 @@ marketplace (lo dice la documentazione di Claude Code). Senza, si aggiorna con
 `claude plugin update kb@kb-kit`, che quando non c'è niente di nuovo risponde `kb is already at
 the latest version`.
 
-**Autenticazione**: la sorgente **meridianoai/kb-kit** è un repository privato, e Claude Code lo
-clona con le credenziali git che la macchina ha già, senza mai chiederle. Prima di clonare fa
+**Autenticazione**: la sorgente **meridianoai/kb-kit** è un repository **pubblico**, e si clona
+senza nessuna credenziale: `git clone https://github.com/meridianoai/kb-kit.git`, con una `HOME` vuota
+e senza terminale per rispondere, riesce. Non serve nessuna chiave SSH né nessun token per installare
+il kit. Il resto di questo paragrafo vale solo per chi tiene il kit **altrove, in un repository
+privato** (per esempio una copia dell'org): per quello Claude Code lo clona con le credenziali git che
+la macchina ha già, senza mai chiederle. Prima di clonare fa
 una prova `ssh -T` su `github.com`, e l'esito decide l'ordine dei due tentativi: senza una chiave
 SSH che si autentichi clona in HTTPS e poi riprova in SSH, e se falliscono entrambi esce 1 con un
 messaggio che li elenca tutti e due, HTTPS per primo; con una chiave che si autentica, secondo il
@@ -185,7 +189,7 @@ che la copia non è un clone git.
 ### Canale 2 — clone diretto
 
 ```sh
-git clone git@github.com:meridianoai/kb-kit.git
+git clone https://github.com/meridianoai/kb-kit.git
 # Codex e gli host dello standard aperto: nessun gesto, se si lavora dentro il clone.
 # Per averle disponibili ovunque, il gesto per-utente, con tutte e cinque le skill:
 KIT=~/percorso/del/clone-kb-kit

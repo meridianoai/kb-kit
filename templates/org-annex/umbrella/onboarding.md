@@ -819,8 +819,9 @@ detiene le chiavi, e finché non è fatto quel materiale non entra in quel repo.
     claude plugin install kb@kb-kit
     ```
 
-    Se la sorgente è un repository privato, Claude Code lo clona con le credenziali git che hai
-    già, e non te le chiede: per SSH una chiave che funziona senza chiederti la passphrase, con il
+    Il repository di distribuzione del kit è pubblico e non chiede nessuna credenziale. Se la
+    sorgente che ti hanno dato è invece un repository privato (una copia dell'org), Claude Code lo
+    clona con le credenziali git che hai già, e non te le chiede: per SSH una chiave che funziona senza chiederti la passphrase, con il
     forge già fra gli host conosciuti; per HTTPS una credenziale che il credential helper di git ha
     già salvato. Se il comando fallisce sull'accesso, chiedi a chi ti ha onboardato di darti la
     lettura di quel repository.
@@ -901,10 +902,11 @@ detiene le chiavi, e finché non è fatto quel materiale non entra in quel repo.
     fatto: quello che segue è la strada del clone. È un *engine*:
     vale per più istanze, quindi sta sul tuo nodo e non si copia dentro un function repo, che è
     la regola del passo «Strumenti» qui sopra. Vive nel kit di architettura dell'org, che è
-    documentazione interna e **non viaggia con questi repo**: l'URL da cui si clona non è
-    scritto da nessuna parte qui dentro, e questa procedura non può dartelo. Se quel clone non
-    ce l'hai, **chiedilo a chi ti ha onboardato**. Che chi scrive su questi repo possa già
-    clonare il kit dipende dall'org: è una cosa che si chiede, non che si presume.
+    documentazione interna e **non viaggia con questi repo**: il repository di distribuzione
+    ne è la copia pubblica, e questa procedura non ti dà l'URL di una copia privata. Se quel clone non
+    ce l'hai, **chiedilo a chi ti ha onboardato**. Il repository di distribuzione del kit è pubblico
+    e si clona senza credenziali; se il tuo kit è una copia privata, che chi scrive su questi repo
+    possa già clonarlo dipende dall'org: è una cosa che si chiede, non che si presume.
 
     A clone fatto, un link in **ognuna** delle due radici di skill per-utente. Il nome del link
     è `kb-triage`, non quello della cartella dentro il kit:
@@ -1116,7 +1118,7 @@ cloni.
 ---
 Questo documento è la copia, dentro questo repo, del template
 `org-annex/umbrella/onboarding.md` del kit di architettura dell'org, che è documentazione
-interna e non viaggia con questi repo. Versione **2026-12-16**: la data è quella della
+interna e non viaggia con questi repo. Versione **2026-12-16.1**: la data è quella della
 revisione del template, il suffisso distingue più revisioni nello stesso giorno.
 
 Serve a chi mantiene la copia per sapere da dove viene; a te che leggi non chiede niente.

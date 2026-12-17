@@ -14,6 +14,37 @@ come si verifica di essere arrivati.
 **Questo file parte dal primo rilascio di questo repository**, e non è una perdita: quello che è
 successo prima è già dentro i file che hai in mano. Le versioni sono quelle di `.kb-kit-source`,
 non le date di lavorazione del kit.
+## 2026-12-16 (duecentocinquantaduesimo giro: la guida all'hosting dice che cosa vale nei due profili d'uso, e il repository di distribuzione del kit è pubblico)
+### `docs/hosting.md` qualifica per profilo ciò che prima valeva per uno solo
+
+**ISTANZE.** La guida diceva che il sito, l'API e una chat servono a leggere, e che il branch del job
+di ingestion lo unisce una persona dal gate. Con i due profili d'uso, nel rigoroso restano vere; nel
+semplice, che è il default, la chat e l'API scrivono e il job può unire da sé. La guida ora ha in
+testa una tabella per profilo (da dove si scrive, che cosa guarda la modifica prima di `main`, chiave
+privata, file in chiaro sotto un pattern cifrato, chi unisce, branch del job) e, per ciascuna riga,
+contro chi vale: **impedita** dove un clone ha gli hook, **rilevata** dal workflow sul forge, **solo
+dichiarata** dove la sua forza dipende dal piano del forge o dalla skill che si carica.
+
+Che cosa dice di nuovo, e che cosa non promette:
+
+- il branch del job lo unisce **il job** solo se il diff sta nei domini di scrittura degli agenti, i
+  controlli sul forge sono verdi e il repo non cifra; se il repo cifra, o se il registry sta fuori da
+  quei domini (è il caso di default), lo unisce una persona. **Il kit non spedisce il passo che
+  unisce**: lo script della guida si ferma al push, e la sua ultima riga di `ESITO:` non dichiara più
+  chi unisce;
+- la riparazione dopo un merge rosso, per chi la vuole, gira preferibilmente su un clone **senza**
+  la chiave git-crypt; il kit non la spedisce;
+- una sezione nuova dice che cosa fa per davvero il workflow `kit-checks.yml` e che cosa **non** fa:
+  non guarda i file in chiaro sotto un pattern cifrato (lo fa solo il pre-commit di un clone con gli
+  hook), non guarda `hooks/` e `.github/` per il privacy guard, non gira su un push a un altro
+  branch, e su un repository privato del piano gratuito non ferma il merge.
+
+Che cosa rifare, in ogni istanza: rigenera `onboarding.md` nell'umbrella (`VECCHIO` finché non lo
+fai): il passo sulla sorgente del plugin e quello sul clone del kit dicono ora che il repository di
+distribuzione è pubblico e non chiede nessuna credenziale, e che le credenziali git valgono solo per
+chi tiene il kit in un repository privato. Chi ha un server con il job di ingestion rilegge la guida nella sezione sul
+branch del job e decide, per il proprio profilo, chi lo unisce.
+
 ## 2026-12-16 (duecentocinquantunesimo giro: i due `CLAUDE.md` hanno una variante per profilo d'uso)
 ### I due `CLAUDE.md` del template hanno un testo per profilo, e `template-check` chiede quello che il repo dichiara
 

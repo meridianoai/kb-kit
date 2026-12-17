@@ -55,8 +55,9 @@ prendere l'installer del guard, il canale per il fingerprint — più due promem
 dice per esteso più avanti, e che conviene sapere dal primo giorno. Il percorso in cui clonare non
 c'è perché lo dice già il passo 1 del suo file, che `setup-instance` ha scritto per questa istanza.
 
-**Prima di mandarlo, il passo 10**: la persona deve poter leggere il repository del plugin, o il
-punto 2 del messaggio fallisce sull'accesso.
+**Prima di mandarlo, il passo 10**: se la sorgente del plugin è il repository di distribuzione del
+kit, che è pubblico, non c'è niente da verificare; se è una copia privata, la persona deve poterla
+leggere, o il punto 2 del messaggio fallisce sull'accesso.
 
 ```text
 Ciao <nome>, ti ho aggiunto ai repo della kb di <org> che servono al tuo ruolo.
@@ -81,7 +82,9 @@ Ciao <nome>, ti ho aggiunto ai repo della kb di <org> che servono al tuo ruolo.
 la stampa alla voce `kb-kit`, nella riga `Source:`, e per un repository su GitHub è la forma
 `<owner>/<repo>` fra parentesi, che è proprio ciò che `marketplace add` accetta. Il punto 3 vale per
 chi ha il plugin; a chi lavora con un altro agente mandi l'installer come file, o l'indirizzo per
-clonare il kit (per GitHub `git@github.com:<owner>/<repo>.git`), che lo porta in `scripts/`. Il
+clonare il kit (per il repository di distribuzione, pubblico, `https://github.com/<owner>/<repo>.git`,
+che non chiede nessuna credenziale; per una copia privata su GitHub `git@github.com:<owner>/<repo>.git`),
+che lo porta in `scripts/`. Il
 punto 6 c'è solo se il ruolo riceve materiale cifrato, e la ragione del canale diverso è il passo 4
 qui sotto.
 
@@ -152,8 +155,9 @@ qui sotto.
     Il plugin porta tutte e cinque le skill, quindi vale anche per un'istanza che non fa ancora
     triage né cura.
 
-    **Prima di mandare il messaggio verifichi che possa leggere quel repository**, invece di
-    presumerlo: in un'org dove le due liste coincidono ci può già accedere, ma è una proprietà di
+    **Se la sorgente è una copia privata del kit, prima di mandare il messaggio verifichi che
+    possa leggere quel repository**, invece di presumerlo (il repository di distribuzione è
+    pubblico e non lo chiede): in un'org dove le due liste coincidono ci può già accedere, ma è una proprietà di
     quell'org e non del kit. Senza lettura, `claude plugin marketplace add` esce 1 con un errore
     d'autenticazione. Se non può leggerlo, l'accesso lo concede chi
     amministra quel repository: tu, se il kit lo ospiti tu, con lo stesso gesto con cui lo hai

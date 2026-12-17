@@ -28,6 +28,7 @@ adr/0010-personal-kb-adoption.md               # esiste nel kit di sviluppo, fuo
 adr/0011-audio-derivative-contract.md          # esiste nel kit di sviluppo, fuori dal perimetro distribuito
 adr/0012-deposit-provenance-contract.md        # esiste nel kit di sviluppo, fuori dal perimetro distribuito
 adr/0013-distribution-repo.md                  # esiste nel kit di sviluppo, fuori dal perimetro distribuito
+adr/0018-simple-and-strict-profiles.md         # esiste nel kit di sviluppo, fuori dal perimetro distribuito
 conventions/LLM-WIKI.md                        # riferimento che il kit di sviluppo dichiara accettato: non e' un file di questo repository
 design/interlink-pollination-portability.md    # riferimento che il kit di sviluppo dichiara accettato: non e' un file di questo repository
 hooks/pre-push                                 # riferimento che il kit di sviluppo dichiara accettato: non e' un file di questo repository
