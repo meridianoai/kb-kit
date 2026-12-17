@@ -256,7 +256,8 @@ capo.
    distribuzione. Ogni repo porta `.github/workflows/kit-checks.yml`, che su ogni PR verso `main` e dopo
    ogni push su `main` fa, senza modello, i controlli che gli hook fanno su un clone, per chi
    scrive dalla chat, dall'API o dal sito e non passa da nessun hook: il privacy guard sull'albero,
-   gli audit, e `template-check` in un job a parte,
+   gli audit, il controllo dei file in chiaro sotto un pattern cifrato (`crypt-audit`, che rileva e
+   non previene: il blob è già nella storia del branch), e `template-check` in un job a parte,
    consultivo, che non va fra i controlli richiesti se un ruleset li rende obbligatori. Gli strumenti li prende da un clone del kit, e il file è uguale in ogni
    istanza: di default il repository di distribuzione, pubblico, dal suo branch principale, senza
    nessuna credenziale. **Solo chi tiene un kit altrove**, per esempio una copia privata, lo dichiara

@@ -14,6 +14,59 @@ come si verifica di essere arrivati.
 **Questo file parte dal primo rilascio di questo repository**, e non è una perdita: quello che è
 successo prima è già dentro i file che hai in mano. Le versioni sono quelle di `.kb-kit-source`,
 non le date di lavorazione del kit.
+## 2026-12-17 (duecentocinquantatreesimo giro: i controlli sul forge vedono un file in chiaro sotto un pattern cifrato)
+### Il workflow dei controlli sul forge rileva un file in chiaro sotto un pattern cifrato
+
+**ISTANZE.** Un file scritto dalla chat, dall'API o dal sito del forge sotto un pattern cifrato (per
+esempio `*.secret.*`) entra in chiaro, perché la cifratura la fa il filtro di un clone, e finora lo
+rifiutava solo il pre-commit di un clone con gli hook. Da questo giro il job «kit: controlli» del
+workflow `.github/workflows/kit-checks.yml` ha uno step in più, `crypt-audit`, che su ogni PR verso
+`main` e dopo ogni push su `main` guarda, senza chiave, ogni commit dell'intervallo, e di ognuno
+l'albero intero: un file regolare sotto un filtro git-crypt che non comincia con l'intestazione di
+git-crypt è **in chiaro**, e lo step esce **rosso** nominando path e commit. Il contenuto non si stampa.
+
+Che cosa promette, e che cosa no:
+
+- **rileva, non previene**: quando il controllo lo vede il blob è già nella storia del branch, e
+  git-crypt non sa revocarlo. Se il file conteneva un segreto, il segreto va ruotato. Cifrarlo in un
+  commit dopo non basta a tornare verdi, perché il controllo guarda ogni commit: il file si cifra da un
+  clone sbloccato e il branch si riscrive senza il commit in chiaro, o si riapre da un branch nuovo. Sul
+  piano gratuito del forge il rosso non ferma il merge;
+- **un file che la base della PR porta già in chiaro non la fa rossa**, se la PR non l'ha toccato: è un
+  avviso, con le righe `GIA' SU MAIN`, che dice che cosa fare (se `main` lo porta ancora, chi ha la chiave
+  lo cifra da un clone sbloccato e unisce la correzione; un segreto che c'era dentro va ruotato). La base
+  di una PR è il suo merge-base con `main` (il punto da cui è partita, o l'ultimo `main` che ha unito),
+  non la punta di `main` letta dopo; quella di un push è il commit
+  di prima. Rosso lo è il controllo del push che porta il file su `main`, da quando il repo ha questo
+  step: un file arrivato prima, nessuno l'ha visto, e lo dice il primo avviso. Senza un commit di prima
+  (il primo push di un repo, o un commit che il forge non dà più dopo un force-push) si guarda tutta la
+  storia, e un file così esce rosso;
+- **conta solo l'albero della base**: una PR partita da un `main` che aveva un file in chiaro, poi
+  cifrato su `main`, esce rossa anche dopo aver unito il `main` riparato, e così il push che la unisce
+  con un merge, perché i suoi commit portano ancora il file in chiaro e il controllo non distingue un
+  file ereditato da uno rimesso in chiaro. Si riparte dal `main` riparato. E un pattern arrivato su `main` dopo la partenza della PR non conta sulla
+  PR: conta sul push che la unisce;
+- **guarda i file, non le regole**: un `.gitattributes` indebolito (un pattern tolto, una riga
+  `-filter`) non lo vede, e va unito da una persona come il resto della configurazione. Dentro la PR i
+  pattern della base valgono ancora sui file nuovi: togliere il pattern insieme al file non lo salva;
+- un repo che non dichiara nessun pattern git-crypt dà una nota, non un rosso: non c'era niente da
+  controllare. Un link sotto un pattern non lo guarda (il suo bersaglio resta in chiaro).
+
+Nello stesso file, lo step che prende il repo chiede da solo il commit dell'evento: se un force-push
+riscrive `main` prima che parta la run di un push precedente, la run prima usciva rossa senza aver
+controllato niente; ora lo prende, e se il forge non lo dà più resta rossa con un messaggio che dice che
+un force-push ha riscritto `main`.
+
+Che cosa rifare, in ogni repo dell'istanza:
+
+- ricopia `.github/workflows/kit-checks.yml` dal template (lo stesso file nei due): `template-check`
+  esce **`DIVERGE .github/workflows/kit-checks.yml`** finché non lo fai;
+- se fissi la versione del kit con la variabile `KB_KIT_REF`, portala a una versione che porta
+  `scripts/crypt-audit`: con un kit più vecchio lo step esce rosso, con un messaggio che lo dice;
+- alla prima PR dopo l'aggiornamento guarda se lo step esce con l'avviso `GIA' SU MAIN`: vuol dire che
+  `main` porta già un file in chiaro sotto un pattern cifrato, e va riparato da chi ha la chiave. Lo
+  dice ogni PR i cui commit portano quel file.
+
 ## 2026-12-16 (duecentocinquantaduesimo giro: la guida all'hosting dice che cosa vale nei due profili d'uso, e il repository di distribuzione del kit è pubblico)
 ### `docs/hosting.md` qualifica per profilo ciò che prima valeva per uno solo
 

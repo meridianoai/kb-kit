@@ -31,7 +31,10 @@
 # nato) ed esce come avviso, salvo che lo stesso audit sulla base dell'intervallo guardasse; ogni
 # altra uscita è rossa. Per
 # `privacy-precheck.sh` anche il 3 è rosso: lì vuol dire che ha rifiutato la propria
-# configurazione.
+# configurazione. Per `crypt-audit`, che cerca file in chiaro sotto un pattern cifrato in ogni
+# commit dell'intervallo, il 3 è una nota (il repo non cifra niente) e il 4 un avviso: la base porta
+# già un file così, che non ha portato l'intervallo, e chi ha la chiave lo ripara su `main`. Guarda
+# i file, non le regole: un `.gitattributes` indebolito lo unisce una persona, non questo controllo.
 #
 # `template-check` gira in un job a parte: dice se il repo è indietro rispetto al kit, e il rimedio
 # (la skill di aggiornamento) è di chi mantiene l'istanza, non di chi ha aperto la PR. Un suo rosso
@@ -163,6 +166,13 @@ jobs:
           cd "$repo"
           url="https://github.com/$GITHUB_REPOSITORY.git"
           git fetch --quiet --no-tags "$url" "+refs/heads/main:refs/remotes/origin/main"
+          # il commit dell'evento (su una PR il main dell'evento) si chiede da solo: un force-push può averlo tolto da main
+          # prima che la run partisse, e il fetch di main non lo porta più
+          git fetch --quiet --no-tags "$url" "$MAIN_SHA" 2>/dev/null || true
+          if ! git cat-file -e "$MAIN_SHA^{commit}" 2>/dev/null; then
+            echo "::error title=kit-checks::il commit dell'evento, $MAIN_SHA, non è più su main e il forge non lo dà: un force-push ha riscritto main prima di questa run, e l'intervallo di questo evento non lo ha controllato nessuno"
+            exit 1
+          fi
           if [ "$EVENT" = pull_request_target ]; then
             git fetch --quiet --no-tags "$url" "+refs/pull/$PR/head:refs/remotes/pr/head"
             if ! git cat-file -e "$PR_SHA^{commit}" 2>/dev/null; then
@@ -172,7 +182,6 @@ jobs:
             head=$PR_SHA
             base=$(git merge-base "$MAIN_SHA" "$head")
           else
-            git cat-file -e "$MAIN_SHA^{commit}"
             head=$MAIN_SHA
             base=
             # la base è BEFORE ogni volta che git ha quel commit, antenato o no: dopo un force-push non è raggiungibile
@@ -232,6 +241,26 @@ jobs:
             esac
           done
           exit "$rosso"
+      - name: crypt-audit (file in chiaro sotto un pattern cifrato)
+        if: ${{ !cancelled() && env.REPO != '' }}
+        working-directory: ${{ runner.temp }}/repo
+        run: |
+          set -uo pipefail
+          # la base è quella dello step che prende il repo: il merge-base della PR, o il commit prima del push, mai la
+          # punta di main letta dopo l'evento. Un kit più vecchio di questo workflow non ha lo strumento: è rosso, non
+          # un controllo saltato
+          if [ ! -f "$KIT/scripts/crypt-audit" ]; then
+            echo "::error title=crypt-audit::il kit che il workflow ha preso non ha scripts/crypt-audit: è più vecchio di questo workflow. Se KB_KIT_REF fissa una versione del kit, portala a una che lo porta"
+            exit 1
+          fi
+          rc=0
+          python3 -I "$KIT/scripts/crypt-audit" . --head "$HEAD_SHA" ${BASE_SHA:+--base "$BASE_SHA"} || rc=$?
+          case $rc in
+            0) ;;
+            3) echo "::notice title=crypt-audit::nessun pattern git-crypt: il repo non cifra niente, e non c'era niente da controllare" ;;
+            4) echo "::warning title=crypt-audit::la base porta già file in chiaro sotto un pattern cifrato (le righe GIA' SU MAIN): non li ha portati questo intervallo. Se main li porta ancora, va riparato: chi ha la chiave li cifra da un clone sbloccato e unisce la correzione; se un file conteneva un segreto, il segreto va ruotato" ;;
+            *) echo "::error title=crypt-audit::uscita $rc"; exit 1 ;;
+          esac
 
   template-check:
     name: "kit: template-check (consultivo)"
@@ -276,6 +305,13 @@ jobs:
           cd "$repo"
           url="https://github.com/$GITHUB_REPOSITORY.git"
           git fetch --quiet --no-tags "$url" "+refs/heads/main:refs/remotes/origin/main"
+          # il commit dell'evento (su una PR il main dell'evento) si chiede da solo: un force-push può averlo tolto da main
+          # prima che la run partisse, e il fetch di main non lo porta più
+          git fetch --quiet --no-tags "$url" "$MAIN_SHA" 2>/dev/null || true
+          if ! git cat-file -e "$MAIN_SHA^{commit}" 2>/dev/null; then
+            echo "::error title=kit-checks::il commit dell'evento, $MAIN_SHA, non è più su main e il forge non lo dà: un force-push ha riscritto main prima di questa run, e l'intervallo di questo evento non lo ha controllato nessuno"
+            exit 1
+          fi
           if [ "$EVENT" = pull_request_target ]; then
             git fetch --quiet --no-tags "$url" "+refs/pull/$PR/head:refs/remotes/pr/head"
             if ! git cat-file -e "$PR_SHA^{commit}" 2>/dev/null; then
@@ -285,7 +321,6 @@ jobs:
             head=$PR_SHA
             base=$(git merge-base "$MAIN_SHA" "$head")
           else
-            git cat-file -e "$MAIN_SHA^{commit}"
             head=$MAIN_SHA
             base=
             # la base è BEFORE ogni volta che git ha quel commit, antenato o no: dopo un force-push non è raggiungibile

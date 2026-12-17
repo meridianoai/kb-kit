@@ -28,7 +28,7 @@ sotto dicono il resto:
 | da dove si scrive | dai cloni con i controlli attivi; il sito, l'API e una chat servono a leggere, e una scrittura da lì non incontra i controlli del clone | anche dalla chat e dall'API, dove l'org abilita la scrittura, e dal sito: la modifica arriva a `main` da una PR, e i controlli sono quelli del forge |
 | che cosa guarda la modifica prima di `main` | gli hook del clone, il guard su `main` e il gate, dove sono attivi; poi il workflow sul forge, come nel semplice | il workflow sul forge, su ogni PR e dopo ogni push su `main`; gli hook restano nel repo, e li ha chi li attiva |
 | chiave privata in un commit | **impedita** sui cloni con gli hook attivi, fuori da `hooks/` e `.github/` che il guard salta; su un altro clone, o da una scrittura che non passa da un clone, non è fermata | **rilevata**, non fermata prima (salvo su un clone che ha gli hook attivi, dove vale la riga rigorosa): dal workflow, quando c'è una PR verso `main` o un push su `main`, e solo fuori da `hooks/` e `.github/`, che il guard salta; un push su un altro branch senza PR non lo guarda nessuno |
-| file in chiaro sotto un pattern cifrato | **impedito** sui cloni con gli hook attivi; una scrittura che non passa da un clone (l'API, il sito) lo porta in chiaro e il workflow **non lo guarda**: il kit non spedisce quel controllo | **solo dichiarato**: «dalla chat mai» è una regola del `CLAUDE.md` del profilo semplice che il kit spedisce, e vale solo se il modello lo legge (la skill di contributo del plugin non c'è); una scrittura dall'API lo porta in chiaro e il workflow **non lo guarda**: il kit non spedisce quel controllo |
+| file in chiaro sotto un pattern cifrato | **impedito** sui cloni con gli hook attivi; una scrittura che non passa da un clone (l'API, il sito) lo porta in chiaro, e il workflow lo **rileva** dopo, come nel semplice | **rilevato**, non fermato prima: «dalla chat mai» è una regola del `CLAUDE.md` del profilo semplice che il kit spedisce, e vale solo se il modello lo legge (la skill di contributo del plugin non c'è); una scrittura dall'API lo porta in chiaro, e il workflow esce rosso sulla PR verso `main` e sul push su `main` che lo portano, ma il blob è già nella storia del branch, e un segreto entrato così va ruotato; un push su un altro branch senza PR non lo guarda nessuno |
 | chi unisce in `main` | una persona, dopo il gate, per ciò a cui la politica del gate assegna livello 2 o 3 e per ogni file tier human | chi ha chiesto la modifica, quando i controlli sono verdi; una persona per la classe protetta (`.gitattributes`, `.github/`, `hooks/`, `.claude/`, `.kit-tier`, `.kit-profile`, i tre file di regole, i `CLAUDE.md`, `tools/`, `credentials/`, i blocchi normativi); il content owner per le righe cambiate o tolte in un documento curato che non è suo; e non da sola un file sotto un pattern cifrato |
 | branch del job di ingestion | lo unisce una persona, dal gate | lo unisce una persona; **il job** solo dove l'istanza ha aggiunto il passo che unisce (il kit non lo spedisce), e solo se il diff sta nei domini di scrittura degli agenti, i controlli sul forge sono verdi e il repo non cifra |
 
@@ -51,8 +51,9 @@ chi vale copre proprio i casi che ha appena regalato:
   **solo dichiarata**.
 - **«Un segreto non entra in chiaro»** vale come prevenzione solo contro un clone con gli hook
   attivi. Contro la chat e l'API il kit **non lo impedisce**: lo dichiara, come regola del `CLAUDE.md` del
-  profilo semplice che vale se il modello lo legge, e il controllo del forge che lo rileverebbe non c'è. Un file entrato così
-  resta nella storia del branch, e git-crypt non sa revocare.
+  profilo semplice che vale se il modello lo legge, e il workflow sul forge lo **rileva** dopo, sulla PR e sul
+  push su `main` che lo portano. Un file entrato così resta nella storia del branch, e git-crypt non sa
+  revocare: il segreto si ruota.
 - **Nel profilo semplice la scrittura dalla chat ha un raggio**: materiale non fidato letto nella
   stessa chat può far scrivere al modello, su ogni repository su cui la persona ha il permesso di
   scrittura, e su ogni PR aperta che l'account può unire. Un danno dentro la kb si disfa con un
@@ -79,7 +80,7 @@ la prima:
 | il review gate | a richiesta, ed è del profilo rigoroso: nel semplice restano gli audit sul forge | niente, salvo quando lo si invoca per mergiare | il merge di un file **tier human**, o di un diff a cui la politica del gate assegna livello 2 o 3, resta di una persona, ed è la ragione vera; `docs/gate.md` |
 | i controlli al commit: il privacy guard, il rifiuto di un file dichiarato cifrato che entrerebbe in chiaro, il rifiuto di un commit durante una review | sì, a ogni commit, **ma solo sul clone che li ha attivati** con `git config core.hooksPath hooks` | niente: rifiutano il commit | sono hook di git, e la configurazione che li attiva non viaggia col clone: un clone fresco ha la cartella `hooks/` e non ne esegue nessuno. Vedi la sezione «Che cosa salta i controlli» qui sotto |
 | il guard su `main` al push (profilo rigoroso) | sì, a ogni push, **sul solo clone dove è girato `scripts/install-main-guard`** | niente: rifiuta il push su `main` | il file che lo implementa lo genera lo strumento sul clone, ed è ignorato da git: non arriva col clone, e attivare gli hook del commit non lo installa |
-| i controlli sul forge: privacy guard sull'albero, cinque audit, `template-check` | sì, su ogni PR verso `main` e dopo ogni push su `main`, in tutti e due i profili | niente: segnalano, e fermano il merge solo dove un ruleset li rende obbligatori (sezione «Che cosa fa il workflow sul forge») | è un workflow di GitHub Actions, `.github/workflows/kit-checks.yml`, che l'istanza riceve col template; gira sul forge e non su un clone, quindi vede anche una scrittura dal sito o dall'API, ma **dopo** che il file è sul branch |
+| i controlli sul forge: privacy guard sull'albero, cinque audit, il file in chiaro sotto un pattern cifrato, `template-check` | sì, su ogni PR verso `main` e dopo ogni push su `main`, in tutti e due i profili | niente: segnalano, e fermano il merge solo dove un ruleset li rende obbligatori (sezione «Che cosa fa il workflow sul forge») | è un workflow di GitHub Actions, `.github/workflows/kit-checks.yml`, che l'istanza riceve col template; gira sul forge e non su un clone, quindi vede anche una scrittura dal sito o dall'API, ma **dopo** che il file è sul branch |
 | il controllo «leggi prima di scrivere» | sì, in ogni sessione di Claude Code che sulla tua macchina sta nella **radice** di un repo dell'istanza, aperta lì o arrivata lì con `/cd`, dopo che ne hai accettato la fiducia; una sessione che sta in una sua sottocartella che non sia a sua volta la radice di un repo dell'istanza, aperta lì o portata lì da `/cd`, non lo ha, e scrive senza; per una sessione cloud, la sezione qui sotto | niente: nega la scrittura | è un hook di Claude Code registrato nel `.claude/settings.json` del repo, e Claude Code legge quel file dalla cartella in cui la sessione sta, non da quelle sopra (misurato con la CLI 2.1.322: aperta in una sottocartella dell'umbrella, una sessione ha scritto in un function repo senza averne letto niente, e dalla radice la stessa scrittura è stata negata; aperta nella radice e spostata con `/cd` in una sottocartella, la scrittura è passata); guarda le sole scritture fatte con gli strumenti Write, Edit e NotebookEdit: una scrittura da shell non la guarda |
 | l'aggiornamento del plugin `kb@kb-kit` | no, finché non lo accendi | la copia installata del plugin | per una marketplace aggiunta da un repository, come questa, Claude Code lo tiene spento di default; senza, si aggiorna con `claude plugin update kb@kb-kit` |
 
@@ -159,11 +160,12 @@ due i profili, che `template-check` confronta byte per byte. Letto dal file:
   avviso. Su un push a un altro branch **non gira**. Una PR che riscrive il workflow non
   cambia il controllo che parte da `main` su di lei, ma può aggiungerne uno suo con lo stesso
   nome (vedi sopra).
-- **Che cosa esegue**, senza modello e senza chiave: `privacy-precheck.sh tree` e i cinque audit
-  (`refs-audit`, `frontmatter-audit`, `index-audit`, `deixis-audit`, `rules-audit`), in un job che
-  si chiama «kit: controlli»; e `template-check`, in un job a parte, «kit: template-check
-  (consultivo)», che dice se il repo è indietro rispetto al kit e il cui rosso, che nessuno step apre da solo, chi mantiene l'istanza lo apre come issue
-  per chi mantiene l'istanza.
+- **Che cosa esegue**, senza modello e senza chiave: `privacy-precheck.sh tree`, i cinque audit
+  (`refs-audit`, `frontmatter-audit`, `index-audit`, `deixis-audit`, `rules-audit`) e `crypt-audit`,
+  che guarda ogni commit dell'intervallo e rende rosso un file in chiaro sotto un pattern cifrato, in un
+  job che si chiama «kit: controlli»; e `template-check`, in un job a parte, «kit: template-check
+  (consultivo)», che dice se il repo è indietro rispetto al kit e il cui rosso nessuno step apre da
+  solo come issue: lo apre chi mantiene l'istanza.
 - **Che cosa non esegue**: niente che stia nella PR. Gli strumenti vengono da un clone del kit, i
   file della PR sono un checkout che si legge come dato, e Python gira con `-I`.
 - **Un audit che esce 3** («non ho guardato niente») è un avviso, salvo che lo stesso audit, sulla
@@ -177,11 +179,14 @@ due i profili, che `template-check` confronta byte per byte. Letto dal file:
 
 **Che cosa non fa, e contro chi non vale**:
 
-- **Non guarda i file in chiaro sotto un pattern cifrato.** È misurato che un file scritto
-  dall'API sotto un pattern cifrato resta il testo in chiaro, e lo rifiuta solo il pre-commit
-  di un clone con gli hook. Quel controllo sul forge il kit non lo spedisce, e quindi
-  una scrittura dall'API o dal sito sotto un pattern cifrato **non è rilevata** da nessuno
-  strumento del kit.
+- **Non impedisce un file in chiaro sotto un pattern cifrato: lo rileva.** Chi scrive dal sito,
+  dall'API o dalla chat non passa dagli hook del clone, e un file scritto dall'API sotto un pattern
+  cifrato resta il testo in chiaro (misurato). Il workflow lo vede dopo, su ogni PR verso `main` e
+  dopo ogni push su `main`, e il controllo esce rosso sulla PR e sul push che lo portano. È
+  rilevazione, non prevenzione: il blob è già nella storia del branch quando il controllo lo vede, e
+  un segreto entrato così va ruotato. Un file che la base della PR porta già in chiaro è un avviso
+  che dice come riparare `main`, non un rosso; e il controllo guarda i file, non le regole: un
+  `.gitattributes` indebolito lo unisce una persona.
 - **Non guarda `hooks/` e `.github/`** per il privacy guard, che li salta: una PR ci può scrivere
   senza che il guard la veda. Sono nella classe protetta, che unisce una persona: come regola dove la
   impone solo il `CLAUDE.md`, e con GitHub Team solo se `CODEOWNERS` la assegna a chi mantiene l'istanza.
@@ -496,8 +501,8 @@ compare solo nelle note di cablaggio del motore sotto `ingestion/` e nella riga 
 riparazione dopo il merge**: il kit spedisce la regola (le tre condizioni, il clone senza chiave) e
 non il comando che le esegue.
 
-**Nessun controllo sul forge dei file in chiaro sotto un pattern cifrato**: lo dice la sezione sul
-workflow, e vale in tutti e due i profili.
+**Nessuna prevenzione sul forge dei file in chiaro sotto un pattern cifrato**: il workflow li rileva
+dopo, e non li ferma prima (lo dice la sezione sul workflow); vale in tutti e due i profili.
 
 **Nessuno strumento verifica che il job sia impiantato bene.** Se il cron non gira, niente lo dice
 tranne il registry che smette di crescere, ed è la ragione per cui il log e il `git log` si
