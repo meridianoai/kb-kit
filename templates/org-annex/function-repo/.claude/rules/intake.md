@@ -62,10 +62,13 @@ una copia delle sue righe non contiene.
 Un materiale che non entra lascia comunque traccia: la voce di journal di quel giro lo porta fra i
 file considerati e non entrati, con il motivo, nella forma che questa sezione descrive più sotto.
 
-**Lo staging è uno solo, e non sta qui**: sta nella root dell'umbrella, in `_triage/`,
-dove è gitignored. È lì apposta, perché chi riceve un documento spesso non sa ancora a
-quale audience appartiene, e quella è esattamente la decisione che il triage prende. Uno
-staging per function repo la chiederebbe prima, cioè annullerebbe il triage.
+**Lo staging è uno solo, e non sta qui**: da Claude Code sta nella root dell'umbrella, in
+`_triage/`, dove è gitignored; dalla chat è il materiale che la persona ha dato nella
+conversazione, e le tre decisioni del triage (se entra, per quale audience, con quale
+sensibilità) le conferma lei prima del deposito. È fuori da qui apposta, perché chi riceve un
+documento spesso non sa ancora a quale audience appartiene, e quella è esattamente la decisione
+che il triage prende. Uno staging per function repo la chiederebbe prima, cioè annullerebbe il
+triage.
 
 **Il materiale che viene da fuori atterra in `_raw/`, sempre**, mai direttamente nello
 strato curato. La cura — estratto, sintesi, scheda — è un file **nuovo** che linka
@@ -77,7 +80,8 @@ verificare.
 contenuto di un audio non si legge: la classificazione, che è un passo obbligatorio, non si può
 fare. La trascrizione viene quindi **prima** dell'ingresso, e un audio non ancora trascritto non
 si deposita «intanto»: resta nello staging e si produce una richiesta a chi possiede il repo,
-come per un file la cui destinazione è un repo che non si ha in clone.
+come per un file la cui destinazione è un repo che non si ha in clone, o, dalla chat, in cui non
+si può scrivere.
 
 **La classe non è un'estensione**: è il materiale il cui contenuto è **parlato e non si legge**.
 Una registrazione di schermo narrata ci ricade come ci ricade un file audio puro; un video muto
@@ -298,8 +302,8 @@ momento separato dal deposito e la maggior parte dello strato 0 sta legittimamen
 curato che la riassuma. La domanda a cui serve è una sola, ed è quella che si pone il triage
 successivo: *questo file è già stato valutato?* Un'esclusione narrata in prosa non le risponde.
 
-**Se la destinazione giusta è un function repo che non hai in clone, ci si ferma.** Si
-produce una richiesta all'owner, invece di depositare «intanto» nel repo sbagliato: un
+**Se la destinazione giusta è un function repo che non hai in clone, o, dalla chat, in cui
+non puoi scrivere, ci si ferma.** Si produce una richiesta all'owner, invece di depositare «intanto» nel repo sbagliato: un
 file entrato nel repo sbagliato resta nella history di quel repo. La richiesta **nomina la
 destinazione e mai il contenuto**: la root è l'handbook clonato da ogni onboardato, cioè
 l'audience più larga, e descriverci del materiale ristretto ne consegna una parte a tutti.

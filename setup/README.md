@@ -2,7 +2,7 @@
 
 Come nasce un'istanza: un umbrella e i suoi function repo, o, per una kb personale, la radice e i
 suoi tier (`kind: personal`), costruiti in locale da un manifest
-che una persona ha letto e confermato, con gli hook del kit attivi, i primi commit nell'ordine
+che una persona ha letto e confermato, nel profilo d'uso semplice (il default) o rigoroso, i primi commit nell'ordine
 giusto, i sei strumenti del kit nello stato atteso al primo giro, e il forge toccato solo
 dopo, un comando alla volta. Conversazionale nella parte che una persona deve decidere (quanti
 repo, con quali nomi, con quale perimetro) e deterministica in tutto il resto, che fa lo

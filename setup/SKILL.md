@@ -3,10 +3,10 @@ name: setup
 description: >-
   Istanzia un'organizzazione su questo kit, un umbrella e i suoi function repo, o una kb
   personale, la radice e i suoi tier: costruiti in locale da un manifest che una persona ha letto
-  e confermato, con gli hook del kit attivi, i
+  e confermato, nel profilo d'uso semplice (il default) o rigoroso, i
   primi commit nell'ordine giusto, i sei strumenti del kit nello stato atteso al primo giro,
-  e il forge, dove serve, toccato solo dopo, un comando alla volta. È una delle cinque skill del kit e la prima in
-  ordine d'uso: le altre quattro presuppongono un'istanza che esiste già, e nel momento in cui si
+  e il forge, dove serve, toccato solo dopo, un comando alla volta. È una delle sei skill del kit e la prima in
+  ordine d'uso: le altre cinque presuppongono un'istanza che esiste già, e nel momento in cui si
   istanzia l'unica cosa installata è questa. Non decide la partizione (la chiede), non accende
   la cifratura (è il secondo stadio), non invoca mai il forge da dentro uno script.
 when_to_use: Quando un'organizzazione nuova deve avere i suoi repo costruiti su questo kit; quando qualcuno dice «crea i repo per questa azienda», «per questa community» o «crea la mia kb personale»; quando si vuole una prova a secco dell'istanziazione prima di farla sul serio. Anche quando un'istanza che esiste apre un function repo in più. NON per aggiornare un'istanza che esiste già (quella è la skill di aggiornamento, `kb:update`, che esegue la procedura con template-check e il changelog), NON per accendere la cifratura su un repo (secondo stadio), NON per far entrare materiale (quella è la skill di triage).
@@ -126,10 +126,10 @@ default, perché un default scriverebbe nel repo una dichiarazione che nessuno h
 Le risposte diventano un file JSON, e il file è l'unico modo in cui lo strumento riceve una
 decisione: nessun argomento di riga di comando porta una scelta di merito. Lo schema, chiave
 per chiave, sta nell'intestazione di `scripts/setup-instance` e non si ricopia qui; le chiavi
-obbligatorie sono lo slug, il nome in prosa, il nome sul forge, il percorso dell'umbrella sul
-nodo primario, il nodo primario, chi possiede l'istanza, e una voce per funzione con nome,
-descrizione, Copre, Non copre, audience e content owner. **Una chiave sconosciuta viene rifiutata**, così un
-refuso non sparisce in silenzio.
+obbligatorie sono lo slug, il nome in prosa, il nome sul forge, il percorso dell'umbrella,
+chi possiede l'istanza, e una voce per funzione con nome, descrizione, Copre, Non copre,
+audience e content owner; nel profilo rigoroso anche il nodo primario. **Una chiave sconosciuta
+viene rifiutata**, così un refuso non sparisce in silenzio.
 
 Due chiavi che sembrano una: `tier` è il regime del privacy guard al commit (`.kit-tier`,
 default `private`), `visibility` è la visibilità dei repo sul forge nei comandi che lo
@@ -140,6 +140,24 @@ Il profilo d'uso (ADR 0018) lo sceglie la chiave opzionale `kit_profile`, `simpl
 `strict`: finisce in `.kit-profile` di ogni repo e decide quale dei due `CLAUDE.md` del template si
 porta, il corto del semplice o il completo del rigoroso. Non è `profile`, che sono le righe del
 profilo dell'org. Chiedila solo se la persona dice di volere il rigoroso: il default è il semplice.
+**Nel semplice non chiedere nodi né firma**: `primary_node`, `mirror_nodes` e `commit_signature`
+stanno solo nel `CLAUDE.md` del rigoroso, e con il semplice lo strumento li rifiuta, perché nessun
+file li scriverebbe. Nel rigoroso `primary_node` è obbligatorio.
+
+Quattro chiavi opzionali, per il forge, e si chiedono solo se servono:
+
+- **`maintainers`**, nel solo semplice, i nomi sul forge (`@persona` o `@org/team`) di chi unisce
+  la classe protetta: almeno due, o un team, perché chi apre una PR non la può approvare, e una PR
+  del maintainer unico resterebbe ferma. Lo strumento scrive `.github/CODEOWNERS` in ogni repo, ed è ciò che con GitHub Team fa chiedere la
+  loro review su `.github/`, `.claude/`, `hooks/`, i `CLAUDE.md` e gli altri file che il `CLAUDE.md`
+  elenca. Senza, il ruleset del passo 4 non protegge `.github/`, e una PR può registrare un controllo
+  col nome di quello richiesto;
+- **`kb_kit_repo`**, **`kb_kit_ref`** e **`kb_kit_private`**, solo per chi non prende il kit dal
+  repository di distribuzione, che è pubblico e non chiede niente: il repository del kit,
+  nella forma proprietario/nome, la versione da fissare, e `true` se quel repository è privato. Sono le variabili
+  `KB_KIT_REPO` e `KB_KIT_REF` e il segreto `KB_KIT_TOKEN` del workflow dei controlli sul forge, e il
+  comando del segreto esce solo con `kb_kit_private`. Chi usa il repository di distribuzione non le
+  scrive, e non gli si chiede nessun accesso.
 
 Scritto il manifest, **mostra il piano** e fallo confermare:
 
@@ -165,11 +183,13 @@ python3 <kit>/scripts/setup-instance manifest.json <cartella dell'umbrella> --ap
 ```
 
 Costruisce l'umbrella e un function repo per voce, ciascuno `git init` sul branch principale
-con gli hook del kit attivati (`core.hooksPath hooks`, i quattro file, il guard su `main`), due
-commit (prima `.kit-tier` da solo, poi il resto: è l'ordine che la guida prescrive, così i
-controlli governano già il secondo commit; nel resto c'è `.kit-profile` col profilo d'uso
-che il manifest sceglie con `kit_profile`, `simple` se non lo dice), e poi esegue i sei strumenti su ogni repo e li
-confronta con lo stato che un repo appena nato **deve** avere:
+con i quattro hook del kit in `hooks/`, due commit (prima `.kit-tier` da solo, poi il resto: è
+l'ordine che la guida prescrive; nel resto c'è `.kit-profile` col profilo d'uso che il manifest
+sceglie con `kit_profile`, `simple` se non lo dice), e poi esegue i sei strumenti su ogni repo e li
+confronta con lo stato che un repo appena nato **deve** avere. **Nel rigoroso** gli hook si
+attivano (`core.hooksPath hooks`) prima del primo commit, così i controlli governano già il
+secondo, e su `main` si installa il guard. **Nel semplice** no: gli hook restano nel repo per chi
+li attiva, i controlli girano sul forge, e a `main` si arriva da una PR.
 
 | strumento | umbrella | function repo |
 |---|---|---|
@@ -193,7 +213,7 @@ rifiutato (l'albero resta sul disco con l'uscita del hook: si riparte cancelland
 destinazione, dopo aver tolto la causa), uno strumento che risponde diversamente dalla tabella
 (l'albero resta committato, la divergenza è stampata con lo stato atteso accanto, e i comandi
 per il forge non escono). Si ferma anche per un guasto suo (una riga del template che non trova
-più, perché il template è cambiato sotto di lui; git o il guard su `main` che falliscono), con
+più, perché il template è cambiato sotto di lui; git, o nel rigoroso il guard su `main`, che falliscono), con
 la stessa uscita 1 e lo stato scritto accanto. In tutti i casi riporta l'uscita così com'è, e
 non aggirarla. I valori del manifest hanno vincoli di forma, e lo strumento li rifiuta con il
 perché: niente `|` (atterra in tabelle), niente ` #` né `: ` nel nome dell'organizzazione e
@@ -217,24 +237,38 @@ variabile dentro `-R` non passa quel hook). Quindi i comandi li stampa in coda, 
 e li esegui tu, **uno alla volta e solo dopo che la persona ha riletto l'albero e ha detto
 sì**: da qui in poi le cose sono irreversibili.
 
-Nell'ordine: per ogni repo `gh repo create` (crea il remoto e imposta `origin`); solo se il kit
-non viene dal repository di distribuzione pubblico, le variabili dei controlli sul forge
-`KB_KIT_REPO` e `KB_KIT_REF`, e il segreto `KB_KIT_TOKEN` se quel kit è privato (passo 1 della guida
-di istanziazione), perché il workflow `.github/workflows/kit-checks.yml` parte già alla prima spinta;
-e subito dopo la prima spinta di `main`, `REVIEW_GATE_OK=1 git -C <repo> push -u origin main`. Il bypass
-dichiarato non è un'eccezione da evitare: lo strumento ha già installato su ogni repo il guard
-che rifiuta `main`, anche su un remoto dove non esiste ancora, e senza bypass la spinta esce
-con `blocked: push senza review-gate su refs/heads/main.` Per questo la creazione non porta
-`--push`. Le spinte successive di `main` passano dal review gate, salvo i bypass che il kit
-dichiara caso per caso. Poi le quattro label di stato su
-ogni repo; la verifica filtrata sui quattro nomi, che deve stampare `4` per ogni repo. Poi, da
-te e non dalla coda, `git -C <repo> remote -v` su ciascuno e un `gh repo view`, che confermano
-remoto e visibilità. Per una prova a secco, al posto di `gh repo create` un repository nudo
-per repo, nella forma del passo 1 della guida di istanziazione, e i comandi `gh` non si eseguono.
+Che cosa stampa dipende dal profilo, e l'ordine per ogni repo è quello in cui la stampa.
 
-La protezione di `main` sul forge si tenta e può essere rifiutata: su un'organizzazione sul
-piano gratuito con repo privati il forge risponde `403`, e allora vale il solo guard per-clone
-che lo strumento ha già installato. Si dice, non si aggira.
+**Nel semplice**: `gh repo create` (crea il remoto e imposta `origin`); solo se il manifest porta
+`kb_kit_repo` o `kb_kit_ref`, le variabili dei controlli sul forge, e il segreto `KB_KIT_TOKEN`
+solo con `kb_kit_private`, perché il workflow `.github/workflows/kit-checks.yml` parte già alla
+prima spinta (`gh secret set` chiede il token e non lo stampa); la prima spinta di `main`, `git -C
+<repo> push -u origin main`, senza bypass, perché nel semplice su `main` non c'è guard; e `gh repo
+edit --delete-branch-on-merge`, perché i branch `u/<username>/<slug>` li cancella il forge al merge:
+dalla chat un branch non si cancella. Poi le quattro label di stato su ogni repo e la verifica
+filtrata sui quattro nomi, che deve stampare `4` per ogni repo. Poi, **con GitHub Team o con repo
+pubblici**, il ruleset su `main` di ogni repo: PR obbligatoria, «kit: controlli» verde, review dei
+code owner, niente cancellazione né force-push. Il kit non l'ha potuto provare, perché un account sul
+piano gratuito non offre il ruleset sui repo privati: dopo averlo creato, la prima PR dice se regge. Il piano dell'org lo misuri prima, `gh api
+orgs/<github_org> --jq .plan.name`: sul piano gratuito con repo privati il forge risponde `403`, e
+allora lo dici e non lo aggiri. I controlli restano consultivi: segnalano e non fermano il merge.
+Senza `maintainers` nel manifest la coda lo dice, perché senza `CODEOWNERS` il ruleset non
+protegge `.github/`.
+
+**Nel rigoroso**: `gh repo create`; le stesse variabili, se il manifest le porta; e subito dopo la
+prima spinta di `main`, `REVIEW_GATE_OK=1 git -C <repo> push -u origin main`. Il bypass dichiarato
+non è un'eccezione da evitare: lo strumento ha già installato su ogni repo il guard che rifiuta
+`main`, anche su un remoto dove non esiste ancora, e senza bypass la spinta esce con `blocked: push
+senza review-gate su refs/heads/main.` Per questo la creazione non porta `--push`. Le spinte
+successive di `main` passano dal review gate, salvo i bypass che il kit dichiara caso per caso. Poi
+le quattro label e la loro verifica. La protezione di `main` sul forge si tenta e può essere
+rifiutata: su un'organizzazione sul piano gratuito con repo privati il forge risponde `403`, e
+allora vale il solo guard per-clone che lo strumento ha già installato. Si dice, non si aggira.
+
+In tutti e due, da te e non dalla coda, `git -C <repo> remote -v` su ciascuno e un `gh repo view`,
+che confermano remoto e visibilità. Per una prova a secco, al posto di `gh repo create` un
+repository nudo per repo, nella forma del passo 1 della guida di istanziazione, e i comandi `gh` non
+si eseguono.
 
 ## Passo 5 — ciò che resta a una persona, detto per intero
 
@@ -243,25 +277,46 @@ Lo strumento lo stampa in coda, e tu lo ripeti alla persona con i nomi dei suoi 
 - **l'access matrix per persone**, a ogni onboarding: il manifest ha scritto i ruoli, le
   righe con nome e cognome le scrive chi onboarda;
 - **la cifratura non è accesa**, per decisione: si accende repo per repo quando esiste
-  qualcosa da proteggere (passo 4 della guida, secondo stadio), e fino ad allora il
-  pre-commit rifiuta ogni file che un pattern prende. Non è un passo di questa skill;
+  qualcosa da proteggere (passo 4 della guida, secondo stadio), e fino ad allora un file che un
+  pattern prende non si scrive. Sui cloni con gli hook attivati il pre-commit lo rifiuta; nel
+  semplice, dove non lo sono, lo segnala dopo il controllo sul forge. Non è un passo di questa skill;
 - **`triage.json`**, se l'istanza farà triage o curerà le pagine con la skill di cura: serve a
   tutte e due, e senza di lui la skill di cura e `scripts/curate-page` si fermano. Non si crea alla
   nascita, perché dichiara lo strato curato e alla nascita non ce n'è: lo scrive l'owner prima
   del primo giro di triage o di cura, nella radice dell'umbrella. Come lo dice la guida di
   istanziazione, `templates/org-annex/README.md` al passo 3, che dà lo stesso momento, e forma e
-  chiavi stanno in `triage/references/manifest.md`. Il passo «Il materiale in ingresso»
-  dell'`onboarding.md` manda chi si onboarda a **chiedere** all'owner se l'istanza fa triage e
-  dove sta il manifest: non è un posto da cui l'owner possa imparare a scriverlo;
+  chiavi stanno in `triage/references/manifest.md`. Nel rigoroso il passo «Il materiale in
+  ingresso» dell'`onboarding.md` manda chi si onboarda a **chiedere** all'owner se l'istanza fa
+  triage e dove sta il manifest: non è un posto da cui l'owner possa imparare a scriverlo. Nel
+  semplice quel passo non c'è, e se l'istanza fa triage lo dici tu a chi entra;
 - **le tabelle delle chiavi e dei servizi dell'access matrix**, prima della prima credenziale:
   le domande per servizio stanno al passo 6 della guida e non si ricopiano qui;
 - **la configurazione MCP** non si versiona finché il repo non cifra;
-- **l'onboarding delle persone**, due documenti per due audience (passo 8 della guida).
+- **l'onboarding delle persone**: nel rigoroso due documenti per due audience (passo 8 della
+  guida); nel semplice i tre passi della sezione «Onboarding» del `README.md` dell'umbrella, che
+  dice anche come riceve materiale cifrato chi deve riceverlo e a che cosa servono le quattro
+  label, e per chi detiene le chiavi il passo 8;
+- **nel semplice, la chat di claude.ai**, se l'org la usa. La configura chi è Owner dell'org
+  claude.ai, per tutta l'org, e lo strumento la stampa in coda per intero. Dove la chat **scrive**:
+  il connettore personalizzato di GitHub su `https://api.githubcopilot.com/mcp/`, col client OAuth
+  di Claude e **senza** l'header `X-MCP-Readonly` (uno già creato in sola lettura si rimuove e si
+  aggiunge di nuovo, perché gli header non si cambiano dopo, e ogni membro rifà Connect); nella sua
+  scheda **Tools**, ad «Always allow» `create_branch`, `push_files`, `create_or_update_file`,
+  `create_pull_request`, `update_pull_request`, `merge_pull_request`, `issue_write` e le letture
+  (`get_file_contents`, `pull_request_read`, `get_commit`, `list_issues`, `get_me`), a «Blocked»
+  `delete_file`, `create_repository`, `delete_repository`, `fork_repository` e i toolset che il
+  flusso non usa; il plugin `kb` dalla sincronizzazione dei plugin dell'org come **«Required»**,
+  perché porta la skill `kb:contribute`, la sola strada da cui le regole del kit arrivano in chat, e
+  il plugin `github` del catalogo a «Not available»; sul forge il permesso di scrittura ai soli repo
+  dove chi lavora dalla chat deve scrivere, perché il connettore agisce con il suo account. Dove la
+  chat **legge** soltanto: lo stesso connettore **con** `X-MCP-Readonly: true`, e il plugin `kb`
+  come «Installed by default».
 
 ## Passo 6 — la sessione cambia cartella
 
 Da qui in poi il lavoro su questi repo si fa da una sessione aperta nell'umbrella appena
-costruito, come le regole spedite prescrivono. Dillo, e chiudi: il prossimo gesto (il primo
+costruito, come le regole spedite prescrivono, o nel semplice anche dalla chat, come dice il
+`CLAUDE.md` di ogni repo. Dillo, e chiudi: il prossimo gesto (il primo
 materiale, con la skill di triage; o l'onboarding) parte da là, non da qui.
 
 ## Un function repo in più, su un'istanza che esiste
@@ -270,7 +325,12 @@ Il passo 0 non serve, e il passo 1 si riduce alle domande su quella funzione: pr
 serve un repo, con il criterio della guida, e solo l'audience obbliga. Il manifest ha la forma di
 sempre, con **una** voce in `functions` e i valori dell'istanza; `roles`, `profile`, `kind` e `kit_profile` si
 rifiutano, perché descrivono l'umbrella. La sessione gira dall'umbrella. Il repo nuovo prende il
-profilo d'uso che l'umbrella dichiara in `.kit-profile`, e il piano lo dice.
+profilo d'uso che l'umbrella dichiara in `.kit-profile`, e il piano lo dice. Gli hook attivati e il
+guard su `main` li prende come l'umbrella sul clone da cui lanci, ciascuno per conto suo, così nasce
+come i fratelli anche in un'istanza semplice costruita prima che l'istanziazione smettesse di
+attivarli; la cancellazione del branch al merge e il ruleset escono solo se l'umbrella dichiara il
+semplice; e se il manifest
+non porta `maintainers`, il `.github/CODEOWNERS` che l'umbrella versiona.
 
 ```sh
 python3 <kit>/scripts/setup-instance manifest.json <umbrella> --add-function

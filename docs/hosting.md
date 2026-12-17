@@ -47,7 +47,7 @@ chi vale copre proprio i casi che ha appena regalato:
   incontra nessun rifiuto.
 - **La classe protetta la unisce una persona** come regola del `CLAUDE.md` del profilo semplice che il kit
   spedisce e della skill di contributo del plugin, `kb:contribute`, se il modello le legge; con GitHub Team la impone `CODEOWNERS`, se
-  l'istanza lo ha scritto (il kit non lo spedisce); su un repository privato del piano gratuito è
+  l'istanza lo ha scritto (l'istanziazione lo scrive se il manifest porta `maintainers`); su un repository privato del piano gratuito è
   **solo dichiarata**.
 - **«Un segreto non entra in chiaro»** vale come prevenzione solo contro un clone con gli hook
   attivi. Contro la chat e l'API il kit **non lo impedisce**: lo dichiara, come regola del `CLAUDE.md` del

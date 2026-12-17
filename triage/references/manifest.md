@@ -136,8 +136,9 @@ stesso un file cancellato che li portava.
 - **Un'istanza senza `triage.json` resta al default**, salvo che `REVIEW_GATE_MANIFEST` indichi
   un manifest tenuto altrove, fuori dal repo in review, con una voce il cui `path` è il nome della
   cartella del repo. Un'istanza che non fa triage può scriverlo
-  lo stesso, per la cura o per il gate: la sua presenza non dice che il triage c'è, e il passo «Il
-  materiale in ingresso» di `onboarding.md` lo chiede a chi onboarda invece di dedurlo dal file.
+  lo stesso, per la cura o per il gate: la sua presenza non dice che il triage c'è. Nel profilo
+  rigoroso il passo «Il materiale in ingresso» di `onboarding.md` lo fa chiedere a chi onboarda
+  invece di dedurlo dal file; nel semplice quel passo non c'è, e lo dice chi possiede l'istanza.
 
 ## Cinque cose che il manifest NON porta, e non è una dimenticanza
 

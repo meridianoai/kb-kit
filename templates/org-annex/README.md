@@ -128,7 +128,7 @@ capo.
 
 ## Passi di istanziazione
 
-0. **Invoca la skill `kb:setup`**, che il kit spedisce accanto alle altre quattro ed è
+0. **Invoca la skill `kb:setup`**, che il kit spedisce accanto alle altre cinque ed è
    l'unica cosa installata nel momento in cui si istanzia: niente di quello che segue esiste
    ancora. La skill fa le domande (quanti repo, con quali nomi, con quale perimetro), scrive
    un manifest che leggi e confermi, e passa la parte meccanica a `scripts/setup-instance`,
@@ -168,21 +168,34 @@ capo.
    **Due ordini possibili, e il secondo è quello che la skill esegue.** Remoto-prima: crea
    l'org e i repo sul forge, poi clona (passo 2) e copia i template (passo 3). Locale-prima:
    costruisci tutto in locale, `git init`, i primi commit, gli strumenti a zero, e **solo
-   allora**, da ogni repo, due comandi:
+   allora**, da ogni repo, i comandi del forge. Nel profilo semplice:
+
+   ```sh
+   gh repo create <github-org>/<repo> --private --source=. --remote=origin
+   git push -u origin main
+   gh repo edit <github-org>/<repo> --delete-branch-on-merge
+   ```
+
+   Nel rigoroso:
 
    ```sh
    gh repo create <github-org>/<repo> --private --source=. --remote=origin
    REVIEW_GATE_OK=1 git push -u origin main
    ```
 
-   Il primo crea il remoto e imposta `origin`; il secondo è la prima spinta di `main`, e porta
-   il bypass dichiarato perché il guard su `main` (lo installa `setup-instance`, e nella
-   strada a mano il passo di `onboarding.md` che installa il guard) la rifiuta, anche su un
-   remoto dove `main` non esiste ancora:
+   Il primo crea il remoto e imposta `origin`; il secondo è la prima spinta di `main`. **Nel
+   profilo semplice** la spinta non porta il bypass, perché su `main` non c'è guard e dopo ci si
+   arriva da una PR; e il terzo fa cancellare al forge il branch di ogni PR unita, perché i branch
+   `u/<username>/<slug>` dalla chat non si cancellano.
+   **Nel rigoroso** la spinta porta il bypass dichiarato perché il guard su `main` (lo installa
+   `setup-instance`, e nella strada a mano il passo di `onboarding.md` che installa il guard) la
+   rifiuta, anche su un remoto dove `main` non esiste ancora:
    `blocked: push senza review-gate su refs/heads/main.` Da lì in poi `main` si aggiorna dal
    review gate, salvo i bypass che il kit dichiara caso per caso, come quello che
    `docs/onboarding-owner.md` prescrive dopo `git-crypt add-gpg-user`. Il primo comando non
-   porta `--push` perché la spinta che farebbe passa dallo stesso guard. Questo ordine mette
+   porta `--push` perché nel rigoroso la spinta che farebbe passa dallo stesso guard, e nei due
+   profili perché le variabili dei controlli sul forge, dove servono, si impostano prima della
+   spinta. Questo ordine mette
    tutta la parte fragile prima di qualunque cosa irreversibile sul forge.
 
    **Per una prova a secco** non serve creare niente di reale: un repository nudo per repo,
@@ -203,12 +216,13 @@ capo.
    prima di farla sul serio.
 
    **Crea le quattro label di stato su ogni repo** appena i repo esistono sul forge (nel
-   percorso locale-prima, subito dopo i due comandi del forge), e non dopo aver onboardato qualcuno.
+   percorso locale-prima, subito dopo i comandi del forge), e non dopo aver onboardato qualcuno.
    Le label **non si propagano fra repo**: ognuno ha le sue, e un repo nuovo nasce senza.
-   L'`onboarding.md` che l'istanza materializza copiando `umbrella/` le nomina nella sezione
-   «Il tracker delle issue è il canale fra sessioni» e ci appoggia sopra la convenzione del
-   canale, quindi senza questo passo l'istanza nasce con un documento che manda chi arriva a
-   cercare quattro label che nessuno ha mai creato. **Non lo segnala nessuno strumento**:
+   Nel rigoroso l'`onboarding.md` che l'istanza materializza copiando `umbrella/` le nomina nella
+   sezione «Il tracker delle issue è il canale fra sessioni», e nel semplice le spiega la sezione
+   «Il tracker delle issue» del `README.md` dell'umbrella: tutti e due ci appoggiano sopra la
+   convenzione del canale, quindi senza questo passo l'istanza nasce con un documento che manda chi
+   arriva a cercare quattro label che nessuno ha mai creato. **Non lo segnala nessuno strumento**:
    `template-check` confronta file e non interroga il forge.
 
    ```sh
@@ -239,15 +253,15 @@ capo.
    è scritta glosse proprie, lo stesso `-f` gliele sovrascrive. Non è un comando da
    rilanciare per abitudine su un'istanza in esercizio.
 
-   **Il significato delle quattro sta in quella sezione e non si ricopia qui**: quello è il documento che legge chi le usa,
+   **Il significato delle quattro sta in quella sezione e non si ricopia qui** (nel rigoroso quella di `onboarding.md`, che è la più lunga): quello è il documento che legge chi le usa,
    questo è il posto in cui si esegue il comando. **Leggila anche tu**, perché due delle cose
    che dice diventano azioni tue e non sue: che l'asse dell'input è **aperto** (un valore nuovo
    si crea su tutti i repo insieme, ed è un comando che sai lanciare solo tu), e che la
    descrizione di `blocking` qui sopra vale un riallineamento — non dovuto, e in ogni caso
    `gh label edit blocking -R <github-org>/<repo> --description '...'`, che tocca quella e nessun'altra.
 
-   **Se un repo dell'istanza vive senza tracker, il ripiego lo dichiari tu.** `onboarding.md`
-   dice a chi arriva di chiedertelo, e finché non l'hai scritto da qualche parte quella
+   **Se un repo dell'istanza vive senza tracker, il ripiego lo dichiari tu.** Nel rigoroso
+   `onboarding.md` dice a chi arriva di chiedertelo, e finché non l'hai scritto da qualche parte quella
    domanda non ha una risposta. Scrivila nell'handbook, dove l'istanza dichiara i propri
    canali: dove si registrano le decisioni di quel repo, e chi le rilegge. Il kit non ha un
    default da proporre, ed è una scelta dell'org e non una convenzione che uno strumento
@@ -278,6 +292,17 @@ capo.
    review di chi mantiene l'istanza, perché una PR può aggiungere un workflow suo che registra un
    check con lo stesso nome.
 
+   **Nel semplice, con GitHub Team o con repo pubblici, il ruleset su `main`**, che rende
+   obbligatori la PR, «kit: controlli» verde e la review dei code owner (che il kit non ha potuto
+   provare: un account sul piano gratuito non offre il ruleset sui repo privati). `setup-instance` lo stampa
+   per ogni repo, e scrive `.github/CODEOWNERS` se il manifest porta `maintainers`, i nomi sul forge
+   di chi unisce la classe protetta: senza quel file il ruleset non protegge `.github/`, e una PR
+   può registrare un check col nome di quello richiesto. Servono almeno due maintainer, o un team:
+   chi apre una PR non la può approvare. Sul piano gratuito con repo privati il forge risponde
+   `403`, e i controlli restano consultivi. Nel rigoroso questo ruleset non si mette, perché chiede la
+   PR e il gate spinge `main` da un clone: la protezione di `main` del rigoroso è quella che la
+   coda del suo profilo dice di tentare.
+
 2. Clona in locale: prima `kb-meta` (umbrella), poi ogni `kb-<function>` DENTRO
    l'umbrella (cloni annidati gitignored, NON submodule), con il nome della funzione come
    cartella: `git clone <url di kb-<function>> <function>`. Il `.gitignore` dell'umbrella
@@ -305,15 +330,16 @@ capo.
    dell'umbrella. Poi:
    - **Due specie di placeholder, e vanno distinte prima di toccarli.** Quelli che
      sostituisci tu all'istanziazione (`<org>`, `<github-org>`, `<function>`, `<domain>`,
-     `<primary-node>`, `<path-umbrella>`, `<owner>`, `<content-owner>`, `<ruolo>`, `<servizi>`,
-     `<YYYY-MM-DD>`)
+     `<primary-node>` nel solo rigoroso, `<path-umbrella>`, `<owner>`, `<content-owner>`, `<ruolo>`,
+     `<servizi>`, `<YYYY-MM-DD>`)
      e quelli che **devono restare**, perché sono del lettore e li riempie lui quando
      esegue: `<tuo-github-username>`, `<id>` nei comandi gpg, `<Nome Cognome>`, `<la tua
      email dell'org>`, `<FPR>`, `<persona>`, `<repo>`. Sostituire i secondi produce un
      documento che dice a tutti di usare i dati di uno.
    - Sostituisci TUTTI i placeholder della prima specie: `<org>`, `<github-org>`, `<function>` (e
      `<function-1>`/`<function-2>` nell'access-matrix: una colonna per function repo),
-     `<domain>` (un pattern per OGNI dominio dati), `<primary-node>`, `<nodi mirror>`,
+     `<domain>` (un pattern per OGNI dominio dati), `<primary-node>` e `<nodi mirror>` (che porta
+     solo il `CLAUDE.md` del rigoroso),
      `<path-umbrella>`, `<owner>`, `<content-owner>`, `<ruolo>`, `<servizi>`, `<YYYY-MM-DD>`,
      `<descrizione ...>`.
    - `.kit-profile`, alla radice di ogni repo, dichiara il **profilo d'uso** del repo con una
@@ -393,8 +419,10 @@ capo.
      triage si ferma e chiede, e `curate-page` esce 2 con `nessun manifest` (misurato). La
      convenzione è la root dell'umbrella, la
      stessa cartella in cui ogni persona creerà sul proprio clone lo staging `_triage/` —
-     quello **non lo crei tu**: è gitignored, quindi non arriva col clone, e lo crea il passo
-     «Il materiale in ingresso» di `onboarding.md`. **Forma e chiavi stanno in `triage/references/manifest.md`**, che
+     quello **non lo crei tu**: è gitignored, quindi non arriva col clone, e nel rigoroso lo crea il
+     passo «Il materiale in ingresso» di `onboarding.md`. Nel semplice quel passo non c'è: da
+     Claude Code la cartella la crea chi fa il triage, e dalla chat lo staging è il materiale della
+     conversazione. **Forma e chiavi stanno in `triage/references/manifest.md`**, che
      per ognuna dice anche perché non è derivabile; qui non si ricopiano, perché una copia
      della tabella sarebbe sbagliata dal primo cambiamento che nessuno le riporta.
 
@@ -407,10 +435,10 @@ capo.
      le due skill su un file vuoto. Si scrive quando serve a uno dei tre che lo leggono.
 
      **La sua presenza non dice che l'istanza fa triage**, perché il file serve anche alla
-     sola cura. Il passo «Il materiale in ingresso» di `onboarding.md` manda chi si onboarda a
-     chiederlo a te, e a chiederti dove sta il manifest se l'istanza lo tiene altrove: dove sta
-     è una decisione dell'istanza e non una convenzione del kit, e se lo tieni altrove dillo
-     a chi onboardi.
+     sola cura. Nel rigoroso il passo «Il materiale in ingresso» di `onboarding.md` manda chi si
+     onboarda a chiederlo a te, e a chiederti dove sta il manifest se l'istanza lo tiene altrove;
+     nel semplice quel passo non c'è, e le due cose gliele dici tu. Dove sta è una decisione
+     dell'istanza e non una convenzione del kit, e se lo tieni altrove dillo a chi onboardi.
 4. **La cifratura ha due stadi, e il primo è non accenderla.** Un repo appena istanziato ha i
    pattern dichiarati nel `.gitattributes` (`*.secret.*`, `secrets.md`, `.mcp.json`, i domini
    dati), il filtro `git-crypt` **non configurato** e nessuna chiave. È lo stato **normale**
@@ -422,7 +450,8 @@ capo.
    filtro entrerebbe nella storia in chiaro con una riga `OK` sopra (misurato su git-crypt
    0.7.0, prima del controllo), e il rifiuto nomina il pattern e i due comandi del secondo
    stadio. Un clone senza hook non esegue nessun controllo, ed è la ragione per cui il passo
-   5 è raccomandato e l'onboarding lo prescrive a ogni persona. Quindi finché non accendi il
+   5 è raccomandato e l'onboarding del rigoroso lo prescrive a ogni persona; nel semplice il
+   controllo sul forge vede il file dopo, sulla PR, e non lo ferma prima. Quindi finché non accendi il
    suffisso `.secret.` non si usa, e `.mcp.json`, che i template dichiarano cifrato e che non
    si può rinominare, non si versiona: un file così non entra.
 
@@ -455,7 +484,9 @@ capo.
    git add <file> && git cat-file -p :0:<file> | head -c 10 | od -An -tx1 | tr -d ' \n'
    # deve stampare 00474954435259505400, cioe' \0GITCRYPT\0
    ```
-5. (Raccomandato) attiva gli hook del kit sui cloni: copia in `hooks/` i file che il kit
+5. (Raccomandato nel rigoroso, dove `setup-instance` lo fa da sé; nel semplice gli hook restano nel
+   repo e li attiva chi li vuole, perché i controlli girano sul forge) attiva gli hook del kit sui
+   cloni: copia in `hooks/` i file che il kit
    tiene nella sua cartella `hooks/` **tranne `pre-commit`** (che è lo slot: sotto) e
    committali, è così che arrivano a chi clona.
    Sono tre controlli con rimedi diversi: il **privacy guard** sul contenuto staged, il
@@ -552,8 +583,8 @@ capo.
    installare il guard: così l'installer trova lo slot libero e risponde `installed:`.
    Se lo imposti dopo, rilancia lo script, e **rimuovi il `pre-push` rimasto in
    `.git/hooks/`**, altrimenti fra sei mesi si legge come un guard installato. In entrambi
-   i casi la verifica del guard, nel passo che lo installa dentro `onboarding.md`, è l'unico
-   modo di saperlo davvero. (Il riferimento non porta un numero apposta: quella lista ne ha
+   i casi la verifica del guard, nel passo che lo installa dentro `onboarding.md` del rigoroso, è
+   l'unico modo di saperlo davvero. (Il riferimento non porta un numero apposta: quella lista ne ha
    già guadagnato uno in mezzo, e un numero scritto qui invecchia in silenzio.)
 
    Con `hooksPath` impostato il guard finisce in `hooks/pre-push`, cioè **dentro il
@@ -700,9 +731,27 @@ capo.
    nel kit (cosa fai tu: verifica della chiave, concessione, registro key holder) e
    `onboarding.md` nell'handbook dell'istanza (cosa fa la persona sul suo nodo), nel profilo
    rigoroso; nel semplice il lato della persona sono i tre passi della sezione «Onboarding» del
-   `README.md` dell'umbrella. Quando il kit aggiorna il template, nel rigoroso ricopia il secondo: porta in fondo la data della
+   `README.md` dell'umbrella, con le due parti che la seguono: come riceve materiale cifrato chi
+   deve riceverlo, e a che cosa servono le quattro label di stato. Quando il kit aggiorna il template, nel rigoroso ricopia il secondo: porta in fondo la data della
    versione da cui deriva, e il `CHANGELOG.md` del kit dice cosa è cambiato in mezzo. Audit periodico dell'overlay: `scripts/ingest-audit`;
    riferimenti non risolvibili: `scripts/refs-audit`.
+
+   **Nel semplice, la chat di claude.ai**, se l'org la usa: la configura chi è Owner dell'org
+   claude.ai, per tutta l'org, ed è la stessa che `setup-instance` stampa in coda. Dove la chat
+   **scrive**: il connettore personalizzato di GitHub su `https://api.githubcopilot.com/mcp/` col
+   client OAuth di Claude e **senza** l'header `X-MCP-Readonly` (uno creato in sola lettura si
+   rimuove e si aggiunge di nuovo, perché gli header non si cambiano dopo, e ogni membro rifà
+   Connect); nella sua scheda **Tools** ad «Always allow» `create_branch`, `push_files`,
+   `create_or_update_file`, `create_pull_request`, `update_pull_request`, `merge_pull_request`,
+   `issue_write` e le letture (`get_file_contents`, `pull_request_read`, `get_commit`,
+   `list_issues`, `get_me`), a «Blocked» `delete_file`, `create_repository`, `delete_repository`,
+   `fork_repository` e i toolset che il flusso non usa; il plugin `kb` del kit dalla
+   sincronizzazione dei plugin dell'org come **«Required»**, perché porta la skill
+   `kb:contribute`, la sola strada da cui le regole del kit arrivano in chat, e il plugin `github`
+   del catalogo a «Not available»; sul forge, il permesso di scrittura ai soli repo dove chi lavora
+   dalla chat deve scrivere, perché il connettore agisce col suo account. Dove la chat **legge**
+   soltanto: lo stesso connettore **con** `X-MCP-Readonly: true`, e il plugin come «Installed by
+   default».
 
 ## Un function repo in più, su un'istanza che esiste
 
@@ -722,8 +771,10 @@ righe da aggiungere nell'umbrella, misurando che cosa manca dove si può (`.giti
 di clone al passo 1 di `onboarding.md` se l'umbrella non dichiara il semplice, tabella del `README.md`, colonna di
 `access-matrix.md`),
 poi i comandi per il forge, con le variabili dei controlli sul forge del passo 1. Le label si creano **senza `-f`**, che sovrascriverebbe le glosse di quelle
-che esistono già. Restano dell'istanza, e qui non sono scritti: il Project dell'org, il testo delle
-glosse, il ruleset di partenza.
+che esistono già. Nel semplice la coda stampa anche la cancellazione del branch al merge e il
+ruleset del repo nuovo, e il repo prende il `.github/CODEOWNERS` dell'umbrella se il manifest non
+porta `maintainers`. Restano dell'istanza, e qui non sono scritti: il Project dell'org, il testo
+delle glosse e, nel rigoroso, la protezione di `main` sul forge.
 
 **Finché la riga del `.gitignore` non è committata l'umbrella resta sporco, e il suo gate non
 parte.**
@@ -760,7 +811,7 @@ sceglierla sotto pressione.
 | Classe | Contratto | Esempi | Cosa ne verifica `template-check` |
 |---|---|---|---|
 | **Verbatim** | si copia byte per byte, non si edita mai | `hooks/*.sh`, `.claude/hooks/*.py`, `.github/workflows/kit-checks.yml` | uguaglianza esatta |
-| **Render target** | si rigenera dal template, mai si corregge a mano; versionato nel footer | `onboarding.md`, `clone-update.md` | la versione del footer contro quella del template, **e i blocchi `kit:normativo`**: che ci siano quelli del template, e che non ce ne siano altri (`RESIDUO`) |
+| **Render target** | si rigenera dal template, mai si corregge a mano; versionato nel footer | `onboarding.md` e `clone-update.md`, tutti e due nel solo rigoroso | la versione del footer contro quella del template, **e i blocchi `kit:normativo`**: che ci siano quelli del template, e che non ce ne siano altri (`RESIDUO`) |
 | **Regola su innesco** | si copia dal template sotto `.claude/rules/`, e l'istanza può aggiungere pattern al `paths:` senza toglierne | `.claude/rules/*.md` | presenza del file, presenza dei blocchi `kit:normativo` e assenza di blocchi che il template in quel file non porta (`RESIDUO`), e che `paths:` copra tutto ciò che copre nel template |
 | **Seed** | l'istanza lo possiede dopo l'istanziazione e lo fa suo | `CLAUDE.md`, `README.md`, `access-matrix.md`, il `settings.json` sotto `.claude/` | presenza del file, presenza dei blocchi `kit:normativo` e assenza di blocchi che il template in quel file non porta (`RESIDUO`); nel `settings.json`, che non è un markdown, la presenza di ogni voce che registra un hook del kit |
 

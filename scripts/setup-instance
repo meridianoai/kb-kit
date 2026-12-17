@@ -8,8 +8,9 @@ manifest che una persona ha letto, e che si ferma invece di decidere.
 Senza `--apply` stampa il piano - quali repo, con quali valori, e cosa resta a una persona -
 e non scrive niente. Con `--apply` costruisce l'albero: l'umbrella nella destinazione e un
 function repo per voce di `functions`, ciascuno `git init` sul proprio branch principale con
-gli hook del kit attivati e due commit (prima `.kit-tier` da solo, poi il resto, che e' l'ordine
-che il passo 5 della guida prescrive), poi esegue i sei strumenti del kit su ogni repo e
+gli hook del kit in `hooks/` e due commit (prima `.kit-tier` da solo, poi il resto, che e' l'ordine
+che il passo 5 della guida prescrive); nel profilo rigoroso gli hook si attivano prima del primo
+commit e su `main` si installa il guard, nel semplice no (#1203). Poi esegue i sei strumenti del kit su ogni repo e
 confronta l'esito con lo stato che un repo appena nato DEVE avere. Non tocca mai il forge: i
 comandi che lo toccano li stampa in coda, uno per riga, perche' uno strumento che invocasse
 `gh` dall'interno passerebbe sotto i controlli che chi esegue ha sul proprio canale
@@ -31,8 +32,9 @@ JSON, un oggetto. Chiavi sconosciute si rifiutano, cosi' un refuso non sparisce 
     org_name          nome in prosa («Acme S.r.l.»)
     github_org        nome dell'organizzazione sul forge, verificato PRIMA (la skill lo
                       interroga): puo' differire dallo slug, e nei file sono due valori
-    path_umbrella     dove vive l'umbrella sul nodo primario («~/kb/orgs/acme»)
-    primary_node      slug del nodo primario
+    path_umbrella     dove vive l'umbrella («~/kb/orgs/acme»)
+    primary_node      slug del nodo primario: obbligatorio nel profilo rigoroso, rifiutato nel semplice
+                      (accettato su un umbrella che non dichiara un profilo, vedi `--add-function`)
     owner             chi possiede l'istanza, come compare nell'access matrix
     functions         lista non vuota; per ciascuna:
         name              slug della funzione (`kb-<name>`)
@@ -48,6 +50,8 @@ JSON, un oggetto. Chiavi sconosciute si rifiutano, cosi' un refuso non sparisce 
 
     mirror_nodes      (opzionale, default «nessuno ancora»)
     commit_signature  (opzionale, «richiesta» o «non richiesta», default la seconda)
+                      Questi due e `primary_node` li scrive solo il CLAUDE.md del rigoroso: nel
+                      semplice nessun file li porta, e il manifest che li porta si rifiuta (#1203)
     date              (opzionale, YYYY-MM-DD, default oggi)
     clones_path       (opzionale) <path-dei-cloni-org> senza `~/`: derivato da
                       `path_umbrella` quando comincia con `~/`, altrimenti obbligatorio
@@ -65,6 +69,16 @@ JSON, un oggetto. Chiavi sconosciute si rifiutano, cosi' un refuso non sparisce 
                       (ADR 0018), che finisce in `.kit-profile` di ogni repo e sceglie quale dei due
                       `CLAUDE.md` del template si porta: il corto del semplice o il completo del
                       rigoroso. Non e' `profile`, che sono le righe del profilo dell'org
+    maintainers       (opzionale) lista dei nomi sul forge, `@persona` o `@org/team`, di chi unisce
+                      la classe protetta: diventa `.github/CODEOWNERS` in ogni repo. Conta dove un
+                      ruleset chiede la review dei code owner (GitHub Team, o un repo pubblico)
+    kb_kit_repo       (opzionale) `owner/nome` del repository del kit da cui il workflow dei
+                      controlli sul forge prende gli strumenti, se non e' quello di distribuzione
+    kb_kit_ref        (opzionale) il tag, il branch o il commit del kit da fissare
+    kb_kit_private    (opzionale, true o false, default false) se quel repository e' privato: solo
+                      allora la coda stampa il comando del segreto. I tre nomi sono quelli delle
+                      variabili del repository che il workflow legge, `KB_KIT_REPO`, `KB_KIT_REF` e
+                      il segreto `KB_KIT_TOKEN`, in minuscolo
     roles             (opzionale) righe dell'access matrix oltre all'owner: role, access
                       (`{"<function>": "rw"|"r"|"-"}`, le funzioni non nominate escono
                       `-`), services
@@ -151,7 +165,12 @@ repo con quel nome finirebbe dentro di lei (misurato: l'umbrella usciva senza `h
 ## Un function repo in piu' su un'istanza che esiste (`--add-function`, #603)
 
 La destinazione e' l'umbrella e il manifest ha la stessa forma, con UNA voce in `functions`: il
-repo nasce in `<umbrella>/<name>` con gli stessi commit, gli stessi hook e lo stesso stato atteso.
+repo nasce in `<umbrella>/<name>` con gli stessi commit, gli stessi hook e lo stesso stato atteso;
+attivati, col guard su `main`, se l'umbrella dichiara il rigoroso, o ciascuno per conto suo se, sul
+clone da cui si lancia, l'umbrella ha gli hook attivati (`core.hooksPath hooks`) o il guard installato: il repo nuovo nasce come i fratelli, anche in un'istanza
+semplice nata prima del #1203. Su un umbrella che non dichiara un profilo, cioe' un'istanza nata prima
+della dichiarazione, `primary_node` e le altre due chiavi del rigoroso si accettano. Senza `maintainers`
+il repo nuovo prende il `.github/CODEOWNERS` che l'umbrella versiona, se c'e'.
 `roles`, `profile`, `kind` e `kit_profile` si rifiutano, perche' descrivono l'umbrella e qui non avrebbero nessun
 effetto. Il profilo d'uso del repo nuovo, `.kit-profile`, e' quello che l'umbrella ha committato: un
 umbrella che non lo dichiara, o non in una forma che regge, lascia il default del template, e il
@@ -329,7 +348,14 @@ def versionati(kit, prefisso):
 
 CHIAVI = {"org", "org_name", "github_org", "path_umbrella", "primary_node", "owner",
           "functions", "mirror_nodes", "commit_signature", "date", "clones_path", "tier",
-          "visibility", "kind", "profile", "roles", "kit_profile"}
+          "visibility", "kind", "profile", "roles", "kit_profile", "maintainers",
+          "kb_kit_repo", "kb_kit_ref", "kb_kit_private"}
+# #1203: nodo e firma stanno solo nel CLAUDE.md del rigoroso. Nel semplice nessun file li porta, quindi il manifest
+# non li chiede e, se li porta, li rifiuta: accettati, sarebbero scelte che nessun file registra
+SOLO_RIGOROSO = ("primary_node", "mirror_nodes", "commit_signature")
+MAINTAINER = re.compile(r"^@[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?(?:/[A-Za-z0-9][A-Za-z0-9._-]*)?$")
+REPO_DEL_KIT = re.compile(r"^[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?/[A-Za-z0-9._-]+$")
+REF_DEL_KIT = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._/-]*$")
 CHIAVI_FUNZIONE = {"name", "description", "covers", "excludes", "audience", "team",
                    "content_owner"}
 CHIAVI_PROFILO = {"legal_name", "legal_form", "vat", "registered_office", "pec",
@@ -382,6 +408,67 @@ def _data_vera(v):
     return True
 
 
+def leggi_forge(m, cfg):
+    """Le chiavi che la coda del forge usa (#1203): chi unisce la classe protetta, e da dove il workflow prende il kit.
+    I nomi `kb_kit_*` sono quelli delle variabili del repository che il workflow legge, in minuscolo."""
+    mnt = m.get("maintainers", [])
+    if not isinstance(mnt, list) or not all(isinstance(x, str) and MAINTAINER.fullmatch(x) and "--" not in x
+                                            for x in mnt) \
+            or len({x.lower() for x in mnt}) != len(mnt):
+        esci_uso("`maintainers` e' una lista di nomi del forge, ciascuno una volta: `@persona` o `@org/team`, non %r"
+                 % (mnt,))
+    if "maintainers" in m and not mnt:
+        esci_uso("`maintainers` e' vuota: senza nomi `CODEOWNERS` non protegge niente; togli la chiave")
+    cfg["maintainers"] = mnt
+    cfg["kb_kit_repo"] = _stringa(m, "kb_kit_repo") if "kb_kit_repo" in m else None
+    if cfg["kb_kit_repo"] is not None and (not REPO_DEL_KIT.fullmatch(cfg["kb_kit_repo"])
+                                           or cfg["kb_kit_repo"].split("/")[1] in (".", "..")):
+        esci_uso("`kb_kit_repo` e' un repository del forge, `owner/nome`: %r" % cfg["kb_kit_repo"])
+    cfg["kb_kit_ref"] = _stringa(m, "kb_kit_ref") if "kb_kit_ref" in m else None
+    if cfg["kb_kit_ref"] is not None and (not REF_DEL_KIT.fullmatch(cfg["kb_kit_ref"]) or ".." in cfg["kb_kit_ref"]
+                                          or cfg["kb_kit_ref"].endswith(("/", ".lock", "."))):
+        esci_uso("`kb_kit_ref` e' un tag, un branch o un commit del kit: %r" % cfg["kb_kit_ref"])
+    priv = m.get("kb_kit_private", False)
+    if not isinstance(priv, bool):
+        esci_uso("`kb_kit_private` vale true o false, non %r" % (priv,))
+    if priv and cfg["kb_kit_repo"] is None:
+        esci_uso("`kb_kit_private` vuole `kb_kit_repo`: il repository di distribuzione del kit e' pubblico, e un kit "
+                 "privato e' un altro repository")
+    cfg["kb_kit_private"] = priv
+
+
+def controlla_chiavi_del_profilo(cfg):
+    """#1203: nel semplice il manifest non porta nodo e firma, nel rigoroso porta il nodo primario. Si controlla quando il
+    profilo e' noto, cioe' dopo aver letto l'umbrella in `--add-function`. Un umbrella che non dichiara un profilo e'
+    un'istanza nata prima della dichiarazione: li' il repo nuovo nasce col default del template, e il piano dice come
+    portarlo al rigoroso, passaggio in cui servono, quindi le tre chiavi si accettano."""
+    portate = [k for k in SOLO_RIGOROSO if k in cfg["dichiarate"]]
+    if cfg["umbrella_dichiara"] == "simple" and portate:
+        esci_uso("%s %s solo nel profilo rigoroso: il semplice, che e' il default, non scrive nodo ne' firma in nessun "
+                 "file, quindi il manifest non li porta. %s"
+                 % (", ".join("`%s`" % k for k in portate), "valgono" if len(portate) > 1 else "vale",
+                    "Togli la chiave: il profilo del repo nuovo e' quello che l'umbrella dichiara" if cfg["aggiunta"]
+                    else "Togli la chiave, o scegli il rigoroso con `kit_profile: strict`"))
+    if cfg["profilo_d_uso"] == "strict" and cfg["primary_node"] is None:
+        esci_uso("`primary_node` manca: nel profilo rigoroso e' il nodo da cui si edita, e il CLAUDE.md lo scrive")
+    if cfg["profilo_d_uso"] == "strict" and cfg["maintainers"]:
+        # nel rigoroso il merge lo fa il gate da un clone, e il suo CLAUDE.md non nomina una classe protetta che unisce un
+        # maintainer: un CODEOWNERS li' direbbe una regola che nessun file porta, e la coda non stampa nessun ruleset
+        esci_uso("`maintainers` vale nel profilo semplice: nel rigoroso il merge lo fa il gate, e nessun ruleset chiede "
+                 "la review dei code owner. Togli la chiave")
+
+
+def guard_installato(repo):
+    """Il guard su `main` di `install-main-guard` nel clone, dovunque git cerchi gli hook: lo riconosce dal suo segno."""
+    r = g(repo, "rev-parse", "--git-path", "hooks/pre-push")
+    p = os.path.join(repo, r.stdout.strip()) if r.returncode == 0 else ""
+    try:
+        with io.open(p, encoding="utf-8", errors="replace") as fh:
+            return "# main protetto (ADR 0002 D4)" in fh.read()
+    except OSError:
+        return False
+
+
 def leggi_manifest(path):
     try:
         with io.open(path, encoding="utf-8") as fh:
@@ -412,7 +499,8 @@ def leggi_manifest(path):
         "org": org, "org_name": _nome_in_yaml(_stringa(m, "org_name"), "org_name"),
         "github_org": gh,
         "path_umbrella": _stringa(m, "path_umbrella").rstrip("/"),
-        "primary_node": _stringa(m, "primary_node"), "owner": _stringa(m, "owner"),
+        "primary_node": _stringa(m, "primary_node") if "primary_node" in m else None,
+        "owner": _stringa(m, "owner"),
         "mirror_nodes": _stringa(m, "mirror_nodes") if "mirror_nodes" in m else "nessuno ancora",
         "commit_signature": _stringa(m, "commit_signature") if "commit_signature" in m
         else "non richiesta",
@@ -426,11 +514,12 @@ def leggi_manifest(path):
     if cfg["commit_signature"] not in ("richiesta", "non richiesta"):
         esci_uso("`commit_signature` vale «richiesta» o «non richiesta», non %r"
                  % cfg["commit_signature"])
-    if not SLUG.match(cfg["primary_node"]):
+    if cfg["primary_node"] is not None and not SLUG.match(cfg["primary_node"]):
         esci_uso("`primary_node` e' uno slug di nodo (minuscole, cifre, trattini): %r"
                  % cfg["primary_node"])
     if not _data_vera(cfg["date"]):
         esci_uso("`date` non e' una data YYYY-MM-DD del calendario: %r" % cfg["date"])
+    leggi_forge(m, cfg)
     if cfg["tier"] not in ("private", "public"):
         esci_uso("`tier` vale «private» o «public», non %r" % cfg["tier"])
     if cfg["visibility"] not in ("private", "public"):
@@ -619,7 +708,10 @@ def sostituzioni_comuni(testo, cfg, funzione=None):
     testo = testo.replace("<github-org>", cfg["github_org"])
     testo = testo.replace("<path-umbrella>", cfg["path_umbrella"])
     testo = testo.replace("<path-dei-cloni-org>", cfg["clones_path"])
-    testo = testo.replace("<primary-node>", cfg["primary_node"])
+    if cfg["primary_node"] is not None:
+        # nel semplice il nodo non c'e' (#1203), e nessun file del suo profilo porta il segnaposto: se uno lo portasse,
+        # resterebbe, e i residui di prima specie fermano prima di scrivere
+        testo = testo.replace("<primary-node>", cfg["primary_node"])
     testo = testo.replace("<nodi mirror>", cfg["mirror_nodes"])
     testo = testo.replace("<richiesta / non richiesta>", cfg["commit_signature"])
     testo = testo.replace("<YYYY-MM-DD>", cfg["date"])
@@ -746,6 +838,20 @@ def scrivi_profilo(testo, cfg):
     if cfg["profilo_d_uso"] == "simple":
         return testo
     return replace_once(testo, "\nprofile: simple\n", "\nprofile: %s\n" % cfg["profilo_d_uso"], ".kit-profile")
+
+
+CLASSE_PROTETTA = (".gitattributes", "/.github/", "/hooks/", "/.claude/", "/tools/", "/credentials/", "/.kit-tier",
+                   "/.kit-profile", "/.frontmatter-rules", "/.index-rules", "/.deixis-rules", "CLAUDE.md")
+
+
+def codeowners(maintainers):
+    """`.github/CODEOWNERS` (#1203): la classe protetta che il blocco «Come si porta una modifica a main» del CLAUDE.md
+    elenca, con chi la unisce. Un blocco del kit dentro un altro file non ha un path, quindi resta fuori."""
+    chi = " ".join(maintainers)
+    return ("# Chi approva una PR che tocca la classe protetta, cioè i file che il CLAUDE.md di questo repo dice\n"
+            "# che unisce un maintainer. Conta solo dove un ruleset su main chiede la review dei code owner:\n"
+            "# GitHub Team, o un repo pubblico. Un blocco del kit dentro un altro file non ha un path, e qui non c'è.\n"
+            + "".join("%s %s\n" % (p, chi) for p in CLASSE_PROTETTA))
 
 
 def rendi_function_repo(cfg, f, tpl, files):
@@ -1142,10 +1248,11 @@ def g(repo, *args):
     return subprocess.run(["git", "-C", repo] + list(args), capture_output=True, text=True)
 
 
-def prepara_repo(radice, kit, hooks, tier):
+def prepara_repo(radice, kit, hooks, tier, attiva=True):
     """git init, hook attivati, `.kit-tier`: lo stato del passo 5 della guida, PRIMA del
-    primo commit, cosi' i controlli girano gia' sul commit genesi."""
-    for cmd in (("init", "-q", "-b", "main"), ("config", "core.hooksPath", "hooks")):
+    primo commit, cosi' i controlli girano gia' sul commit genesi. Nel profilo semplice (#1203) gli hook entrano nel repo
+    e non si attivano: l'attivazione e' del rigoroso, e i controlli del semplice girano sul forge."""
+    for cmd in (("init", "-q", "-b", "main"),) + ((("config", "core.hooksPath", "hooks"),) if attiva else ()):
         r = g(radice, *cmd)
         if r.returncode != 0:
             raise Fermo("%s: git %s: %s" % (radice, " ".join(cmd), r.stderr.strip()))
@@ -1274,16 +1381,21 @@ def stampa_identita(dest):
 
 def stampa_piano(cfg, dest, kit, n_umb, n_fun, hooks):
     print("== setup-instance: piano per %s ==" % una_riga(dest))
-    print("org: %s (slug `%s`, sul forge `%s`); umbrella in %s; nodo primario %s; mirror: %s"
-          % (cfg["org_name"], cfg["org"], cfg["github_org"], cfg["path_umbrella"],
-             cfg["primary_node"], cfg["mirror_nodes"]))
-    print("firma dei commit: %s; tier: %s; repo sul forge: %s; profilo: %s; data: %s"
-          % (cfg["commit_signature"], cfg["tier"], cfg["visibility"], cfg["kind"], cfg["date"]))
+    rigoroso = cfg["profilo_d_uso"] == "strict"
+    if rigoroso:
+        print("org: %s (slug `%s`, sul forge `%s`); umbrella in %s; nodo primario %s; mirror: %s"
+              % (cfg["org_name"], cfg["org"], cfg["github_org"], cfg["path_umbrella"],
+                 cfg["primary_node"], cfg["mirror_nodes"]))
+        print("firma dei commit: %s; tier: %s; repo sul forge: %s; profilo: %s; data: %s"
+              % (cfg["commit_signature"], cfg["tier"], cfg["visibility"], cfg["kind"], cfg["date"]))
+    else:
+        # #1203: nodo e firma il semplice non li scrive in nessun file, e il manifest non li porta
+        print("org: %s (slug `%s`, sul forge `%s`); umbrella in %s"
+              % (cfg["org_name"], cfg["org"], cfg["github_org"], cfg["path_umbrella"]))
+        print("tier: %s; repo sul forge: %s; profilo: %s; data: %s"
+              % (cfg["tier"], cfg["visibility"], cfg["kind"], cfg["date"]))
     print("profilo d'uso: %s (`.kit-profile` di ogni repo, e il CLAUDE.md del template per quel profilo)"
           % cfg["profilo_d_uso"])
-    if cfg["profilo_d_uso"] == "simple":
-        print("firma dei commit e nodo primario: il profilo semplice non li scrive in nessun file (stanno nel CLAUDE.md del"
-              " rigoroso): ciò che il piano dice sopra vale solo se scegli `kit_profile: strict`")
     print("kit: %s (hook spediti: %s)" % (una_riga(kit), ", ".join(hooks)))
     stampa_identita(dest)
     print("repo: kb-meta (%d file dal template umbrella) + %d function repo (%d file ciascuno):"
@@ -1293,8 +1405,15 @@ def stampa_piano(cfg, dest, kit, n_umb, n_fun, hooks):
         print("  %-17s content owner: %s" % ("", f["content_owner"]))
     print("access matrix: owner `%s`%s" % (cfg["owner"], ", %d ruoli" % len(cfg["roles"])
                                             if cfg["roles"] else ", nessun altro ruolo"))
-    print("per ogni repo: git init -b main, core.hooksPath hooks, i %d hook del kit, un commit "
-          "con il solo .kit-tier, un commit con il resto, poi i sei strumenti." % len(hooks))
+    if cfg["maintainers"]:
+        print("CODEOWNERS in ogni repo, per la classe protetta: %s" % " ".join(cfg["maintainers"]))
+    if rigoroso:
+        print("per ogni repo: git init -b main, core.hooksPath hooks, i %d hook del kit, un commit "
+              "con il solo .kit-tier, un commit con il resto, poi i sei strumenti." % len(hooks))
+    else:
+        print("per ogni repo: git init -b main, i %d hook del kit nel repo e non attivati (i controlli del semplice"
+              " girano sul forge), un commit con il solo .kit-tier, un commit con il resto, poi i sei strumenti."
+              % len(hooks))
     print("Il forge non si tocca: i comandi escono in coda, uno per riga.")
 
 
@@ -1310,33 +1429,129 @@ def stampa_verifica_label(gh, nome):
           "\"blocking\")] | length'" % (gh, nome))
 
 
-def stampa_spinta_spiegata():
+def stampa_spinta_spiegata(cfg):
+    if cfg["guard"] and cfg["forge_semplice"]:
+        # un repo aggiunto a un'istanza semplice il cui umbrella ha il guard (nata prima del #1203): il guard c'e', il gate no
+        print("   La prima spinta di `main` porta il bypass: su questo clone l'umbrella ha il guard su `main`, e")
+        print("   il repo nuovo lo riceve come i fratelli. Dopo, a `main` si arriva da una PR, e il forge cancella")
+        print("   il branch di ogni PR unita: dalla chat un branch non si cancella.")
+        return
+    if not cfg["guard"] and cfg["forge_semplice"]:
+        # #1203: nel semplice non c'e' guard su `main`, quindi la spinta non ha bypass, e il branch si cancella al merge
+        print("   La prima spinta di `main` non ha bypass: nel profilo semplice su `main` non c'e' guard, e")
+        print("   dopo si arriva a `main` da una PR. Poi il forge cancella il branch di ogni PR unita: dalla")
+        print("   chat un branch non si cancella, e i `u/<username>/<slug>` restano altrimenti per sempre.")
+        return
+    if not cfg["guard"]:
+        print("   La prima spinta di `main` non ha bypass: su questo clone l'umbrella non ha il guard su `main`.")
+        return
     print("   La prima spinta di `main` porta il bypass dichiarato: il guard che questo")
     print("   strumento ha installato (install-main-guard) rifiuta `main` anche su un remoto")
     print("   dove non esiste ancora. Le spinte successive passano dal review gate, salvo i")
     print("   bypass che il kit dichiara caso per caso.")
 
 
-def stampa_variabili_del_forge():
+def stampa_variabili_del_forge(cfg):
     """#1189: il workflow dei controlli sul forge parte gia' alla prima spinta, e prende il kit dal repository di
     distribuzione pubblico. Chi tiene un kit altrove lo dichiara fra la creazione del repo e la spinta, quindi la riga sta
-    prima delle due."""
+    prima delle due. #1203: se il manifest lo dice (`kb_kit_repo`, `kb_kit_ref`, `kb_kit_private`), i comandi escono per
+    ogni repo, e quello del segreto solo per un kit privato."""
     print("   I controlli sul forge (`.github/workflows/kit-checks.yml`, in ogni repo) partono gia'")
+    if cfg["kb_kit_repo"] or cfg["kb_kit_ref"]:
+        print("   alla prima spinta, e prendono il kit da %s%s: le variabili, e il segreto per un kit"
+              % (cfg["kb_kit_repo"] or "repository di distribuzione",
+                 " a %s" % cfg["kb_kit_ref"] if cfg["kb_kit_ref"] else ""))
+        print("   privato, si impostano per ogni repo fra `gh repo create` e la spinta, come qui sotto.%s"
+              % (" `gh secret set` chiede il" if cfg["kb_kit_private"] else ""))
+        if cfg["kb_kit_private"]:
+            print("   token, che deve poter leggere quel repository, e non lo stampa.")
+        return
     print("   alla prima spinta e prendono il kit dal repository di distribuzione, pubblico: niente da")
     print("   impostare. Solo per un kit altrove, fra `gh repo create` e la spinta, KB_KIT_REPO e")
     print("   KB_KIT_REF, e il segreto KB_KIT_TOKEN se e' privato (passo 1 della guida di istanziazione).")
 
 
-def stampa_creazione_e_prima_spinta(gh, nome, vis, radice):
+def stampa_creazione_e_prima_spinta(cfg, nome, vis, radice):
     """#893: `gh repo create --push` spingeva `main` attraverso il guard appena installato, che
     la rifiuta. La creazione resta a `gh`, la spinta esce a parte col bypass: e' l'unica delle
-    due righe che si puo' eseguire, e quindi misurare, senza un forge."""
+    due righe che si puo' eseguire, e quindi misurare, senza un forge. #1203: nel semplice, senza
+    guard, la spinta non ha bypass, e dopo viene la cancellazione del branch al merge."""
+    gh = cfg["github_org"]
     print("   gh repo create %s/%s %s --source=%s --remote=origin"
           % (gh, nome, vis, shlex.quote(radice)))
-    print("   REVIEW_GATE_OK=1 git -C %s push -u origin main" % shlex.quote(radice))
+    if cfg["kb_kit_repo"]:
+        print("   gh variable set KB_KIT_REPO -R %s/%s --body %s" % (gh, nome, cfg["kb_kit_repo"]))
+    if cfg["kb_kit_ref"]:
+        print("   gh variable set KB_KIT_REF -R %s/%s --body %s" % (gh, nome, shlex.quote(cfg["kb_kit_ref"])))
+    if cfg["kb_kit_private"]:
+        print("   gh secret set KB_KIT_TOKEN -R %s/%s" % (gh, nome))
+    # il bypass segue il guard del clone, la cancellazione del branch al merge il profilo (lente della rilettura: un repo
+    # aggiunto a un'istanza semplice con il guard la perdeva)
+    print("   %sgit -C %s push -u origin main" % ("REVIEW_GATE_OK=1 " if cfg["guard"] else "", shlex.quote(radice)))
+    if cfg["forge_semplice"]:
+        print("   gh repo edit %s/%s --delete-branch-on-merge" % (gh, nome))
+
+
+# Il ruleset su `main` del profilo semplice (#1203): PR obbligatoria, il controllo del kit verde, la review dei code
+# owner (che conta dove `.github/CODEOWNERS` c'e'), niente cancellazione ne' force-push. Il controllo si chiede per nome
+# e senza fissare l'app che lo registra: una PR puo' registrarne uno con lo stesso nome, ed e' la ragione per cui
+# `.github/` sta fra i file dei code owner.
+RULESET = ('{"name":"main: PR e controlli del kit","target":"branch","enforcement":"active",'
+           '"conditions":{"ref_name":{"include":["~DEFAULT_BRANCH"],"exclude":[]}},'
+           '"rules":[{"type":"deletion"},{"type":"non_fast_forward"},'
+           '{"type":"pull_request","parameters":{"required_approving_review_count":0,'
+           '"dismiss_stale_reviews_on_push":false,"require_code_owner_review":true,'
+           '"require_last_push_approval":false,"required_review_thread_resolution":false}},'
+           '{"type":"required_status_checks","parameters":{"strict_required_status_checks_policy":false,'
+           '"required_status_checks":[{"context":"kit: controlli"}]}}],"bypass_actors":[]}')
+
+
+def stampa_ruleset(cfg, repi):
+    gh = cfg["github_org"]
+    print("2. Con GitHub Team, o con repo pubblici, il ruleset su `main` di ogni repo: PR obbligatoria,")
+    print("   «kit: controlli» verde, review dei code owner sulla classe protetta. Sul piano gratuito con")
+    print("   repo privati il forge risponde 403: lo dici, e i controlli restano consultivi (segnalano e")
+    print("   non fermano il merge). Il piano dell'org lo dice `gh api orgs/%s --jq .plan.name`." % gh)
+    if cfg["maintainers"]:
+        print("   `.github/CODEOWNERS` e' gia' nei repo, con %s." % " ".join(cfg["maintainers"]))
+        if len(cfg["maintainers"]) == 1 and "/" not in cfg["maintainers"][0]:
+            # GitHub non lascia approvare una PR a chi l'ha aperta: con un code owner solo, una sua PR sulla classe
+            # protetta resterebbe ferma per sempre
+            print("   Con un maintainer solo, una PR sulla classe protetta che apre lui stesso non la approva nessuno:")
+            print("   chi apre una PR non la puo' approvare. Servono due nomi, o un team.")
+    else:
+        print("   Il manifest non porta `maintainers`, quindi i repo non hanno `.github/CODEOWNERS`: senza,")
+        print("   la review dei code owner non scatta, e una PR puo' cambiare `.github/` e registrare un check")
+        print("   col nome «kit: controlli». Aggiungilo, con una PR, prima di contare sul ruleset.")
+    for nome, _ in repi:
+        print("   printf '%%s' '%s' | gh api -X POST repos/%s/%s/rulesets --input -" % (RULESET, gh, nome))
+
+
+def stampa_chat():
+    """Il passo 5 della skill per chi amministra l'org su claude.ai (#1203), dalla Decisione 4 e dalla scelta 7."""
+    print("8. La chat di claude.ai, se l'org la usa. Lo fa chi e' Owner dell'org claude.ai, per tutta l'org.")
+    print("   Dove la chat SCRIVE (chi ci lavora ha il permesso di scrittura sui repo della kb):")
+    print("   a. il connettore di GitHub, personalizzato, su https://api.githubcopilot.com/mcp/ con il client OAuth")
+    print("      di Claude e SENZA l'header X-MCP-Readonly. Se esiste in sola lettura si rimuove e si aggiunge di")
+    print("      nuovo, perche' gli header non si cambiano dopo; poi ogni membro rifa' Connect;")
+    print("   b. nella sua scheda Tools, ad «Always allow»: create_branch, push_files, create_or_update_file,")
+    print("      create_pull_request, update_pull_request, merge_pull_request, issue_write e le letture")
+    print("      (get_file_contents, pull_request_read, get_commit, list_issues, get_me); a «Blocked»:")
+    print("      delete_file, create_repository, delete_repository, fork_repository, e i toolset che il flusso")
+    print("      non usa;")
+    print("   c. il plugin `kb` del kit, dalla sincronizzazione dei plugin dell'org, come «Required»: porta la")
+    print("      skill `kb:contribute`, che in chat e' la sola strada da cui arrivano le regole del kit. Il")
+    print("      plugin `github` del catalogo resta «Not available»: scriverebbe con un token personale, fuori")
+    print("      dalla scheda Tools;")
+    print("   d. sul forge, il permesso di scrittura a chi lavora dalla chat sui soli repo dove deve scrivere:")
+    print("      il connettore agisce con l'account della persona, su ogni repo dove quell'account scrive.")
+    print("   Dove la chat LEGGE soltanto: lo stesso connettore CON l'header X-MCP-Readonly: true, e il plugin")
+    print("   `kb` come «Installed by default».")
 
 
 def stampa_coda(cfg, dest):
+    if cfg["profilo_d_uso"] == "simple":
+        return stampa_coda_semplice(cfg, dest)
     gh = cfg["github_org"]
     vis = "--private" if cfg["visibility"] == "private" else "--public"
     repi = [("kb-meta", dest)] + [("kb-%s" % f["name"], os.path.join(dest, f["name"]))
@@ -1344,10 +1559,10 @@ def stampa_coda(cfg, dest):
     print("\n== cosa resta, e tocca a una persona ==")
     print("1. Il forge, SOLO dopo aver riletto l'albero: un comando per riga, nell'ordine, cosi'")
     print("   i controlli del tuo canale `gh` li vedono (un ciclo `for` li salta).")
-    stampa_spinta_spiegata()
-    stampa_variabili_del_forge()
+    stampa_spinta_spiegata(cfg)
+    stampa_variabili_del_forge(cfg)
     for nome, radice in repi:
-        stampa_creazione_e_prima_spinta(gh, nome, vis, radice)
+        stampa_creazione_e_prima_spinta(cfg, nome, vis, radice)
     print("   Le quattro label di stato, su ogni repo (nascono senza, e non si propagano):")
     for nome, _ in repi:
         stampa_label(gh, nome, True)
@@ -1371,16 +1586,54 @@ def stampa_coda(cfg, dest):
     print("   (`templates/org-annex/README.md`), e chiavi in `triage/references/manifest.md`.")
     print("6. La configurazione MCP (`.mcp.json`) non si versiona finche' il repo non cifra: e' un")
     print("   file che i template dichiarano cifrato, e il pre-commit lo rifiuterebbe.")
-    if cfg["profilo_d_uso"] == "simple":
-        # #1196: il semplice non riceve `onboarding.md` ne' le regole su da dove si lavora
-        print("7. L'onboarding delle persone: i tre passi della sezione «Onboarding» del README.md")
-        print("   dell'umbrella, e per chi detiene le chiavi il passo 8 della guida.")
-        print("8. La sessione cambia cartella: da qui in poi il lavoro su questi repo si fa da una")
-        print("   sessione aperta in %s, o dalla chat, come dice il CLAUDE.md di ogni repo." % una_riga(dest))
-    else:
-        print("7. L'onboarding delle persone: due documenti per due audience (passo 8 della guida).")
-        print("8. La sessione cambia cartella: da qui in poi il lavoro su questi repo si fa da una")
-        print("   sessione aperta in %s, come le regole spedite prescrivono." % una_riga(dest))
+    print("7. L'onboarding delle persone: due documenti per due audience (passo 8 della guida).")
+    print("8. La sessione cambia cartella: da qui in poi il lavoro su questi repo si fa da una")
+    print("   sessione aperta in %s, come le regole spedite prescrivono." % una_riga(dest))
+
+
+def stampa_coda_semplice(cfg, dest):
+    """La coda del profilo semplice (#1203): niente guard ne' bypass, il branch cancellato al merge, il ruleset con GitHub
+    Team, e il passo della chat per chi amministra l'org su claude.ai."""
+    gh = cfg["github_org"]
+    vis = "--private" if cfg["visibility"] == "private" else "--public"
+    repi = [("kb-meta", dest)] + [("kb-%s" % f["name"], os.path.join(dest, f["name"]))
+                                  for f in cfg["functions"]]
+    print("\n== cosa resta, e tocca a una persona ==")
+    print("1. Il forge, SOLO dopo aver riletto l'albero: un comando per riga, nell'ordine, cosi'")
+    print("   i controlli del tuo canale `gh` li vedono (un ciclo `for` li salta).")
+    stampa_spinta_spiegata(cfg)
+    stampa_variabili_del_forge(cfg)
+    for nome, radice in repi:
+        stampa_creazione_e_prima_spinta(cfg, nome, vis, radice)
+    print("   Le quattro label di stato, su ogni repo (nascono senza, e non si propagano); a che cosa")
+    print("   servono lo dice la sezione «Il tracker delle issue» del README.md dell'umbrella:")
+    for nome, _ in repi:
+        stampa_label(gh, nome, True)
+    print("   La verifica, filtrata sui quattro nomi (perche' il forge")
+    print("   ne crea altre di suo): deve stampare 4 per ogni repo.")
+    for nome, _ in repi:
+        stampa_verifica_label(gh, nome)
+    stampa_ruleset(cfg, repi)
+    print("3. `access-matrix.md`: le righe per PERSONA, a ogni onboarding; qui ci sono i ruoli.")
+    print("   Prima della prima credenziale, le tabelle delle chiavi e dei servizi: le domande")
+    print("   per servizio al passo 6 della guida di istanziazione.")
+    print("4. La cifratura: NON e' accesa, per decisione. Si accende repo per repo quando esiste")
+    print("   qualcosa da proteggere (passo 4 della guida, secondo stadio), e fino ad allora un file che")
+    print("   un pattern prende non si scrive: entrerebbe in chiaro. Sul forge lo segnala il controllo dei")
+    print("   file cifrati, dopo; sui cloni con gli hook attivati il pre-commit lo rifiuta, prima.")
+    print("5. `triage.json`, se questa istanza fara' triage o curera' le pagine con la skill di")
+    print("   cura: serve a tutte e due. Non si crea alla nascita, perche' dichiara lo strato")
+    print("   curato e alla nascita non ce n'e'. Lo scrivi tu prima del primo giro di triage o di")
+    print("   cura: come, al passo 3 della guida di istanziazione")
+    print("   (`templates/org-annex/README.md`), e chiavi in `triage/references/manifest.md`.")
+    print("6. La configurazione MCP (`.mcp.json`) non si versiona finche' il repo non cifra: e' un")
+    print("   file che i template dichiarano cifrato, e senza cifratura entrerebbe in chiaro.")
+    print("7. L'onboarding delle persone: i tre passi della sezione «Onboarding» del README.md")
+    print("   dell'umbrella, che dice anche come riceve materiale cifrato chi deve riceverlo; per chi")
+    print("   detiene le chiavi, il passo 8 della guida.")
+    stampa_chat()
+    print("9. La sessione cambia cartella: da qui in poi il lavoro su questi repo si fa da una")
+    print("   sessione aperta in %s, o dalla chat, come dice il CLAUDE.md di ogni repo." % una_riga(dest))
 
 
 # --- la kb personale: verifica, piano, coda, costruzione (#953) ----------------------------
@@ -1719,17 +1972,39 @@ def stampa_coda_aggiunta(cfg, dest, radice):
         print("   Nessun function repo accanto a questo sul disco, quindi nessuna ricerca dei "
               "file che li nominano: falla a mano.")
     print("2. Il forge, SOLO dopo aver riletto il repo: un comando per riga.")
-    stampa_spinta_spiegata()
-    stampa_variabili_del_forge()
+    stampa_spinta_spiegata(cfg)
+    stampa_variabili_del_forge(cfg)
+    if not (cfg["kb_kit_repo"] or cfg["kb_kit_ref"]):
+        # le variabili sono del repository, e il repo nuovo non le eredita dai fratelli (lente 1)
+        print("   Se gli altri repo dell'istanza hanno KB_KIT_REPO, KB_KIT_REF o il segreto KB_KIT_TOKEN, il repo nuovo")
+        print("   non li eredita: guardali con `gh variable list -R %s/kb-meta` e mettili nel manifest." % gh)
+    if cfg.get("codeowners_dall_umbrella"):
+        print("   `.github/CODEOWNERS` e' quello dell'umbrella, ricopiato: rileggilo se il repo nuovo ha altri maintainer.")
     stampa_creazione_e_prima_spinta(
-        gh, "kb-" + nome, "--private" if cfg["visibility"] == "private" else "--public", radice)
+        cfg, "kb-" + nome, "--private" if cfg["visibility"] == "private" else "--public", radice)
     print("   Le quattro label di stato, senza `-f`: se l'istanza si e' scritta glosse sue, usa "
           "quelle (`gh label list -R %s/kb-meta`)." % gh)
     stampa_label(gh, "kb-" + nome, False)
     print("   La verifica, che deve stampare 4:")
     stampa_verifica_label(gh, "kb-" + nome)
-    print("   Il resto che l'istanza fa per ogni repo (la protezione di `main` sul forge, il "
-          "Project dell'org) lo sa lei: qui non e' scritto.")
+    if cfg["forge_semplice"]:
+        # #1203: il ruleset del semplice, per il solo repo nuovo
+        if not cfg["maintainers"] and not cfg.get("codeowners_dall_umbrella"):
+            print("   Il manifest non porta `maintainers` e l'umbrella non versiona un `.github/CODEOWNERS` regolare:")
+            print("   il repo nuovo non ne ha, e senza la review dei code owner non scatta su `.github/`.")
+        print("   Se l'istanza ha un ruleset su `main` negli altri repo, lo stesso su questo:")
+        print("   printf '%%s' '%s' | gh api -X POST repos/%s/kb-%s/rulesets --input -" % (RULESET, gh, nome))
+        print("   Il resto che l'istanza fa per ogni repo (il Project dell'org) lo sa lei: qui non e' scritto.")
+    elif cfg["profilo_d_uso"] == "simple":
+        # un umbrella senza un profilo leggibile: il repo nasce col default, ma l'istanza puo' essere rigorosa
+        print("   L'umbrella non dichiara un profilo che il kit legga: la cancellazione del branch al merge e il")
+        print("   ruleset del semplice non escono, perche' su un'istanza rigorosa cancellerebbero i branch di")
+        print("   lunga durata. Escono quando l'umbrella dichiara `profile: simple`.")
+        print("   Il resto che l'istanza fa per ogni repo (la protezione di `main` sul forge, il "
+              "Project dell'org) lo sa lei: qui non e' scritto.")
+    else:
+        print("   Il resto che l'istanza fa per ogni repo (la protezione di `main` sul forge, il "
+              "Project dell'org) lo sa lei: qui non e' scritto.")
     sopra = direttivi_sopra(dest)
     if sopra:
         print("3. Su questo nodo, una sessione aperta nel repo carica anche file direttivi che "
@@ -1823,6 +2098,19 @@ def main():
     dichiarato_umbrella = dichiarazione_dell_umbrella(dest, tc) if aggiunta else None
     cfg["profilo_d_uso"] = (dichiarato_umbrella[0] or "simple") if aggiunta else cfg["kit_profile"]
     cfg["umbrella_dichiara"] = dichiarato_umbrella[0] if aggiunta else cfg["kit_profile"]
+    cfg["aggiunta"] = aggiunta
+    controlla_chiavi_del_profilo(cfg)
+    # hook attivati, guard su `main` e la coda del forge del rigoroso: nel rigoroso, e in un repo aggiunto a un umbrella
+    # #1203, lenti 1 e 4: in un repo aggiunto lo stato degli hook segue il clone dell'umbrella, misurato, e non la sua
+    # dichiarazione: un umbrella con una dichiarazione illeggibile non e' per questo rigoroso, e un'istanza semplice nata
+    # prima del #1203 ha gli hook attivati e il guard, che il repo nuovo prende come i fratelli
+    # rilettura 2: hook e guard si misurano separatamente, perche' nel semplice gli hook si possono attivare senza il guard
+    rig = cfg["profilo_d_uso"] == "strict"
+    cfg["hook"] = rig or (aggiunta and g(dest, "config", "--local", "core.hooksPath").stdout.strip() == "hooks")
+    cfg["guard"] = rig or (aggiunta and guard_installato(dest))
+    # i comandi del forge del semplice (cancellazione del branch al merge, ruleset) solo dove il semplice e' dichiarato:
+    # su un umbrella che non dichiara un profilo leggibile cancellerebbero i branch di lunga durata di un rigoroso
+    cfg["forge_semplice"] = cfg["umbrella_dichiara"] == "simple"
     files_umb = [f for f in tutti_umb if f not in tc.FILE_DI_VARIANTE
                  and not tc.fuori_dal_profilo(tpl_umb, f, cfg["profilo_d_uso"])]
     files_fun = [f for f in tutti_fun if f not in tc.FILE_DI_VARIANTE
@@ -1863,6 +2151,19 @@ def main():
                 if isinstance(t, str) and rel.endswith(".md"):
                     reso[rel] = ricomponi(t, orig_fun[src], "%s/%s" % (f["name"], rel))
             resi[os.path.join(dest, f["name"])] = (reso, orig_fun)
+        if cfg["maintainers"]:
+            for reso, _o in resi.values():
+                reso[".github/CODEOWNERS"] = codeowners(cfg["maintainers"])
+        elif aggiunta:
+            # un repo aggiunto prende i code owner dell'istanza, se l'umbrella li versiona: senza, nasceva l'unico repo
+            # dell'istanza la cui classe protetta nessun ruleset puo' far rivedere (lente 1)
+            co = subprocess.run(["git", "-C", dest, "show", "HEAD:.github/CODEOWNERS"], capture_output=True)
+            modo = subprocess.run(["git", "-C", dest, "ls-tree", "HEAD", "--", ".github/CODEOWNERS"],
+                                  capture_output=True).stdout
+            # solo da un file regolare: di un link `git show` da' il testo del bersaglio (rilettura 2)
+            if co.returncode == 0 and modo.startswith((b"100644 ", b"100755 ")):
+                resi[radice_nuova][0][".github/CODEOWNERS"] = co.stdout.decode("utf-8", "replace")
+                cfg["codeowners_dall_umbrella"] = True
         resid = []
         for radice, (reso, orig) in resi.items():
             resid += ["%s/%s" % (os.path.relpath(radice, dest) if radice != dest else "kb-meta", r)
@@ -1883,8 +2184,9 @@ def main():
         print("kb-%s: %s; content owner: %s; %d file; tier: %s; repo sul forge: %s; data: %s"
               % (f["name"], f["description"], f["content_owner"], n_fun, cfg["tier"],
                  cfg["visibility"], cfg["date"]))
-        print("org: %s (slug `%s`, sul forge `%s`); nodo primario %s; l'umbrella non si tocca."
-              % (cfg["org_name"], cfg["org"], cfg["github_org"], cfg["primary_node"]))
+        print("org: %s (slug `%s`, sul forge `%s`);%s l'umbrella non si tocca."
+              % (cfg["org_name"], cfg["org"], cfg["github_org"],
+                 " nodo primario %s;" % cfg["primary_node"] if cfg["primary_node"] else ""))
         note_sull_umbrella(cfg, dest)
         # #1187: il profilo d'uso e' lo stesso in tutti i repo dell'istanza, quindi il repo nuovo prende quello che
         # l'umbrella ha committato, non il default del template: su un'istanza rigorosa nasceva semplice, e lo stato
@@ -1930,11 +2232,16 @@ def main():
         for radice, (reso, _o) in resi.items():
             os.makedirs(radice, exist_ok=True)
             scrivi(radice, reso)
-            prepara_repo(radice, kit, hooks, cfg["tier"])
+            prepara_repo(radice, kit, hooks, cfg["tier"], cfg["hook"])
             committa(radice, "privacy: dichiara il tier del repo", nome_lic, ".kit-tier")
             tpl = "umbrella" if radice == dest else "function-repo"
             committa(radice, "Istanza dal template org-annex/%s del kit (%s)" % (tpl, kit_ref),
                      nome_lic, ".")
+            if not cfg["guard"]:
+                print("%s: 2 commit, hook nel repo %s, nessun guard su main (i controlli del semplice girano sul forge)"
+                      % (una_riga(os.path.relpath(radice, os.path.dirname(dest))),
+                         "e attivati come sull'umbrella" if cfg["hook"] else "e non attivati"))
+                continue
             r = subprocess.run(["bash", os.path.join(kit, "scripts", "install-main-guard"),
                                 radice], capture_output=True, text=True)
             if r.returncode != 0:

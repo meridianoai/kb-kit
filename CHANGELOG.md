@@ -14,6 +14,101 @@ come si verifica di essere arrivati.
 **Questo file parte dal primo rilascio di questo repository**, e non è una perdita: quello che è
 successo prima è già dentro i file che hai in mano. Le versioni sono quelle di `.kb-kit-source`,
 non le date di lavorazione del kit.
+## 2026-12-17 (duecentocinquantaseiesimo giro: il `CLAUDE.md` semplice porta le due fermate della chat e il canale dei difetti del kit, il `README.md` semplice dice come si riceve materiale cifrato e a che cosa servono le label, e l'istanziazione costruisce un'istanza semplice)
+### Il blocco «Come si porta una modifica a main» del profilo semplice porta le due fermate della chat, e il canale dei difetti del kit
+
+**ISTANZE.** Nel profilo semplice il blocco del kit «Come si porta una modifica a main», nel `CLAUDE.md`
+dell'umbrella e di ogni function repo, era più largo della skill `kb:contribute` su due punti, e chi leggeva
+solo il `CLAUDE.md` si faceva un'idea sbagliata di che cosa si fa dalla chat: non diceva che nell'umbrella
+dalla chat non si scrive, e teneva aperta la PR che cambia o toglie righe di un documento curato solo quando
+chi chiede non ne è content owner, mentre dalla chat chi scrive non si verifica e la PR resta aperta sempre.
+Il blocco ora lo dice. E porta in coda la riga che mancava a chi lavora da Claude Code: un difetto del kit non
+si corregge nella copia, va nelle issue del repository del kit, per meccanica e senza nominare l'istanza. Per
+starci senza allungare il file, il punto 6 non ripete che la PR rifatta si unisce col suo controllo verde,
+che il punto 4 dice di ogni PR, e un paragrafo del `CLAUDE.md` del function repo, fuori dai blocchi, va a capo
+in altri punti senza cambiare parole. La skill `kb:contribute` toglie
+la clausola con cui fin qui le sue fermate valevano anche dove il `CLAUDE.md` era più largo: dove i due
+divergono, adesso comanda il `CLAUDE.md` senza eccezioni.
+
+Nello stesso profilo, la regola `.claude/rules/intake.md` del function repo dice che dalla chat lo staging del
+triage è il materiale della conversazione, e che ci si ferma anche quando la destinazione è un repo in cui
+dalla chat non si può scrivere: frasi che parlavano solo di un clone. Lo stesso rimando lo allarga il blocco
+«Perimetro» del `CLAUDE.md` del function repo.
+
+**Che cosa rifare su un'istanza semplice esistente**: `template-check` dice `MANCA BLOCCO` sui blocchi nuovi
+nei due `CLAUDE.md` e in `.claude/rules/intake.md`, e `RESIDUO` su quelli di prima; si ricopiano i blocchi
+dal template, come per ogni blocco del kit. Un'istanza rigorosa non riceve niente di nuovo da questa
+sottosezione: porta il testo del rigoroso, che non cambia.
+
+### Nel profilo rigoroso `onboarding.md` conta sei skill
+
+**ISTANZE.** L'elenco delle skill del plugin in `onboarding.md` porta la sesta, `kb:contribute`, e dice che in
+un'istanza rigorosa non serve: porta nella chat di claude.ai le regole del profilo semplice. Il footer è
+alzato. **Che cosa rifare**: `template-check` dice `VECCHIO onboarding.md` su ogni umbrella rigoroso; si
+rigenera il file dal template, come per ogni revisione.
+
+### Nel profilo semplice il `README.md` dell'umbrella dice come si riceve materiale cifrato e a che cosa servono le quattro label
+
+**ISTANZE.** Un'istanza semplice non riceve `onboarding.md`, e con lui perdeva due cose che servono anche a
+lei: i passi della persona che riceve materiale cifrato (la chiave GPG con la sottochiave di cifratura, il
+fingerprint mandato su un canale diverso, `git-crypt unlock` dopo il pull) e il significato delle quattro
+label di stato che l'istanziazione crea su ogni repo. Le porta ora il `README.md` dell'umbrella, in un blocco
+del kit subito dopo la sezione «Onboarding»: «Se il tuo ruolo riceve materiale cifrato» e «Il tracker delle
+issue». Nella tabella degli strati dello stesso file, fuori dai blocchi, la riga dell'overlay dice che lì gli
+agenti scrivono anche senza che una persona l'abbia chiesto, invece di «da soli», che sembrava contraddire la
+riga sopra sul contenuto curato.
+
+**Che cosa rifare**: `template-check` dice `MANCA BLOCCO` sul `README.md` dell'umbrella; si ricopia il
+blocco. Fuori dai blocchi, e quindi senza nessuno strumento che lo dica, cambiano due righe da riprendere dal
+template se il file non le ha riscritte: quella dell'overlay nella tabella degli strati, e la prima frase della
+sezione «Onboarding», che dice che in quel repo si lavora solo da Claude Code. Nel `CLAUDE.md` semplice
+dell'umbrella, fuori dai blocchi, la riga sulla root dice che la rete finché non cifra è il controllo sul forge,
+e il rifiuto al commit solo sui cloni con gli hook attivati.
+
+### L'istanziazione costruisce un'istanza semplice, e la guida fino al forge e alla chat
+
+**ISTANZE (manuale).** Cambia ciò che `scripts/setup-instance` e la skill `kb:setup` costruiscono e stampano
+per un'istanza nuova. Il profilo semplice è il default, e fin qui un'istanza semplice nasceva montata come una
+rigorosa: con gli hook attivati, il guard su `main` e una coda che non diceva niente del forge del semplice.
+
+- **Senza hook attivati né guard su `main`**: gli hook del kit sono nel repo, versionati, per chi li attiva;
+  i controlli del semplice girano sul forge. La prima spinta di `main` non porta più il bypass del gate.
+- **Senza domande su nodi e firma**: `primary_node`, `mirror_nodes` e `commit_signature` stanno solo nel
+  `CLAUDE.md` del rigoroso, quindi col semplice il manifest non li porta, e se li porta lo strumento li
+  rifiuta. Nel rigoroso `primary_node` resta obbligatorio.
+- **Il forge, nella coda**: per ogni repo la creazione, la spinta e `gh repo edit --delete-branch-on-merge`,
+  perché i branch `u/<username>/<slug>` li cancella il forge al merge; le label; e con GitHub Team, o con repo
+  pubblici, il ruleset su `main` che chiede la PR, «kit: controlli» verde e la review dei code owner. Le
+  variabili `KB_KIT_REPO` e `KB_KIT_REF` e il segreto `KB_KIT_TOKEN` escono solo se il manifest le chiede
+  (`kb_kit_repo`, `kb_kit_ref`, `kb_kit_private`): il default è il repository di distribuzione, pubblico,
+  che non chiede niente a nessuno.
+- **`.github/CODEOWNERS`** in ogni repo, se il manifest porta `maintainers`, i nomi sul forge di chi unisce la
+  classe protetta: senza, il ruleset non protegge `.github/`, e una PR può registrare un controllo col nome
+  di quello richiesto.
+- **La chat di claude.ai**, nella coda e al passo 5 della skill: che cosa fa chi è Owner dell'org claude.ai
+  dove la chat scrive (il connettore di GitHub senza header, la scheda Tools, il plugin «Required» che porta
+  `kb:contribute`) e dove legge soltanto (il connettore con l'header di sola lettura, il plugin «Installed by
+  default»).
+
+**Che cosa rifare su un'istanza semplice già costruita**, che `template-check` non vede perché sono
+impostazioni del forge e dei cloni: su ogni repo `gh repo edit <org>/<repo> --delete-branch-on-merge`, perché
+il blocco del `CLAUDE.md` conta sul forge che cancella i branch al merge; con GitHub Team, o repo pubblici, il
+ruleset su `main` che la coda della skill di istanziazione stampa, e un `.github/CODEOWNERS` con una riga per
+ciascun path della classe protetta seguito dai nomi dei maintainer (`.gitattributes`, `/.github/`, `/hooks/`,
+`/.claude/`, `/tools/`, `/credentials/`, `/.kit-tier`, `/.kit-profile`, `/.frontmatter-rules`, `/.index-rules`,
+`/.deixis-rules`, `CLAUDE.md`), con almeno due maintainer o un team, perché chi apre una PR non la può
+approvare. Gli hook attivati e il guard su
+`main` dei cloni che li hanno possono restare: aggiungono prevenzione, e un function repo aggiunto dopo nasce
+come gli altri. Un repo aggiunto prende anche il `CODEOWNERS` che l'umbrella versiona.
+
+Con `kit_profile: strict` l'istanza esce come prima. I testi che cambiano fuori da ogni blocco e senza footer,
+che nessuno strumento segnala: `setup/SKILL.md` e `setup/AGENTS.md`, la guida di istanziazione
+`templates/org-annex/README.md` (il passo 1 per il semplice, il ruleset, e i rimandi a `onboarding.md` che
+adesso dicono che valgono nel rigoroso e che cosa fa il semplice), `triage/references/manifest.md` (lo stesso
+rimando), e la guida `docs/onboarding-owner.md` (le skill sono sei, e il lato della persona per il materiale
+cifrato nel semplice, e il commit di `git-crypt add-gpg-user` davanti a un ruleset), e
+`docs/troubleshooting.md` (la spinta rifiutata dal guard è del solo rigoroso).
+
 ## 2026-12-17 (duecentocinquantacinquesimo giro: un'istanza semplice riceve solo i file del suo profilo)
 ### Un'istanza semplice non riceve più i file del profilo rigoroso, e quelli che riceve non rimandano a ciò che il suo `CLAUDE.md` non porta
 

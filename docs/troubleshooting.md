@@ -117,8 +117,9 @@ Usa scripts/review-gate --merge, oppure REVIEW_GATE_OK=1 git push per un
 bypass consapevole.
 ```
 
-**Causa.** `scripts/setup-instance` installa su ogni repo il guard che rifiuta le spinte su
-`main` (`scripts/install-main-guard`), prima che si arrivi al forge. La prima spinta di `main` di
+**Causa.** Nel profilo rigoroso `scripts/setup-instance` installa su ogni repo il guard che rifiuta
+le spinte su `main` (`scripts/install-main-guard`), prima che si arrivi al forge; nel semplice il
+guard non c'è, e questa voce non lo riguarda. La prima spinta di `main` di
 un repo appena nato è quindi rifiutata, anche se sul remoto `main` non esiste ancora. La guida di
 istanziazione e la coda di `setup-instance` stampano la creazione del remoto e questa spinta come
 due comandi, il secondo già col bypass: la voce serve a chi ha spinto senza, per esempio con il

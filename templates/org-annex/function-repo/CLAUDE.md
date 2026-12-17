@@ -7,28 +7,29 @@ eventuale `.mcp.json`).
 <!-- kit:normativo -->
 ## Come si porta una modifica a main
 
-Chi lavora chiede a Claude, da Claude Code o dalla chat, e Claude porta la modifica fino a
-`main`: non si ferma alla PR.
+Chi lavora chiede a Claude, da Claude Code o dalla chat (nell'umbrella solo da Claude Code), e
+Claude porta la modifica fino a `main`: non si ferma alla PR.
 
 1. Branch nuovo da `main` di adesso, `u/<username>/<slug>`; mai un commit su `main`.
 2. Da quel branch legge il `CLAUDE.md` del repo e i file da modificare, journal compreso.
 3. Tutte le modifiche in un commit solo, con la voce di journal per ultima.
-4. PR; merge quando il controllo del kit è verde, il diff tocca solo ciò che è stato chiesto
-   e, sullo strato curato, chi ha chiesto ha approvato quel diff.
+4. PR; merge quando il controllo del kit è verde, il diff tocca solo ciò che è stato chiesto e,
+   sullo strato curato, chi ha chiesto ha approvato quel diff.
 5. PR in conflitto: branch nuovo da `main`, file riletti da lì, stesse modifiche, PR nuova.
-6. Un rosso di `template-check` è una issue per il maintainer, e non ferma il merge. Ogni altro
-   controllo rosso su ciò che la modifica non ha toccato (il file che segnala non sta nel diff,
-   o `main` è rosso allo stesso modo) si corregge **prima**, in una PR a parte, se quel file è
-   nell'overlay, nell'indice o nel journal; unita quella, la PR della modifica si rifà come al
-   punto 5 e si unisce col suo controllo verde. Fuori da quei file, o se non sai correggerlo, ti
-   fermi: una PR con un controllo rosso diverso da `template-check` non si unisce mai.
+6. Un rosso di `template-check` è una issue per il maintainer, e non ferma il merge. Un altro rosso
+   su ciò che la modifica non ha toccato (il file che segnala non sta nel diff, o `main` è rosso
+   allo stesso modo) si corregge **prima**, in una PR a parte, se quel file è nell'overlay,
+   nell'indice o nel journal; unita quella, la PR della modifica si rifà come al punto 5. Fuori da
+   quei file, o se non sai correggerlo, ti fermi: una PR con un controllo rosso diverso da
+   `template-check` non si unisce mai.
 
-La PR resta aperta, assegnata a chi decide, se: il file sta sotto un pattern cifrato (dalla
-chat mai); tocca `.gitattributes`, `.github/`, `hooks/`, `.claude/`, `tools/`, `credentials/`,
-`.kit-tier`, la dichiarazione del profilo, i file di regole, un `CLAUDE.md` o un blocco del
-kit (la unisce un maintainer); cambia o toglie righe di un curato di cui chi chiede non è
-content owner (la unisce il content owner); un altro controllo resta rosso e non si sa
-correggerlo. I commit di Claude portano il trailer `Co-Authored-By`.
+La PR resta aperta, assegnata a chi decide, se: il file sta sotto un pattern cifrato (dalla chat
+mai); tocca `.gitattributes`, `.github/`, `hooks/`, `.claude/`, `tools/`, `credentials/`,
+`.kit-tier`, la dichiarazione del profilo, i file di regole, un `CLAUDE.md` o un blocco del kit (la
+unisce un maintainer); cambia o toglie righe di un curato di cui chi chiede non è content owner, o
+le chiede dalla chat (la unisce il content owner); un altro controllo resta rosso e non si sa
+correggerlo. I commit di Claude portano il trailer `Co-Authored-By`. Un difetto del kit non si
+corregge qui: va nelle issue del suo repository, per meccanica e senza nominare l'istanza.
 <!-- /kit:normativo -->
 
 <!-- kit:normativo -->
@@ -131,7 +132,7 @@ di questa funzione: la sua casa è l'handbook dell'org, o nessuna.
 deposita «intanto» nel repo più vicino: un file entrato nel repo sbagliato resta nella history di
 quel repo, e l'unica uscita è ricrearlo altrove lasciando l'originale dov'era. Si apre invece una
 decisione a chi possiede l'istanza — stesso protocollo del file la cui destinazione è un repo che
-non si ha in clone (`intake.md`), e per la stessa ragione.
+non si ha in clone o, dalla chat, in cui non si scrive (`intake.md`), e per la stessa ragione.
 
 **Aprire un repo nuovo non è una risposta a questa domanda**, ed è l'errore che sembra prudente:
 ogni repo è un muro nel grafo, perché il confine del grafo è il repo e i riferimenti fra repo sono
@@ -186,10 +187,9 @@ istanzi, e se la cambi cambia questa lista, non il blocco qui sopra.
   la cui audience è dichiarata nell'access matrix ed è composta da chi quel materiale lo
   tratta per mestiere.
 
-Il rimedio per-file è il suffisso `.secret.`, e `.gitattributes` lo porta come
-`*.secret.*`: vale quindi anche sui binari, che finché il pattern era markdown-only non
-avevano nessun rimedio per-file. Vale nei repo che hanno acceso la cifratura: prima, sui
-cloni con gli hook attivi, un file così chiamato viene rifiutato al commit, perché
-entrerebbe in chiaro. È la ragione per cui cifrare una cartella intera non è
-mai la sola uscita disponibile. Il punto finale è parte del suffisso: `contratto.secret.pdf`
-è coperto, `contratto.secret` no.
+Il rimedio per-file è il suffisso `.secret.`, e `.gitattributes` lo porta come `*.secret.*`: vale
+quindi anche sui binari, che finché il pattern era markdown-only non avevano nessun rimedio
+per-file. Vale nei repo che hanno acceso la cifratura: prima, sui cloni con gli hook attivi, un file
+così chiamato viene rifiutato al commit, perché entrerebbe in chiaro. È la ragione per cui cifrare
+una cartella intera non è mai la sola uscita disponibile. Il punto finale è parte del suffisso:
+`contratto.secret.pdf` è coperto, `contratto.secret` no.

@@ -22,7 +22,7 @@ repo che chiunque sia onboardato possiede.
 | Strato | Cos'è | Chi lo scrive |
 |---|---|---|
 | Contenuto curato | i domini dati della funzione | chi lo chiede, anche tramite un agente: chi non ne è content owner aggiunge, e ciò che cambia o toglie righe che c'erano lo unisce il content owner del repo |
-| Overlay LLM-wiki | `index.md` (catalogo, si legge per primo), `log.md` (journal append-only), pagine entità | anche gli agenti, ed è l'unico strato dove lo fanno da soli |
+| Overlay LLM-wiki | `index.md` (catalogo, si legge per primo), `log.md` (journal append-only), pagine entità | anche gli agenti, ed è l'unico strato dove lo fanno anche senza che una persona l'abbia chiesto: un indice da allineare, un rosso dei controlli da correggere |
 | Harness | `tools/`, `credentials/`, hook, skill | chi mantiene la funzione |
 
 Due regole che valgono ovunque e che spiegano perché gli strati sono separati. L'overlay
@@ -37,8 +37,8 @@ contenuto esso stesso.
 Questo repo, l'umbrella, non ha overlay: è handbook e basta.
 
 ## Onboarding
-Chi contribuisce chiede a Claude, da Claude Code o dalla chat di claude.ai, e Claude porta la
-modifica fino a `main`: come, lo dice la sezione «Come si porta una modifica a main» del
+Chi contribuisce chiede a Claude, da Claude Code o dalla chat di claude.ai (in questo repo solo
+da Claude Code), e Claude porta la modifica fino a `main`: come, lo dice la sezione «Come si porta una modifica a main» del
 `CLAUDE.md`. Non servono hook da attivare a mano né una firma dei commit. Chi entra fa tre passi:
 
 1. accetta l'invito all'organizzazione `<github-org>` sul forge, con l'account con cui
@@ -51,6 +51,49 @@ modifica fino a `main`: come, lo dice la sezione «Come si porta una modifica a 
 
 Che cosa riceve ciascun ruolo, con i servizi e chi tiene le chiavi, lo dice
 [`access-matrix.md`](access-matrix.md).
+
+<!-- kit:normativo -->
+### Se il tuo ruolo riceve materiale cifrato
+
+Solo se l'access matrix dà al tuo ruolo una chiave di un repo: altrimenti salta questa parte.
+Dalla chat il materiale cifrato non si legge né si scrive, quindi serve Claude Code su un clone.
+
+1. Genera una chiave GPG con una **sottochiave di cifratura**:
+   `gpg --quick-generate-key "Nome Cognome <tua@email>" default default 2y`. I due `default`
+   chiedono a `gpg` l'algoritmo e l'uso predefiniti, ed è la forma che crea la sottochiave nello
+   stesso colpo; il comando chiede una passphrase, che ti servirà a ogni sblocco, e vuole un
+   terminale interattivo.
+2. Verifica che la sottochiave ci sia: `gpg --list-keys --with-subkey-fingerprint "tua@email"`
+   deve mostrare una riga `[E]`. Il **fingerprint** è la riga di quaranta caratteri sotto `pub`.
+3. Esporta la chiave pubblica, `gpg --armor --export <fingerprint> > chiave-pubblica.asc`, e
+   mandala a chi possiede l'istanza; il fingerprint glielo mandi su un **canale diverso**: se
+   viaggiano insieme, la verifica non prova niente.
+4. Quando ti dice di averti aggiunto, nel clone di quel repo `git pull` e poi `git-crypt unlock`:
+   il pull da solo non basta. La verifica è `ls .git/git-crypt/keys`, che deve elencare le chiavi
+   che l'access matrix dà al tuo ruolo per quel repo.
+
+Finché non hai sbloccato, i file cifrati nel tuo clone sono blob illeggibili: non modificarli e
+non committarli, perché un tuo commit li renderebbe illeggibili per tutti.
+
+### Il tracker delle issue
+
+Le issue del forge sono il canale fra persone e fra sessioni: decisioni, domande e rilievi aperti
+stanno lì, perché è il solo posto in cui una sessione dopo li ritrova. A inizio lavoro si legge
+il tracker filtrato su di sé (`gh issue list --assignee @me`, o il filtro equivalente sul sito), e
+una issue aperta si assegna: se non lo fai è tua. Ogni repo ha quattro label di stato, e nessuna
+dice quanto una cosa è importante:
+
+| Label | La issue aspetta |
+|---|---|
+| `needs-answer` | una risposta da chi è assegnato |
+| `needs-decision` | una decisione, e non è di chi l'ha aperta |
+| `blocked-upstream` | qualcosa che deve muoversi fuori da qui: la issue dice che cosa, e da dove |
+| `blocking` | niente di suo: dice che il lavoro di qualcuno è fermo, e la mette chi è fermo |
+
+Una issue porta al più una label `needs-`; `blocked-upstream` e `blocking` si aggiungono quando
+valgono, anche insieme a lei. Una label di stato nuova si crea su tutti i repo dell'org insieme, o non è uno stato
+dell'org.
+<!-- /kit:normativo -->
 
 ## La guida d'uso del kit
 

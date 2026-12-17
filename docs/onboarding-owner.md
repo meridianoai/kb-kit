@@ -18,7 +18,8 @@ sezione «Onboarding» del `README.md` dell'umbrella (l'invito all'org, il conne
 claude.ai se lavora dalla chat, il clone e il plugin se lavora da Claude Code), il messaggio qui
 sotto si riduce a mandarlo lì, e scrive dalla chat o dal clone come dice il `CLAUDE.md`. La Fase 2, per
 chi riceve materiale cifrato, vale nei due profili dal tuo lato; i passi che la persona fa dal suo (la chiave
-GPG, lo sblocco) li dice `onboarding.md`, e nel semplice non li porta ancora nessun file spedito.
+GPG, lo sblocco) li dice `onboarding.md` nel rigoroso, e nel semplice la sezione «Se il tuo ruolo riceve
+materiale cifrato» dello stesso `README.md`, che accanto dice anche a che cosa servono le quattro label di stato.
 
 Prerequisito: `access-matrix.md` dell'org aggiornata (ruoli, repo, chiavi e servizi), PRIMA di
 toccare credenziali.
@@ -75,7 +76,7 @@ Ciao <nome>, ti ho aggiunto ai repo della kb di <org> che servono al tuo ruolo.
 2. Le skill del kit (passo 11), se usi Claude Code, da un terminale:
      claude plugin marketplace add <sorgente del plugin>
      claude plugin install kb@kb-kit
-   In una sessione nuova compaiono come /kb:triage e le altre quattro.
+   In una sessione nuova compaiono come /kb:triage e le altre cinque.
 3. L'installer del guard su main (passo 9): con il plugin installato è
      ~/.claude/plugins/marketplaces/kb-kit/scripts/install-main-guard
    (se hai spostato la configurazione di Claude Code, sotto quella cartella).
@@ -120,7 +121,9 @@ qui sotto.
    `docs/encryption.md`). **Senza `-k` si concede la chiave di default**, cioè tutto ciò che il
    repo cifra fuori dalle named key: a chi deve leggere solo alcuni path si dà la sola named key.
    - Il comando **crea da solo un commit su `main`**: con `scripts/install-main-guard`
-     attivo serve il bypass consapevole (`REVIEW_GATE_OK=1 git push`).
+     attivo serve il bypass consapevole (`REVIEW_GATE_OK=1 git push`). Nel profilo semplice,
+     con un ruleset su `main` che chiede la PR, quel commit il forge lo rifiuta: la strada è
+     `git-crypt add-gpg-user -n`, che non committa, poi un branch e una PR, come ogni modifica.
    - **Decisione, non dettaglio**: da questo momento la persona decifra **tutta la
      history** dei file che quella chiave cifra, non solo i commit successivi; le versioni di
      un file scritte prima che passasse sotto un'altra chiave restano cifrate con quella di
@@ -160,7 +163,7 @@ qui sotto.
     non viaggia con i repo dell'istanza. Quei passi non possono dargliele: la regola di audience
     vieta a un file dell'istanza di nominare un repo che l'istanza non possiede. Plugin e clone
     vengono dallo stesso repository, e la sorgente gliela dai tu, col messaggio della fase 1.
-    Il plugin porta tutte e cinque le skill, quindi vale anche per un'istanza che non fa ancora
+    Il plugin porta tutte e sei le skill, quindi vale anche per un'istanza che non fa ancora
     triage né cura.
 
     **Se la sorgente è una copia privata del kit, prima di mandare il messaggio verifichi che
