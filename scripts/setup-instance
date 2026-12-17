@@ -170,7 +170,9 @@ attivati, col guard su `main`, se l'umbrella dichiara il rigoroso, o ciascuno pe
 clone da cui si lancia, l'umbrella ha gli hook attivati (`core.hooksPath hooks`) o il guard installato: il repo nuovo nasce come i fratelli, anche in un'istanza
 semplice nata prima del #1203. Su un umbrella che non dichiara un profilo, cioe' un'istanza nata prima
 della dichiarazione, `primary_node` e le altre due chiavi del rigoroso si accettano. Senza `maintainers`
-il repo nuovo prende il `.github/CODEOWNERS` che l'umbrella versiona, se c'e'.
+il repo nuovo prende il `.github/CODEOWNERS` che l'umbrella versiona, se c'e', com'e'. Nel semplice, anche con
+`maintainers`, la coda dice se il `CODEOWNERS` dell'umbrella manca o non finisce col blocco della classe protetta,
+e lo stampa coi nomi da scrivere.
 `roles`, `profile`, `kind` e `kit_profile` si rifiutano, perche' descrivono l'umbrella e qui non avrebbero nessun
 effetto. Il profilo d'uso del repo nuovo, `.kit-profile`, e' quello che l'umbrella ha committato: un
 umbrella che non lo dichiara, o non in una forma che regge, lascia il default del template, e il
@@ -840,8 +842,27 @@ def scrivi_profilo(testo, cfg):
     return replace_once(testo, "\nprofile: simple\n", "\nprofile: %s\n" % cfg["profilo_d_uso"], ".kit-profile")
 
 
-CLASSE_PROTETTA = (".gitattributes", "/.github/", "/hooks/", "/.claude/", "/tools/", "/credentials/", "/.kit-tier",
-                   "/.kit-profile", "/.frontmatter-rules", "/.index-rules", "/.deixis-rules", "CLAUDE.md")
+# #1214: `.git-crypt` perche' una chiave concessa da' la lettura del cifrato e non si revoca; `.agents` e `.mcp.json` perche'
+# cambiano che cosa un agente carica o avvia aprendo il repo; i `.refs-*` perche' configurano `refs-audit` come i file
+# di regole configurano gli altri audit. Le cartelle senza la barra finale: con la barra un pattern prende solo una
+# cartella, e un link o un file con quel nome, aggiunto dove la cartella non c'e', resterebbe fuori (lente 1)
+CLASSE_PROTETTA = (".gitattributes", "/.git-crypt", "/.github", "/hooks", "/.claude", "/.agents", "/tools",
+                   "/credentials", "/.mcp.json", "/.kit-tier", "/.kit-profile", "/.frontmatter-rules", "/.index-rules",
+                   "/.deixis-rules", "/.refs-allow", "/.refs-ignore", "/.refs-external", "CLAUDE.md")
+
+
+def codeowners_rispetto_alla_classe(testo):
+    """#1214: se un `CODEOWNERS` scritto prima porta la classe protetta di oggi. Non si valuta che cosa le sue regole
+    coprano, ne' a chi assegnino: tre giri del gate hanno trovato ciascuno una forma che una valutazione sbagliava (un
+    `*` seguito da una riga senza nomi, una regola dentro una cartella, una riga `CLAUDE.md` ridefinita o scritta
+    `/CLAUDE.md`), e a chi spetti la classe lo decide una persona. Si guarda solo se il file finisce col blocco della
+    classe, nell'ordine in cui lo strumento lo scrive, con dei nomi: un file vuoto o senza nomi non ci finisce, e la
+    coda lo tratta come gli altri (gate, giro 5). Torna un dizionario: `manca_blocco` e `assente`."""
+    regole = [r.split("#", 1)[0].split() for r in testo.split("\n") if not r.lstrip().startswith("#")]
+    regole = [r for r in regole if r]
+    coda = regole[-len(CLASSE_PROTETTA):]
+    return {"manca_blocco": [r[0] for r in coda] != list(CLASSE_PROTETTA) or not all(len(r) > 1 for r in coda),
+            "assente": False}
 
 
 def codeowners(maintainers):
@@ -1471,6 +1492,16 @@ def stampa_variabili_del_forge(cfg):
     print("   KB_KIT_REF, e il segreto KB_KIT_TOKEN se e' privato (passo 1 della guida di istanziazione).")
 
 
+# #1215: la policy degli eventi di Actions che un repo pubblico chiede dal 2 dicembre 2026, quando GitHub ha preso a
+# bloccare per default `pull_request_target` nei repository pubblici. Nomina il solo workflow del kit, e porta tutti e due
+# i suoi eventi: per i workflow che nomina `allowed_events` e' un elenco chiuso, e con il solo `pull_request_target` il
+# workflow sul push di `main` finiva in `startup_failure` (misurato su un repository pubblico usa e getta)
+POLICY_EVENTI = ('{"name":"kit: eventi del workflow dei controlli","enforcement":"active",'
+                 '"conditions":{"workflow_path":{"include":[".github/workflows/kit-checks.yml"],"exclude":[]}},'
+                 '"rules":[{"type":"restrict_action_events",'
+                 '"parameters":{"allowed_events":["pull_request_target","push"]}}]}')
+
+
 def stampa_creazione_e_prima_spinta(cfg, nome, vis, radice):
     """#893: `gh repo create --push` spingeva `main` attraverso il guard appena installato, che
     la rifiuta. La creazione resta a `gh`, la spinta esce a parte col bypass: e' l'unica delle
@@ -1485,6 +1516,12 @@ def stampa_creazione_e_prima_spinta(cfg, nome, vis, radice):
         print("   gh variable set KB_KIT_REF -R %s/%s --body %s" % (gh, nome, shlex.quote(cfg["kb_kit_ref"])))
     if cfg["kb_kit_private"]:
         print("   gh secret set KB_KIT_TOKEN -R %s/%s" % (gh, nome))
+    if vis == "--public":
+        # #1215: su un repo pubblico GitHub blocca per default `pull_request_target`, e il workflow parte sulle PR
+        # solo con quell'evento: senza la policy i controlli non girano su nessuna PR
+        print("   Il repo e' pubblico: GitHub blocca per default l'evento con cui il workflow del kit gira sulle PR,")
+        print("   che senza questa policy finiscono senza controlli (e dove un ruleset li chiede, non si uniscono):")
+        print("   printf '%%s' '%s' | gh api -X POST repos/%s/%s/actions/policies --input -" % (POLICY_EVENTI, gh, nome))
     # il bypass segue il guard del clone, la cancellazione del branch al merge il profilo (lente della rilettura: un repo
     # aggiunto a un'istanza semplice con il guard la perdeva)
     print("   %sgit -C %s push -u origin main" % ("REVIEW_GATE_OK=1 " if cfg["guard"] else "", shlex.quote(radice)))
@@ -1512,13 +1549,17 @@ def stampa_ruleset(cfg, repi):
     print("   «kit: controlli» verde, review dei code owner sulla classe protetta. Sul piano gratuito con")
     print("   repo privati il forge risponde 403: lo dici, e i controlli restano consultivi (segnalano e")
     print("   non fermano il merge). Il piano dell'org lo dice `gh api orgs/%s --jq .plan.name`." % gh)
+    # #1215: misurato su un repository pubblico usa e getta, con un account solo come code owner
+    print("   Il kit lo ha provato su un repo pubblico: il forge accetta il corpo; una PR fuori dalla classe")
+    print("   protetta si unisce col solo «kit: controlli» verde; una PR sulla classe aperta da chi non e' code")
+    print("   owner resta ferma, anche per un admin. Su GitHub Team con repo privati non e' provato.")
     if cfg["maintainers"]:
         print("   `.github/CODEOWNERS` e' gia' nei repo, con %s." % " ".join(cfg["maintainers"]))
-        if len(cfg["maintainers"]) == 1 and "/" not in cfg["maintainers"][0]:
-            # GitHub non lascia approvare una PR a chi l'ha aperta: con un code owner solo, una sua PR sulla classe
-            # protetta resterebbe ferma per sempre
-            print("   Con un maintainer solo, una PR sulla classe protetta che apre lui stesso non la approva nessuno:")
-            print("   chi apre una PR non la puo' approvare. Servono due nomi, o un team.")
+        # #1215: l'avviso di prima («con un maintainer solo una sua PR resta ferma») era dedotto e non misurato, e il
+        # forge ha fatto il contrario
+        print("   Provato con un code owner solo: la review dei code owner ferma chi non e' fra questi nomi, e una")
+        print("   PR aperta da lui si e' unita senza review. Con piu' nomi non e' provato se la PR di un maintainer")
+        print("   chieda la review di un altro: dove non la chiede, la ferma solo la regola del CLAUDE.md.")
     else:
         print("   Il manifest non porta `maintainers`, quindi i repo non hanno `.github/CODEOWNERS`: senza,")
         print("   la review dei code owner non scatta, e una PR puo' cambiare `.github/` e registrare un check")
@@ -1980,6 +2021,23 @@ def stampa_coda_aggiunta(cfg, dest, radice):
         print("   non li eredita: guardali con `gh variable list -R %s/kb-meta` e mettili nel manifest." % gh)
     if cfg.get("codeowners_dall_umbrella"):
         print("   `.github/CODEOWNERS` e' quello dell'umbrella, ricopiato: rileggilo se il repo nuovo ha altri maintainer.")
+    esito = cfg.get("codeowners_umbrella")
+    if esito and esito["manca_blocco"]:
+        # #1214: l'umbrella non porta la classe protetta di oggi; i nomi li sceglie una persona (gate, giro 3)
+        print("   Il `.github/CODEOWNERS` dell'umbrella %s%s." % (
+            "non c'e'" if esito["assente"] else "non finisce col blocco della classe protetta di oggi",
+            ", e il repo nuovo lo ha ricopiato com'e'" if cfg.get("codeowners_dall_umbrella") else ""))
+        print("   Va aggiunto in coda, dove vince sulle righe sopra, %s con una PR che unisce un maintainer," %
+              ("al repo nuovo, all'umbrella e agli altri repo,"
+               if cfg.get("codeowners_dall_umbrella") or not cfg["maintainers"] else "all'umbrella e agli altri repo,"))
+        print("   coi nomi di chi unisce la classe al posto di <maintainer>:")
+        for p in CLASSE_PROTETTA:
+            print("     %s <maintainer>" % p)
+    if cfg["visibility"] == "private":
+        # #1215: la visibilita' la dice il manifest o il suo default, non l'istanza, e su un repo pubblico la policy
+        # degli eventi serve
+        print("   Il repo nasce privato (il manifest non dice `\"visibility\": \"public\"`): se gli altri repo dell'istanza")
+        print("   sono pubblici, mettilo, o nasce diverso dai fratelli e senza la policy degli eventi di Actions.")
     stampa_creazione_e_prima_spinta(
         cfg, "kb-" + nome, "--private" if cfg["visibility"] == "private" else "--public", radice)
     print("   Le quattro label di stato, senza `-f`: se l'istanza si e' scritta glosse sue, usa "
@@ -2154,16 +2212,26 @@ def main():
         if cfg["maintainers"]:
             for reso, _o in resi.values():
                 reso[".github/CODEOWNERS"] = codeowners(cfg["maintainers"])
-        elif aggiunta:
-            # un repo aggiunto prende i code owner dell'istanza, se l'umbrella li versiona: senza, nasceva l'unico repo
-            # dell'istanza la cui classe protetta nessun ruleset puo' far rivedere (lente 1)
+        if aggiunta:
             co = subprocess.run(["git", "-C", dest, "show", "HEAD:.github/CODEOWNERS"], capture_output=True)
             modo = subprocess.run(["git", "-C", dest, "ls-tree", "HEAD", "--", ".github/CODEOWNERS"],
                                   capture_output=True).stdout
             # solo da un file regolare: di un link `git show` da' il testo del bersaglio (rilettura 2)
             if co.returncode == 0 and modo.startswith((b"100644 ", b"100755 ")):
-                resi[radice_nuova][0][".github/CODEOWNERS"] = co.stdout.decode("utf-8", "replace")
-                cfg["codeowners_dall_umbrella"] = True
+                testo = co.stdout.decode("utf-8", "replace")
+                # #1214: la classe di oggi solo dove l'umbrella dichiara il semplice; il rigoroso non ne ha una per
+                # CODEOWNERS, e un suo file scritto a mano si ricopia com'e' (secondo giro)
+                esito = codeowners_rispetto_alla_classe(testo) if cfg["forge_semplice"] else None
+                cfg["codeowners_umbrella"] = esito
+                if not cfg["maintainers"]:
+                    # un repo aggiunto prende i code owner dell'istanza, se l'umbrella li versiona: senza, nasceva
+                    # l'unico repo dell'istanza la cui classe protetta nessun ruleset puo' far rivedere (lente 1)
+                    resi[radice_nuova][0][".github/CODEOWNERS"] = testo
+                    cfg["codeowners_dall_umbrella"] = True
+            elif cfg["forge_semplice"]:
+                # #1214: un umbrella senza `CODEOWNERS` lo si dice anche quando il manifest porta `maintainers`, che
+                # protegge il solo repo nuovo (gate, giro 4)
+                cfg["codeowners_umbrella"] = {"manca_blocco": True, "assente": True}
         resid = []
         for radice, (reso, orig) in resi.items():
             resid += ["%s/%s" % (os.path.relpath(radice, dest) if radice != dest else "kb-meta", r)

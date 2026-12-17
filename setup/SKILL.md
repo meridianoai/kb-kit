@@ -147,10 +147,12 @@ file li scriverebbe. Nel rigoroso `primary_node` è obbligatorio.
 Quattro chiavi opzionali, per il forge, e si chiedono solo se servono:
 
 - **`maintainers`**, nel solo semplice, i nomi sul forge (`@persona` o `@org/team`) di chi unisce
-  la classe protetta: almeno due, o un team, perché chi apre una PR non la può approvare, e una PR
-  del maintainer unico resterebbe ferma. Lo strumento scrive `.github/CODEOWNERS` in ogni repo, ed è ciò che con GitHub Team fa chiedere la
-  loro review su `.github/`, `.claude/`, `hooks/`, i `CLAUDE.md` e gli altri file che il `CLAUDE.md`
-  elenca. Senza, il ruleset del passo 4 non protegge `.github/`, e una PR può registrare un controllo
+  la classe protetta. Lo strumento scrive `.github/CODEOWNERS` in ogni repo, ed è ciò che col ruleset fa chiedere la
+  loro review su `.github/`, `.git-crypt/`, `.claude/`, `hooks/`, i `CLAUDE.md` e gli altri file che il `CLAUDE.md`
+  elenca. Provato con un code owner solo: la review ferma chi non è fra quei nomi, e una PR aperta da
+  lui si è unita senza review, quindi un nome basta perché le PR degli altri chiedano la sua; con più
+  nomi non è provato se la PR di un maintainer chieda la review di un altro, e dove non la chiede la
+  ferma solo la regola del `CLAUDE.md`. Senza, il ruleset del passo 4 non protegge `.github/`, e una PR può registrare un controllo
   col nome di quello richiesto;
 - **`kb_kit_repo`**, **`kb_kit_ref`** e **`kb_kit_private`**, solo per chi non prende il kit dal
   repository di distribuzione, che è pubblico e non chiede niente: il repository del kit,
@@ -248,8 +250,12 @@ edit --delete-branch-on-merge`, perché i branch `u/<username>/<slug>` li cancel
 dalla chat un branch non si cancella. Poi le quattro label di stato su ogni repo e la verifica
 filtrata sui quattro nomi, che deve stampare `4` per ogni repo. Poi, **con GitHub Team o con repo
 pubblici**, il ruleset su `main` di ogni repo: PR obbligatoria, «kit: controlli» verde, review dei
-code owner, niente cancellazione né force-push. Il kit non l'ha potuto provare, perché un account sul
-piano gratuito non offre il ruleset sui repo privati: dopo averlo creato, la prima PR dice se regge. Il piano dell'org lo misuri prima, `gh api
+code owner, niente cancellazione né force-push. Il kit l'ha provato su un repo pubblico: il forge
+accetta il corpo, una PR fuori dalla classe protetta si unisce col solo «kit: controlli» verde, una
+PR sulla classe aperta da chi non è code owner resta ferma anche per un admin; su GitHub Team con repo
+privati non è provato. Su un repo pubblico la coda stampa anche, prima della spinta, la policy degli
+eventi di Actions: dal 2 dicembre 2026 GitHub blocca per default `pull_request_target`, l'evento con
+cui il workflow gira sulle PR, e senza la policy nessuna PR riceve i controlli. Il piano dell'org lo misuri prima, `gh api
 orgs/<github_org> --jq .plan.name`: sul piano gratuito con repo privati il forge risponde `403`, e
 allora lo dici e non lo aggiri. I controlli restano consultivi: segnalano e non fermano il merge.
 Senza `maintainers` nel manifest la coda lo dice, perché senza `CODEOWNERS` il ruleset non
@@ -260,8 +266,9 @@ prima spinta di `main`, `REVIEW_GATE_OK=1 git -C <repo> push -u origin main`. Il
 non è un'eccezione da evitare: lo strumento ha già installato su ogni repo il guard che rifiuta
 `main`, anche su un remoto dove non esiste ancora, e senza bypass la spinta esce con `blocked: push
 senza review-gate su refs/heads/main.` Per questo la creazione non porta `--push`. Le spinte
-successive di `main` passano dal review gate, salvo i bypass che il kit dichiara caso per caso. Poi
-le quattro label e la loro verifica. La protezione di `main` sul forge si tenta e può essere
+successive di `main` passano dal review gate, salvo i bypass che il kit dichiara caso per caso. Su
+un repo pubblico esce anche qui la policy degli eventi di Actions, perché il workflow dei controlli è
+lo stesso nei due profili. Poi le quattro label e la loro verifica. La protezione di `main` sul forge si tenta e può essere
 rifiutata: su un'organizzazione sul piano gratuito con repo privati il forge risponde `403`, e
 allora vale il solo guard per-clone che lo strumento ha già installato. Si dice, non si aggira.
 
@@ -330,7 +337,9 @@ guard su `main` li prende come l'umbrella sul clone da cui lanci, ciascuno per c
 come i fratelli anche in un'istanza semplice costruita prima che l'istanziazione smettesse di
 attivarli; la cancellazione del branch al merge e il ruleset escono solo se l'umbrella dichiara il
 semplice; e se il manifest
-non porta `maintainers`, il `.github/CODEOWNERS` che l'umbrella versiona.
+non porta `maintainers`, il `.github/CODEOWNERS` che l'umbrella versiona, ricopiato com'è. Nel semplice, anche
+quando il manifest porta `maintainers`, la coda dice se il `CODEOWNERS` dell'umbrella manca o non finisce col
+blocco della classe protetta, e lo stampa, coi nomi da scrivere, da aggiungere in coda.
 
 ```sh
 python3 <kit>/scripts/setup-instance manifest.json <umbrella> --add-function

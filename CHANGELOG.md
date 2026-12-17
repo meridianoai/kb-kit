@@ -14,6 +14,93 @@ come si verifica di essere arrivati.
 **Questo file parte dal primo rilascio di questo repository**, e non è una perdita: quello che è
 successo prima è già dentro i file che hai in mano. Le versioni sono quelle di `.kb-kit-source`,
 non le date di lavorazione del kit.
+## 2026-12-17 (duecentocinquantasettesimo giro: la classe protetta del profilo semplice prende la concessione di una chiave git-crypt, il link delle skill, `.mcp.json` e i file di `refs-audit`, e sui repository pubblici l'istanziazione stampa la policy che fa girare i controlli sulle PR)
+### La classe protetta del profilo semplice prende la concessione di una chiave git-crypt, il link delle skill, `.mcp.json` e i file di `refs-audit`
+
+**ISTANZE.** Nel profilo semplice una PR che concede una chiave git-crypt (`git-crypt add-gpg-user -n`, poi
+branch e PR) non stava fra quelle che unisce un maintainer: dà la lettura di tutto ciò che quella chiave
+cifra, storia compresa, e git-crypt non sa revocare. Lo stesso per il link `.agents/skills`, che ripuntato
+altrove cambia le skill che un agente carica, per `.mcp.json`, che avvia i server MCP del progetto, e per
+`.refs-allow`, `.refs-ignore` e `.refs-external`, che configurano `refs-audit` come i tre file di regole
+configurano gli altri audit. Il blocco «Come si porta una modifica a main» dei due `CLAUDE.md` semplici ora li
+mette fra i file che unisce un maintainer, e chiama la dichiarazione del profilo col suo nome, `.kit-profile`.
+La copia del blocco nella skill `kb:contribute` è la stessa, e la sua lista delle fermate nomina la
+concessione di una chiave. Restano fuori, per decisione, `.gitignore` e i documenti di contenuto:
+`access-matrix.md` dice chi deve ricevere una chiave, ma la concessione passa da `.git-crypt/`.
+
+Contro chi vale: per un agente, come regola del `CLAUDE.md` e della skill, se il modello la legge; sul forge,
+col ruleset e `.github/CODEOWNERS`, contro chi non è fra i maintainer (la sottosezione sul ruleset, qui sotto,
+dice che cosa è provato).
+
+**Che cosa rifare su un'istanza semplice esistente**: `template-check` dice `RESIDUO` e `MANCA BLOCCO` sul
+blocco dei due `CLAUDE.md`, e si ricopia dal template. Un'istanza rigorosa non riceve niente: porta il testo
+del rigoroso.
+
+### Il `.github/CODEOWNERS` di un'istanza semplice esistente prende le righe nuove a mano
+
+**ISTANZE (manuale).** `.github/CODEOWNERS` lo scrive l'istanziazione e nessuno strumento lo confronta col
+kit, quindi copiare il blocco del `CLAUDE.md` porta `template-check` a zero divergenze e lascia il forge con la
+classe di prima. Dove il file c'è, si aggiunge **in coda**, in una PR che un maintainer unisce, nell'umbrella e
+in ogni function repo, il blocco intero della classe coi nomi dei maintainer. In coda perché in `CODEOWNERS`
+vince l'ultima regola che combacia, e lì supera qualunque riga sopra che toglierebbe i nomi a un path della
+classe; le cartelle senza la barra finale, perché con la barra un link o un file con quel nome resterebbe fuori:
+
+```text
+.gitattributes @maintainer
+/.git-crypt @maintainer
+/.github @maintainer
+/hooks @maintainer
+/.claude @maintainer
+/.agents @maintainer
+/tools @maintainer
+/credentials @maintainer
+/.mcp.json @maintainer
+/.kit-tier @maintainer
+/.kit-profile @maintainer
+/.frontmatter-rules @maintainer
+/.index-rules @maintainer
+/.deixis-rules @maintainer
+/.refs-allow @maintainer
+/.refs-ignore @maintainer
+/.refs-external @maintainer
+CLAUDE.md @maintainer
+```
+
+Un function repo aggiunto dopo con `--add-function` a un'istanza semplice, se il manifest non porta
+`maintainers`, ricopia il file dell'umbrella com'è. Anche quando il manifest porta `maintainers`, la coda dello
+strumento dice se il `CODEOWNERS` dell'umbrella manca o non finisce col blocco, e lo stampa intero coi nomi da
+scrivere, anche quando il file non assegna nessun nome. Una chiave già concessa con una PR unita senza review non si ritira: la si verifica contro la
+tabella «Chiavi» dell'access matrix, e se qualcuno ha una chiave che la tabella non prevede si segue
+l'offboarding della guida dell'owner, che dice che cosa si ruota.
+
+### Su un repository pubblico l'istanziazione stampa la policy che fa girare i controlli sulle PR, e il ruleset è provato
+
+**ISTANZE (manuale).** Dal 2 dicembre 2026 GitHub blocca per default l'evento `pull_request_target` nei
+repository pubblici, ed è quello con cui il workflow dei controlli del kit gira sulle PR: su un repository
+pubblico il run finisce in `startup_failure`, senza nessun job, e dove un ruleset chiede il controllo nessuna
+PR si unisce più, perché il controllo non arriva. `scripts/setup-instance` stampa ora, per ogni repo pubblico e
+prima della spinta, nei due profili, la policy degli eventi di Actions che nomina
+`.github/workflows/kit-checks.yml` e consente tutti e due i suoi eventi: con il solo `pull_request_target` il
+workflow sul push di `main` finiva a sua volta in `startup_failure`. Che con la policy attiva gli altri
+workflow del repo restino bloccati non è provato: uno di prova, che la policy non nominava, è partito.
+
+La coda del semplice dice anche che cosa del ruleset è provato: su un repository pubblico il forge accetta il
+corpo, una PR fuori dalla classe protetta si unisce col solo «kit: controlli» verde, e una PR sulla classe
+aperta da chi non è code owner resta ferma, anche per un admin; su GitHub Team con repository privati non è
+provato. E non stampa più l'avviso che con un maintainer solo una sua PR sulla classe resterebbe ferma: sul
+forge una PR aperta dal code owner unico si è unita senza review. Con più maintainer non è provato se la PR di
+uno chieda la review di un altro; dove non la chiede, la ferma solo la regola del `CLAUDE.md`.
+
+**Che cosa rifare su un'istanza esistente con repository pubblici**: per ciascuno, la policy, che è il
+comando che la coda stampa:
+
+```sh
+printf '%s' '{"name":"kit: eventi del workflow dei controlli","enforcement":"active","conditions":{"workflow_path":{"include":[".github/workflows/kit-checks.yml"],"exclude":[]}},"rules":[{"type":"restrict_action_events","parameters":{"allowed_events":["pull_request_target","push"]}}]}' | gh api -X POST repos/<org>/<repo>/actions/policies --input -
+```
+
+Poi una PR qualunque deve mostrare «kit: controlli» fra i suoi controlli. Su repository privati non c'è
+niente da fare.
+
 ## 2026-12-17 (duecentocinquantaseiesimo giro: il `CLAUDE.md` semplice porta le due fermate della chat e il canale dei difetti del kit, il `README.md` semplice dice come si riceve materiale cifrato e a che cosa servono le label, e l'istanziazione costruisce un'istanza semplice)
 ### Il blocco «Come si porta una modifica a main» del profilo semplice porta le due fermate della chat, e il canale dei difetti del kit
 

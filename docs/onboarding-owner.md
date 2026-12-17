@@ -123,7 +123,15 @@ qui sotto.
    - Il comando **crea da solo un commit su `main`**: con `scripts/install-main-guard`
      attivo serve il bypass consapevole (`REVIEW_GATE_OK=1 git push`). Nel profilo semplice,
      con un ruleset su `main` che chiede la PR, quel commit il forge lo rifiuta: la strada è
-     `git-crypt add-gpg-user -n`, che non committa, poi un branch e una PR, come ogni modifica.
+     `git-crypt add-gpg-user -n`, che non committa, poi un branch e una PR. **Quella PR la unisce
+     un maintainer**: tocca `.git-crypt/`, che sta nella classe protetta del blocco «Come si porta
+     una modifica a main» del `CLAUDE.md`, perché una chiave concessa dà la lettura di tutto ciò
+     che quella chiave cifra e non si revoca. Contro chi vale: come regola del `CLAUDE.md`, se il
+     modello la legge; col ruleset (GitHub Team, o un repository pubblico) e il
+     `.github/CODEOWNERS` che l'istanziazione scrive quando il manifest porta `maintainers`, la
+     impone il forge a chi non è fra i maintainer: una PR aperta dall'unico code owner si è unita
+     senza review. Con più maintainer non è provato se la PR di uno chieda la review di un altro;
+     dove non la chiede, la tua concessione la ferma solo la regola.
    - **Decisione, non dettaglio**: da questo momento la persona decifra **tutta la
      history** dei file che quella chiave cifra, non solo i commit successivi; le versioni di
      un file scritte prima che passasse sotto un'altra chiave restano cifrate con quella di

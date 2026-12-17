@@ -26,29 +26,32 @@ sotto dicono il resto:
 | che cosa | profilo rigoroso | profilo semplice |
 |---|---|---|
 | da dove si scrive | dai cloni con i controlli attivi; il sito, l'API e una chat servono a leggere, e una scrittura da lì non incontra i controlli del clone | anche dalla chat e dall'API, dove l'org abilita la scrittura, e dal sito: la modifica arriva a `main` da una PR, e i controlli sono quelli del forge |
-| che cosa guarda la modifica prima di `main` | gli hook del clone, il guard su `main` e il gate, dove sono attivi; poi il workflow sul forge, come nel semplice | il workflow sul forge, su ogni PR e dopo ogni push su `main`; gli hook restano nel repo, e li ha chi li attiva |
+| che cosa guarda la modifica prima di `main` | gli hook del clone, il guard su `main` e il gate, dove sono attivi; poi il workflow sul forge, come nel semplice | il workflow sul forge, su ogni PR e dopo ogni push su `main` (su un repository pubblico, sulle PR solo con la policy degli eventi di Actions, sezione «Che cosa fa il workflow sul forge»); gli hook restano nel repo, e li ha chi li attiva |
 | chiave privata in un commit | **impedita** sui cloni con gli hook attivi, fuori da `hooks/` e `.github/` che il guard salta; su un altro clone, o da una scrittura che non passa da un clone, non è fermata | **rilevata**, non fermata prima (salvo su un clone che ha gli hook attivi, dove vale la riga rigorosa): dal workflow, quando c'è una PR verso `main` o un push su `main`, e solo fuori da `hooks/` e `.github/`, che il guard salta; un push su un altro branch senza PR non lo guarda nessuno |
 | file in chiaro sotto un pattern cifrato | **impedito** sui cloni con gli hook attivi; una scrittura che non passa da un clone (l'API, il sito) lo porta in chiaro, e il workflow lo **rileva** dopo, come nel semplice | **rilevato**, non fermato prima: «dalla chat mai» è una regola del `CLAUDE.md` del profilo semplice che il kit spedisce e della skill di contributo del plugin, `kb:contribute`, e vale solo se il modello le legge: in chat la skill si carica quando il modello giudica che il compito la richiede, e il `CLAUDE.md` lo legge perché la skill glielo fa leggere; una scrittura dall'API lo porta in chiaro, e il workflow esce rosso sulla PR verso `main` e sul push su `main` che lo portano, ma il blob è già nella storia del branch, e un segreto entrato così va ruotato; un push su un altro branch senza PR non lo guarda nessuno |
-| chi unisce in `main` | una persona, dopo il gate, per ciò a cui la politica del gate assegna livello 2 o 3 e per ogni file tier human | chi ha chiesto la modifica, quando i controlli sono verdi; una persona per la classe protetta (`.gitattributes`, `.github/`, `hooks/`, `.claude/`, `.kit-tier`, `.kit-profile`, i tre file di regole, i `CLAUDE.md`, `tools/`, `credentials/`, i blocchi normativi); il content owner per le righe cambiate o tolte in un documento curato che non è suo; e non da sola un file sotto un pattern cifrato |
+| chi unisce in `main` | una persona, dopo il gate, per ciò a cui la politica del gate assegna livello 2 o 3 e per ogni file tier human | chi ha chiesto la modifica, quando i controlli sono verdi; una persona per la classe protetta (`.gitattributes`, `.git-crypt/`, `.github/`, `hooks/`, `.claude/`, `.agents/`, `tools/`, `credentials/`, `.mcp.json`, `.kit-tier`, `.kit-profile`, i tre file di regole, i `.refs-*`, i `CLAUDE.md`, i blocchi normativi); il content owner per le righe cambiate o tolte in un documento curato che non è suo; e non da sola un file sotto un pattern cifrato |
 | branch del job di ingestion | lo unisce una persona, dal gate | lo unisce una persona; **il job** solo dove l'istanza ha aggiunto il passo che unisce (il kit non lo spedisce), e solo se il diff sta nei domini di scrittura degli agenti, i controlli sul forge sono verdi e il repo non cifra |
 
 **Contro chi vale ciascuna riga, per gradi**, perché una garanzia che si riafferma senza dire contro
 chi vale copre proprio i casi che ha appena regalato:
 
 - **I controlli del forge fermano il merge solo con GitHub Team** (o un piano superiore, o su un
-  repository pubblico) e un ruleset su `main` che li richiede, e solo se anche `.github/` è protetta dalla review di chi
+  repository pubblico con la policy degli eventi di Actions) e un ruleset su `main` che li richiede, e solo se anche `.github/` è protetta dalla review di chi
   mantiene l'istanza (`CODEOWNERS` e la regola che chiede la review dei code owner): senza,
   una PR può aggiungere un workflow suo che registra un check con lo stesso nome, e quello della PR
-  è verde accanto a quello di `main` rosso. Il ruleset con quella protezione **non è stato provato**
-  su un forge: la lettura viene dalla documentazione di GitHub e da una prova su un repository che
-  non lo offre. **Su un repository privato di un'organizzazione sul piano gratuito sono solo
+  è verde accanto a quello di `main` rosso. Il ruleset che l'istanziazione stampa è **provato su un
+  repository pubblico**: il forge accetta il corpo, una PR fuori dalla classe protetta si unisce col
+  solo controllo verde, una PR sulla classe aperta da chi non è code owner resta ferma anche per un
+  admin. Su GitHub Team con repository privati non è provato. **Su un repository privato di un'organizzazione sul piano gratuito sono solo
   rilevabili**, perché lì branch protection e ruleset non ci sono: girano e
   segnalano, e una persona che unisce dal sito una PR rossa, o scrive direttamente su `main`, non
   incontra nessun rifiuto.
 - **La classe protetta la unisce una persona** come regola del `CLAUDE.md` del profilo semplice che il kit
-  spedisce e della skill di contributo del plugin, `kb:contribute`, se il modello le legge; con GitHub Team la impone `CODEOWNERS`, se
-  l'istanza lo ha scritto (l'istanziazione lo scrive se il manifest porta `maintainers`); su un repository privato del piano gratuito è
-  **solo dichiarata**.
+  spedisce e della skill di contributo del plugin, `kb:contribute`, se il modello le legge; con GitHub Team o su un repository
+  pubblico, col ruleset, la impone `CODEOWNERS`, se l'istanza lo ha scritto (l'istanziazione lo scrive se il manifest porta
+  `maintainers`), e **contro chi non è fra i maintainer**: misurato con un code owner solo, una PR aperta da lui si è unita senza
+  review, e con più nomi non è provato se la PR di un maintainer chieda la review di un altro;
+  su un repository privato del piano gratuito è **solo dichiarata**.
 - **«Un segreto non entra in chiaro»** vale come prevenzione solo contro un clone con gli hook
   attivi. Contro la chat e l'API il kit **non lo impedisce**: lo dichiara, come regola del `CLAUDE.md` del
   profilo semplice e della skill `kb:contribute` che vale se il modello le legge, e il workflow sul forge lo **rileva** dopo, sulla PR e sul
@@ -80,7 +83,7 @@ la prima:
 | il review gate | a richiesta, ed è del profilo rigoroso: nel semplice restano gli audit sul forge | niente, salvo quando lo si invoca per mergiare | il merge di un file **tier human**, o di un diff a cui la politica del gate assegna livello 2 o 3, resta di una persona, ed è la ragione vera; `docs/gate.md` |
 | i controlli al commit: il privacy guard, il rifiuto di un file dichiarato cifrato che entrerebbe in chiaro, il rifiuto di un commit durante una review | sì, a ogni commit, **ma solo sul clone che li ha attivati** con `git config core.hooksPath hooks` | niente: rifiutano il commit | sono hook di git, e la configurazione che li attiva non viaggia col clone: un clone fresco ha la cartella `hooks/` e non ne esegue nessuno. Vedi la sezione «Che cosa salta i controlli» qui sotto |
 | il guard su `main` al push (profilo rigoroso) | sì, a ogni push, **sul solo clone dove è girato `scripts/install-main-guard`** | niente: rifiuta il push su `main` | il file che lo implementa lo genera lo strumento sul clone, ed è ignorato da git: non arriva col clone, e attivare gli hook del commit non lo installa |
-| i controlli sul forge: privacy guard sull'albero, cinque audit, il file in chiaro sotto un pattern cifrato, `template-check` | sì, su ogni PR verso `main` e dopo ogni push su `main`, in tutti e due i profili | niente: segnalano, e fermano il merge solo dove un ruleset li rende obbligatori (sezione «Che cosa fa il workflow sul forge») | è un workflow di GitHub Actions, `.github/workflows/kit-checks.yml`, che l'istanza riceve col template; gira sul forge e non su un clone, quindi vede anche una scrittura dal sito o dall'API, ma **dopo** che il file è sul branch |
+| i controlli sul forge: privacy guard sull'albero, cinque audit, il file in chiaro sotto un pattern cifrato, `template-check` | sì, su ogni PR verso `main` e dopo ogni push su `main`, in tutti e due i profili; su un repository pubblico, sulle PR solo con la policy degli eventi di Actions | niente: segnalano, e fermano il merge solo dove un ruleset li rende obbligatori (sezione «Che cosa fa il workflow sul forge») | è un workflow di GitHub Actions, `.github/workflows/kit-checks.yml`, che l'istanza riceve col template; gira sul forge e non su un clone, quindi vede anche una scrittura dal sito o dall'API, ma **dopo** che il file è sul branch |
 | il controllo «leggi prima di scrivere» | sì, in ogni sessione di Claude Code che sulla tua macchina sta nella **radice** di un repo dell'istanza, aperta lì o arrivata lì con `/cd`, dopo che ne hai accettato la fiducia; una sessione che sta in una sua sottocartella che non sia a sua volta la radice di un repo dell'istanza, aperta lì o portata lì da `/cd`, non lo ha, e scrive senza; per una sessione cloud, la sezione qui sotto | niente: nega la scrittura | è un hook di Claude Code registrato nel `.claude/settings.json` del repo, e Claude Code legge quel file dalla cartella in cui la sessione sta, non da quelle sopra (misurato con la CLI 2.1.322: aperta in una sottocartella dell'umbrella, una sessione ha scritto in un function repo senza averne letto niente, e dalla radice la stessa scrittura è stata negata; aperta nella radice e spostata con `/cd` in una sottocartella, la scrittura è passata); guarda le sole scritture fatte con gli strumenti Write, Edit e NotebookEdit: una scrittura da shell non la guarda |
 | l'aggiornamento del plugin `kb@kb-kit` | no, finché non lo accendi | la copia installata del plugin | per una marketplace aggiunta da un repository, come questa, Claude Code lo tiene spento di default; senza, si aggiorna con `claude plugin update kb@kb-kit` |
 
@@ -157,7 +160,13 @@ due i profili, che `template-check` confronta byte per byte. Letto dal file:
 - **Quando gira**: su ogni PR verso `main` con `pull_request_target` (eventi `opened`,
   `synchronize`, `reopened`, `edited`), cioè con la versione del workflow che sta su `main`, e dopo
   ogni push su `main`, con la base dell'intervallo che il push ha portato per decidere se un 3 è un
-  avviso. Su un push a un altro branch **non gira**. Una PR che riscrive il workflow non
+  avviso. Su un push a un altro branch **non gira**. **Su un repository pubblico sulle PR non gira
+  affatto senza una policy degli eventi di Actions**: dal 2 dicembre 2026 GitHub blocca per default
+  `pull_request_target` nei repository pubblici, e il run finisce in `startup_failure` senza nessun
+  job. La policy che l'istanziazione stampa nomina il solo `kit-checks.yml` (che con la policy attiva un altro
+  workflow resti bloccato non è provato: uno minimo, che non nominava, è partito) e consente tutti e due i
+  suoi eventi, perché per i workflow che nomina l'elenco è chiuso: col solo `pull_request_target`
+  il workflow sul push di `main` finiva a sua volta in `startup_failure`. Una PR che riscrive il workflow non
   cambia il controllo che parte da `main` su di lei, ma può aggiungerne uno suo con lo stesso
   nome (vedi sopra).
 - **Che cosa esegue**, senza modello e senza chiave: `privacy-precheck.sh tree`, i cinque audit
@@ -189,7 +198,8 @@ due i profili, che `template-check` confronta byte per byte. Letto dal file:
   `.gitattributes` indebolito lo unisce una persona.
 - **Non guarda `hooks/` e `.github/`** per il privacy guard, che li salta: una PR ci può scrivere
   senza che il guard la veda. Sono nella classe protetta, che unisce una persona: come regola dove la
-  impone solo il `CLAUDE.md`, e con GitHub Team solo se `CODEOWNERS` la assegna a chi mantiene l'istanza.
+  impone solo il `CLAUDE.md`, e con GitHub Team o su un repository pubblico solo se `CODEOWNERS` la assegna a chi mantiene
+  l'istanza, e contro chi non ne è maintainer.
 - **Non legge la denylist per-clone**, che sul forge non c'è.
 - **Non ferma niente su un repository privato del piano gratuito**, perché lì branch protection e
   ruleset non ci sono.

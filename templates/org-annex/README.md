@@ -267,8 +267,8 @@ capo.
    default da proporre, ed è una scelta dell'org e non una convenzione che uno strumento
    possa verificare.
    **I controlli sul forge non chiedono niente**, se il kit lo prendi dal repository di
-   distribuzione. Ogni repo porta `.github/workflows/kit-checks.yml`, che su ogni PR verso `main` e dopo
-   ogni push su `main` fa, senza modello, i controlli che gli hook fanno su un clone, per chi
+   distribuzione. Ogni repo porta `.github/workflows/kit-checks.yml`, che su ogni PR verso `main` (su un
+   repo pubblico solo con la policy che la coda stampa, al passo 4) e dopo ogni push su `main` fa, senza modello, i controlli che gli hook fanno su un clone, per chi
    scrive dalla chat, dall'API o dal sito e non passa da nessun hook: il privacy guard sull'albero,
    gli audit, il controllo dei file in chiaro sotto un pattern cifrato (`crypt-audit`, che rileva e
    non previene: il blob è già nella storia del branch), e `template-check` in un job a parte,
@@ -293,12 +293,19 @@ capo.
    check con lo stesso nome.
 
    **Nel semplice, con GitHub Team o con repo pubblici, il ruleset su `main`**, che rende
-   obbligatori la PR, «kit: controlli» verde e la review dei code owner (che il kit non ha potuto
-   provare: un account sul piano gratuito non offre il ruleset sui repo privati). `setup-instance` lo stampa
+   obbligatori la PR, «kit: controlli» verde e la review dei code owner. Il kit l'ha provato su un
+   repo pubblico: il forge accetta il corpo, una PR fuori dalla classe protetta si unisce col solo
+   controllo verde, una PR sulla classe aperta da chi non è code owner resta ferma anche per un admin;
+   su GitHub Team con repo privati non è provato. `setup-instance` lo stampa
    per ogni repo, e scrive `.github/CODEOWNERS` se il manifest porta `maintainers`, i nomi sul forge
    di chi unisce la classe protetta: senza quel file il ruleset non protegge `.github/`, e una PR
-   può registrare un check col nome di quello richiesto. Servono almeno due maintainer, o un team:
-   chi apre una PR non la può approvare. Sul piano gratuito con repo privati il forge risponde
+   può registrare un check col nome di quello richiesto. Provato con un code owner solo: la review
+   ferma chi non è fra quei nomi, e una PR aperta da lui si è unita senza review; con più nomi non è
+   provato se la PR di un maintainer chieda la review di un altro, e dove non la chiede la ferma solo
+   la regola del `CLAUDE.md`. Su un repo pubblico serve anche la policy
+   degli eventi di Actions che la coda stampa prima della spinta: dal 2 dicembre 2026 GitHub blocca
+   per default `pull_request_target`, l'evento con cui il workflow gira sulle PR, e senza la policy
+   nessuna PR riceve i controlli. Sul piano gratuito con repo privati il forge risponde
    `403`, e i controlli restano consultivi. Nel rigoroso questo ruleset non si mette, perché chiede la
    PR e il gate spinge `main` da un clone: la protezione di `main` del rigoroso è quella che la
    coda del suo profilo dice di tentare.
@@ -773,7 +780,9 @@ di clone al passo 1 di `onboarding.md` se l'umbrella non dichiara il semplice, t
 poi i comandi per il forge, con le variabili dei controlli sul forge del passo 1. Le label si creano **senza `-f`**, che sovrascriverebbe le glosse di quelle
 che esistono già. Nel semplice la coda stampa anche la cancellazione del branch al merge e il
 ruleset del repo nuovo, e il repo prende il `.github/CODEOWNERS` dell'umbrella se il manifest non
-porta `maintainers`. Restano dell'istanza, e qui non sono scritti: il Project dell'org, il testo
+porta `maintainers`, ricopiato com'è. Anche quando il manifest porta `maintainers`, la coda dice se il
+`CODEOWNERS` dell'umbrella manca o non finisce col blocco della classe protetta, e lo stampa, coi nomi da
+scrivere, da aggiungere in coda. Restano dell'istanza, e qui non sono scritti: il Project dell'org, il testo
 delle glosse e, nel rigoroso, la protezione di `main` sul forge.
 
 **Finché la riga del `.gitignore` non è committata l'umbrella resta sporco, e il suo gate non

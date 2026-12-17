@@ -24,12 +24,12 @@ Claude porta la modifica fino a `main`: non si ferma alla PR.
    `template-check` non si unisce mai.
 
 La PR resta aperta, assegnata a chi decide, se: il file sta sotto un pattern cifrato (dalla chat
-mai); tocca `.gitattributes`, `.github/`, `hooks/`, `.claude/`, `tools/`, `credentials/`,
-`.kit-tier`, la dichiarazione del profilo, i file di regole, un `CLAUDE.md` o un blocco del kit (la
-unisce un maintainer); cambia o toglie righe di un curato di cui chi chiede non è content owner, o
-le chiede dalla chat (la unisce il content owner); un altro controllo resta rosso e non si sa
-correggerlo. I commit di Claude portano il trailer `Co-Authored-By`. Un difetto del kit non si
-corregge qui: va nelle issue del suo repository, per meccanica e senza nominare l'istanza.
+mai); tocca `.gitattributes`, `.git-crypt/`, `.github/`, `hooks/`, `.claude/`, `.agents/`, `tools/`,
+`credentials/`, `.mcp.json`, `.kit-tier`, `.kit-profile`, i file di regole e `.refs-*`, un `CLAUDE.md`
+o un blocco del kit (la unisce un maintainer); cambia o toglie righe di un curato di cui chi chiede
+non è content owner, o le chiede dalla chat (la unisce il content owner); un altro controllo resta
+rosso e non si sa correggerlo. I commit di Claude portano il trailer `Co-Authored-By`. Un difetto del
+kit non si corregge qui: va nelle issue del suo repository, per meccanica e senza nominare l'istanza.
 <!-- /kit:normativo -->
 
 ## Conventions
