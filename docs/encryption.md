@@ -42,8 +42,10 @@ Concedere e ottenere sono due procedure diverse, ed è per questo che nel kit so
 
 - **chi concede** segue `docs/onboarding-owner.md`, dieci passi, e resta nel kit perché contiene
   passi che esegue solo chi detiene le chiavi;
-- **chi arriva** segue l'`onboarding.md` che la sua istanza materializza nell'handbook, passi 4, 5
-  e 7.
+- **chi arriva** segue, nel profilo rigoroso, l'`onboarding.md` che la sua istanza materializza
+  nell'handbook, passi 4, 5 e 7; nel semplice, il blocco «Se il tuo ruolo riceve materiale cifrato»
+  del `README.md` dell'umbrella (chiave con la sottochiave di cifratura, fingerprint su un canale
+  diverso, `git-crypt unlock` dopo il pull).
 
 Sono due file perché sono **due audience**: chi viene onboardato non ha questo kit, e per la
 regola di audience non può ricevere un rimando a un documento che non possiede.
@@ -158,8 +160,14 @@ Il comando **crea da solo un commit** — `[main <sha>] Add 1 git-crypt collabor
 stesso.
 
 **E `-n` (`--no-commit`) esiste, e cambia che cosa serve dopo**: senza il commit automatico non
-c'è niente da spingere su `main`, quindi la forma che non chiede nessun bypass è quella — si
-committa sul proprio branch e si passa dal gate. Per un **processo** che gira da solo vale l'altra
+c'è niente da spingere su `main`, e `.git-crypt/` resta in staging, quindi la forma che non chiede
+nessun bypass è quella. Nel profilo rigoroso si committa sul proprio branch e si passa dal gate.
+Nel **semplice** si committa su un branch `u/<username>/<slug>` nato da `main`, lo si spinge e si
+apre una PR, che **unisce un maintainer**, perché `.git-crypt/` sta nella classe protetta: con il
+ruleset su `main` che l'istanziazione stampa, la forma senza `-n` non si spinge affatto (il forge
+risponde «Changes must be made through a pull request»), e lo stesso vale la prima volta, quando
+`git-crypt init` ha appena generato la chiave del repo sul clone e `add-gpg-user -n` registra il
+primo key holder. Per un **processo** che gira da solo vale l'altra
 strada, perché un commit lo deve fare davvero: è `docs/hosting.md`. Il file che la concessione
 aggiunge è la chiave che il clone ha **quando concede**, cifrata per quella persona: una concessione
 della chiave di default fatta prima di una rotazione, o da un clone non ancora rientrato, e
@@ -281,8 +289,8 @@ la stessa chiave costa cose diverse:
   questo che il suo costo si paga in un altro modo — il file leggibile solo dall'utente del job, e
   la sola revoca possibile è ruotare la chiave del repo, ricifratura dei file compresa (sezione
   «Revocare», passo 4). Dopo la rotazione il clone del job rientra come gli altri key holder, sul
-  suo branch, con la sequenza del passo 7 di `templates/org-annex/umbrella/clone-update.md` e la
-  chiave esportata nuova: `git-crypt unlock <file>`.
+  suo branch, con la sequenza del passo 7 di `templates/org-annex/umbrella/clone-update.md` (nel
+  rigoroso; nel semplice è una segnalazione aperta del kit) e la chiave esportata nuova: `git-crypt unlock <file>`.
 
 **È l'unica eccezione dichiarata** a quella regola, e vale perché l'attore è un processo e non una
 persona. La forma completa, con il resto di quello che un server chiede, è `docs/hosting.md`.
@@ -700,8 +708,9 @@ L'offboarding è quindi una **sequenza**, e ogni passo protegge una cosa diversa
    quel messaggio: la sua verifica pretende quel commit, perché un rientro fatto prima che la
    rotazione sia sul remoto reinstalla la chiave vecchia e senza quel commit la verifica passerebbe.
    La sequenza, la stessa su `main` e su un altro branch, con quello che fa chi ha già tirato e
-   chi tiene più branch locali, sta in un posto solo: la procedura che ogni membro ha nell'umbrella dell'istanza, `templates/org-annex/umbrella/clone-update.md`, passo 7, sezione
-   «Dopo una rotazione della chiave di default». Qui non si ricopia. Vale anche per il clone di un
+   chi tiene più branch locali, sta in un posto solo: nel profilo rigoroso la procedura che ogni membro ha nell'umbrella dell'istanza, `templates/org-annex/umbrella/clone-update.md`, passo 7, sezione
+   «Dopo una rotazione della chiave di default». Qui non si ricopia. Un'istanza semplice quel file
+   non lo riceve, e per lei la sequenza non ha ancora una casa che le arrivi, ed è una segnalazione aperta del kit. Vale anche per il clone di un
    job, che sblocca con la chiave esportata nuova. La history resta comunque leggibile con la
    chiave vecchia: il passo 2 non diventa opzionale. Misurato su git-crypt 0.7.0 con chiavi GPG usa
    e getta: prima di `--renormalize` la chiave esportata prima della rotazione decifra la versione

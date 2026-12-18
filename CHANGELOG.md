@@ -14,6 +14,72 @@ come si verifica di essere arrivati.
 **Questo file parte dal primo rilascio di questo repository**, e non è una perdita: quello che è
 successo prima è già dentro i file che hai in mano. Le versioni sono quelle di `.kb-kit-source`,
 non le date di lavorazione del kit.
+## 2026-12-17 (duecentocinquantottesimo giro: al prossimo aggiornamento un'istanza di org passa al profilo semplice, salvo che dichiari il rigoroso, e nel semplice la prima chiave git-crypt si concede con una PR)
+### Al prossimo aggiornamento un'istanza di org passa al profilo semplice, salvo che dichiari il rigoroso
+
+**ISTANZE (manuale).** Questo è un **cambio di regime**, e vale anche se non leggi oltre questa riga: la skill
+`kb:update`, al prossimo aggiornamento di un'istanza di org nata prima dei profili d'uso, la porta al
+**profilo semplice**, salvo che ogni repo dichiari il rigoroso in `.kit-profile`. Prima di toccare qualunque
+file te lo dice e ti chiede quale scegli, col semplice come risposta di default; senza una risposta non scrive
+niente.
+
+Che cosa cambia passando al semplice:
+
+- **chi unisce**: chi contribuisce chiede a Claude, da Claude Code o dalla chat di claude.ai, e la PR si unisce
+  quando i controlli sul forge sono verdi. Una PR che tocca la classe protetta (`.gitattributes`, `.git-crypt/`,
+  `.github/`, `hooks/`, `.claude/`, `.agents/`, `tools/`, `credentials/`, `.mcp.json`, `.kit-tier`,
+  `.kit-profile`, i file di regole e i `.refs-*`, ogni `CLAUDE.md` e i blocchi del kit) la unisce un
+  maintainer; una che cambia o toglie righe di un documento curato altrui la unisce il suo content owner. Non
+  ci sono più il review gate con un modello né il merge umano per livello;
+- **quali file spariscono**: dall'umbrella `onboarding.md`, `clone-update.md`, le regole `claims.md`,
+  `kit-drift.md`, `nested-repo-writes.md` e `review-gate.md`, la skill di blocco e il link `.agents/skills`;
+  dai function repo `repo-declarations.md`. I due `CLAUDE.md` diventano quelli corti del semplice, e chi entra
+  segue i tre passi della sezione «Onboarding» del `README.md` dell'umbrella. Il testo che avete scritto voi
+  resta: in un file che sparisce resta il solo testo vostro, da rileggere e mettere dove serve;
+- **che cosa fa il forge**: un workflow controlla ogni PR e ogni `main`; il branch si cancella dopo il merge;
+  i branch personali di lunga durata `u/<username>` si uniscono o si chiudono, perché accanto a loro la forma
+  per modifica `u/<username>/<slug>` non esiste. Dove il piano lo regge, cioè un repo pubblico o GitHub Team, un
+  ruleset rende i controlli obbligatori e la classe protetta la ferma il forge per chi non è maintainer; su un
+  repo privato del piano gratuito i controlli segnalano e non fermano, e la classe protetta è una regola
+  scritta: a fermare una PR che la tocca è chi unisce. Anche dove il forge protegge, una PR aperta da un
+  maintainer che è l'unico code owner, o dal suo agente nella chat, si unisce senza review: lì la ferma solo la
+  regola del `CLAUDE.md`;
+- **che cosa resta**: gli hook attivati e il guard su `main` dei cloni che li hanno; i file cifrati, che
+  scrive solo chi ha la chiave, dal clone sbloccato; il journal, che non si migra.
+
+**Per restare rigoroso** scrivi `profile: strict` in `.kit-profile` di ogni repo, umbrella e function repo, e
+committalo prima di aggiornare: l'aggiornamento allora porta solo ciò che porterebbe comunque, più il workflow
+dei controlli sul forge. Il valore deve essere lo stesso in tutti i repo: se due dichiarano valori diversi
+l'aggiornamento si ferma e dice quale repo dichiara che cosa.
+
+Il passaggio lo fa uno strumento nuovo, `scripts/update-instance`, per le istanze nate da `setup-instance`:
+ricostruisce l'istanza com'era quando il kit l'ha toccata l'ultima volta e come nascerebbe oggi nel profilo
+scelto, dallo stesso manifest, e porta nella tua copia la differenza fra le due, con l'algoritmo di `copier
+update`. Un'istanza in cui non hai scritto niente arriva così allo stesso stato di una nuova, file per file.
+Vuole il manifest con cui l'istanza è nata (senza `date`, vale il giorno del commit di nascita di ogni repo), e
+prima di scrivere verifica che ricostruisca la nascita di ogni repo: se non la ricostruisce si ferma, perché un valore sbagliato finirebbe nelle righe nuove. Non committa e
+non tocca il forge: i comandi del forge li stampa, da eseguire **dopo** il merge dell'aggiornamento, con la
+misura che dice di ogni repo se è protetto o consultivo, e nomina i repo che restano senza il `CODEOWNERS` della
+classe protetta, dove il ruleset non ferma una PR su quei file. Un repo nato senza `setup-instance` si porta al
+semplice file per file, con la ricetta di `docs/updating.md`, che ora sa da quale testo parte un repo che era
+rigoroso, e i comandi del forge glieli stampa `update-instance --forge`, che non scrive niente. `python3 <kit>/scripts/update-instance --explain` stampa che cosa cambia nei due casi, senza
+leggere niente.
+
+### Nel profilo semplice la prima chiave git-crypt di un repo si concede con `-n` e una PR
+
+**ISTANZE (manuale).** Nel profilo semplice, con il ruleset su `main` che chiede la PR, il secondo stadio della
+cifratura come lo diceva la guida di istanziazione si fermava a metà: `git-crypt add-gpg-user` senza `-n` fa da
+sé un commit su `main`, e il forge rifiuta la spinta («Changes must be made through a pull request»), con la
+chiave del repo già generata sul clone. La guida e la pagina sulla cifratura dicono ora la strada del
+semplice, e lo dice anche la coda di `setup-instance --add-function` su un umbrella semplice: `git-crypt init`, che
+non lascia niente da committare; `git-crypt add-gpg-user -n <KEYID>`, che mette
+`.git-crypt/` in staging senza committare; un branch `u/<username>/<slug>`, il commit e una PR, che unisce un
+maintainer perché `.git-crypt/` sta nella classe protetta. Se hai acceso la cifratura nel semplice e ti sei
+fermato lì: guarda prima che `git log --oneline origin/main..main` mostri il solo commit di git-crypt («Add 1
+git-crypt collaborator»); poi `git reset HEAD~1`, che toglie quel commit e lascia i file di `.git-crypt/` nel clone,
+senza toccare altro, e da lì il branch, `git add .git-crypt`, il commit e la PR. Se il log mostra altri commit,
+fermati: sono lavoro tuo, e si separano a mano.
+
 ## 2026-12-17 (duecentocinquantasettesimo giro: la classe protetta del profilo semplice prende la concessione di una chiave git-crypt, il link delle skill, `.mcp.json` e i file di `refs-audit`, e sui repository pubblici l'istanziazione stampa la policy che fa girare i controlli sulle PR)
 ### La classe protetta del profilo semplice prende la concessione di una chiave git-crypt, il link delle skill, `.mcp.json` e i file di `refs-audit`
 

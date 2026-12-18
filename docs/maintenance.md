@@ -19,7 +19,8 @@ mestiere di cui parla questa pagina.
 
 **Aggiornare l'istanza quando il kit cambia**: `docs/updating.md`, il giro in cinque passi che
 comincia dall'aggiornamento del kit, col gesto del canale da cui l'hai, e dal changelog, più
-`clone-update.md` dell'umbrella per un clone che esisteva già. È un'altra cosa, e questa pagina
+`clone-update.md` dell'umbrella per un clone che esisteva già, nel profilo rigoroso (nel semplice
+sui cloni non c'è niente da eseguire: i controlli girano sul forge). È un'altra cosa, e questa pagina
 ci rimanda invece di ripeterla.
 
 **La riga che tiene separate le due**: la prima dipende da quanto scrivi, la seconda da quanto si
@@ -31,11 +32,11 @@ il lato kit.
 
 | quando | che cosa | dove sta scritto |
 |---|---|---|
-| a ogni commit in un repo dell'istanza | i sei controlli della skill di blocco dell'org | la skill di blocco che l'umbrella materializza, § «Prima di committare» |
+| a ogni commit in un repo dell'istanza | i sei controlli della skill di blocco dell'org (nel profilo rigoroso; nel semplice girano sul forge, su ogni PR) | la skill di blocco che l'umbrella rigoroso materializza, § «Prima di committare» |
 | dopo ogni giro di triage | `ingest-audit` sul repo che ha ricevuto, per sapere che cosa è entrato e nessuno ha indicizzato | `docs/curation.md`, passo 6 |
 | ogni settimana | `ingest-audit` su ogni function repo, e uno sguardo al watermark | `docs/curation.md`, passo 6 |
 | ogni settimana | nel profilo rigoroso, una persona mergia in `main` il branch del job di ingestion, passando dal gate; nel semplice una persona, salvo dove l'istanza ha aggiunto un passo che lo unisce da solo (il kit non lo spedisce) e valgono tre condizioni | `docs/hosting.md`, § «Dove scrive il job»; `docs/gate.md` |
-| ogni mese | l'indice riletto **voce per voce**, e un giro dei sei controlli **sui soli repo in cui nessuno ha committato nel frattempo** | la skill di blocco per i sei; `docs/curation.md`, passo 7, per i cinque che leggono il repo; `docs/updating.md`, passo 2, per `template-check` |
+| ogni mese | l'indice riletto **voce per voce**, e un giro dei sei controlli **sui soli repo in cui nessuno ha committato nel frattempo** | la skill di blocco per i sei, nel rigoroso (nel semplice, l'intestazione di ciascuno strumento); `docs/curation.md`, passo 7, per i cinque che leggono il repo; `docs/updating.md`, passo 2, per `template-check` |
 | dopo un aggiornamento del kit | il giro di `docs/updating.md`, per intero | `docs/updating.md` |
 
 **I sei controlli e come si legge la loro riga di riepilogo non si ridicono qui**: cinque li

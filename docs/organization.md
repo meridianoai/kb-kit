@@ -48,12 +48,14 @@ operative, e sono quelle che servono** quando si apre per la prima volta un albe
 annidati:
 
 - un `git pull` nell'umbrella **non tocca** i function repo: ognuno si aggiorna per conto suo
-  (`templates/org-annex/umbrella/clone-update.md`, § 1);
+  (nel profilo rigoroso lo dice `templates/org-annex/umbrella/clone-update.md`, § 1);
 - vedere una cartella ignorata dentro un repo, qui, **è normale** e non è un clone sbagliato;
 - `git submodule update` **non serve e non fa niente**.
 
-Le ultime due stanno nel passo 1 dell'`onboarding.md` che ogni istanza materializza, cioè nel file
-che legge chi arriva.
+Nel profilo rigoroso le ultime due stanno nel passo 1 dell'`onboarding.md` che l'istanza
+materializza, cioè nel file che legge chi arriva. Il semplice quel file non lo riceve, e il
+`README.md` dell'umbrella, che chi arriva legge, non le porta: chi apre per la prima volta l'albero
+dei cloni le trova qui.
 
 La motivazione *di progettazione* — perché questa forma invece dei submodule — nel kit non c'è, e
 questa pagina non la inventa: è un confine dichiarato, e le quattro righe che nel perimetro

@@ -7,7 +7,8 @@ description: >-
   Riconosce che cosa è la kb e da quale versione viene, verifica che il kit sia aggiornato col
   gesto del suo canale, legge le voci del changelog da quella versione in poi, fonde i file del
   template tenendo ciò che l'istanza ha scritto di suo, e porta ogni repo a zero divergenze con
-  lo strumento di confronto, fino alle spinte attraverso il gate. La procedura resta in
+  lo strumento di confronto, fino a `main` (nel rigoroso attraverso il gate, nel semplice con una PR). Per un'istanza di org fa scegliere
+  prima il profilo d'uso, semplice (il default) o rigoroso, e ce la porta con `update-instance`. La procedura resta in
   `docs/updating.md`, che vale dove i due testi divergono: la skill la esegue, e per i comandi della fusione rimanda a lei. Non tocca cifratura, credenziali né chiavi senza conferma.
 when_to_use: Quando qualcuno ha aggiornato il plugin del kit (o il clone) e dice «aggiorna questa kb al kit nuovo», «porta l'istanza alla versione nuova», «template-check dice che sono indietro»; quando un'istanza esce con divergenze dopo un aggiornamento del kit; quando una kb personale o un suo tier, costruiti o adottati mesi fa, vanno riallineati. NON per creare un'istanza o un function repo che non esiste (quella è la skill di istanziazione, `kb:setup`), NON per accendere la cifratura (secondo stadio), NON per far entrare materiale (quella è la skill di triage).
 ---
@@ -15,9 +16,11 @@ when_to_use: Quando qualcuno ha aggiornato il plugin del kit (o il clone) e dice
 # kb:update
 
 Aggiornare un'istanza è una procedura scritta, e resta scritta dove sta: `docs/updating.md`
-per chi possiede l'istanza, e `clone-update.md` dell'umbrella per ogni clone, compreso quello
-di chi aggiorna. Questa skill la esegue al posto di una persona nella parte meccanica, e si
-ferma dove serve una persona: una voce del changelog che chiede un gesto suo, un conflitto fra
+per chi possiede l'istanza, e, in un'istanza di org rigorosa, `clone-update.md` dell'umbrella per
+ogni clone, compreso quello di chi aggiorna (un'istanza semplice quel file non lo riceve). Questa
+skill la esegue al posto di una persona nella parte meccanica, e si
+ferma dove serve una persona: la scelta del profilo d'uso, una voce del changelog che chiede un
+gesto suo, un conflitto fra
 un cambio del kit e un testo dell'istanza, la cifratura, le chiavi, il forge. Lo strumento che
 decide se l'istanza è arrivata non è questa skill: è `template-check`, e la skill non dichiara
 finito niente che lui non dica a zero.
@@ -28,8 +31,8 @@ finito niente che lui non dica a zero.
 radice per una kb personale che ne ha una, cioè l'umbrella personale con i tier clonati sotto; il
 repo del tier per un tier che una radice sopra non ce l'ha, compreso il tier capofila di una kb
 senza radice. Un'istanza con una radice tocca più repo, e quali lo sa prima di cominciare
-(l'umbrella e i repo clonati sotto di lui): è il caso che il `CLAUDE.md` della radice, sezione
-«Da dove si lavora», ammette da una sessione sola, **a condizione** di leggere il `CLAUDE.md` e la
+(l'umbrella e i repo clonati sotto di lui): è il caso che il `CLAUDE.md` della radice ammette da una sessione sola (nel rigoroso lo dice la sezione
+«Da dove si lavora», e nel semplice vale lo stesso), **a condizione** di leggere il `CLAUDE.md` e la
 skill operativa di ogni repo prima di scriverci, più le regole di `.claude/rules/` che quel
 `CLAUDE.md` chiede di leggere prima e che il repo ha già, e di dirlo nella voce di journal di quel
 repo. Da una sessione nella radice la skill operativa di un repo clonato sotto non si invoca: se
@@ -76,9 +79,10 @@ Si misura, non si chiede.
   (`.claude/hooks/session-routing.py`) da cui lo strumento la riconosce, e risponde
   `personal-tier` o si ferma; i tier sotto di lei, con un `index.md`, si fermano anche loro. Il
   segno che non è un tier sono i repo clonati sotto di lei, e che non è un umbrella di un'org è che
-  nessuno di loro risponde «org-annex/function-repo» (un umbrella di un'org a cui mancano
-  `onboarding.md` e `clone-update.md` si presenta allo stesso modo, e i suoi function repo lo
-  tradiscono): lo si mostra a chi aggiorna, gli si propone `personal-umbrella` per la radice, e dopo che il passo 5 ha portato l'hook nella radice
+  nessuno di loro risponde «org-annex/function-repo» (un umbrella di un'org rigoroso a cui mancano
+  `onboarding.md` e `clone-update.md`, e che non porta `.kit-profile`, si presenta allo stesso modo,
+  e i suoi function repo lo tradiscono; uno del profilo semplice quei due file non li ha per
+  costruzione, e lo strumento lo riconosce da `.kit-profile`): lo si mostra a chi aggiorna, gli si propone `personal-umbrella` per la radice, e dopo che il passo 5 ha portato l'hook nella radice
   il profilo dei repo sotto si richiede, e risponde `personal-tier`.
 
   Una sottocartella con un proprio `.git` che la radice non dichiara, o che risponde un profilo
@@ -90,13 +94,17 @@ Si misura, non si chiede.
   quella della radice personale `templates/personal-umbrella/README.md` (con `docs/adoption.md` per
   un albero nato prima del kit). Un repo che la radice dichiara e che non è clonato qui (una riga
   del `.gitignore` dell'umbrella di un'org, una voce di `triage.json` di una radice personale)
-  **non si aggiorna da qui**: si dice, col suo nome, nel rapporto finale.
+  **non si aggiorna da qui**: si dice, col suo nome, nel rapporto finale. Per un'istanza di org nata
+  da `setup-instance` vale di più: `update-instance` lavora sull'istanza intera, e senza tutti i
+  function repo clonati si ferma (sezione «Il profilo d'uso» qui sotto); l'aggiornamento lo fa chi li
+  può clonare tutti.
 - **Da quale kit vengono i suoi file**, repo per repo: il commit del kit che il repo nomina
   nell'oggetto di un suo commit, il più recente che finisca con `kit (<commit>)`
-  (`setup-instance` lo scrive alla nascita, questa skill alla chiusura):
+  (`setup-instance` lo scrive alla nascita, questa skill alla chiusura), o con `kit (<commit>) (#<n>)`,
+  che è lo stesso oggetto dopo un merge `squash` della PR, quello che il forge scrive col numero in coda:
 
   ```sh
-  git -C <repo> log --format=%s | grep -oE 'kit \([0-9a-f]{7,40}\)$' | head -1 | sed -E 's/.*\((.*)\)/\1/'
+  git -C <repo> log --format=%s | grep -oE 'kit \([0-9a-f]{7,40}\)( \(#[0-9]+\))?$' | head -1 | sed -E 's/^kit \(([0-9a-f]+)\).*/\1/'
   ```
 
   Con `-C <repo>` per ogni repo, anche dalla radice dell'umbrella: senza, il comando risponde
@@ -113,8 +121,68 @@ Si misura, non si chiede.
   si cerca file per file al passo 5, e il secondo elenco del passo 4 comprende tutte le voci
   `ISTANZE` del changelog.
 
+- **Il profilo d'uso, in un'istanza di org**: il valore di `.kit-profile` di ogni repo, umbrella e
+  function repo (`cat <repo>/.kit-profile`; un repo nato prima dei profili non ha il file). Il
+  valore è **uno per istanza**, e a verificarlo è questa skill, che attraversa tutti i repo:
+  `template-check` ne guarda uno per volta e non lo vede. Se due repo dichiarano valori diversi
+  ci si ferma, prima di scrivere qualunque cosa, e si dice a chi aggiorna quale repo dichiara che
+  cosa: lo stesso controllo lo fa `update-instance` (sezione qui sotto), che esce 2 elencandoli.
+  Le kb personali non hanno la dichiarazione.
+
 **Verifica**: ogni repo che dici di aggiornare risponde a `git -C <repo> rev-parse --show-toplevel`
-con la propria cartella, e per ciascuno hai scritto l'ancora o che non ce l'ha.
+con la propria cartella, per ciascuno hai scritto l'ancora o che non ce l'ha, e, in un'istanza di
+org, il profilo che dichiara o che non ne dichiara nessuno.
+
+## Il profilo d'uso: si sceglie prima di toccare qualcosa
+
+Vale per un'istanza di org (le kb personali non hanno profili d'uso). Il kit ha due profili: il **semplice**, il default, e il **rigoroso**. Un'istanza nata prima dei profili è
+rigorosa e non dichiara niente, e **al suo primo aggiornamento passa al semplice, salvo che
+dichiari il rigoroso**. Chi aggiorna può non sapere niente di tutto questo: glielo dici tu, qui,
+prima di scrivere qualunque file.
+
+- **Se tutti i repo dichiarano lo stesso valore**, quella è la risposta, e non la richiedi. Se ne
+  dichiara solo una parte, quel valore vale anche per gli altri, che lo ricevono, e lo dici.
+- **Se nessuno lo dichiara**, mostri a chi aggiorna, per intero, il testo che stampa
+
+  ```sh
+  python3 <clone>/scripts/update-instance --explain
+  ```
+
+  dove `<clone>` è il clone degli strumenti (sezione «Come trova il kit»): dice in parole semplici
+  che cosa cambia passando al semplice (chi unisce, quali file spariscono, che cosa fa il forge) e
+  che cosa vuol dire restare rigorosi. Poi gli chiedi quale sceglie, con il **semplice come
+  risposta di default**; il rigoroso si sceglie scrivendo `profile: strict` in `.kit-profile` di
+  ogni repo, o rispondendo «rigoroso», e allora lo scrive lo strumento. **Senza una risposta non
+  scrivi niente**: né la dichiarazione, né un altro file di questo giro.
+
+La risposta, «semplice» o «rigoroso», la porti nel rapporto del passo 9. **Il cambio di regime sta
+anche nel changelog**, in una voce `ISTANZE` del giro che ha introdotto questo passo: chi aggiorna
+senza leggere le voci cambia profilo lo stesso, ed è la ragione per cui la domanda la fai tu.
+
+**Il passaggio lo esegue `update-instance`**, uno strumento del kit, per le istanze di org nate da
+`setup-instance` (ogni repo ha un commit `Istanza dal template ... del kit (<commit>)`). Ricostruisce
+l'istanza com'era quando il kit l'ha toccata l'ultima volta e come nascerebbe oggi nel profilo
+scelto, dallo stesso manifest, e applica alla copia la differenza fra le due con una fusione a tre
+vie, file per file: un'istanza che non ha scritto niente di suo arriva **allo stesso stato di una
+nuova**, e il testo che l'org ha scritto resta. Vuole il **manifest** dell'istanza, cioè i valori
+con cui `kb:setup` l'ha costruita. Se chi aggiorna ha ancora quello della nascita, si usa quello;
+se no lo scrivi tu dai file dell'istanza (il nome e lo slug dell'org e l'org sul forge nel
+`README.md` e nel `CLAUDE.md` dell'umbrella, nodo e firma nella sezione «Node ownership» e nelle
+convenzioni, le funzioni con perimetro, audience e content owner nel `CLAUDE.md` di ciascun
+function repo, l'owner e i ruoli nell'access matrix, la data nel commit di nascita), con le chiavi
+che `setup-instance` documenta in testa al proprio file. Le chiavi nuove del semplice
+(`maintainers`, chi unisce la classe protetta; `kb_kit_repo`, `kb_kit_ref`, `kb_kit_private`, solo
+per un kit che non è il repository di distribuzione pubblico) le **chiedi** a chi aggiorna, mai
+dedotte. Lo strumento **verifica il manifest** prima di scrivere: ricostruisce la nascita di ogni
+repo e la confronta col commit di nascita, file per file. Se non coincide, esce 2 dicendo quali file
+differiscono: un valore è sbagliato, e le righe nuove del kit lo porterebbero nei file. Lo correggi
+e rilanci, finché passa.
+
+**Lo strumento lavora sull'istanza intera, e la rifiuta intera** (uscita 2, prima di scrivere): se
+anche un solo repo non è nato da `setup-instance` (un repo fatto a mano, o nato prima dello
+strumento), e se un function repo del manifest non è clonato sotto l'umbrella. Nel secondo caso lo
+si clona e si rilancia; nel primo, il passaggio di **tutti** i repo lo fa la fusione file per file del
+passo 5, con il path del template e la base che il passo 5 dice per profilo.
 
 ## Passo 2 — il kit è aggiornato?
 
@@ -140,8 +208,9 @@ porta avanti gli strumenti e non le skill, e niente lo segnala.
   e quello di ciò che il passo 5 deve portare a zero. Dei controlli del passo 6, un rilievo che c'è
   già non l'ha portato l'aggiornamento: si riporta a chi aggiorna, che decide se toglierlo in questo
   giro o in uno a parte (passo 6), e non si corregge di nascosto dentro questo lavoro.
-- **Un branch per repo**, con la convenzione dell'istanza (`u/<github-username>` nel `CLAUDE.md`
-  dell'umbrella di un'org; in una kb personale, quella che il repo dichiara, che per un tier può
+- **Un branch per repo**, con la convenzione dell'istanza (in un'org rigorosa `u/<github-username>`,
+  come dice il `CLAUDE.md` dell'umbrella; in una semplice `u/<github-username>/<slug>`, nato da
+  `main` di adesso; in una kb personale, quella che il repo dichiara, che per un tier può
   essere il prefisso della chiave `branch` della sua voce in `triage.json`, seguito da un nome
   scelto per questo giro, e se non ne dichiara nessuna si lavora su `main`).
 - **La storia del kit, che serve al passo 5.** Il clone della marketplace è superficiale
@@ -210,6 +279,59 @@ passo scrive: che cosa conta come divergenza, quali `Nota` contano, che cosa vuo
 regole di `.claude/rules/` che quel `CLAUDE.md` chiede di leggere prima (la condizione della
 sezione «Da dove gira»): la fusione è la prima scrittura.
 
+**Un'istanza di org nata da `setup-instance` si fonde con `update-instance`**, in tutti e due i
+profili e non solo al passaggio: prima il piano, che non scrive, poi lo stesso comando con
+`--apply`, dalla radice dell'umbrella, con `K` del passo 3 e il manifest della sezione sul profilo:
+
+```sh
+python3 <clone>/scripts/update-instance <manifest.json> . --kit "$K" [--profile simple|strict]
+python3 <clone>/scripts/update-instance <manifest.json> . --kit "$K" [--profile simple|strict] --apply
+```
+
+`--profile` solo se i repo non dichiarano un profilo, con la risposta di chi aggiorna. Il piano
+dice, file per file, che cosa scrive, che cosa toglie, che cosa fonde e che cosa lascia a una
+persona; lo mostri a chi aggiorna prima di `--apply`. Lo strumento scrive i file e non committa.
+Dopo, quello che stampa si tratta così:
+
+- `conflitto`: il file porta i marcatori `<<<<<<< istanza`, `||||||| base`, `=======`,
+  `>>>>>>> kit`, e si risolve con le regole dei conflitti più sotto;
+- `tieni`: un file che il profilo scelto non riceve (un file del solo rigoroso, passando al
+  semplice) in cui l'org aveva scritto: resta il **solo testo dell'org**, e lo mostri a chi
+  aggiorna, che decide dove metterlo;
+- `mostra`: `.gitattributes`, che lo strumento non scrive mai: il testo proposto sta nel file che
+  nomina, e si scrive solo dopo averlo confrontato con la copia e avuto il sì di chi aggiorna;
+- `nota`: un caso che lo strumento non decide (un link cambiato da tutti e due, un file tolto
+  dall'istanza che il kit spedisce ancora, un `CODEOWNERS` senza la classe protetta e senza
+  `maintainers` nel manifest): lo porti a chi aggiorna;
+- **«non hanno il CODEOWNERS della classe protetta»** (solo verso il semplice): i repo che dopo
+  l'aggiornamento restano senza `.github/CODEOWNERS` col blocco della classe protetta, di solito
+  perché il manifest non porta `maintainers`. La riga esce già nel piano, senza `--apply`: è lì che
+  chiedi i nomi a chi aggiorna, li aggiungi al manifest e rilanci il piano, e lo strumento scrive il
+  file insieme al resto. Se te ne accorgi dopo `--apply`, il giro in più si fa dopo il commit
+  dell'aggiornamento, perché lo strumento non lavora su repo con modifiche non committate. Dove il repo ha un `CODEOWNERS` suo (alla radice, in
+  `docs/`), il blocco va in coda a quello, a mano, come dice la `nota`;
+- **«ATTENZIONE: il kit installato ha modifiche locali»**: i file scritti non vengono da un commit
+  del kit. Non scrivi l'oggetto `Allineamento al kit (<commit>)`: si riparte da un kit pulito;
+- **«ma template-check esce ...»** accanto a «niente da cambiare» (nel piano): rilanci
+  `template-check` su quel repo e guardi le righe. Se dicono un testo che il kit fissa e che l'org
+  ha cambiato, si rimette a posto quello; se dicono file del kit vecchio, l'ancora non descrive i
+  file (un allineamento disfatto o parziale), e la fusione di quel repo si fa con la ricetta del
+  passo 3 di `docs/updating.md`;
+- **«Testo vostro in `CLAUDE.md`»** (solo verso il semplice): le righe che l'org aveva scritto nei
+  `CLAUDE.md` e nel `README.md` dell'umbrella, che restano. Fra quelle, una sezione che dice da sé
+  come una modifica arriva a `main`, o una riga che nomina una persona come chi unisce, **si
+  toglie**, perché il blocco «Come si porta una modifica a main» del kit la sostituisce; la proponi riga per riga, e la togli dopo il sì di chi aggiorna.
+
+Senza `--apply` lo strumento esce 0 dopo aver stampato il piano, anche se il piano porta un
+conflitto: lo leggi dalle righe, non dall'uscita. Con `--apply`, uscita 0: niente resta a una
+persona, e `template-check` esce a zero su ogni repo (lo strumento lo lancia e ne stampa la riga di
+riepilogo). Uscita 1: resta qualcosa di quell'elenco. Uscita 2: si è
+fermato prima di scrivere, e dice perché. Uscita 3: nessun profilo scelto, niente scritto. Poi si
+prosegue con la verifica in fondo a questo passo, che vale anche qui.
+
+La ricetta file per file che segue resta il gesto per una kb personale, e per un repo di org che
+lo strumento rifiuta perché non è nato da `setup-instance`.
+
 **Il gesto per i file che il template spedisce e l'istanza ha già è la fusione a tre vie**, con
 la ricetta del passo 3 di `docs/updating.md`, file per file: la copia dell'istanza, il template
 alla **base** (il commit che il repo nomina, passo 1, e se non lo nomina la versione del template
@@ -220,12 +342,17 @@ profilo, la skill rinominata) e per i dotfile e i file di regole.
 **Il `CLAUDE.md` di un'org ha due testi nel template, uno per profilo d'uso**: `CLAUDE.md` per il semplice e
 `CLAUDE-strict.md` per il rigoroso. Per un repo che dichiara `profile: strict` il path del template da fondere è
 `CLAUDE-strict.md`, mai `CLAUDE.md` (gli toglierebbe le regole del rigoroso); per uno che dichiara `profile: simple` è
-`CLAUDE.md`, e se la copia è il testo di prima non si fonde: lo dice `template-check`, e portarlo al semplice è una scelta
-di chi mantiene l'istanza. Gli altri file con due testi (il `README.md` e il `.refs-allow` dell'umbrella, la regola
+`CLAUDE.md`. **La base è il testo del profilo che il repo aveva all'ancora**: per un repo che era rigoroso e passa al
+semplice, `CLAUDE-strict.md` all'ancora se l'ancora lo porta, e `CLAUDE.md` all'ancora se è anteriore alla variante
+(allora `CLAUDE.md` era il testo del rigoroso). Con quella base la fusione porta il testo del semplice e tiene quello
+dell'istanza; con la base sbagliata, il testo semplice all'ancora, la fusione scambierebbe tutto il rigoroso per testo
+vostro. Gli altri file con due testi (il `README.md` e il `.refs-allow` dell'umbrella, la regola
 `intake.md` e il `.frontmatter-rules` del function repo: l'elenco vivo è `VARIANTI_PER_PROFILO` in `scripts/template-check`)
-seguono la stessa scelta del path, e la loro copia di prima in un repo semplice si fonde col testo del semplice; un repo
+seguono la stessa scelta del path e della base; un repo
 semplice non riceve i file del solo rigoroso (`SOLO_NEL_PROFILO`, stesso strumento): se li porta, `template-check` li
-dice `DIVERGE`, e non si fondono: si tolgono, o se portano testo vostro se ne tolgono i blocchi del kit.
+dice `DIVERGE`, e non si fondono: si tolgono, o se portano testo vostro se ne tiene il solo testo vostro, cioè le
+righe che il file del kit alla base non ha (`git diff --no-index <base> <copia>`, le righe con `+`), da rileggere e
+mettere dove serve: i blocchi del kit non sono il solo testo del kit in quei file.
 
 **Quali path.** Quelli che `git -C "$K" ls-tree -r --name-only "$N" -- <template>/` elenca, con
 `<template>` la cartella del template nel kit (`templates/org-annex/umbrella`,
@@ -357,11 +484,66 @@ l'istanza, dopo i `PASS`, nella forma che `docs/gate.md` dà per il merge che il
 spinta di quel merge porta il bypass del guard su `main`, e nessun'altra. Un repo di una kb
 personale senza gate mergia su `main` com'è sua abitudine.
 
-## Passo 8 — i cloni
+**Il passaggio al semplice passa dalla strada che l'istanza ha all'inizio del giro**, perché il
+profilo cambia solo quando il commit arriva su `main`: un'istanza rigorosa lo porta dal gate, col
+merge di chi possiede l'istanza, come sopra. La skill di blocco e la regola del gate che quel giro
+segue sono fra i file che il branch dell'aggiornamento toglie: si leggono come stanno su `main`
+(`git show main:.claude/rules/review-gate.md`), non dal branch. In un'istanza già semplice l'aggiornamento è un branch
+`u/<username>/<slug>` da `main` e una PR per repo, che un maintainer unisce: tocca la classe
+protetta (`CLAUDE.md`, `.claude/`, `hooks/`, `.github/`), quindi non la unisce l'agente.
 
-Un `push` porta il contenuto, non la configurazione per-clone: hook attivi, guard su `main`,
+## Passo 8 — i cloni, e il forge
+
+**In un'istanza di org semplice**, compresa una appena passata al semplice, `clone-update.md` non
+c'è: sui cloni non si esegue niente, salvo `git pull`, e i controlli girano sul forge. Gli hook
+attivati e il guard su `main` dei cloni che li hanno possono restare. Quello che resta è il
+**forge**, e si fa **dopo il merge** dell'aggiornamento in ogni repo, non prima: un ruleset che
+chiede il controllo «kit: controlli» fermerebbe la PR dell'aggiornamento stesso, perché `main` il
+workflow non lo ha ancora. I comandi li stampa la coda di `update-instance`, un comando per riga,
+ed è chi aggiorna a eseguirli dal proprio canale `gh`, uno per volta; per un'istanza che lo
+strumento non fonde (un repo nato senza `setup-instance`, fuso file per file al passo 5) la stessa
+coda la stampa `python3 <clone>/scripts/update-instance <manifest> <umbrella> --forge --profile
+simple`, che non ricostruisce e non scrive niente. Per ogni repo:
+
+1. **si misura**, non si suppone: la visibilità (`gh api repos/<org>/<repo> --jq .visibility`) e il
+   piano del proprietario (`gh api orgs/<org> --jq .plan.name` per un'org, `gh api user --jq
+   .plan.name` per l'account di chi lancia). Il campo `plan` arriva solo a chi è owner: se non
+   arriva, il piano è **non misurato**, e non vale come piano che applica il ruleset;
+2. su un repo **pubblico**, prima di tutto il resto, la policy degli eventi di Actions: senza, i
+   controlli non girano sulle PR, e col ruleset nessuna PR si unisce più;
+3. la cancellazione del branch dopo il merge (`gh repo edit --delete-branch-on-merge`);
+4. il ruleset su `main` **solo dove il piano lo regge**: un repo pubblico, o privato su un piano
+   che non è `free` né non misurato. Dove non lo regge non si applica;
+5. **si dice in quale dei due casi è**, misurato dopo:
+   `gh api repos/<org>/<repo>/rules/branches/main` con il filtro `--jq` che la coda stampa, che
+   dice tre cose: se una PR è obbligatoria, se lo è la review dei code owner, e se è richiesto il
+   controllo «kit: controlli». **Protetto** se sono vere tutte e tre; **consultivo** in ogni altro caso
+   (un 403, una sola delle tre falsa, perché un ruleset che c'era già può chiedere una PR e un altro
+   controllo, un repo privato del piano gratuito, un piano non misurato, un ruleset rifiutato). Per
+   un repo consultivo lo dici a chi aggiorna in parole semplici: i controlli segnalano e non
+   fermano, la classe protetta è una regola scritta che nessuno strumento fa rispettare, e una PR
+   che la tocca la ferma chi unisce. **Non scrivi mai «protetto» per un repo consultivo.** E dici
+   contro chi vale anche il protetto: ferma chi non è code owner; una PR aperta da un code owner, o
+   dal suo agente nella chat, che agisce col suo account, con un code owner solo si è unita senza
+   review, e lì la ferma solo la regola del `CLAUDE.md` e della skill di contributo;
+6. i branch personali di lunga durata `u/<username>` che la coda elenca si uniscono o si chiudono,
+   con chi li possiede;
+7. il `CODEOWNERS`: dove il manifest porta `maintainers` lo strumento l'ha scritto o completato;
+   dove non li porta, la coda lo dice, e senza la review dei code owner non scatta.
+
+Se l'org scrive dalla chat, il passo per chi è Owner dell'org claude.ai lo stampa la stessa coda
+(connettore senza header, scheda Tools, plugin «Required» con `kb:contribute`); dall'umbrella, dalla
+chat, non si scrive.
+
+Anche qui **questa sessione ha caricato i `CLAUDE.md` e le regole di prima**, e passando al
+semplice cambiano più che in ogni altro giro: il lavoro che segue si fa da una sessione nuova,
+aperta dopo il merge. Agli altri che hanno un clone si dice di fare `git pull` e di aprire una
+sessione nuova, e insieme le voci del passo 4 che chiedono un comando su ogni clone, ciascuna col
+suo testo.
+
+**In un'istanza rigorosa, e in una kb personale**, un `push` porta il contenuto, non la configurazione per-clone: hook attivi, guard su `main`,
 file gitignored che il kit ha mandato in pensione. **Dopo il merge, su questo clone si esegue
-`clone-update.md` dell'umbrella**, passo per passo con le sue verifiche (in una kb personale non
+`clone-update.md` dell'umbrella** (solo nel rigoroso), passo per passo con le sue verifiche (in una kb personale non
 c'è: lì basta rilanciare il confronto dopo il pull, su ogni repo; il confronto non dice se su
 quel clone gli hook del kit sono attivi, cioè se `git config core.hooksPath` risponde `hooks`, e
 su un clone fatto dopo la nascita si attivano a mano). Con una differenza, su questo clone e solo
@@ -378,10 +560,13 @@ che chiedono un comando su ogni clone, ciascuna col suo testo.
 
 ## Passo 9 — il rapporto
 
-Si chiude con tre elenchi, per repo:
+Si chiude con questi elenchi, per repo:
 
-- **che cosa è cambiato**: i file toccati, le voci del changelog eseguite, le versioni di partenza
-  e di arrivo, e i testi dell'istanza tolti dopo il sì di chi aggiorna;
+- **che cosa è cambiato**: il profilo d'uso scelto e chi l'ha scelto, i file toccati, le voci del
+  changelog eseguite, le versioni di partenza e di arrivo, e i testi dell'istanza tolti dopo il sì
+  di chi aggiorna;
+- **il forge, in un'istanza semplice**: per ogni repo «protetto» o «consultivo», misurato al passo
+  8, e per un repo consultivo la frase che dice che cosa vuol dire;
 - **che cosa resta a una persona**: le voci del passo 4, manuali o no, che chiedono un gesto suo,
   col loro testo, comprese quelle che chiedono un comando sugli altri cloni; i conflitti risolti
   tenendo un testo dell'owner, i function repo non clonati qui, i cloni degli altri;
@@ -399,4 +584,6 @@ Si chiude con tre elenchi, per repo:
 - **non corregge il kit nella copia**: un difetto del kit trovato aggiornando si segnala sul
   registro del repository da cui il kit è installato, descritto per meccanica e senza nominare
   l'istanza;
-- **non spinge `main` senza gate** dove l'istanza ne ha uno.
+- **non spinge `main` senza gate** dove l'istanza ne ha uno;
+- **non tocca il forge**: i comandi li stampa `update-instance`, e li esegue chi aggiorna, uno per
+  volta, dal proprio canale `gh`.

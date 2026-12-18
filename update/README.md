@@ -7,9 +7,12 @@ solo (da `templates/personal-tier/`, o adottato con `docs/adoption.md`). Chi la 
 apre una sessione nella radice dell'istanza e dice «aggiorna questa kb al kit nuovo»; la skill
 porta ogni repo a zero divergenze con `scripts/template-check`, e si ferma dove serve una persona.
 
-La procedura che questa skill esegue sta in `docs/updating.md`, per chi possiede l'istanza, e nel
-`clone-update.md` dell'umbrella, per ogni clone: quelle restano la specifica, e la skill le esegue
-e le cita invece di ricopiarle.
+La procedura che questa skill esegue sta in `docs/updating.md`, per chi possiede l'istanza, e,
+in un'istanza di org rigorosa, nel `clone-update.md` dell'umbrella, per ogni clone (un'istanza
+semplice quel file non lo riceve): quelle restano la specifica, e la skill le esegue e le cita
+invece di ricopiarle. Per un'istanza di org fa scegliere il profilo d'uso prima di toccare
+qualcosa: il semplice è il default, e un'istanza nata prima dei profili ci passa al primo
+aggiornamento, salvo che dichiari il rigoroso.
 
 ## Non è
 
@@ -25,5 +28,6 @@ e le cita invece di ricopiarle.
 
 - `SKILL.md` / `AGENTS.md` — gli entrypoint della skill `kb:update` (frontmatter Claude
   Code e specchio per gli agenti generici; stesso corpo).
-- Gli strumenti che esegue sono quelli di `scripts/`, accanto agli altri: `template-check`,
-  `refs-audit` e gli altri controlli, e il review gate dove l'istanza ne ha uno.
+- Gli strumenti che esegue sono quelli di `scripts/`, accanto agli altri: `update-instance`, che
+  per un'istanza di org nata da `setup-instance` fa la fusione e il passaggio di profilo,
+  `template-check`, `refs-audit` e gli altri controlli, e il review gate dove l'istanza ne ha uno.

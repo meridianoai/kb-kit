@@ -8306,7 +8306,8 @@ def controlla(repo, tpl, tpl_name, passo):
                     for v, cosa in copie_del_kit(rel):
                         # il rimedio non cancella niente a scatola chiusa: un file o una skill del kit possono portare
                         # anche testo dell'org (la nota di istanziazione della skill di blocco manda ad aggiungere i suoi
-                        # blocchi a una skill esistente), e allora si tolgono i blocchi e si tiene il resto (gate, giri 1 e 2)
+                        # blocchi a una skill esistente), e allora si tiene il solo testo dell'org: le righe che il file del
+                        # kit non ha, perche' i blocchi non sono il solo testo del kit in quei file (gate, giri 1 e 2; #1192)
                         if rel.startswith(".claude/skills/") or not citabile(v):
                             copia = "toglila"
                         elif git("-C", repo, "ls-files", "-z", "--", v).stdout:
@@ -8314,8 +8315,9 @@ def controlla(repo, tpl, tpl_name, passo):
                         else:
                             copia = "toglila con `rm -r -- %s` (git non la versiona)" % shlex.quote(v)
                         print("DIVERGE  %s: %s del kit, del solo profilo d'uso %s, e questo repo dichiara %s in %s: se e'"
-                              " la copia del kit %s; se ci avete scritto testo vostro, togliete i blocchi fra i marcatori"
-                              " `kit:normativo` e tenete il resto; o dichiarate `profile: %s` se il repo e' rigoroso"
+                              " la copia del kit %s; se ci avete scritto testo vostro, tenete il solo testo vostro, le righe che"
+                              " il file del kit non ha (i blocchi `kit:normativo` e il resto del testo del kit si"
+                              " tolgono); o dichiarate `profile: %s` se il repo e' rigoroso"
                               % (una_riga(v), cosa, solo, profilo_dei_file, PROFILO, copia, solo))
                         problems += 1
                     continue

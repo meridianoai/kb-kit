@@ -2074,6 +2074,11 @@ def stampa_coda_aggiunta(cfg, dest, radice):
     print("4. La cifratura non e' accesa. Se questo repo deve tenere qualcosa da proteggere, "
           "secondo stadio: `git-crypt init` e un `add-gpg-user` per ogni key holder che "
           "`access-matrix.md` gli assegna, nello stesso passaggio e prima del primo segreto.")
+    if cfg.get("umbrella_dichiara") == "simple":
+        # #1216: col ruleset su `main` il commit che `add-gpg-user` fa da se' su `main` il forge lo rifiuta
+        print("   Nel profilo semplice con `-n` (`git-crypt add-gpg-user -n <KEYID>`), che non committa: poi un branch "
+              "`u/<username>/<slug>`, il commit e una PR, che unisce un maintainer perche' `.git-crypt/` sta nella "
+              "classe protetta.")
     print("5. La sessione cambia cartella: il lavoro su questo repo si fa da una sessione aperta "
           "in %s." % una_riga(radice))
 

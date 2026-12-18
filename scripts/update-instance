@@ -1,0 +1,848 @@
+#!/usr/bin/env python3
+"""update-instance - porta un'istanza di org che esiste, nata da `setup-instance`, ai file che il kit installato le
+darebbe oggi nel profilo d'uso scelto, tenendo cio' che l'istanza ha scritto di suo. E' la parte meccanica del passo
+della skill `kb:update` che porta un'istanza al profilo semplice o la tiene rigorosa (ADR 0018, Decisione 7, #1192).
+
+  update-instance <manifest.json> <umbrella> [--profile simple|strict] [--kit <clone del kit con la storia>] [--apply]
+  update-instance --explain
+  update-instance <manifest.json> <umbrella> --forge [--profile simple|strict]
+
+`--explain` stampa soltanto che cosa cambia nei due profili, il testo da mostrare a chi aggiorna prima di chiedergli quale
+sceglie: non vuole manifest ne' istanza, e non legge niente. `--forge` stampa soltanto la coda del forge, per un'istanza
+che lo strumento non fonde (un repo nato senza `setup-instance`, fuso file per file): non ricostruisce niente, non
+scrive niente, ed esce 0.
+
+Senza `--apply` stampa il piano e non scrive niente. Con `--apply` scrive i file nei repo, senza committare: i commit, i
+branch e le spinte restano alla skill e a chi aggiorna. Non tocca mai il forge: i comandi che lo toccano li stampa in
+coda, come `setup-instance`, perche' uno strumento che invocasse `gh` dall'interno passerebbe sotto i controlli che chi
+esegue ha sul proprio canale.
+
+## Come lavora
+
+E' l'algoritmo di `copier update` (<https://copier.readthedocs.io/en/stable/updating/>) e di `cruft update`: si
+ricostruisce l'istanza com'era quando il kit l'ha toccata l'ultima volta (la **base**), la si costruisce come
+nascerebbe oggi nel profilo scelto (il **kit**), e per ogni file si applica alla copia dell'istanza la differenza fra
+le due, con una fusione a tre vie. Le due costruzioni le fa `setup-instance` stesso, ciascuno alla propria versione,
+dallo stesso manifest: quindi un'istanza che non ha scritto niente di suo arriva **byte per byte** allo stato di una
+nuova, compresi i segnaposto sostituiti e le righe ricomposte, e una che ha scritto qualcosa lo tiene.
+
+- **La base** e' l'istanza costruita dal kit al commit che il repo nomina per ultimo nell'oggetto di un suo commit,
+  `kit (<commit>)` (la stessa ancora della skill), nel profilo che il repo dichiarava a quel commit: senza `.kit-profile`
+  e' il rigoroso, che e' cio' che il kit costruiva prima che la dichiarazione esistesse (ADR 0018, Decisione 7).
+- **Il kit** e' l'istanza costruita dal kit installato, quello che porta questo strumento, nel profilo scelto.
+- **Il profilo scelto** e' quello che i repo dichiarano in `.kit-profile`; se nessuno lo dichiara, quello di `--profile`;
+  se manca anche quello, lo strumento stampa che cosa cambia nei due casi ed esce 3 senza scrivere. Due repo che
+  dichiarano valori diversi fermano tutto (uscita 2), col nome di ciascuno: il valore e' uno per istanza (ADR 0018,
+  addendum del 2026-12-16), e `template-check`, che guarda un repo per volta, non lo puo' vedere.
+
+**Prima di fondere, il manifest si verifica**: la costruzione al commit di nascita di ogni repo (l'oggetto `Istanza dal
+template ... del kit (<commit>)` che `setup-instance` scrive) deve dare lo stesso albero del commit di nascita, file per
+file. Se non lo da', un valore del manifest e' sbagliato, e le righe nuove del kit porterebbero quel valore nell'istanza
+senza che niente lo segnali: lo strumento si ferma (uscita 2) e dice quali file differiscono. Un repo che non e' nato da
+`setup-instance` non ha quell'oggetto, e lo strumento si ferma: la sua fusione si fa file per file, con la ricetta del
+passo 3 di `docs/updating.md`.
+
+## Che cosa fa, file per file
+
+Per ogni path della base, del kit e dell'istanza (i file che git versiona, link compresi):
+
+- uguale nel kit e nell'istanza: niente;
+- l'istanza e' la base (non ci ha scritto niente): prende il kit, cioe' lo scrive, lo aggiunge o lo toglie;
+- il kit e' la base (il kit non l'ha cambiato): resta quello dell'istanza;
+- cambiati tutti e due, file regolari: fusione a tre vie (`git merge-file --diff3`); dove resta un conflitto il file
+  porta i marcatori, e lo strumento esce 1;
+- un file che il kit toglie (un file del solo rigoroso, verso il semplice) e che l'istanza ha cambiato: si tiene il solo
+  testo dell'istanza, le righe che la base non ha, e se non ne resta nessuna il file si toglie. Esce 1, perche' quel
+  testo va riletto da una persona e messo dove serve;
+- `.gitattributes` non si scrive mai: il testo proposto va in un file a parte, da mostrare a chi aggiorna (esce 1);
+- `.kit-profile` che l'istanza ha gia' e che dichiara il profilo scelto resta com'e';
+- nel semplice, `.github/CODEOWNERS` scritto dall'istanza e che non finisce col blocco della classe protetta: col manifest che porta
+  `maintainers` il blocco si aggiunge in coda (vince l'ultima regola che combacia); senza, lo si dice;
+- ogni altro caso (un file tolto dall'istanza che il kit spedisce ancora, un file dell'istanza con lo stesso nome di
+  uno nuovo del kit, un link cambiato da tutti e due) si dice, e il file resta com'e'.
+
+Dopo `--apply`, `template-check` del kit installato su ogni repo, con la riga di riepilogo.
+
+## Uscite
+
+0 piano stampato (anche se il piano porta un conflitto: lo dice la riga, e lo dira' l'uscita di `--apply`), o file
+scritti e `template-check` a zero divergenze su ogni repo; 1 file scritti, e resta qualcosa a una persona (un conflitto, un testo da rileggere, `.gitattributes`, un `template-check` non a zero, nel semplice un
+repo senza il `CODEOWNERS` della classe protetta, un kit installato con modifiche locali); 2 fermo prima di scrivere
+(uso, repo sporco o superficiale, profili diversi, manifest che non riproduce la nascita, storia del kit che manca, un
+file da scrivere che passa da un link); 3 nessun profilo scelto, niente scritto.
+"""
+
+import contextlib
+import difflib
+import io
+import importlib.machinery
+import importlib.util
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+
+KIT_N = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
+NASCITA = re.compile(r"^Istanza dal template org-annex/(umbrella|function-repo) del kit \(([0-9a-f]{7,40})\)$")
+NASCITA_SPORCA = re.compile(r"^Istanza dal template org-annex/(umbrella|function-repo) del kit \([0-9a-f]{7,40},"
+                            r" con modifiche locali non committate\)$")
+# il ` (#N)` in coda e' quello che il forge aggiunge all'oggetto di un merge `squash` (lente 1)
+ANCORA = re.compile(r"kit \(([0-9a-f]{7,40})\)(?: \(#[0-9]+\))?$")
+# la misura del forge: non i soli tipi delle regole, ma la review dei code owner e il controllo del kit, perche' un
+# ruleset preesistente puo' chiedere una PR e un altro controllo (gate, giro 3)
+MISURA = ('{pr: any(.[]; .type == "pull_request"), code_owner: any(.[]; .type == "pull_request" and .parameters.require_code_owner_review == true), kit: any(.[]; .type == "required_status_checks" and any(.parameters.required_status_checks[]; .context == "kit: controlli"))}')
+
+# le chiavi del manifest che un `setup-instance` vecchio non conosce e rifiuta: si tolgono dalla base, che le ignora
+CHIAVI_NUOVE = ("kit_profile", "maintainers", "kb_kit_repo", "kb_kit_ref", "kb_kit_private")
+SOLO_RIGOROSO = ("primary_node", "mirror_nodes", "commit_signature")
+
+
+class Fermo(Exception):
+    pass
+
+
+def modulo(nome):
+    path = os.path.join(KIT_N, "scripts", nome)
+    loader = importlib.machinery.SourceFileLoader("kit_" + nome.replace("-", "_"), path)
+    spec = importlib.util.spec_from_loader(loader.name, loader)
+    mod = importlib.util.module_from_spec(spec)
+    loader.exec_module(mod)
+    return mod
+
+
+TC = modulo("template-check")
+SI = modulo("setup-instance")
+una_riga = TC.una_riga
+
+
+def git(*args, check=True, **kw):
+    r = subprocess.run(["git"] + list(args), capture_output=True, **kw)
+    if check and r.returncode != 0:
+        raise Fermo("git %s: %s" % (" ".join(args[:3]), r.stderr.decode("utf-8", "replace").strip()))
+    return r
+
+
+def testo(r):
+    return r.stdout.decode("utf-8", "replace")
+
+
+# --- gli alberi, chiesti a git ------------------------------------------------------------------------------------
+
+def albero(repo, rev="HEAD"):
+    """{path: (modo, byte)} dei file che `rev` versiona: per un link i byte sono il bersaglio, come git li tiene."""
+    out = {}
+    for riga in git("-C", repo, "ls-tree", "-r", "-z", rev).stdout.split(b"\0"):
+        if not riga:
+            continue
+        meta, path = riga.split(b"\t", 1)
+        modo, tipo, sha = meta.decode().split()
+        if tipo != "blob":
+            continue   # un sottomodulo non e' un file del template
+        out[os.fsdecode(path)] = (modo, git("-C", repo, "cat-file", "blob", sha).stdout)
+    return out
+
+
+def storia(repo):
+    """(nascita, ancora, commit dell'ancora): il kit del commit di nascita, quello dell'oggetto piu' recente che finisce
+    con `kit (<commit>)`, e il commit dell'istanza che lo porta."""
+    nascita = ancora = commit_ancora = None
+    for riga in testo(git("-C", repo, "log", "--format=%H%x00%s")).split("\n"):
+        if not riga:
+            continue
+        h, s = riga.split("\0", 1)
+        m = ANCORA.search(s)
+        if m and ancora is None:
+            ancora, commit_ancora = m.group(1), h
+        n = NASCITA.match(s)
+        if n:
+            nascita = (n.group(2), h)   # il piu' vecchio vince: il log va dal piu' recente
+    return nascita, ancora, commit_ancora
+
+
+def profilo_al_commit(repo, commit):
+    """Il profilo d'uso che il repo dichiarava a `commit`: senza `.kit-profile` e' il rigoroso, che e' cio' che il kit
+    costruiva prima della dichiarazione (ADR 0018, Decisione 7)."""
+    r = git("-C", repo, "show", "%s:%s" % (commit, TC.PROFILO), check=False)
+    if r.returncode != 0:
+        return "strict"
+    valore, perche = TC.leggi_profilo(r.stdout)
+    if valore is None:
+        raise Fermo("%s: il `.kit-profile` del commit %s non si legge: %s" % (una_riga(repo), commit[:12], perche))
+    return valore
+
+
+def funzioni_al_commit(radice, commit, manifest):
+    """Le funzioni che l'umbrella aveva a quel commit: quelle che il suo `.gitignore` di allora elenca (`<nome>/`).
+    `None` se sono tutte quelle del manifest. Vale per la nascita e per la base: una funzione aggiunta dopo con
+    `--add-function` non c'era, e una base che la portasse farebbe leggere la sua assenza come una cancellazione
+    dell'org (review, giro 1)."""
+    ign = git("-C", radice, "show", commit + ":.gitignore", check=False).stdout.decode("utf-8", "replace").split("\n")
+    funzioni = [f["name"] for f in manifest["functions"] if f["name"] + "/" in ign]
+    return None if funzioni == [f["name"] for f in manifest["functions"]] else funzioni
+
+
+def ha_codeowners(repo, commit):
+    """Se il repo, a quel commit, versionava `.github/CODEOWNERS`: solo allora la ricostruzione di quello stato porta la
+    chiave `maintainers` del manifest."""
+    return git("-C", repo, "cat-file", "-e", "%s:.github/CODEOWNERS" % commit, check=False).returncode == 0
+
+
+# --- le costruzioni ------------------------------------------------------------------------------------------------
+
+class Costruzioni:
+    """Le istanze che `setup-instance` costruisce dallo stesso manifest, a un commit del kit e in un profilo, una volta
+    sola per coppia. Tutto in una cartella temporanea, con una HOME vuota: e' un albero da leggere, e il guard personale
+    di un nodo non fa parte del kit."""
+
+    def __init__(self, manifest, kit_k, lavoro):
+        self.manifest, self.kit_k, self.lavoro = manifest, kit_k, lavoro
+        self.cloni, self.fatte, self.n = {}, {}, 0
+        casa = os.path.join(lavoro, "casa")
+        os.makedirs(casa, exist_ok=True)
+        self.env = dict(os.environ, HOME=casa, GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1",
+                        GIT_AUTHOR_NAME="update-instance", GIT_AUTHOR_EMAIL="update-instance@example.com",
+                        GIT_COMMITTER_NAME="update-instance", GIT_COMMITTER_EMAIL="update-instance@example.com")
+
+    def kit_al_commit(self, commit):
+        """Un clone del kit fermo a `commit`. Il kit installato si usa com'e' quando e' lui."""
+        if commit == "N":
+            return KIT_N
+        if commit not in self.cloni:
+            if git("-C", self.kit_k, "cat-file", "-e", commit + "^{commit}", check=False).returncode != 0:
+                corto = git("-C", self.kit_k, "rev-parse", "--is-shallow-repository", check=False)
+                if corto.returncode == 0 and testo(corto).strip() == "false":
+                    raise Fermo("il clone in %s ha tutta la storia e non ha il commit %s, che l'istanza nomina come"
+                                " ancora: o e' il clone di un altro repository del kit (quello di distribuzione invece di"
+                                " quello di sviluppo, o il contrario), e si rilancia con --kit sull'altro, o l'oggetto non"
+                                " nomina un commit del kit, e la base va cercata con la ricetta del passo 3 di"
+                                " docs/updating.md" % (una_riga(self.kit_k), commit))
+                raise Fermo("il kit in %s non ha il commit %s, da cui vengono i file dell'istanza: serve un clone con la"
+                            " storia (le prime righe della ricetta del passo 3 di docs/updating.md), passato con --kit"
+                            % (una_riga(self.kit_k), commit))
+            dst = os.path.join(self.lavoro, "kit-" + commit[:12])
+            git("clone", "-q", "--shared", "--no-checkout", self.kit_k, dst)
+            git("-C", dst, "checkout", "-q", "--detach", commit)
+            self.cloni[commit] = dst
+        return self.cloni[commit]
+
+    def istanza(self, commit, profilo, funzioni=None, maintainers=True, data=None):
+        """`maintainers=False` per ricostruire uno stato passato in cui l'istanza non aveva `.github/CODEOWNERS`: la chiave
+        e' nata dopo, e chi la aggiunge al manifest per avere il file oggi non deve far divergere la nascita (lente 4).
+        `data` e' il giorno da usare quando il manifest non porta `date`, che altrimenti varrebbe oggi (lente 1)."""
+        chiave = (commit, profilo, tuple(funzioni) if funzioni is not None else None, maintainers, data)
+        if chiave in self.fatte:
+            return self.fatte[chiave]
+        kit = self.kit_al_commit(commit)
+        with open(os.path.join(kit, "scripts", "setup-instance"), encoding="utf-8") as fh:
+            sorgente = fh.read()
+        m = json.loads(json.dumps(self.manifest))
+        for k in CHIAVI_NUOVE:
+            m.pop(k, None)
+        if profilo == "simple" and "SOLO_RIGOROSO" in sorgente:
+            # dal #1203 il semplice li rifiuta; fra il #1188 e il #1203 li pretendeva anche nel semplice (lente 4)
+            for k in SOLO_RIGOROSO:
+                m.pop(k, None)
+        if '"kit_profile"' in sorgente:
+            m["kit_profile"] = profilo
+        elif profilo != "strict":
+            raise Fermo("il kit al commit %s non conosce il profilo semplice" % commit)
+        for k in CHIAVI_NUOVE[1:]:
+            if k == "maintainers" and not maintainers:
+                continue
+            if k in self.manifest and '"%s"' % k in sorgente:
+                m[k] = self.manifest[k]
+        if "date" not in m and data:
+            m["date"] = data
+        if funzioni is not None:
+            m["functions"] = [f for f in m["functions"] if f["name"] in funzioni]
+        self.n += 1
+        n = self.n
+        path_m = os.path.join(self.lavoro, "manifest-%d.json" % n)
+        with open(path_m, "w", encoding="utf-8") as fh:
+            json.dump(m, fh)
+        dst = os.path.join(self.lavoro, "istanza-%d" % n)
+        r = subprocess.run([sys.executable, os.path.join(kit, "scripts", "setup-instance"), path_m, dst, "--apply",
+                            "--kit", kit], capture_output=True, env=self.env)
+        if r.returncode != 0:
+            coda = (r.stdout + r.stderr).decode("utf-8", "replace").strip().split("\n")[-12:]
+            raise Fermo("setup-instance del kit al commit %s non costruisce l'istanza da questo manifest (uscita %d):\n%s"
+                        % ("installato" if commit == "N" else commit, r.returncode,
+                           "\n".join("  " + una_riga(x) for x in coda)))
+        self.fatte[chiave] = dst
+        return dst
+
+
+# --- il confronto e la fusione -------------------------------------------------------------------------------------
+
+def solo_dell_istanza(base, ist):
+    """Le righe dell'istanza che la base non ha: cio' che resta di un file che il kit toglie e che l'istanza ha cambiato."""
+    b, i = base.decode("utf-8", "replace").splitlines(True), ist.decode("utf-8", "replace").splitlines(True)
+    tenute = []
+    for op, _, _, j1, j2 in difflib.SequenceMatcher(None, b, i, autojunk=False).get_opcodes():
+        if op in ("insert", "replace"):
+            tenute.extend(i[j1:j2])
+    return "".join(tenute).encode("utf-8")
+
+
+def fondi(lavoro, ist, base, kit):
+    p = [os.path.join(lavoro, n) for n in ("ist", "base", "kit")]
+    for path, dati in zip(p, (ist, base, kit)):
+        with open(path, "wb") as fh:
+            fh.write(dati)
+    r = subprocess.run(["git", "merge-file", "-p", "--diff3", "-L", "istanza", "-L", "base", "-L", "kit"] + p,
+                       capture_output=True)
+    if r.returncode < 0 or r.returncode > 127:
+        raise Fermo("git merge-file: %s" % r.stderr.decode("utf-8", "replace").strip())
+    return r.stdout, r.returncode
+
+
+def data_del_commit(repo, commit):
+    """Il giorno del commit, nel fuso con cui e' stato fatto: e' il `date` che `setup-instance` usa se il manifest non lo
+    porta."""
+    return testo(git("-C", repo, "log", "-1", "--format=%ad", "--date=short", commit)).strip()
+
+
+CODEOWNERS = (".github/CODEOWNERS", "CODEOWNERS", "docs/CODEOWNERS")
+
+
+def codeowners_senza_blocco(albero_finale):
+    """None se il `CODEOWNERS` che GitHub legge (il primo dei tre path) finisce col blocco della classe protetta;
+    altrimenti perche' no."""
+    for path in CODEOWNERS:
+        if path in albero_finale:
+            modo, dati = albero_finale[path]
+            if modo == "120000":
+                return "%s e' un link" % path
+            if SI.codeowners_rispetto_alla_classe(dati.decode("utf-8", "replace"))["manca_blocco"]:
+                return "%s non finisce col blocco della classe protetta" % path
+            return None
+    return "non ha `.github/CODEOWNERS`"
+
+
+def albero_dopo(i, azioni):
+    out = dict(i)
+    for tipo, path, valore, _ in azioni:
+        if tipo == "togli":
+            out.pop(path, None)
+        elif tipo in ("scrivi", "conflitto", "tieni"):
+            out[path] = valore
+    return out
+
+
+def piano_del_repo(nome, b, k, i, profilo, manifest, lavoro):
+    """Le azioni per un repo: (tipo, path, dati, nota). `tipo`: scrivi, togli, conflitto, tieni, mostra, nota."""
+    azioni = []
+    for path in sorted(set(b) | set(k) | set(i)):
+        vb, vk, vi = b.get(path), k.get(path), i.get(path)
+        if vk == vi:
+            continue
+        if path == ".gitattributes":
+            if vb == vk:
+                continue   # il kit non l'ha cambiato: resta quello dell'istanza, cifratura sua compresa (lente 4)
+            if vb == vi or None in (vb, vk, vi):
+                proposta = vk
+            else:
+                proposta = (vi[0], fondi(lavoro, vi[1], vb[1], vk[1])[0])
+            azioni.append(("mostra", path, proposta, "decide che cosa si cifra: lo scrive chi aggiorna, dopo averlo"
+                                                    " confrontato con la copia"))
+            continue
+        if path == TC.PROFILO and vi is not None and TC.leggi_profilo(vi[1])[0] == profilo:
+            continue
+        altrove = [c for c in ("CODEOWNERS", "docs/CODEOWNERS") if c in i]
+        if path == ".github/CODEOWNERS" and profilo == "simple" and vi is None and altrove:
+            # GitHub legge `.github/CODEOWNERS` per primo: scriverlo farebbe smettere di valere quello dell'istanza
+            azioni.append(("nota", path, None, "l'istanza tiene il suo in %s, che GitHub smetterebbe di leggere: il"
+                           " blocco della classe protetta va in coda a quello" % altrove[0]))
+            continue
+        if path == ".github/CODEOWNERS" and profilo == "simple" and vi is not None and vb is None:
+            # nel rigoroso la classe protetta non c'e': il CODEOWNERS dell'istanza resta suo (lente 1)
+            stato = SI.codeowners_rispetto_alla_classe(vi[1].decode("utf-8", "replace"))
+            if not stato["manca_blocco"]:
+                continue
+            if manifest.get("maintainers"):
+                blocco = SI.codeowners(manifest["maintainers"]).encode("utf-8")
+                sep = b"" if vi[1].endswith(b"\n") or not vi[1] else b"\n"
+                azioni.append(("scrivi", path, (vi[0], vi[1] + sep + b"\n" + blocco),
+                               "il CODEOWNERS dell'istanza non finiva col blocco della classe protetta: aggiunto in coda"))
+            else:
+                azioni.append(("nota", path, None, "non finisce col blocco della classe protetta, e il manifest non porta"
+                               " `maintainers`: il blocco, coi nomi di chi unisce, va aggiunto in coda"))
+            continue
+        if vb == vi:
+            azioni.append(("togli" if vk is None else "scrivi", path, vk, None))
+        elif vb == vk:
+            continue
+        elif vb is not None and vk is not None and vi is not None:
+            if "120000" in (vb[0], vk[0], vi[0]):
+                azioni.append(("nota", path, None, "link cambiato dall'istanza e dal kit: lo decide chi aggiorna"))
+                continue
+            dati, conflitti = fondi(lavoro, vi[1], vb[1], vk[1])
+            azioni.append(("conflitto" if conflitti else "scrivi", path, (vk[0], dati),
+                           "%d conflitti da risolvere" % conflitti if conflitti else "fuso col testo dell'istanza"))
+        elif vb is not None and vk is None and vi is not None:
+            if "120000" in (vb[0], vi[0]):
+                azioni.append(("nota", path, None, "il kit non lo spedisce piu' in questo profilo, e l'istanza l'ha"
+                               " cambiato: lo decide chi aggiorna"))
+                continue
+            resto = solo_dell_istanza(vb[1], vi[1])
+            if not resto.strip():
+                azioni.append(("togli", path, None, None))
+            else:
+                azioni.append(("tieni", path, (vi[0], resto), "il kit non lo spedisce piu' in questo profilo: resta il"
+                               " solo testo vostro, da rileggere e mettere dove serve"))
+        elif vb is not None and vi is None:
+            azioni.append(("nota", path, None, "l'istanza lo aveva tolto, e il kit lo spedisce ancora: lo dira'"
+                           " template-check"))
+        else:
+            azioni.append(("nota", path, None, "l'istanza ha gia' un file con questo nome, che il kit adesso spedisce:"
+                           " resta il vostro, e lo confronta template-check"))
+    return azioni
+
+
+def testo_vostro(b, i, path):
+    """Le righe che l'istanza ha scritto in `path` (quelle che la base non ha): ADR 0018, Decisione 7, punto 3."""
+    if path not in b or path not in i:
+        return ""
+    return solo_dell_istanza(b[path][1], i[path][1]).decode("utf-8", "replace")
+
+
+def ostacolo(repo, path):
+    """Perche' scrivere o togliere `path` in `repo` non si puo' fare senza danno, o None. E' la classe intera, non le sue
+    varianti una alla volta (review giro 1, gate giri 1 e 4): una cartella del path che e' un link (si scriverebbe dove
+    punta) o un file (la cartella non si crea, e l'applicazione resterebbe a meta'); il path stesso che e' una cartella,
+    o un file che git non versiona (un file ignorato: `status --porcelain` non lo mostra, e HEAD non lo ha)."""
+    parti = path.split("/")
+    for n in range(1, len(parti)):
+        d = os.path.join(repo, *parti[:n])
+        if os.path.islink(d):
+            return "passa dal link %s, e scriverci attraverso andrebbe dove il link punta" % una_riga("/".join(parti[:n]))
+        if os.path.lexists(d) and not os.path.isdir(d):
+            return "vuole la cartella %s, e li' c'e' un file" % una_riga("/".join(parti[:n]))
+    dst = os.path.join(repo, path)
+    if os.path.isdir(dst) and not os.path.islink(dst):
+        return "e' una cartella sul disco, e il kit ci vuole un file"
+    if os.path.lexists(dst) and git("-C", repo, "ls-files", "--error-unmatch", "--", path,
+                                    check=False).returncode != 0:
+        return "c'e' sul disco e git non lo versiona (un file ignorato, o locale): il kit ci scriverebbe sopra"
+    return None
+
+
+def applica(repo, azioni, lavoro_mostra, nome=None):
+    """`nome` e' il nome del repo sul forge (`kb-meta`, `kb-<funzione>`), unico nell'istanza: le proposte si chiamano
+    cosi', non col nome della cartella, che un umbrella e un function repo possono avere uguale (gate, giro 5)."""
+    for tipo, path, valore, _ in azioni:
+        dst = os.path.join(repo, path)
+        if tipo == "togli":
+            if os.path.islink(dst) or os.path.isfile(dst):
+                os.unlink(dst)
+            d = os.path.dirname(dst)
+            while d != repo and os.path.isdir(d) and not os.listdir(d):
+                os.rmdir(d)
+                d = os.path.dirname(d)
+        elif tipo in ("scrivi", "conflitto", "tieni"):
+            os.makedirs(os.path.dirname(dst), exist_ok=True)
+            if os.path.islink(dst) or os.path.isfile(dst):
+                os.unlink(dst)
+            modo, dati = valore
+            if modo == "120000":
+                os.symlink(os.fsdecode(dati), dst)
+            else:
+                with open(dst, "wb") as fh:
+                    fh.write(dati)
+                os.chmod(dst, 0o755 if modo == "100755" else 0o644)
+        elif tipo == "mostra" and valore is not None:
+            out = os.path.join(lavoro_mostra, (nome or os.path.basename(repo)) + "-" + path.replace("/", "_"))
+            with open(out, "wb") as fh:
+                fh.write(valore[1])
+
+
+# --- che cosa si dice a chi aggiorna -------------------------------------------------------------------------------
+
+SPIEGAZIONE = """\
+Il profilo d'uso dell'istanza: che cosa cambia nei due casi.
+
+SEMPLICE (la risposta di default). Chi contribuisce chiede a Claude, da Claude Code o dalla chat,
+e Claude porta la modifica fino a `main` con una PR che unisce da se' quando i controlli sul
+forge sono verdi. Passando al semplice:
+- chi unisce: l'agente di chi chiede, salvo la classe protetta (i file di configurazione, gli
+  hook, i CLAUDE.md, la dichiarazione del profilo), che unisce un maintainer, e le righe cambiate
+  o tolte di un documento curato altrui, che unisce il suo content owner. Non c'e' piu' il review
+  gate con un modello, ne' il merge umano per livello;
+- quali file spariscono: dall'umbrella `onboarding.md`, `clone-update.md`, le regole del gate,
+  della deriva, delle affermazioni e delle scritture annidate, la skill di blocco e il suo link;
+  dai function repo la regola sulle dichiarazioni. I due CLAUDE.md diventano corti. Il testo
+  che avete scritto voi resta;
+- che cosa fa il forge: un workflow controlla ogni PR e ogni `main`; il branch si cancella dopo
+  il merge; i branch personali di lunga durata `u/<username>` si uniscono o si chiudono. Dove il
+  piano lo regge (un repo pubblico, o GitHub Team) un ruleset rende i controlli obbligatori e la
+  classe protetta la ferma il forge, dove il repo ha il CODEOWNERS della classe, e solo
+  per chi non e' maintainer (una PR del maintainer unico, o del suo agente nella chat, passa
+  senza review); su un repo privato del piano gratuito i controlli segnalano e non fermano, e la
+  classe protetta e' una regola scritta: a fermare una PR che la tocca e' chi unisce.
+- gli hook e il guard su `main` dei cloni che li hanno possono restare.
+
+RIGOROSO (si sceglie scrivendo `profile: strict` in `.kit-profile` di ogni repo, o con
+`--profile strict`, che la scrive). Resta come
+oggi: hook attivati su ogni clone, guard su `main`, review gate con un modello prima del merge,
+merge umano dove il gate lo chiede, onboarding completo, `clone-update.md` dopo ogni pull.
+Cambia solo che arriva anche il workflow dei controlli sul forge.
+"""
+
+
+def rami_lunghi(repo):
+    """I branch `u/<username>` di lunga durata, senza un `/<slug>` dopo: locali e del remoto che il clone conosce."""
+    out = set()
+    for ref in testo(git("-C", repo, "for-each-ref", "--format=%(refname)", "refs/heads/u/",
+                         "refs/remotes/origin/u/")).split("\n"):
+        resto = ref.split("/u/", 1)[1] if "/u/" in ref else ""
+        if resto and "/" not in resto:
+            out.add("u/" + resto)
+    return sorted(out)
+
+
+def stampa_coda(manifest, repi, profilo, umbrella, senza_blocco=None):
+    gh = manifest["github_org"]
+    print("\n== cosa resta, e tocca a una persona ==")
+    print("Il forge, un comando per riga, DOPO il merge di questo aggiornamento in ogni repo: prima, `main` non ha")
+    print("ancora il workflow dei controlli, e un ruleset che lo chiede fermerebbe la PR dell'aggiornamento stesso.")
+    if manifest.get("kb_kit_repo") or manifest.get("kb_kit_ref") or manifest.get("kb_kit_private"):
+        print("Le variabili del kit, per ogni repo:")
+        for nome, _ in repi:
+            if manifest.get("kb_kit_repo"):
+                print("   gh variable set KB_KIT_REPO -R %s/%s --body %s" % (gh, nome, manifest["kb_kit_repo"]))
+            if manifest.get("kb_kit_ref"):
+                print("   gh variable set KB_KIT_REF -R %s/%s --body %s" % (gh, nome, manifest["kb_kit_ref"]))
+            if manifest.get("kb_kit_private"):
+                print("   gh secret set KB_KIT_TOKEN -R %s/%s" % (gh, nome))
+    print("1. Misura, per ogni repo, la visibilita' e il piano del proprietario:")
+    for nome, _ in repi:
+        print("   gh api repos/%s/%s --jq .visibility" % (gh, nome))
+    print("   gh api orgs/%s --jq .plan.name      # per un account personale: gh api user --jq .plan.name" % gh)
+    print("   Il campo del piano arriva solo a chi e' owner: se non arriva, il piano e' NON MISURATO, e non vale")
+    print("   come piano che applica il ruleset.")
+    print("2. Su ogni repo PUBBLICO, prima di tutto il resto, la policy degli eventi di Actions: GitHub blocca per")
+    print("   default l'evento con cui il workflow gira sulle PR, e senza la policy i controlli non girano:")
+    for nome, _ in repi:
+        print("   printf '%%s' '%s' | gh api -X POST repos/%s/%s/actions/policies --input -" % (SI.POLICY_EVENTI, gh, nome))
+    if profilo == "strict":
+        print("3. Nel rigoroso il resto del forge non cambia: il merge resta del gate e di chi possiede l'istanza.")
+        return
+    print("3. La cancellazione del branch dopo il merge, su ogni repo:")
+    for nome, _ in repi:
+        print("   gh repo edit %s/%s --delete-branch-on-merge" % (gh, nome))
+    print("4. Il ruleset su `main`, SOLO dove il piano lo regge: un repo pubblico, o privato su un piano che non e'")
+    print("   `free` (e non NON MISURATO). Dove il piano non lo regge non si applica: il forge risponderebbe 403.")
+    if senza_blocco:
+        print("   Dopo questo aggiornamento non hanno il CODEOWNERS della classe protetta:")
+        for nome, perche in senza_blocco:
+            print("      %s: %s" % (nome, perche))
+        print("   Li', senza il blocco, la review dei code owner non scatta, e una PR puo' cambiare `.github/` e")
+        print("   registrare un check col nome «kit: controlli». Il blocco va aggiunto, con una PR, prima di contare sul")
+        print("   ruleset: dove il repo non ha un CODEOWNERS, `maintainers` nel manifest lo fanno scrivere (prima di")
+        print("   --apply, se lo leggi nel piano; dopo il commit dell'aggiornamento, con un altro giro di questo")
+        print("   strumento); dove ne ha uno suo, il blocco va in coda a quello, a mano.")
+    for nome, _ in repi:
+        print("   printf '%%s' '%s' | gh api -X POST repos/%s/%s/rulesets --input -" % (SI.RULESET, gh, nome))
+    print("5. Poi, per ogni repo, in quale dei due casi e' (misurato, non supposto):")
+    for nome, _ in repi:
+        print("   gh api repos/%s/%s/rules/branches/main --jq '%s'" % (gh, nome, MISURA))
+    print("   PROTETTO se escono tutti e tre `true` (una PR obbligatoria, la review dei code owner, il controllo")
+    print("   «kit: controlli» richiesto): il forge ferma una PR senza quel controllo verde e, dove il repo ha il")
+    print("   CODEOWNERS col blocco della classe protetta, una PR sulla classe protetta senza un code owner.")
+    print("   CONSULTIVO in ogni altro caso (un 403, un `false`, un repo privato del piano gratuito, un piano non")
+    print("   misurato): i controlli segnalano e non fermano, e la classe protetta e' una regola scritta nel CLAUDE.md")
+    print("   che nessuno strumento fa rispettare. A fermare una PR che la tocca e' chi unisce. Mai scrivere PROTETTO")
+    print("   per un repo consultivo.")
+    print("   Contro chi vale: anche PROTETTO ferma chi non e' code owner. Con un code owner solo, una PR aperta da")
+    print("   lui (o dal suo agente nella chat, che usa il suo account) si unisce senza review: li' la ferma solo")
+    print("   la regola del CLAUDE.md e della skill di contributo, se il modello la legge.")
+    print("6. I branch personali di lunga durata, da unire o chiudere: accanto a loro la forma per blocco")
+    print("   `u/<username>/<slug>` non esiste. Quelli che questo clone conosce (dopo un `git fetch`):")
+    trovati = False
+    for nome, radice in repi:
+        for r in rami_lunghi(radice):
+            trovati = True
+            print("   %s: %s" % (nome, r))
+    if not trovati:
+        print("   nessuno.")
+    print("7. Chi ha la chiave di un repo che cifra continua a scrivere i file cifrati dal clone sbloccato, e la")
+    print("   chat non li tocca. Una chiave nuova si concede con `git-crypt add-gpg-user -n <KEYID>`, poi branch e PR")
+    print("   che unisce un maintainer (`.git-crypt/` e' nella classe protetta): senza `-n` git-crypt fa da se' un")
+    print("   commit su `main`, che col ruleset il forge rifiuta. Chi ha gia' concesso chiavi controlla i file sotto")
+    print("   `.git-crypt/keys/` contro la tabella delle chiavi dell'access matrix: una chiave che la tabella non")
+    print("   prevede si tratta con la rotazione dell'offboarding (docs/onboarding-owner.md del kit).")
+    print("8. Sui cloni che li hanno, gli hook attivati e il guard su `main` possono restare: aggiungono prevenzione.")
+    print("9. Il branch del job di ingestion, se l'istanza ne ha uno, lo unisce una persona: il kit non spedisce un")
+    print("   passo che lo unisca da solo. Dove l'istanza l'ha aggiunto, vale solo se il diff sta nei domini degli")
+    print("   agenti, i controlli sono verdi e il repo non cifra (docs/hosting.md).")
+    print("10. Il journal: niente da migrare.")
+    buf = io.StringIO()
+    with contextlib.redirect_stdout(buf):
+        SI.stampa_chat()
+    print(re.sub(r"^8\. ", "11. ", buf.getvalue(), count=1), end="")
+    print("    Dall'umbrella, dalla chat, non si scrive.")
+    print("12. Chi entra: i tre passi della sezione «Onboarding» del README.md dell'umbrella.")
+
+
+# --- main -----------------------------------------------------------------------------------------------------------
+
+def main(argv):
+    if argv == ["--explain"]:
+        print(SPIEGAZIONE, end="")
+        return 0
+    args, apply, profilo_arg, kit_k, solo_forge = [], False, None, KIT_N, False
+    it = iter(argv)
+    for a in it:
+        if a == "--apply":
+            apply = True
+        elif a == "--forge":
+            solo_forge = True
+        elif a == "--profile":
+            profilo_arg = next(it, None)
+            if profilo_arg not in TC.PROFILI:
+                raise Fermo("--profile vuole %s" % " o ".join(TC.PROFILI))
+        elif a == "--kit":
+            kit_k = next(it, None)
+            if not kit_k:
+                raise Fermo("--kit vuole il path di un clone del kit")
+        elif a.startswith("-"):
+            raise Fermo("opzione sconosciuta: %s" % una_riga(a))
+        else:
+            args.append(a)
+    if len(args) != 2:
+        raise Fermo("uso: update-instance <manifest.json> <umbrella> [--profile simple|strict] [--kit <clone>] [--apply]")
+    try:
+        with open(args[0], encoding="utf-8") as fh:
+            manifest = json.load(fh)
+    except (OSError, ValueError) as e:
+        raise Fermo("il manifest %s non si legge: %s" % (una_riga(args[0]), una_riga(str(e))))
+    if not isinstance(manifest, dict) or manifest.get("kind") == "personal" or not manifest.get("functions"):
+        raise Fermo("il manifest non e' quello di un'istanza di org: una kb personale si aggiorna file per file")
+    if not isinstance(manifest["functions"], list) or not all(
+            isinstance(f, dict) and isinstance(f.get("name"), str) and f["name"] for f in manifest["functions"]):
+        raise Fermo("`functions` del manifest vuole un elenco di oggetti, ciascuno col suo `name`")
+    if not isinstance(manifest.get("github_org"), str) or not manifest["github_org"]:
+        raise Fermo("il manifest non porta `github_org`")
+    umbrella = os.path.realpath(args[1])
+    kit_k = os.path.realpath(kit_k)
+    if not os.path.isdir(kit_k):
+        raise Fermo("--kit: %s non esiste" % una_riga(kit_k))
+    if git("-C", kit_k, "rev-parse", "--git-dir", check=False).returncode != 0:
+        raise Fermo("--kit: %s non e' un clone git del kit: serve la storia, da cui si ricostruisce la base"
+                    % una_riga(kit_k))
+
+    repi = [("kb-meta", umbrella, "umbrella")] + [
+        ("kb-%s" % f["name"], os.path.join(umbrella, f["name"]), "function-repo") for f in manifest["functions"]]
+    if solo_forge and apply:
+        raise Fermo("--forge stampa soltanto la coda del forge, e non scrive: senza --apply")
+    for nome, radice, _ in repi:
+        top = git("-C", radice, "rev-parse", "--show-toplevel", check=False)
+        if top.returncode != 0 or os.path.realpath(testo(top).strip()) != radice:
+            raise Fermo("%s non e' un repo clonato qui (%s): si aggiorna solo un'istanza coi suoi repo clonati"
+                        % (nome, una_riga(radice)))
+        if solo_forge:
+            continue
+        if testo(git("-C", radice, "status", "--porcelain")).strip():
+            raise Fermo("%s non e' pulito: qualcuno ci sta lavorando, o c'e' lavoro non committato" % nome)
+        if testo(git("-C", radice, "rev-parse", "--is-shallow-repository")).strip() == "true":
+            raise Fermo("%s e' un clone superficiale, e il commit di nascita puo' mancare per questo: `git -C %s fetch"
+                        " --unshallow`, e si rilancia" % (nome, una_riga(radice)))
+
+    # il profilo: uno per istanza
+    dichiarati = {}
+    for nome, radice, _ in repi:
+        path = os.path.join(radice, TC.PROFILO)
+        if os.path.lexists(path):
+            if os.path.islink(path) or not os.path.isfile(path):
+                raise Fermo("%s: `.kit-profile` non e' un file regolare" % nome)
+            with open(path, "rb") as fh:
+                valore, perche = TC.leggi_profilo(fh.read())
+            if valore is None:
+                raise Fermo("%s: `.kit-profile` non si legge: %s" % (nome, perche))
+            dichiarati[nome] = valore
+    if len(set(dichiarati.values())) > 1:
+        righe = ["   %s: %s" % (n, dichiarati.get(n, "nessuna dichiarazione")) for n, _, _ in repi]
+        raise Fermo("i repo dell'istanza dichiarano profili d'uso diversi, e il valore e' uno per istanza:\n%s\n"
+                    "   Si sceglie il profilo, si scrive uguale in `.kit-profile` di ogni repo, e si rilancia."
+                    % "\n".join(righe))
+    profilo = next(iter(dichiarati.values()), None)
+    if profilo and profilo_arg and profilo_arg != profilo:
+        raise Fermo("l'istanza dichiara `profile: %s`, e --profile chiede %s: la dichiarazione si cambia in"
+                    " `.kit-profile` di ogni repo, non da qui" % (profilo, profilo_arg))
+    profilo = profilo or profilo_arg
+    if solo_forge and profilo:
+        # i CODEOWNERS come sono adesso nei file del repo: l'istanza e' stata fusa a mano
+        senza = []
+        for nome, radice, _ in repi:
+            perche = codeowners_senza_blocco(albero(radice)) if profilo == "simple" else None
+            if perche:
+                senza.append((nome, perche))
+        stampa_coda(manifest, [(n, r) for n, r, _ in repi], profilo, umbrella, senza)
+        return 0
+    if profilo is None:
+        print(SPIEGAZIONE)
+        print("update-instance: nessun profilo scelto, e nessun repo ne dichiara uno: non ho scritto niente.")
+        print("   Si sceglie con --profile simple (il default) o --profile strict.")
+        return 3
+    if dichiarati and len(dichiarati) < len(repi):
+        print("Nota: dichiarano `profile: %s` %s; gli altri ricevono la stessa dichiarazione."
+              % (profilo, ", ".join(sorted(dichiarati))))
+
+    storie = {}
+    for nome, radice, _ in repi:
+        nascita, ancora, commit_ancora = storia(radice)
+        if nascita is None and any(NASCITA_SPORCA.match(s) for s in testo(
+                git("-C", radice, "log", "--format=%s")).split("\n")):
+            raise Fermo("%s e' nato da un clone del kit con modifiche locali non committate (l'oggetto di nascita lo"
+                        " dice): i suoi file non vengono da nessun commit del kit, quindi non si ricostruiscono, e si"
+                        " aggiorna file per file con la ricetta del passo 3 di docs/updating.md" % nome)
+        if nascita is None:
+            raise Fermo("%s non porta il commit di nascita di setup-instance (`Istanza dal template ... del kit"
+                        " (<commit>)`): non e' nato da questo strumento, e si aggiorna file per file con la ricetta"
+                        " del passo 3 di docs/updating.md" % nome)
+        storie[nome] = (nascita, ancora, commit_ancora)
+
+    # il kit installato con modifiche locali: i suoi file non sono quelli del commit che l'ancora nominera', e alla volta
+    # dopo quelle righe passerebbero per testo dell'org (review, giro 1)
+    sporco_n = ""
+    if git("-C", KIT_N, "rev-parse", "--git-dir", check=False).returncode == 0:
+        sporco_n = testo(git("-C", KIT_N, "status", "--porcelain", "--", "templates", "hooks", "scripts/setup-instance",
+                             check=False)).strip()
+
+    lavoro = tempfile.mkdtemp(prefix="update-instance-")
+    lavoro_mostra = None
+    try:
+        cs = Costruzioni(manifest, kit_k, lavoro)
+        # il manifest, verificato sulla nascita di ogni repo
+        # senza `date` nel manifest setup-instance userebbe oggi: per ogni repo vale il giorno della sua nascita, in
+        # tutte e tre le costruzioni, cosi' la data non entra nella differenza fra base e kit
+        date = {nome: None if "date" in manifest else data_del_commit(radice, storie[nome][0][1])
+                for nome, radice, _ in repi}
+        for nome, radice, tipo in repi:
+            (kit_nascita, commit_nascita), _, _ = storie[nome]
+            funzioni = funzioni_al_commit(radice, commit_nascita, manifest) if tipo == "umbrella" else None
+            dst = cs.istanza(kit_nascita, profilo_al_commit(radice, commit_nascita), funzioni,
+                             ha_codeowners(radice, commit_nascita), date[nome])
+            ricostruito = albero(os.path.join(dst, "" if tipo == "umbrella" else os.path.basename(radice)))
+            vero = albero(radice, commit_nascita)
+            diversi = sorted(p for p in set(ricostruito) | set(vero) if ricostruito.get(p) != vero.get(p))
+            if diversi:
+                raise Fermo("il manifest non riproduce la nascita di %s (commit %s): differiscono %s. Un valore del"
+                            " manifest non e' quello con cui l'istanza e' nata (se il manifest non porta `date`, vale il"
+                            " giorno del commit di nascita), e le righe nuove del kit lo porterebbero nei file:"
+                            " correggilo e rilancia" % (nome, commit_nascita[:12],
+                                                                  ", ".join(una_riga(p) for p in diversi[:8])
+                                                                  + (" e altri %d" % (len(diversi) - 8)
+                                                                     if len(diversi) > 8 else "")))
+        print("Il manifest riproduce la nascita di ogni repo, file per file.")
+        if sporco_n:
+            print("ATTENZIONE: il kit installato ha modifiche locali non committate nei template, negli hook o in setup-instance:")
+            for x in sporco_n.split("\n")[:8]:
+                print("   " + una_riga(x))
+            print("   i file scritti non vengono da un commit del kit, e un oggetto `Allineamento al kit (<commit>)` li")
+            print("   attribuirebbe a quel commit: al giro dopo quelle righe passerebbero per testo vostro. Si aggiorna")
+            print("   da un kit pulito.")
+        print("Profilo d'uso: %s." % ("semplice" if profilo == "simple" else "rigoroso"))
+        if profilo == "simple":
+            print("Prima di applicare, chi aggiorna ha letto che cosa cambia:\n")
+            print(SPIEGAZIONE)
+
+        da_rileggere, piani = 0, []
+        senza_blocco = []
+        for nome, radice, tipo in repi:
+            _, ancora, commit_ancora = storie[nome]
+            nuova = cs.istanza("N", profilo, data=date[nome])
+            base_dir = cs.istanza(ancora, profilo_al_commit(radice, commit_ancora),
+                                  funzioni_al_commit(radice, commit_ancora, manifest) if tipo == "umbrella" else None,
+                                  maintainers=ha_codeowners(radice, commit_ancora), data=date[nome])
+            sotto = "" if tipo == "umbrella" else os.path.basename(radice)
+            b, k, i = albero(os.path.join(base_dir, sotto)), albero(os.path.join(nuova, sotto)), albero(radice)
+            azioni = piano_del_repo(nome, b, k, i, profilo, manifest, lavoro)
+            piani.append((nome, radice, azioni))
+            perche = codeowners_senza_blocco(albero_dopo(i, azioni))
+            if profilo == "simple" and perche:
+                senza_blocco.append((nome, perche))
+                # la coda lo dice, e l'uscita non puo' dire il contrario (review, giro 1); una `nota` sullo stesso file
+                # l'ha gia' contato
+                if not any(t == "nota" and p == ".github/CODEOWNERS" for t, p, _, _ in azioni):
+                    da_rileggere += 1
+            print("\n== %s (dal kit %s) ==" % (nome, ancora[:12]))
+            if not azioni:
+                print("   niente da cambiare")
+                if not apply:
+                    r = subprocess.run([sys.executable, os.path.join(KIT_N, "scripts", "template-check"), radice,
+                                        "--template", tipo], capture_output=True)
+                    if r.returncode == 1:
+                        print("   ma template-check esce 1: o l'istanza ha cambiato un testo che il kit fissa (le righe"
+                              " le dice template-check, rilanciato su questo repo), o i file non sono quelli che"
+                              " l'ancora %s dice (un commit d'allineamento disfatto, o parziale), e allora la base va"
+                              " cercata con la ricetta del passo 3 di docs/updating.md" % ancora[:12])
+                    elif r.returncode != 0:
+                        print("   ma template-check esce %d: i controlli non sono stati eseguiti, e lo dice"
+                              " template-check, rilanciato su questo repo" % r.returncode)
+            for tipo_a, path, _, nota in azioni:
+                print("   %-9s %s%s" % (tipo_a, una_riga(path), " - " + nota if nota else ""))
+                if tipo_a in ("conflitto", "tieni", "mostra", "nota"):
+                    da_rileggere += 1
+            if profilo == "simple":
+                for path in ("CLAUDE.md", "README.md"):
+                    vostro = testo_vostro(b, i, path)
+                    if vostro.strip():
+                        da_rileggere += 1
+                        print("   Testo vostro in %s, che resta: toglietene la sezione che dice da se' come una modifica" % path)
+                        print("   arriva a `main`, e ogni riga che nomina una persona come chi unisce: il blocco del kit le sostituisce.")
+                        for r in vostro.strip("\n").split("\n"):
+                            print("      | " + una_riga(r))
+
+        if apply:
+            for nome, radice, azioni in piani:
+                for tipo_a, path, _, _ in azioni:
+                    if tipo_a not in ("scrivi", "conflitto", "tieni", "togli"):
+                        continue
+                    perche = ostacolo(radice, path)
+                    if perche:
+                        raise Fermo("%s: %s %s. Spostalo fuori dal repo e rilancia: non ho scritto niente in nessun repo"
+                                    % (nome, una_riga(path), perche))
+            lavoro_mostra = tempfile.mkdtemp(prefix="update-instance-mostra-")
+            for nome, radice, azioni in piani:
+                applica(radice, azioni, lavoro_mostra, nome)
+            if any(t == "mostra" for _, _, a in piani for t, _, _, _ in a):
+                print("\nI testi proposti per `.gitattributes` sono in %s: confrontali con la copia prima di scriverli."
+                      % una_riga(lavoro_mostra))
+            else:
+                shutil.rmtree(lavoro_mostra)
+            print("\n== template-check del kit installato ==")
+            for nome, radice, tipo in repi:
+                r = subprocess.run([sys.executable, os.path.join(KIT_N, "scripts", "template-check"), radice,
+                                    "--template", tipo], capture_output=True)
+                riepilogo = [x for x in r.stdout.decode("utf-8", "replace").split("\n")
+                             if x.startswith("-- template-check:")]
+                print("   %s: uscita %d, %s" % (nome, r.returncode,
+                                                riepilogo[-1] if riepilogo else "senza la riga di riepilogo"))
+                if r.returncode != 0:
+                    da_rileggere += 1
+        stampa_coda(manifest, [(n, r) for n, r, _ in repi], profilo, umbrella, senza_blocco)
+        if not apply:
+            print("\nupdate-instance: piano stampato, niente scritto (--apply per scrivere).")
+            return 0
+        if sporco_n:
+            da_rileggere += 1
+        print("\nupdate-instance: %s, niente committato. %s"
+              % ("file scritti" if any(t in ("scrivi", "conflitto", "tieni", "togli") for _, _, a in piani
+                                       for t, _, _, _ in a) else "niente da scrivere",
+                 "Resta da rileggere: %d punti, qui sopra." % da_rileggere if da_rileggere else
+                 "Niente da rileggere."))
+        return 1 if da_rileggere else 0
+    finally:
+        shutil.rmtree(lavoro, ignore_errors=True)
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main(sys.argv[1:]))
+    except Fermo as e:
+        print("update-instance: %s" % e, file=sys.stderr)
+        sys.exit(2)

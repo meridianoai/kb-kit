@@ -141,9 +141,11 @@ caso. Se invece la spinta rifiutata era quella di un commit di lavoro, la voce g
 
 ### `blocked: push senza review-gate su refs/heads/main.` spingendo un commit di lavoro
 
-**Causa.** Il commit è stato fatto su `main`, e sul tuo clone il guard di `main` è installato (il
-passo 9 dell'`onboarding.md` dell'istanza). Su questi repo si lavora sul branch di persona,
-`u/<il tuo username sul forge>`, e su `main` si arriva dal review gate.
+**Causa.** Il commit è stato fatto su `main`, e sul tuo clone il guard di `main` è installato (nel
+profilo rigoroso è il passo 9 dell'`onboarding.md` dell'istanza; in un'istanza passata al semplice
+può essere rimasto su un clone che lo aveva). Nel rigoroso si lavora sul branch di persona,
+`u/<il tuo username sul forge>`, e su `main` si arriva dal review gate; nel semplice su un branch
+per modifica, `u/<il tuo username sul forge>/<slug>`, e su `main` si arriva da una PR.
 
 **Rimedio.** Porta il lavoro sul tuo branch, spingi quello, e solo dopo riallinea il `main` locale
 a quello remoto. I comandi sono legati da `&&` apposta: l'ultimo sposta `main`, e deve partire

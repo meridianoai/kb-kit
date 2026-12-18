@@ -86,9 +86,11 @@ cui lavora, e senza si ferma e chiede anche lei (`curation/SKILL.md`, «Come tro
 Come lo scrive l'owner, e dove lo mette, lo dice la guida di istanziazione,
 `templates/org-annex/README.md`, al passo 3.
 
-La verifica che lo staging sia davvero ignorato da git si esegue dalla radice dell'umbrella, ed è
-il passo 12 dell'`onboarding.md` che l'istanza materializza: il comando sta lì, insieme alla
-ragione per cui va eseguito **in quel clone** e non nel template da cui il clone deriva.
+La verifica che lo staging sia davvero ignorato da git si esegue dalla radice dell'umbrella. Nel
+profilo rigoroso è il passo 12 dell'`onboarding.md` che l'istanza materializza: il comando sta lì,
+insieme alla ragione per cui va eseguito **in quel clone** e non nel template da cui il clone
+deriva. Nel semplice quel file non c'è, e il comando è `git check-ignore -q _triage/prova.md`, che
+esce 0, eseguito da chi fa il triage da Claude Code, sul proprio clone.
 
 ## Perché si passa dal triage e non si scrive direttamente nello strato 0
 

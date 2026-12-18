@@ -464,7 +464,17 @@ capo.
 
    **Il secondo stadio si accende quando esiste qualcosa da proteggere**, nei repo che devono
    tenerlo e non negli altri: `git-crypt init` + `git-crypt add-gpg-user <KEYID dell'owner>`,
-   PRIMA di aggiungere il primo segreto. Se l'overlay di quel repo è esso stesso sensibile
+   PRIMA di aggiungere il primo segreto. **Nel profilo semplice, con il ruleset su `main` del passo
+   1, quella forma si ferma a metà**: `add-gpg-user` senza `-n` fa da sé un commit su `main`, e il
+   forge rifiuta la spinta («Changes must be made through a pull request»), con la chiave del repo
+   già generata sul clone. Lì la sequenza è `git-crypt init` (che scrive la chiave nel solo `.git`
+   del clone e non lascia niente da committare), `git-crypt add-gpg-user -n <KEYID dell'owner>`
+   (che mette in staging `.git-crypt/` senza committare), poi un branch
+   `u/<github-username>/<slug>`, il commit, la spinta del branch e una PR, che **unisce un
+   maintainer**: tocca `.git-crypt/`, che sta nella classe protetta, perché una chiave concessa
+   non si revoca. Senza ruleset (un repo privato sul piano gratuito) anche la forma senza `-n` si
+   spinge, ma è la stessa scrittura diretta su `main` che il semplice non fa: la strada resta la
+   PR. Se l'overlay di quel repo è esso stesso sensibile
    (admin, finance), è qui che si adotta la variante `.gitattributes-encrypted-overlay` del
    kit al posto di `.gitattributes`, con `git add --renormalize` sui file dell'overlay che
    dichiara cifrati. Fra i due stadi possono passare mesi, e chi esegue il
