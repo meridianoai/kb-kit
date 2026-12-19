@@ -28,7 +28,8 @@ quarta c'e' quando ci sono regole da dichiarare:
 
     ## pagina — <path della pagina>
     ## indice — <file>  in coda alla sezione "<titolo della sezione>"
-    ## journal — <file>  in coda
+    ## journal — <file>  in coda          (un journal in un file solo, `log.md`)
+    ## journal — log/<nome>.md  nuovo     (un journal a una voce per file, `log/`)
     ## regole — <elenco libero dei file toccati>
 
 Il separatore fra il nome della voce e il resto del titolo e' un trattino lungo. L'ancoraggio
@@ -40,12 +41,17 @@ quattro domande, non una:
 
     la pagina      sotto un path di `repos[].curated`, e con estensione `.md`
     l'indice       il path che `.index-rules` dichiara (`index.md` se quel file manca)
-    il journal     `repos[].journal` del manifest (`log.md` se la chiave manca)
+    il journal     `repos[].journal` del manifest; se la chiave manca, `log/` dove il repo versiona
+                   `log/.gitkeep` o una voce di `log/`, altrimenti `log.md`
     i tre dotfile  una lista chiusa, e una riga che ne nomina un altro non si legge
 
 Senza, il piano puo' nominare un markdown qualunque e la voce di indice ci finisce - in un file
 che `index-audit` non legge, con la pagina orfana - oppure un journal qualunque, e quello
-dichiarato resta senza la riga del giro. E la pagina deve essere un `.md` perche' `index-audit`
+dichiarato resta senza la riga del giro. Un journal che finisce con `/` e' la cartella `log/`, una
+voce per file, e nessun'altra (una cartella diversa si rifiuta: il gate e `ingest-audit` leggono solo `log/`) (ADR 0018, Decisione 6, #1193): la voce e' un file NUOVO, che non esiste ancora, il cui
+nome comincia con la data della voce, `log/YYYY-MM-DD-<username>--<slug>.md`, perche' due PR aperte
+insieme non scrivano mai lo stesso file per la voce di journal (`index.md` resta un file solo, e due giri
+che lo toccano vanno ancora in conflitto). E la pagina deve essere un `.md` perche' `index-audit`
 seleziona le pagine di un prefisso fra i soli `.md` e `deixis-audit` fa lo stesso sotto una voce:
 un'altra estensione resta fuori dal perimetro di tutti e due senza che nessuna cifra lo dica.
 
@@ -167,7 +173,16 @@ TITOLO = re.compile(r"^##[ \t]+(pagina|indice|journal|regole)[ \t]*—[ \t]*(.*)
 RECINTO = re.compile(r"^(`{3,}|~{3,})[ \t]*(.*)$")
 ANCORA = re.compile(r'^(\S+)[ \t]+in coda alla sezione[ \t]+"(.+)"[ \t]*$')
 IN_CODA = re.compile(r"^(\S+)[ \t]+in coda[ \t]*$")
-PREFISSO_JOURNAL = re.compile(r"^## \[(\d{4}-\d{2}-\d{2})\] ([^\s|]+) \| (.+)$")
+NUOVO = re.compile(r"^(\S+)[ \t]+nuovo[ \t]*$")
+# Il nome di una voce di `log/`: la data, lo username, `--`, lo slug, `.md`. Si verifica la data, che dice il
+# giorno della voce, e il `--` fra username e slug: uno username di GitHub non porta due trattini di
+# fila, quindi il primo `--` li separa, e due branch con username o slug diversi non danno mai lo stesso
+# nome. Con un trattino solo `u/alice-b/fix` e `u/alice/b-fix` davano lo stesso file (gate, giro 6). La
+# stessa grammatica la ripetono `ingest-audit` e il gate, e la testa di `log.md` la dice.
+# `re.ASCII`: senza, `\d` prende anche le cifre Unicode (`٢٠٢٦`), e il nome passava qui e non nella grammatica di
+# `ingest-audit` e del gate, che vogliono `[0-9]` (gate, giro 12).
+NOME_DI_VOCE = re.compile(r"^(\d{4}-\d{2}-\d{2})-[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*--[A-Za-z0-9][A-Za-z0-9._-]*\.md$", re.ASCII)
+PREFISSO_JOURNAL = re.compile(r"^## \[(\d{4}-\d{2}-\d{2})\] ([^\s|]+) \| (.+)$", re.ASCII)
 BERSAGLIO = re.compile(r"\]\(([^)\s]+)\)")
 SEZIONE = re.compile(r"^##[ \t]+(.*?)[ \t]*$")
 # La forma del rinvio e' UNA, e il numero non e' decorativo: dice quanti file la passata
@@ -399,9 +414,32 @@ def strato_curato(args, repo):
                 esci_uso("curate-page: il manifest conosce `%s` e non gli dichiara nessun "
                          "`curated`: senza, non c'e' nessuna destinazione lecita"
                          % una_riga(nome))
-            # `log.md` e' il default dichiarato, non un'assunzione muta: e' il layout che
-            # il kit spedisce, e la skill lo dice quando la chiave manca.
-            return curated, voce.get("name") or nome, voce.get("journal") or "log.md"
+            # Il default e' dichiarato, non un'assunzione muta: `log/` dove il repo versiona
+            # `log/.gitkeep` (il layout che il kit spedisce dalla #1193) o una voce col nome di una
+            # voce, altrimenti `log.md`, il layout di prima. Non un file qualunque sotto `log/`:
+            # una cartella di dati con quel nome non e' un journal (lente 4). La skill lo dice
+            # quando la chiave manca.
+            journal = voce.get("journal")
+            if not journal:
+                journal = "log/" if any(
+                    t == "log/.gitkeep" or (t.count("/") == 1 and t.startswith("log/")
+                                            and NOME_DI_VOCE.match(t[4:]))
+                    for t in tracked_all(repo)) else "log.md"
+            elif not journal.endswith("/") and os.path.isdir(os.path.join(repo, journal)):
+                # una cartella dichiarata senza la barra: e' la stessa cartella, e i messaggi
+                # parlerebbero di un file (lente 1)
+                journal += "/"
+            if journal.endswith("/") and os.path.normpath(journal) != "log":
+                # Il posto di una voce e' uno solo, `log/`: e' la sola cartella che il gate classifica come
+                # journal e che `ingest-audit` legge. Una voce scritta in un'altra cartella non la vedrebbe
+                # nessuno dei due, e `ingest-audit` direbbe «primo ingest non ancora eseguito» su un journal
+                # che non ha letto (gate, giro 11 della #1193).
+                esci_uso("curate-page: il manifest dichiara come journal di `%s` la cartella `%s`, e "
+                         "l'unica cartella di journal che il kit legge e' `log/`: il review gate e "
+                         "`ingest-audit` guardano solo li', quindi una voce scritta altrove non la "
+                         "vedrebbe nessuno. Si dichiara `\"journal\": \"log/\"`."
+                         % (una_riga(nome), una_riga(journal)))
+            return curated, voce.get("name") or nome, journal
     esci_uso("curate-page: il manifest non conosce nessun repo con `path` `%s`: un repo che il "
              "manifest non conosce non ha uno strato curato dichiarato" % una_riga(nome))
 
@@ -896,18 +934,42 @@ def applica(piano, args, repo):
                             % (una_riga(b.group(1)), una_riga(pagina)))
 
     # voce 3 - la voce di journal
-    j = IN_CODA.match(piano["journal"][0])
+    cartella = journal_dichiarato.endswith("/")
+    j = (NUOVO if cartella else IN_CODA).match(piano["journal"][0])
     journal_file = j.group(1) if j else None
-    if not j:
+    prima = piano["journal"][1].split("\n")[0]
+    if not j and cartella:
+        problemi.append("il journal di questo repo e' la cartella `%s`, una voce per file: la "
+                        "voce `journal` si scrive `## journal — %sYYYY-MM-DD-<username>--<slug>.md"
+                        "  nuovo`, e il file non deve esistere ancora"
+                        % (una_riga(journal_dichiarato), una_riga(journal_dichiarato)))
+    elif not j:
         problemi.append("la voce `journal` si scrive `## journal — <file>  in coda`: una "
                         "voce di journal va in coda e non altrove")
+    elif cartella:
+        nome_voce = NOME_DI_VOCE.match(os.path.basename(journal_file))
+        pj_nome = PREFISSO_JOURNAL.match(prima)
+        if (os.path.normpath(os.path.dirname(journal_file))
+                != os.path.normpath(journal_dichiarato)):
+            problemi.append("il journal di questo repo e' la cartella `%s`, e il piano nomina `%s`: "
+                            "la voce finirebbe fuori dalla cartella che si legge come journal"
+                            % (una_riga(journal_dichiarato), una_riga(journal_file)))
+        elif not nome_voce:
+            problemi.append("il nome di una voce di `%s` e' `YYYY-MM-DD-<username>--<slug>.md`, "
+                            "con la data della voce in testa: %s"
+                            % (una_riga(journal_dichiarato), una_riga(journal_file)))
+        elif pj_nome and pj_nome.group(1) != nome_voce.group(1):
+            problemi.append("il nome della voce porta la data %s e il suo prefisso %s: una voce con "
+                            "due date dice due giorni" % (nome_voce.group(1), pj_nome.group(1)))
+        elif os.path.lexists(os.path.join(repo, journal_file)):
+            problemi.append("`%s` esiste gia': una voce di journal e' un file nuovo, e se il suo "
+                            "path c'e' gia' si cambia slug" % una_riga(journal_file))
     elif os.path.normpath(journal_file) != os.path.normpath(journal_dichiarato):
         problemi.append("il journal di questo repo e' `%s`, e il piano nomina `%s`: la voce "
                         "andrebbe a finire in un file che nessuno legge come journal, mentre "
                         "quello dichiarato resterebbe senza la riga di questo giro. Il journal "
                         "lo dichiara `repos[].journal` del manifest."
                         % (una_riga(journal_dichiarato), una_riga(journal_file)))
-    prima = piano["journal"][1].split("\n")[0]
     pj = PREFISSO_JOURNAL.match(prima)
     if not pj:
         problemi.append("il prefisso della voce di journal non e' parseabile: la grammatica e' "
@@ -933,7 +995,7 @@ def applica(piano, args, repo):
                         "senza che nessuna cifra lo dica."
                         % (una_riga(indice_file), "`, `".join(una_riga(d) for d in dichiarati))])
 
-    for rel in (indice_file, journal_file):
+    for rel in (indice_file,) if cartella else (indice_file, journal_file):
         if rel not in versionati:
             return rifiuta(["`%s` non e' un file versionato di questo repo: senza, il repo non "
                             "e' onboardato all'overlay e la cura non ha dove atterrare"
@@ -1004,7 +1066,8 @@ def applica(piano, args, repo):
         print("PAGINA    %s  (%d byte)" % (una_riga(pagina), len(piano["pagina"][1].encode())))
         print("INDICE    %s  in coda alla sezione \"%s\""
               % (una_riga(indice_file), una_riga(indice_sezione)))
-        print("JOURNAL   %s  in coda: %s" % (una_riga(journal_file), una_riga(prima)))
+        print("JOURNAL   %s  %s: %s" % (una_riga(journal_file), "nuovo" if cartella else "in coda",
+                                         una_riga(prima)))
         for nome, resto in da_scrivere:
             print("REGOLE    %-18s %s" % (nome, una_riga(resto)))
         for nome, resto in gia_presenti:
@@ -1062,10 +1125,13 @@ def applica(piano, args, repo):
     scritti = [pagina, indice_file, journal_file]
     scrivi(repo, pagina, piano["pagina"][1])
     scrivi(repo, indice_file, nuovo_indice)
-    coda = leggi(repo, journal_file)
-    if not coda.endswith("\n"):
-        coda += "\n"
-    scrivi(repo, journal_file, coda + "\n" + piano["journal"][1])
+    if cartella:
+        scrivi(repo, journal_file, piano["journal"][1])
+    else:
+        coda = leggi(repo, journal_file)
+        if not coda.endswith("\n"):
+            coda += "\n"
+        scrivi(repo, journal_file, coda + "\n" + piano["journal"][1])
     for nome in testi:
         scrivi(repo, nome, testi[nome])
         scritti.append(nome)

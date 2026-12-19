@@ -40,8 +40,9 @@ ognuna nasce da un difetto vero, costa poco a chi la applica e molto a chi la er
   file» non sono la stessa affermazione, e la seconda scritta sotto la prima è il modo più
   comune di sbagliare senza accorgersene.
 - **La cronaca si marca, la norma si riscrive.** Un journal registra cosa è successo e
-  invecchia sul posto: quando una sua riga non è più vera si appende un marcatore datato, non
-  si riscrive la riga, anche perché un file append-only condiviso non sopporta le riscritture.
+  invecchia sul posto: quando una sua riga non è più vera si scrive una voce nuova e datata che
+  la corregge (`correction`), e non si riscrive la riga: il journal dice che cosa si sapeva, e
+  quando, e una riga riscritta lo cancella.
   Un documento che prescrive dice invece cosa vale adesso, e lì la riga superata si riscrive:
   nessuno lo rilegge, lo si consulta.
 - **Quando cambia una conclusione, si rilegge l'argomento che la sosteneva.** Il difetto più

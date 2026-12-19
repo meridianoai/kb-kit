@@ -11,7 +11,7 @@ Chi lavora chiede a Claude, da Claude Code o dalla chat (nell'umbrella solo da C
 Claude porta la modifica fino a `main`: non si ferma alla PR.
 
 1. Branch nuovo da `main` di adesso, `u/<username>/<slug>`; mai un commit su `main`.
-2. Da quel branch legge il `CLAUDE.md` del repo e i file da modificare, journal compreso.
+2. Da quel branch legge il `CLAUDE.md` e i file da modificare; la voce di journal, se c'è, è un file nuovo.
 3. Tutte le modifiche in un commit solo, con la voce di journal per ultima.
 4. PR; merge quando il controllo del kit è verde, il diff tocca solo ciò che è stato chiesto e,
    sullo strato curato, chi ha chiesto ha approvato quel diff.
@@ -62,12 +62,11 @@ che Claude Code carica solo dopo la prima scrittura: `intake.md` **si legge prim
 da fuori o di scrivere sotto un pattern cifrato, e `curated-layer.md` prima di scrivere un documento curato. (I
 razionali di design sono nella documentazione dell'org, **non distribuita qui**: chiedila all'owner.)
 
-- Layout tier-root: `index.md` (catalogo; **index-first**: leggilo prima di ogni
-  query/ingest), `log.md` (append-only, prefisso `## [YYYY-MM-DD] <op> | <titolo>`;
-  vocabolario degli `<op>` sotto),
-  entity/concept page in `people/`, `orgs/`, `concepts/` (create on demand).
+- Layout tier-root: `index.md` (catalogo; **index-first**: leggilo prima di ogni query/ingest), entity/concept
+  page in `people/`, `orgs/`, `concepts/` (create on demand) e il journal, una voce per file in `log/`: nome e
+  ordine di lettura li dice la testa di `log.md`, che tiene le voci di prima (vocabolario degli `<op>` sotto).
 - **Domini di scrittura**: gli agenti scrivono liberamente `_raw/` (originali da ingerire,
-  creata on demand) e l'overlay (`index.md`, `log.md`, `people/`, `orgs/`,
+  creata on demand) e l'overlay (`index.md`, `log.md`, le voci di `log/`, `people/`, `orgs/`,
   `concepts/`). Nello strato curato (domini dati, README, tools) scrivono per chi lo chiede, e
   chi non ne è content owner **aggiunge**, un documento nuovo o righe nuove; ciò che cambia o
   toglie righe che c'erano lo unisce il content owner.

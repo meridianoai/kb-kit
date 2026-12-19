@@ -172,8 +172,8 @@ la lista di ciò che resterà a una persona, comandi del forge compresi. È quel
 persona legge prima di dire sì.
 
 **Che cosa il manifest non può chiedere, e perché.** La variante a overlay cifrato
-(`encrypted_overlay`) non è una scelta del primo stadio: dichiara cifrati `index.md` e
-`log.md`, e il pre-commit del kit rifiuta di committarli in chiaro su un repo che non ha
+(`encrypted_overlay`) non è una scelta del primo stadio: dichiara cifrati `index.md` e il
+journal (`log.md`, le voci di `log/`), e il pre-commit del kit rifiuta di committarli in chiaro su un repo che non ha
 acceso la cifratura, cioè rifiuta il primo commit (misurato). Un repo il cui overlay è esso
 stesso sensibile la adotta al secondo stadio, insieme a `git-crypt init`. Se la persona la
 chiede adesso, dillo così e procedi senza.

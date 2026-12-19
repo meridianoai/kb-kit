@@ -11,7 +11,7 @@ Chi lavora chiede a Claude, da Claude Code o dalla chat (nell'umbrella solo da C
 Claude porta la modifica fino a `main`: non si ferma alla PR.
 
 1. Branch nuovo da `main` di adesso, `u/<username>/<slug>`; mai un commit su `main`.
-2. Da quel branch legge il `CLAUDE.md` del repo e i file da modificare, journal compreso.
+2. Da quel branch legge il `CLAUDE.md` e i file da modificare; la voce di journal, se c'è, è un file nuovo.
 3. Tutte le modifiche in un commit solo, con la voce di journal per ultima.
 4. PR; merge quando il controllo del kit è verde, il diff tocca solo ciò che è stato chiesto e,
    sullo strato curato, chi ha chiesto ha approvato quel diff.
@@ -50,6 +50,6 @@ kit non si corregge qui: va nelle issue del suo repository, per meccanica e senz
   **Root = handbook condiviso con tutti gli onboardati, zero segreti** (i pattern
   git-crypt restano dichiarati: finché la root non cifra, la rete è il controllo sul forge, e il
   rifiuto al commit sui cloni che hanno attivato gli hook, non la cifratura); tiene convenzioni, repo map, profilo org e `access-matrix.md`.
-- LLM-wiki overlay: **per function repo** (`index.md` + `log.md` + entity page nel
+- LLM-wiki overlay: **per function repo** (`index.md` + il journal in `log/` + entity page nel
   repo che li possiede); mai un grafo cross-repo (i riferimenti tra repo sono seam
   espliciti `repo + path`).

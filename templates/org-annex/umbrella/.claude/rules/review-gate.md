@@ -1,14 +1,16 @@
 ---
 paths:
   - "**/log.md"
+  - "**/log/*.md"
 ---
 
 <!-- kit:normativo -->
 **Questo file si carica su innesco, non a ogni sessione**, ed è un declassamento dichiarato: la
 regola vale come se stesse nel `CLAUDE.md`, ma è in contesto solo quando si legge o si modifica un
-`log.md`, cioè il journal di un repo, e **dopo** la prima scrittura, non prima: ma criterio e tetto
-si dichiarano **prima** del primo giro, e il lancio del gate non apre nessun file: per questo il
-`CLAUDE.md` chiede di leggere questo file prima di lanciarlo, invece di affidarsi al caricamento.
+`log.md` o una voce di `log/`, cioè il journal di un repo, e **dopo** la prima scrittura, non
+prima: ma criterio e tetto si dichiarano **prima** del primo giro, e il lancio del gate non apre
+nessun file: per questo il `CLAUDE.md` chiede di leggere questo file prima di lanciarlo, invece
+di affidarsi al caricamento.
 <!-- /kit:normativo -->
 
 ## Come si legge il verdetto del review gate

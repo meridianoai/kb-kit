@@ -8,6 +8,7 @@ Doppio uso di questo file: documentazione umana **e** blocco da iniettare nello 
 
 - `index.md` — catalogo dell'overlay: una riga per pagina (link + sintesi). Letto per primo dall'agente, aggiornato a ogni ingest.
 - `log.md` — append-only. Prefisso parseabile: `## [YYYY-MM-DD] <op> | <titolo>` (`grep "^## \[" log.md | tail`).
+- `log/` — il journal a una voce per file del function repo: `log/YYYY-MM-DD-<username>--<slug>.md`, che comincia con lo stesso prefisso. Si legge dopo `log.md`, che tiene le voci di prima, nell'ordine di arrivo su `main` (`{ echo log.md; git log --first-parent --reverse --diff-filter=A --name-only --format= -- ':(glob)log/[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]-*.md'; } | while IFS= read -r f; do [ -f "$f" ] && grep -h '^## \[' "$f"; done | tail`, da `main`; il pattern prende anche un file di dati col prefisso di data: voce è solo il nome intero).
 - `CLAUDE.md` / `AGENTS.md` — lo schema operativo (come ingerire/interrogare/lintare).
 
 ## Tipi di nota (7 iniziali)

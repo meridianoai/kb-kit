@@ -195,7 +195,11 @@ niente: a decidere è il secondo.
 ## 7. Log e commit
 
 Una voce nel journal del repo di destinazione (`journal` del manifest), `op` `seed`, **una per
-sessione e per repo**, con l'elenco dei file. Non una per file: il dettaglio per file sta nel
+sessione e per repo**, con l'elenco dei file. Col journal in `log/` la voce è un file nuovo,
+`log/YYYY-MM-DD-<username>--<slug>.md`, e se quel path c'è già sul branch cambia slug (la regola per
+intero, link compresi, sta in testa a `log.md`, e vale su questa); col journal in `log.md` va in coda. Sono le due
+sole forme: un `journal` che nomina un'altra cartella non è un journal che il gate e `ingest-audit` leggano, e la voce
+lì non la vedrebbe nessuno, quindi ti fermi e lo dici, invece di scriverla. Non una per file: il dettaglio per file sta nel
 diff del commit, e git è la fonte della provenienza, che non si duplica. Se un giro atterra in
 due repo, sono due voci, una per repo.
 

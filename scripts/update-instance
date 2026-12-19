@@ -55,9 +55,13 @@ Per ogni path della base, del kit e dell'istanza (i file che git versiona, link 
   testo dell'istanza, le righe che la base non ha, e se non ne resta nessuna il file si toglie. Esce 1, perche' quel
   testo va riletto da una persona e messo dove serve;
 - `.gitattributes` non si scrive mai: il testo proposto va in un file a parte, da mostrare a chi aggiorna (esce 1);
+  anche quando il kit non l'ha cambiato, se cifra `log.md` e non le voci di `log/` (la variante a overlay cifrato): le
+  voci nuove del journal vanno in `log/`, e la proposta aggiunge la riga che le cifra, `log/*.md` (#1193);
 - `.kit-profile` che l'istanza ha gia' e che dichiara il profilo scelto resta com'e';
 - nel semplice, `.github/CODEOWNERS` scritto dall'istanza e che non finisce col blocco della classe protetta: col manifest che porta
   `maintainers` il blocco si aggiunge in coda (vince l'ultima regola che combacia); senza, lo si dice;
+- un file che l'istanza cifra con git-crypt e che il kit ha cambiato: non si legge e non si fonde, resta com'e', e lo
+  si dice (esce 1): la differenza la porta chi ha la chiave;
 - ogni altro caso (un file tolto dall'istanza che il kit spedisce ancora, un file dell'istanza con lo stesso nome di
   uno nuovo del kit, un link cambiato da tutti e due) si dice, e il file resta com'e'.
 
@@ -332,6 +336,39 @@ def albero_dopo(i, azioni):
     return out
 
 
+# Le voci campione: tre date, perche' un pattern che ne prendesse una sola (un anno, un giorno) non passi per un
+# pattern che le prende tutte (gate, giro 3). Un pattern che combaci con tutte e tre e non con un'altra voce resta
+# possibile, e allora nessuna proposta esce: e' il limite dichiarato.
+VOCI_CAMPIONE = ("log/2000-01-01-a--b.md", "log/2026-12-18-chi-scrive--slug.md", "log/2999-12-31-z--z.md")
+
+
+def journal_cifrato_solo_in_log_md(lavoro, testo, annidati=None):
+    """Il filtro git-crypt di `log.md`, se questo `.gitattributes` cifra `log.md` e le voci campione di `log/` non con lo
+    STESSO filtro (in chiaro, o con un'altra chiave, cioe' per un'altra audience); altrimenti None. Lo dice `git
+    check-attr` su un repo usa e getta con quel file e con gli altri `.gitattributes` dell'istanza (`annidati`,
+    {path: testo}), perche' precedenze, negazioni, pattern e file annidati li conosce git, non una lettura delle righe:
+    un `log/.gitattributes` prevale su quello della radice per le voci (gate, giro 6)."""
+    d = os.path.join(lavoro, "attributi")
+    shutil.rmtree(d, ignore_errors=True)
+    subprocess.run(["git", "-c", "init.templateDir=", "init", "-q", d], check=True, capture_output=True)
+    for rel, contenuto in sorted((annidati or {}).items()):
+        dest = os.path.join(d, rel)
+        if os.path.normpath(dest).startswith(os.path.normpath(d) + os.sep):
+            os.makedirs(os.path.dirname(dest), exist_ok=True)
+            with open(dest, "wb") as fh:
+                fh.write(contenuto)
+    with open(os.path.join(d, ".gitattributes"), "wb") as fh:
+        fh.write(testo)
+    r = subprocess.run(["git", "-C", d, "check-attr", "filter", "--", "log.md"] + list(VOCI_CAMPIONE),
+                       capture_output=True, text=True)
+    valori = [riga.rsplit(": ", 1)[-1] for riga in r.stdout.splitlines()]
+    if r.returncode or len(valori) != 1 + len(VOCI_CAMPIONE):
+        return None
+    if valori[0].startswith("git-crypt") and any(v != valori[0] for v in valori[1:]):
+        return valori[0]
+    return None
+
+
 def piano_del_repo(nome, b, k, i, profilo, manifest, lavoro):
     """Le azioni per un repo: (tipo, path, dati, nota). `tipo`: scrivi, togli, conflitto, tieni, mostra, nota."""
     azioni = []
@@ -340,14 +377,35 @@ def piano_del_repo(nome, b, k, i, profilo, manifest, lavoro):
         if vk == vi:
             continue
         if path == ".gitattributes":
+            nota = "decide che cosa si cifra: lo scrive chi aggiorna, dopo averlo confrontato con la copia"
             if vb == vk:
-                continue   # il kit non l'ha cambiato: resta quello dell'istanza, cifratura sua compresa (lente 4)
-            if vb == vi or None in (vb, vk, vi):
+                proposta = None   # il kit non l'ha cambiato: resta quello dell'istanza, cifratura sua compresa (lente 4)
+            elif vb == vi or None in (vb, vk, vi):
                 proposta = vk
             else:
                 proposta = (vi[0], fondi(lavoro, vi[1], vb[1], vk[1])[0])
-            azioni.append(("mostra", path, proposta, "decide che cosa si cifra: lo scrive chi aggiorna, dopo averlo"
-                                                    " confrontato con la copia"))
+            # #1193: le voci nuove del journal vanno in `log/`, e un repo che cifra `log.md` (la variante a overlay
+            # cifrato) le metterebbe in chiaro. Si guarda il testo che resterebbe, proposto o dell'istanza. La riga
+            # cifra le VOCI, `log/*.md`, e non la cartella: `log/.gitkeep` lo scrive questo stesso aggiornamento in
+            # chiaro, e un `log/**` aggiunto dopo lo metterebbe sotto un pattern cifrato, cioe' `crypt-audit` rosso
+            # (lente 3).
+            attuale = proposta if proposta is not None else vi
+            annidati = {p: v[1] for p, v in i.items() if p.endswith("/.gitattributes") and v[0] != "120000"}
+            filtro = journal_cifrato_solo_in_log_md(lavoro, attuale[1], annidati) if attuale is not None else None
+            if filtro:
+                sep = b"" if attuale[1].endswith(b"\n") or not attuale[1] else b"\n"
+                riga = ("log/*.md filter=%s diff=%s -text\n" % (filtro, filtro)).encode("utf-8")
+                proposta = (attuale[0], attuale[1] + sep + riga)
+                nota = ("cifra `log.md` e non le voci di `log/`, dove vanno quelle nuove, che finirebbero in chiaro:"
+                        " la proposta aggiunge in coda la riga che le cifra. " + nota)
+                if journal_cifrato_solo_in_log_md(lavoro, proposta[1], annidati):
+                    # un `.gitattributes` annidato prevale anche sulla riga proposta: la correzione va li'
+                    nota = ("cifra `log.md` e non le voci di `log/`, e un `.gitattributes` annidato (%s) prevale anche"
+                            " sulla riga proposta alla radice: le voci restano in chiaro finche' chi aggiorna non"
+                            " corregge quel file. " % ", ".join("`%s`" % a for a in sorted(annidati)) + nota)
+            if proposta is None:
+                continue
+            azioni.append(("mostra", path, proposta, nota))
             continue
         if path == TC.PROFILO and vi is not None and TC.leggi_profilo(vi[1])[0] == profilo:
             continue
@@ -374,6 +432,13 @@ def piano_del_repo(nome, b, k, i, profilo, manifest, lavoro):
         if vb == vi:
             azioni.append(("togli" if vk is None else "scrivi", path, vk, None))
         elif vb == vk:
+            continue
+        elif vi is not None and vi[1].startswith(b"\x00GITCRYPT\x00"):
+            # Un file che l'istanza cifra arriva qui come blob git-crypt: `git merge-file` lo rifiuta come binario, e lo
+            # strumento si fermava prima di stampare il resto del piano (lente 1 della #1193, sul `log.md` della
+            # variante a overlay cifrato). Non si legge e non si fonde: resta com'e', e lo porta chi ha la chiave.
+            azioni.append(("nota", path, None, "cifrato con git-crypt, e il kit l'ha cambiato: lo strumento non lo legge,"
+                           " e la differenza la porta a mano chi ha la chiave, da un clone sbloccato"))
             continue
         elif vb is not None and vk is not None and vi is not None:
             if "120000" in (vb[0], vk[0], vi[0]):
@@ -503,6 +568,15 @@ def rami_lunghi(repo):
     return sorted(out)
 
 
+def riga_del_journal(numero):
+    """La riga della coda sul journal, che vale nei due profili (#1193)."""
+    print(numero + " Il journal: le voci nuove vanno in `log/`, una per file, e `log.md` resta con quelle di prima: due PR")
+    print("   aperte insieme non scrivono piu' lo stesso file per la voce di journal (per `index.md` si', se tutte e due")
+    print("   lo toccano). Un manifest delle skill (`triage.json`) che dichiara `\"journal\": \"log.md\"` per un")
+    print("   function repo si porta a `\"log/\"`, e il suo `agent_writable`, se c'e', prende `log/`: o triage e")
+    print("   cura continuano a scrivere in `log.md`.")
+
+
 def stampa_coda(manifest, repi, profilo, umbrella, senza_blocco=None):
     gh = manifest["github_org"]
     print("\n== cosa resta, e tocca a una persona ==")
@@ -529,6 +603,7 @@ def stampa_coda(manifest, repi, profilo, umbrella, senza_blocco=None):
         print("   printf '%%s' '%s' | gh api -X POST repos/%s/%s/actions/policies --input -" % (SI.POLICY_EVENTI, gh, nome))
     if profilo == "strict":
         print("3. Nel rigoroso il resto del forge non cambia: il merge resta del gate e di chi possiede l'istanza.")
+        riga_del_journal("4.")
         return
     print("3. La cancellazione del branch dopo il merge, su ogni repo:")
     for nome, _ in repi:
@@ -578,7 +653,7 @@ def stampa_coda(manifest, repi, profilo, umbrella, senza_blocco=None):
     print("9. Il branch del job di ingestion, se l'istanza ne ha uno, lo unisce una persona: il kit non spedisce un")
     print("   passo che lo unisca da solo. Dove l'istanza l'ha aggiunto, vale solo se il diff sta nei domini degli")
     print("   agenti, i controlli sono verdi e il repo non cifra (docs/hosting.md).")
-    print("10. Il journal: niente da migrare.")
+    riga_del_journal("10.")
     buf = io.StringIO()
     with contextlib.redirect_stdout(buf):
         SI.stampa_chat()

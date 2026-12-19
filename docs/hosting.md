@@ -294,7 +294,7 @@ nessun bypass** anche con il guard installato. Chi lo unisce in `main` dipende d
 - **Nel profilo rigoroso lo unisce una persona, dal gate**, a cadenza settimanale: è la riga che
   `docs/maintenance.md` porta nella tabella del ritmo.
 - **Nel profilo semplice lo unisce il job**, dove l'istanza ha aggiunto il passo (vedi sotto), ma solo se sono vere **tutte e tre** le cose: il diff
-  sta nei domini di scrittura degli agenti (`index.md`, `log.md`, `people/`, `orgs/`, `concepts/`,
+  sta nei domini di scrittura degli agenti (`index.md`, `log.md`, le voci di `log/`, `people/`, `orgs/`, `concepts/`,
   `_raw/`), i controlli sul forge sono verdi, e il repo non cifra niente. **Se il repo cifra, cioè se
   il clone del job è sbloccato, lo unisce una persona**, anche con i controlli verdi. Lo script qui
   sotto pretende un clone sbloccato (esce 3 senza), quindi **com'è scritto non gira su un repo che non
@@ -326,7 +326,7 @@ human anche dentro i domini, quindi una rotazione del file del registry lo è co
 
 **Nel profilo rigoroso il bypass resta come alternativa condizionata** (nel semplice il gate non c'è, e non serve), e la condizione si scrive per esteso: vale
 **solo se** il tuo `store` sta dentro uno dei domini di scrittura degli agenti, cioè `index.md`,
-`log.md`, `people/`, `orgs/`, `concepts/` o `_raw/`, **e** la politica del gate tiene `dominio` a
+`log.md`, le voci di `log/` (i file col nome di una voce), `people/`, `orgs/`, `concepts/` o `_raw/`, **e** la politica del gate tiene `dominio` a
 1, che è il default: un'istanza che l'ha alzata ha chiesto una persona anche lì, e il bypass la
 salterebbe. In quel caso la forma è
 `REVIEW_GATE_OK=1 git push`, ed è misurata: passa. Il precedente che la rende coerente è

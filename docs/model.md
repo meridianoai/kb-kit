@@ -20,7 +20,7 @@ esserne il prodotto.
 |---|---|---|---|
 | 0 — originali | i binari, gli export, i documenti così come sono arrivati | nessuno: è immutabile | escluso |
 | 1 — contenuto curato | i documenti che **affermano** qualcosa per conto del repo | l'umano, o un agente che passa da review | è l'input |
-| 2 — overlay | `index.md`, `log.md` e le pagine di entità e concetto | anche gli agenti, ed è l'unico strato dove lo fanno da soli | è il grafo |
+| 2 — overlay | `index.md`, il journal (`log/`, `log.md`) e le pagine di entità e concetto | anche gli agenti, ed è l'unico strato dove lo fanno da soli | è il grafo |
 
 Accanto ai tre c'è una quarta cosa che non è conoscenza e sta **fuori** dal grafo: l'**harness**
 operativo di un function repo — gli script in `tools/`, le credenziali, le skill di repo, la
@@ -92,11 +92,18 @@ nello stesso repo.
 legge **prima** di ogni interrogazione e di ogni ingest. Non è decorazione ed è la ragione per cui
 un overlay senza indice non è un overlay.
 
-**`log.md` è il journal**, append-only, con un prefisso parseabile per ogni voce, nella forma
-`## [YYYY-MM-DD] <op> | <titolo>`. Le ultime voci si leggono così, dalla radice del repo:
+**Il journal** registra una voce per operazione, con un prefisso parseabile nella forma
+`## [YYYY-MM-DD] <op> | <titolo>`. In un function repo le voci stanno in `log/`, **una per file**,
+`log/YYYY-MM-DD-<username>--<slug>.md`, perché due PR aperte insieme non scrivano mai lo stesso
+file per la voce di journal (`index.md` resta un file solo); `log.md` tiene le voci di prima e non ne riceve altre. Un tier personale lo tiene in `log.md`,
+append-only. Si legge in ordine: `log.md`, poi le voci di `log/` nell'ordine in cui sono arrivate su
+`main`; il nome dice il giorno, non l'ordine fra due voci dello stesso giorno. Le ultime voci, da `main`,
+dalla radice del repo, in quell'ordine e file per file (`:(glob)` tiene fuori le sottocartelle; il pattern
+prende anche un file di dati col prefisso di data: voce è solo un file col nome intero, come la testa di
+`log.md` dice):
 
 ```sh
-grep "^## \[" log.md | tail
+{ echo log.md; git log --first-parent --reverse --diff-filter=A --name-only --format= -- ':(glob)log/[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]-*.md'; } | while IFS= read -r f; do [ -f "$f" ] && grep -h '^## \[' "$f"; done | tail
 ```
 
 **Quali file un repo dichiara essere pagine lo dice il repo**, nel proprio `.index-rules`, e il

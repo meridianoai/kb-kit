@@ -123,12 +123,14 @@ entrato nella kb», e si prende in mano quando quella domanda te la fai.
 **Non legge nessun file di regole**, quindi la convenzione «uscita 3 non è un pass» del punto
 sopra qui non vale, e i suoi esiti si leggono così:
 
-- **uscita 2**: il repo non ha `index.md` e `log.md`, cioè non è onboardato all'overlay;
+- **uscita 2**: il repo non ha, nell'ultimo commit, `index.md` e un journal (`log.md` o `log/`), cioè non è onboardato
+  all'overlay;
 - **uscita 0**: ha guardato, ed elenca i domini mai indicizzati più i file di strato 0/1
   cambiati dopo l'ultimo `coverage:` del journal. Se un `coverage:` non c'è, lo dice e considera
   pendente tutto lo strato 0/1 elencato in `index.md`;
 - **uscita 3**: il `coverage:` c'è ma il suo commit non è nella history (un rebase, un clone
-  shallow), quindi la misura non si può fare.
+  shallow), oppure il journal non si legge (cifrato su un clone senza la chiave, o un filtro che
+  fallisce), quindi la misura non si può fare.
 
 Le pendenze che elenca **non sono lavoro arretrato**: la cura è un momento separato dal deposito,
 e la maggior parte dello strato 0 sta legittimamente lì senza un curato che la riassuma.

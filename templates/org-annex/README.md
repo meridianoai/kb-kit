@@ -378,7 +378,7 @@ capo.
      `kit:normativo` alla skill esistente, senza fonderle).
    - `.gitattributes-encrypted-overlay` **si cancella dall'istanza, sempre, al primo
      stadio**: è una variante, non un file in più, e non è una scelta di questo stadio.
-     Dichiara cifrati `index.md` e `log.md`, e il pre-commit del passo 5 rifiuta di
+     Dichiara cifrati `index.md` e il journal (`log.md` e le voci di `log/`), e il pre-commit del passo 5 rifiuta di
      committarli in chiaro su un repo che non ha acceso la cifratura, cioè rifiuta il
      **primo commit** di quel repo (misurato). Una funzione il cui overlay è esso stesso
      sensibile (admin, finance) la adotta al secondo stadio del passo 4, insieme a
@@ -801,7 +801,7 @@ parte.**
 ## Quale profilo per il function repo: vault o embedding
 
 Questo template istanzia il profilo **vault** (ADR 0003, Decisione 2): overlay a tier-root
-con `index.md`/`log.md` minuscoli, wikilink, git-crypt, skill `<org>-<function>-ops`. È il
+con `index.md`/`log.md`/`log/` minuscoli, wikilink, git-crypt, skill `<org>-<function>-ops`. È il
 profilo giusto quando il repo è letto da umani (Obsidian) e da agenti CLI.
 
 Se invece il function repo è la **knowledge source di un'istanza agente** che recupera per

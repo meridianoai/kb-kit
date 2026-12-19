@@ -93,7 +93,7 @@ porta con sé la propria data**. Dove la porta, «adesso», «da oggi» e la pri
 corretti e spesso necessari: una cronaca senza il momento in cui è stata scritta non registra
 niente. Le classi sono tre:
 
-- una voce di `log.md`, che il suo prefisso data per costruzione;
+- una voce di journal, in `log/` o in `log.md`, che il suo prefisso data per costruzione;
 - il materiale in `_raw/`, che è congelato;
 - **un documento che porta la data nel proprio nome** — un audit, un verbale, uno snapshot: chi
   legge `2026-07-29-audit.md` la data ce l'ha prima di aprire il file, quindi «oggi» dentro quel

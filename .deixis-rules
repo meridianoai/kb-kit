@@ -36,7 +36,7 @@
 #     ieri», «oggi nessun file corrisponde al pattern»). Misurato: dichiararlo produce tre
 #     rilievi, tutti e tre su usi corretti. La clausola di ADR 0008 D3 questo caso non lo
 #     nomina, ed e' la `#504`;
-#   - `index.md` e `log.md` dei template: dominio di scrittura degli agenti, e il journal
+#   - `index.md`, `log.md` e `log/` dei template: dominio di scrittura degli agenti, e il journal
 #     porta la propria data nel prefisso.
 templates/org-annex/umbrella/access-matrix.md
 templates/org-annex/umbrella/company-profile.md

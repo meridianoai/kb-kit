@@ -14,6 +14,85 @@ come si verifica di essere arrivati.
 **Questo file parte dal primo rilascio di questo repository**, e non è una perdita: quello che è
 successo prima è già dentro i file che hai in mano. Le versioni sono quelle di `.kb-kit-source`,
 non le date di lavorazione del kit.
+## 2026-12-18 (duecentocinquantanovesimo giro: il journal di un function repo ha una voce per file in `log/`, e due PR aperte insieme non scrivono più la voce nello stesso file)
+### Il journal di un function repo ha una voce per file in `log/`
+
+**ISTANZE.** Il journal era un file solo, `log.md`, e ogni modifica gli aggiungeva una voce in coda. In locale
+`merge=union` univa due aggiunte, ma sul forge no: di due PR aperte che aggiungevano ciascuna una voce, unita la prima,
+la seconda restava in conflitto, e non si univa finché qualcuno non la rifaceva. Nel profilo semplice, dove si unisce
+dalla PR, era la frizione più frequente. Da questo giro, nei due profili, ogni voce nuova è un file suo:
+`log/YYYY-MM-DD-<username>--<slug>.md`, con la data della voce, lo username di chi scrive e lo slug del suo branch (un
+branch senza slug ne prende uno dal titolo), separati da due trattini, perché uno username non ne porta due di fila e
+così due branch diversi non danno mai lo stesso nome; se quel path c'è già sul branch, si cambia slug. Il file comincia col
+prefisso di sempre, `## [YYYY-MM-DD] <op> | <titolo>`, porta quella voce sola, e la voce `ingest` del rigoroso chiude
+ancora con `coverage: <sha>`. Un link a un file del repo, dentro una voce, parte da `log/`: `../<path>`. Si legge in
+ordine: `log.md`, che tiene le voci di prima e non ne riceve altre, poi le voci di `log/` nell'ordine in cui sono
+arrivate su `main`, che dà `git log --first-parent --reverse --diff-filter=A --name-only --format= -- ':(glob)log/[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]-*.md'`;
+il nome dice il giorno della voce, non l'ordine fra due voci dello stesso giorno. Provato su un repository pubblico usa e getta col
+ruleset: due PR nate dallo stesso `main`, ciascuna con un file in `log/`, si sono unite una dopo l'altra senza rebase, coi controlli del kit verdi; due PR che aggiungevano in coda a
+`log.md`, sullo stesso repository, sono andate in conflitto. Resta un file solo `index.md`: due ingest che aggiungono una
+riga alla stessa sezione dell'indice vanno ancora in conflitto.
+
+Che cosa cambia nei file del template del function repo: `log/.gitkeep` nuovo (la cartella esiste da subito, e chi apre
+il repo vede dove vanno le voci); in testa a `log.md` la regola del journal per intero, cioè nome, ordine di lettura,
+link e correzione di una voce sbagliata, che si fa con una voce nuova (`correction`) e mai riscrivendola; nei due
+`CLAUDE.md` la riga del layout, che rimanda a quella testa, e le voci di `log/` fra i domini di scrittura degli agenti, e
+nel rigoroso anche l'elenco delle regole su innesco, il watermark (l'ultimo `coverage:` nell'ordine di lettura) e la
+riga su `merge=union`; nel `CLAUDE.md` semplice il punto 2 del blocco «Come si porta una modifica a main» (sotto); in
+`intake.md` (nei due testi) la voce `seed` del triage, che va in un file nuovo di `log/`, e `log/*.md` fra i file che
+fanno caricare la regola; `log/` in `curated-layer.md`, nel `README.md` e nel `.deixis-rules`. La riga `log.md
+merge=union` di `.gitattributes` resta, e quel file non cambia. La variante a overlay cifrato,
+`.gitattributes-encrypted-overlay`, cifra anche le voci, `log/*.md`. Nel rigoroso gli stessi cambi stanno nei file
+della sua variante, `CLAUDE-strict.md` e `.claude/rules/intake-strict.md` del function repo, `CLAUDE-strict.md` e
+`README-strict.md` dell'umbrella, in parte fuori dai blocchi: quella parte `template-check` non la segnala, e
+`update-instance` la porta.
+
+Il blocco «Come si porta una modifica a main» dei due `CLAUDE.md` semplici, del function repo e dell'umbrella, al punto 2
+dice «la voce di journal, se c'è, è un file nuovo», e non legge più il journal per scriverci in coda. E nell'umbrella,
+fuori dai blocchi, la riga sull'overlay del `CLAUDE.md` semplice e del rigoroso nomina `log/`, come il `README.md` e il `.deixis-rules`; nel
+rigoroso la regola del gate si carica anche su `log/*.md`, la skill di blocco dice che `ingest-audit` riconosce le due
+forme, e la regola sulle affermazioni dice che una riga del journal non più vera si corregge con una voce nuova e non
+riscrivendola.
+
+Che cosa fanno gli strumenti: una voce, per tutti, è un file col nome di una voce direttamente in `log/`. `ingest-audit`
+legge tutto dall'ultimo commit, `HEAD`: l'indice, il journal (`log.md` e poi le voci di `log/` nell'ordine di arrivo su `main`), la
+presenza di tutti e due e gli attributi che scelgono il filtro (con git 2.40 o dopo), quindi un file modificato o non ancora committato non conta (una bozza in `log/`, un
+`log.md` non versionato); un journal o un indice che non si leggono, cifrati su un clone senza la chiave o con un filtro
+che fallisce, escono 3; un repo senza `log.md` è onboardato se versiona `log/.gitkeep` o una voce di `log/`; il review gate mette le voci di `log/` nei domini di scrittura
+degli agenti, e il suo revisore non chiede più la voce di un ingest in `log.md` quando sta in `log/`; `curate-page`, col
+journal in `log/`, scrive la voce in un file nuovo (`## journal — log/<nome>.md  nuovo` nel piano), e rifiuta un manifest
+che dichiari come journal un'altra cartella, che il gate e `ingest-audit` non leggerebbero; senza
+la chiave `journal` nel manifest sceglie `log/` dove il repo versiona `log/.gitkeep` o una voce di `log/`; un function
+repo aggiunto con `--add-function`, dove la prima voce di `triage.json` porta la chiave `journal`, riceve una voce con
+`"journal": "log/"`. Il resto di una cartella `log/` che un repo avesse per i suoi dati (un `.txt`, una sottocartella, un `.md` con un altro nome)
+resta com'era: non è journal.
+
+**Che cosa rifare su un'istanza di org esistente**: `kb:update`, con `update-instance`, porta `log/.gitkeep`, la regola in
+testa a `log.md` e i testi; niente si sposta, e le voci di prima restano dove sono. `template-check` dice, fra l'altro,
+`MANCA log/.gitkeep`, `RESIDUO` e `MANCA BLOCCO` sui blocchi cambiati, e `DIVERGE` sul `paths:` di `intake.md` (e nel
+rigoroso della regola del gate), finché l'istanza non si aggiorna. Un tier di una kb personale resta su `log.md`, e non
+ha niente da rifare.
+
+### Due cose del journal che l'aggiornamento non scrive da sé
+
+**ISTANZE (manuale).** La prima: un manifest delle skill (`triage.json`) scritto a mano che dichiara
+`"journal": "log.md"` per un function repo si porta a `"log/"`, e il suo `agent_writable`, se c'è, prende `log/`, o
+triage e cura continuano a scrivere le voci in coda a `log.md`. Senza la chiave, `curate-page` sceglie da sé `log/` dove
+il repo versiona `log/.gitkeep` o una voce di `log/`. La seconda: un function repo che ha adottato la variante a overlay cifrato cifra
+`log.md` e non le voci di `log/`, quindi le voci nuove del journal
+andrebbero sul remote in chiaro. Prima di scriverne una, chi ha la chiave aggiunge al `.gitattributes` di quel repo,
+dal clone sbloccato e in una PR che unisce un maintainer:
+
+```text
+log/*.md filter=git-crypt diff=git-crypt -text
+```
+
+col filtro della riga di `log.md`, se è una chiave con un nome. Le voci e non la cartella: `log/.gitkeep` arriva in
+chiaro con l'aggiornamento, e un pattern che lo prendesse farebbe rossi i controlli sulla PR. `update-instance` propone il
+file con la riga in coda ed esce 1, perché `.gitattributes` lo scrive chi aggiorna. In quel repo `log.md` è cifrato, e lo
+strumento non lo legge: la regola in testa la ricopia dal template chi ha la chiave, e lo strumento lo dice con una
+nota. Finché la riga non c'è, la voce di journal dell'aggiornamento stesso va in coda a `log.md`, che è cifrato.
+
 ## 2026-12-17 (duecentocinquantottesimo giro: al prossimo aggiornamento un'istanza di org passa al profilo semplice, salvo che dichiari il rigoroso, e nel semplice la prima chiave git-crypt si concede con una PR)
 ### Al prossimo aggiornamento un'istanza di org passa al profilo semplice, salvo che dichiari il rigoroso
 

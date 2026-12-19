@@ -12,7 +12,7 @@ chi può scrivere cosa.
 | Cartella | Strato | Cosa contiene |
 |---|---|---|
 | `<domain>/` | curato | <descrizione del dominio dati> (git-crypt) |
-| `index.md`, `log.md` | overlay | catalogo e journal append-only |
+| `index.md`, `log/`, `log.md` | overlay | catalogo, journal (una voce per file in `log/`; `log.md` tiene le voci di prima) |
 | `tools/` | harness | script della funzione (convenzioni in `tools/README.md`) |
 | `credentials/` | harness | segreti **statici** dei servizi della funzione (git-crypt) |
 

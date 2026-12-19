@@ -2,15 +2,16 @@
 paths:
   - "**/_raw/**"
   - "log.md"
+  - "log/*.md"
 ---
 
 <!-- kit:normativo -->
 **Questo file si carica su innesco, non a ogni sessione**, ed è un declassamento dichiarato: la
 regola vale come se stesse nel `CLAUDE.md`, ma è in contesto solo quando si legge o si modifica un
-file sotto una cartella `_raw/` o `log.md`, e **dopo** la prima scrittura, non prima: per questo il
-`CLAUDE.md` chiede di leggere questo file prima di depositare, invece di affidarsi al caricamento.
-Vale anche per le sue regole che non riguardano `_raw/`, come la verifica della chiave sotto un
-pattern cifrato.
+file sotto una cartella `_raw/`, `log.md` o una voce di `log/`, e **dopo** la prima scrittura, non
+prima: per questo il `CLAUDE.md` chiede di leggere questo file prima di depositare, invece di
+affidarsi al caricamento. Vale anche per le sue regole che non riguardano `_raw/`, come la verifica
+della chiave sotto un pattern cifrato.
 <!-- /kit:normativo -->
 
 <!-- kit:normativo -->
@@ -281,11 +282,11 @@ su quei path, ed è l'esito atteso, non una falla.
 commit sul proprio branch e una PR, che arriva a `main` come ogni altra modifica: lo dice la
 sezione «Come si porta una modifica a main» del `CLAUDE.md`.
 
-**Una voce di journal per ogni ingresso, e nessun registro parallelo.** Si usa `log.md`
-con `op` `seed`, **una voce per sessione di triage e per repo di destinazione**, con
-l'elenco dei file. Non una per file: il dettaglio per file sta nel diff del commit, e git
-è la fonte della provenienza, che non si duplica. Se un giro di triage atterra in due
-function repo, sono due voci, una per repo. `seed` e `ingest` restano due momenti diversi:
+**Una voce di journal per ogni ingresso, e nessun registro parallelo.** Si scrive un file nuovo
+in `log/`, col nome che la testa di `log.md` dice, con `op` `seed`, **una voce per sessione di triage e
+per repo di destinazione**, con l'elenco dei file. Non una per file: il dettaglio per file sta
+nel diff del commit, e git è la fonte della provenienza, che non si duplica. Se un giro di
+triage atterra in due function repo, sono due voci, una per repo. `seed` e `ingest` restano due momenti diversi:
 il triage chiude con `seed`, l'indicizzazione che porta il materiale nell'overlay chiude
 con `ingest`. Un triage che scrivesse `ingest` direbbe indicizzato un materiale che
 nell'overlay non è ancora arrivato.

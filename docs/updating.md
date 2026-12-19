@@ -301,7 +301,13 @@ ricostruisce e non scrive niente.
 7. se l'org scrive dalla chat, chi è Owner dell'org claude.ai ricrea il connettore senza l'header di
    sola lettura, imposta la scheda Tools e rende «Required» il plugin del kit con la skill
    `kb:contribute` (lo strumento stampa il dettaglio). Dall'umbrella, dalla chat, non si scrive;
-8. il journal non si migra;
+8. il journal: le voci nuove vanno in `log/`, una per file, e `log.md` resta con quelle di prima,
+   senza niente da spostare; un `triage.json` che dichiara `"journal": "log.md"` per un function repo
+   si porta a `"log/"`, e il suo `agent_writable`, se c'è, prende `log/`, o triage e cura continuano a
+   scrivere in `log.md`. Un function repo che cifra `log.md` (la variante a overlay cifrato)
+   aggiunge al suo `.gitattributes` la riga che cifra le voci, `log/*.md`, che lo strumento propone,
+   e da un clone sbloccato la regola in testa a `log.md`, che lo strumento non legge; finché la riga
+   non c'è, la voce di journal va in coda a `log.md`, che è cifrato;
 9. nei repo che cifrano, i file sotto un pattern cifrato restano scritti da chi ha la chiave, dal clone
    sbloccato. Una chiave nuova si concede con `git-crypt add-gpg-user -n`, poi branch e PR che unisce un
    maintainer, perché senza `-n` git-crypt fa un commit su `main` che il ruleset rifiuta; chi ha già
@@ -310,7 +316,8 @@ ricostruisce e non scrive niente.
     unisca da solo, e dove l'istanza l'ha aggiunto valgono le tre condizioni di `docs/hosting.md`.
 
 **Restando rigoroso** cambia solo che arriva il workflow dei controlli sul forge, e su un repo
-pubblico serve la policy degli eventi: il resto è un aggiornamento come gli altri, e sui cloni
+pubblico serve la policy degli eventi, e il journal passa a `log/` come al punto 8 qui sopra, che vale
+nei due profili: il resto è un aggiornamento come gli altri, e sui cloni
 `clone-update.md` dell'umbrella. Nel semplice quel file non c'è: dopo il pull non c'è niente da
 eseguire sul clone, e i controlli girano sul forge.
 

@@ -102,13 +102,14 @@ partire da materiale già entrato. Non è il triage, che è la porta d'ingresso,
 `ingest-audit`, che è uno strumento di misura: i due nomi si somigliano e i due oggetti non si
 conoscono. *Dove vive nel kit*: `ingestion/README.md`, e `docs/flow.md`.
 
-**`ingest-audit`** — uno strumento che guarda `index.md` e `log.md` di un repo e dice quali fonti
+**`ingest-audit`** — uno strumento che guarda `index.md` e il journal di un repo e dice quali fonti
 nessuno ha indicizzato. **Non ha niente a che vedere con il motore di ingestion**, e nessuno dei due
 sa dell'altro: i nomi si somigliano e le cose no. *Dove vive nel kit*: `scripts/ingest-audit`, e
 `docs/curation.md` per i suoi esiti.
 
-**journal** (`log.md`) — il registro append-only di un repo, una voce per operazione, con un
-prefisso datato e parseabile. *Dove vive nel kit*: `ontology/ontology.md`.
+**journal** (`log/`, `log.md`) — il registro di un repo, una voce per operazione, con un prefisso
+datato e parseabile: in un function repo un file per voce in `log/`, dopo le voci di prima in
+`log.md`; in un tier personale `log.md`, append-only. *Dove vive nel kit*: `ontology/ontology.md`.
 
 **key holder** — chi detiene una chiave con cui si decifrano i file di un repo. La distinzione che
 rende necessaria una tabella: lo strumento di cifratura registra **fingerprint, non persone**, e
@@ -134,9 +135,9 @@ devono vederli tutti. *Dove vive nel kit*: `templates/org-annex/umbrella/access-
 unità di materiale con quella del giro precedente e passa al modello solo ciò che è nuovo o
 cambiato. *Dove vive nel kit*: `ingestion/references/pipeline-contract.md`.
 
-**overlay** — lo strato 2 di un repo: `index.md`, `log.md` e le pagine di entità e concetto. È
+**overlay** — lo strato 2 di un repo: `index.md`, il journal e le pagine di entità e concetto. È
 l'unico strato in cui gli agenti scrivono da soli, e **linka invece di duplicare**. Un overlay si
-può **ritirare**: restano `index.md` come catalogo del curato e `log.md`, e le pagine no. *Dove vive
+può **ritirare**: restano `index.md` come catalogo del curato e il journal, e le pagine no. *Dove vive
 nel kit*: `templates/org-annex/umbrella/README.md`, e `docs/model.md`.
 
 **profilo** (vault / embedding) — la convenzione con cui un repo tiene il proprio overlay. **Vault**

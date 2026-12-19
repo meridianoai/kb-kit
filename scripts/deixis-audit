@@ -60,7 +60,7 @@ un falso positivo non entra.
 
 ## Le tre esenzioni
 
-1. **Fuori dal perimetro dichiarato.** `log.md` e `_raw/` non si dichiarano, quindi non si
+1. **Fuori dal perimetro dichiarato.** Il journal (`log.md` e `log/`) e `_raw/` non si dichiarano, quindi non si
    guardano: un'affermazione che porta con se' la propria data e' corretta col deittico. E'
    una proprieta' della **disposizione** e non della dichiarazione positiva: nel layout che il
    kit spedisce `_raw/` sta alla radice, quindi nessun prefisso di area lo raggiunge; un repo

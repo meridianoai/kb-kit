@@ -119,7 +119,7 @@ record e non si ripete.
    con la stessa voce che il tier ha in `triage.json` e un solo cambio: `path` è il nome della
    cartella del tier. Fuori dalla cartella, non solo da ciò che git versiona: il gate rifiuta anche
    un file ignorato da git che sta lì dentro. La voce va copiata intera, perché la cura legge anche
-   le altre chiavi: senza `journal` `curate-page` scrive in `log.md`, senza `archetypes` la skill
+   le altre chiavi: senza `journal` `curate-page` scrive in `log/` se il tier versiona `log/.gitkeep` o una voce di `log/`, altrimenti in `log.md`, senza `archetypes` la skill
    propone nome e struttura senza vincoli, senza `branch` chiede il branch al commit. **Non cambiare
    invece `path` in `triage.json`**: la cura partirebbe, ma il triage risolve `path` dalla root e
    cercherebbe il tier in una cartella che non esiste. Il file lo passi a `curate-page` con

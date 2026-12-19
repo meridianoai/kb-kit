@@ -38,7 +38,7 @@ voce e il resto del titolo è un trattino lungo.
     - [Requisiti di onboarding dei fornitori](policies/requisiti-onboarding-fornitori.md) - i quattro requisiti, e il quarto che ferma le pratiche
     ```
 
-    ## journal — log.md  in coda
+    ## journal — log/2026-09-12-<username>--onboarding-fornitori.md  nuovo
     ```text
     ## [2026-09-12] finding | La copertura assicurativa annuale ferma la maggior parte delle pratiche
     Derivato dal verbale di collaudo in _raw/. La pagina la mantiene <nome di persona>.
@@ -168,7 +168,7 @@ e il piano deve essere d'accordo con lei.
 |---|---|---|
 | la **pagina** | `repos[].curated` del manifest, **e** l'estensione `.md` | uscita 1 |
 | l'**indice** (nell'ancoraggio) | il path che `.index-rules` dichiara; `index.md` se quel file manca | uscita 1 |
-| il **journal** | `repos[].journal` del manifest; `log.md` se la chiave manca | uscita 1 |
+| il **journal** | `repos[].journal` del manifest; se la chiave manca, `log/` dove il repo versiona `log/.gitkeep` o una voce di `log/`, altrimenti `log.md`; una cartella diversa da `log/` si rifiuta. Con `log/` la voce è un file **nuovo**, `nuovo` al posto di `in coda`, che non esiste ancora e il cui nome comincia con la data del suo prefisso | uscita 1 |
 | i **tre dotfile di regole** | una lista chiusa di tre nomi | la riga non si legge, uscita 1 |
 
 Non sono formalità. Un ancoraggio su un markdown qualunque mette la voce in un file che
@@ -187,8 +187,8 @@ scrive sono questi sei, e i tre dotfile erano già una lista chiusa.
 dentro: il vocabolario degli `op` del journal è estendibile e lo estende il repo, ma quel
 vocabolario riguarda il journal in generale, mentre questo strumento applica un piano di **cura**
 — e quali operazioni usa la cura lo dice il passo 5 di `docs/curation.md`. Con una lista di
-vietati qualunque altro valore passava: `verify`, `init`, `comms`, un refuso, e la voce finiva in
-`log.md` senza che nessuno dei quattro controlli lo dicesse.
+vietati qualunque altro valore passava: `verify`, `init`, `comms`, un refuso, e la voce finiva nel
+journal senza che nessuno dei quattro controlli lo dicesse.
 
 `seed` e `ingest` restano i due casi che vale la pena nominare quando si rifiuta, perché sono
 quelli che si sceglierebbero per sbaglio: il primo è del deposito, il secondo
@@ -241,7 +241,7 @@ con `--apply`, un'area che **non risulta presidiata nemmeno dopo aver fuso le ri
 quelle vigenti** e per cui non c'è nemmeno un rinvio; un recinto che manca.
 
 **Sui link la regola è una sola: lo strumento non scrive mai attraverso un link.** Ogni
-destinazione — la pagina, `index.md`, `log.md`, i tre dotfile — e ogni directory del suo path
+destinazione — la pagina, `index.md`, la voce di journal (in `log.md` o in `log/`), i tre dotfile — e ogni directory del suo path
 dentro il repo si controllano con `os.path.islink` prima di scrivere. Una scrittura che segue un
 link finisce dietro il link, e `git add` mette in staging il link, che non è cambiato: il file
 scritto resta fuori dall'insieme che lo strumento dichiara, e la garanzia sull'albero sporco

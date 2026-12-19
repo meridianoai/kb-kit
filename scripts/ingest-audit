@@ -4,7 +4,15 @@
 #   (2) pendenze incrementali = git diff --name-only <ultimo coverage>..HEAD
 #       sui path di strato 0/1 (esclusi overlay, harness e meta)
 # Uso: ingest-audit [<repo-path>]   (default: cwd; risale sempre alla root del repo)
-# Exit: 0 ok (anche con pendenze, elencate), 2 repo non valido/non onboardato, 3 watermark rotto.
+# Exit: 0 ok (anche con pendenze, elencate), 2 repo non valido/non onboardato, 3 watermark rotto, o l'indice, il journal
+# o l'albero di HEAD che non si leggono (cifrati su un clone senza la chiave, un filtro `required` che fallisce, un
+# tree che manca).
+# Il journal e' `log.md` piu' le voci di `log/`, un file per voce (ADR 0018, Decisione 6, #1193), e
+# si legge da HEAD in quell'ordine: `log.md`, poi le voci di `log/` nell'ordine in cui sono arrivate su `main`,
+# lo stesso che la testa di `log.md` prescrive. Il watermark e' l'ultima riga `coverage:` in quell'ordine. Non
+# l'ordine dei nomi: dentro uno stesso giorno quello non e' l'ordine dei fatti, e il watermark scelto per nome
+# poteva essere il piu' vecchio dei due, e allora una fonte tornata al valore di allora non usciva fra le
+# pendenze (gate, giro 14).
 # Nota di design: le esclusioni pathspec sono TOP-LEVEL only (tools/, concepts/, ...):
 # una cartella dati che si chiamasse "tools" in profondità NON viene esclusa, di proposito.
 set -euo pipefail
@@ -16,6 +24,15 @@ set -euo pipefail
 # in CDPATH ogni operando la cui prima componente non sia `.` o `..`. Misurato: `cd .git` con
 # CDPATH impostato finisce in un `.git` di un'altra directory. (#288)
 unset CDPATH
+
+# L'ambiente di chi lancia non sceglie ne' il repo ne' l'esito (lente prima del giro 9 della #1193). Il repo e'
+# l'argomento, quindi `GIT_DIR` e `GIT_WORK_TREE` non lo sostituiscono; i pathspec sono quelli scritti qui, quindi le
+# variabili che ne cambiano la lettura si tolgono; gli oggetti sono quelli del repo, non quelli di `refs/replace`; e
+# `grep` lavora sui byte (`LC_ALL=C`), perche' con una locale UTF-8 una riga o un nome di file non UTF-8 diventava
+# «binary file matches» su stderr e spariva dall'elenco, con «overlay allineato» e uscita 0.
+unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_LITERAL_PATHSPECS GIT_GLOB_PATHSPECS GIT_NOGLOB_PATHSPECS \
+      GIT_ICASE_PATHSPECS
+export GIT_NO_REPLACE_OBJECTS=1 LC_ALL=C
 
 REPO="${1:-.}"
 # Un argomento che comincia per `-` non e' un path e non arriva a `cd`: `cd -` non fallisce,
@@ -40,22 +57,121 @@ cd "$REPO" 2>/dev/null || { echo "ingest-audit: path non valido: $REPO" >&2; exi
 top=$(git rev-parse --show-toplevel 2>/dev/null) || { echo "ingest-audit: '$REPO' non è dentro un repo git" >&2; exit 2; }
 cd "$top"
 
-if [[ ! -f index.md || ! -f log.md ]]; then
-  echo "ingest-audit: index.md/log.md non trovati: repo non ancora onboardato all'overlay" >&2
+# LA FONTE E' UNA, `HEAD`, per ogni lettura che decide l'esito (gate, giri 4 e 8 della #1193): l'elenco dei file
+# dell'overlay, `index.md` coi suoi domini mai indicizzati, il journal, e il confronto `<watermark>..HEAD` qui sotto. Con
+# due fonti l'esito mescolava due stati: un `log.md` non versionato faceva onboardato un repo che in HEAD non ha
+# journal (giro 8), una voce in staging spostava il watermark (giro 4). Restano sul disco le sole letture che dicono
+# DOVE sta il repo (`cd`, `--show-toplevel`), che non sono stato del repo; e il watermark si cerca nel database degli
+# oggetti (`cat-file -e`), perche' e' un commit, non un file.
+#
+# Una VOCE di journal e' un file col nome di una voce direttamente in `log/`, `log/YYYY-MM-DD-<username>--<slug>.md`:
+# la grammatica e' quella di `NOME_DI_VOCE` di `curate-page` e di `voce_di_log` del gate, e un `.md` qualunque di
+# una cartella `log/` di dati non lo e' (gate, giri 3 e 4).
+VOCE_RE='^log/[0-9]{4}-[0-9]{2}-[0-9]{2}-[A-Za-z0-9]+(-[A-Za-z0-9]+)*--[A-Za-z0-9][A-Za-z0-9._-]*\.md$'
+if ! git rev-parse -q --verify HEAD >/dev/null; then
+  echo "ingest-audit: il repo non ha ancora un commit: in HEAD non c'e' un overlay da misurare" >&2
+  exit 2
+fi
+# Un `ls-tree` che fallisce (un tree che manca, in un clone parziale offline) e' una lettura non fatta: esce 3, invece
+# di leggersi come «non c'e'» (lente prima del giro 9).
+non_si_legge_l_albero() {
+  echo "-- L'albero di HEAD non si legge ($1): niente misurato --" >&2
+  exit 3
+}
+in_head() {
+  local trovato
+  trovato=$(git ls-tree --name-only HEAD -- "$1" 2>/dev/null) || non_si_legge_l_albero "$1"
+  [[ -n "$trovato" ]]
+}
+journal=()
+journal_in_log=""
+in_head log.md && journal+=(log.md)
+git ls-tree --name-only HEAD -- log/ >/dev/null 2>&1 || non_si_legge_l_albero log/
+# Le voci di HEAD (senza `| head`, che sotto pipefail con un SIGPIPE fermerebbe lo script). Una voce ha un nome della
+# grammatica, quindi niente a capo dentro: la lista si tiene in una stringa, una voce per riga, e lo script resta del
+# bash 3.2 di macOS, che gli array associativi non li ha.
+voci_in_head=""
+while IFS= read -r -d '' f; do
+  if [[ "$f" == log/.gitkeep ]]; then
+    journal_in_log=si
+  elif [[ "$f" =~ $VOCE_RE ]]; then
+    journal_in_log=si
+    voci_in_head+="$f"$'\n'
+  fi
+done < <(git ls-tree -z --name-only HEAD -- log/)
+# L'ordine di arrivo su `main`, col comando della testa di `log.md`: il commit che ha aggiunto ciascuna voce, lungo i
+# primi genitori, dal piu' vecchio. Si legge dal piu' recente e vale la prima volta che una voce compare, cioe' il suo
+# arrivo piu' recente, se e' stata tolta e rimessa. Le voci di HEAD che la storia non porta (un clone superficiale)
+# vanno in testa, in ordine di nome: sono arrivate prima del primo commit che il clone ha.
+arrivi=$(git log --first-parent --diff-filter=A --name-only --format= HEAD -- \
+         ':(glob)log/[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]-*.md' 2>/dev/null) || non_si_legge_l_albero "la storia di log/"
+dentro() { case $'\n'"$2" in *$'\n'"$1"$'\n'*) return 0;; *) return 1;; esac; }
+per_arrivo=""
+while IFS= read -r f; do
+  [[ -n "$f" ]] && dentro "$f" "$voci_in_head" && ! dentro "$f" "$per_arrivo" && per_arrivo="$f"$'\n'"$per_arrivo"
+done <<<"$arrivi"
+while IFS= read -r f; do
+  [[ -n "$f" ]] && ! dentro "$f" "$per_arrivo" && journal+=("$f")
+done <<<"$voci_in_head"
+while IFS= read -r f; do
+  [[ -n "$f" ]] && journal+=("$f")
+done <<<"$per_arrivo"
+if ! in_head index.md || { ! in_head log.md && [[ -z "$journal_in_log" ]]; }; then
+  echo "ingest-audit: index.md o il journal (log.md, log/) non trovati in HEAD: repo non ancora onboardato all'overlay" >&2
   echo "  (scaffold: templates/org-annex/function-repo/)" >&2
   exit 2
 fi
 
-head_sha=$(git rev-parse --short HEAD 2>/dev/null || echo "no-commit")
+# `leggi <path> <cosa>`: il file di HEAD col suo filtro, in `contenuto`, o esce 3 nominando <cosa>. `cat-file --filters` e non `show`: su un
+# clone sbloccato un file cifrato (la variante a overlay cifrato cifra `index.md` e il journal) si legge col filtro di
+# git-crypt, e `show` darebbe il blob cifrato (giro 5). Il filtro si sceglie dagli attributi di HEAD
+# (`--attr-source=HEAD`, git 2.40 o dopo), non dal `.gitattributes` sul disco, che e' l'unica altra fonte che decideva
+# l'esito (lente prima del giro 9); `.git/info/attributes` vale lo stesso, ed e' configurazione del clone come il
+# filtro. Un file che non si legge - un filtro `required` che fallisce, come quello di git-crypt, o il blob ancora
+# cifrato su un clone senza la chiave - ferma l'audit (un filtro non `required` che fallisce git lo salta da se', e
+# il file si legge com'e' nel blob): letto a meta', darebbe un esito con la faccia di una
+# misura (giro 7). Le graffe tacciono l'avviso di bash sui byte nulli di un blob cifrato. Non si chiama dentro `$(...)`,
+# che farebbe uscire la sola subshell.
+attr_da_head=(--attr-source=HEAD)
+if ! git --attr-source=HEAD rev-parse -q --verify HEAD >/dev/null 2>&1; then
+  # un git prima della 2.40 non ha `--attr-source`: senza, ogni lettura uscirebbe 3 con una causa falsa. Si legge col
+  # filtro che sceglie il `.gitattributes` sul disco, e lo si dice
+  attr_da_head=()
+  echo "Nota: questo git non ha --attr-source (git 2.40 o dopo): il filtro di index.md e del journal lo sceglie il .gitattributes sul disco, non quello di HEAD" >&2
+fi
+leggi() {
+  # `${a[@]+"${a[@]}"}`: un array vuoto sotto `set -u` col bash 3.2 di macOS darebbe «unbound variable»
+  if ! { contenuto=$(git ${attr_da_head[@]+"${attr_da_head[@]}"} cat-file --filters "HEAD:$1" 2>/dev/null); } 2>/dev/null; then
+    echo "-- $2 non si legge: $1 (il filtro di HEAD:$1 esce con errore). Niente misurato --" >&2
+    exit 3
+  fi
+  if [[ "$contenuto" == GITCRYPT* ]]; then
+    echo "-- $2 non si legge: $1 e' cifrato con git-crypt e questo clone non lo decifra. Niente misurato --" >&2
+    exit 3
+  fi
+}
+
+head_sha=$(git rev-parse --short HEAD)
 echo "== ingest-audit: $(basename "$(pwd)") @ ${head_sha} =="
 echo
 echo "-- Domini mai ingeriti (marker in index.md) --"
-grep -n "non ancora indicizzato" index.md || echo "(nessuno)"
+leggi index.md "L'indice"
+grep -n "non ancora indicizzato" <<<"$contenuto" || echo "(nessuno)"
 echo
 
-last_sha=$(grep -oE "^coverage: [0-9a-f]{7,40}" log.md | tail -1 | awk '{print $2}' || true)
+# Il journal nell'ordine di lettura: `log.md`, poi le voci di `log/` in ordine di arrivo (sopra). Una bozza non versionata o
+# ignorata non e' nell'albero di HEAD, e non sposta il watermark (giro 1).
+last_sha=""
+testo_journal=""
+for f in ${journal[@]+"${journal[@]}"}; do   # la forma che regge un array vuoto sotto `set -u` col bash 3.2
+  leggi "$f" "Il journal"
+  testo_journal+="$contenuto"$'\n'
+done
+if [[ -n "$testo_journal" ]]; then
+  last_sha=$(grep -oE "^coverage: [0-9a-f]{7,40}" <<<"$testo_journal" | tail -1 | awk '{print $2}' || true)
+fi
 if [[ -z "${last_sha}" ]]; then
-  echo "-- Nessun watermark 'coverage:' in log.md --"
+  echo "-- Nessun watermark 'coverage:' nel journal (log.md, log/) --"
   echo "   Primo ingest non ancora eseguito (o log non conforme): considera pendente"
   echo "   tutto lo strato 0/1 elencato in index.md."
   exit 0
@@ -68,13 +184,15 @@ fi
 
 echo "-- File di strato 0/1 cambiati dopo il watermark ${last_sha:0:7} --"
 pending=$(git -c core.quotepath=false diff --name-only "${last_sha}"..HEAD -- . \
-  ':(exclude)index.md' ':(exclude)log.md' \
+  ':(exclude)index.md' ':(exclude)log.md' ':(exclude)log/.gitkeep' \
   ':(exclude)people' ':(exclude)orgs' ':(exclude)concepts' \
   ':(exclude).claude' ':(exclude).agents' ':(exclude).git-crypt' \
   ':(exclude)tools' ':(exclude)credentials' \
   ':(exclude)CLAUDE.md' ':(exclude)README.md' \
   ':(exclude).gitattributes' ':(exclude).gitignore' \
   ':(exclude).mcp.json' ':(exclude)harness.json' ':(exclude)secrets.md')
+# le voci del journal non sono strato 0/1; il resto di una cartella `log/` si' (stessa grammatica di sopra)
+pending=$(printf '%s\n' "$pending" | grep -vE "$VOCE_RE" || true)
 if [[ -z "$pending" ]]; then
   echo "(nessuno: overlay allineato)"
 else

@@ -30,8 +30,8 @@
 #
 # COSA NON SI DICHIARA, e ognuno per una ragione diversa:
 #
-#   - `index.md` e `log.md`: sono l'overlay, dominio di scrittura degli agenti, e il journal
-#     porta la propria data nel prefisso di ogni voce;
+#   - `index.md` e il journal (`log.md` e `log/`): sono l'overlay, dominio di scrittura degli
+#     agenti, e il journal porta la propria data nel prefisso di ogni voce;
 #   - `_raw/`: è congelato, riproduce e non afferma;
 #   - `README.md`, `CLAUDE.md`, `tools/`, `credentials/` e i dotfile di configurazione: sono
 #     harness/meta, cioè fuori dallo strato curato già per la classificazione che il review

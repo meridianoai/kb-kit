@@ -22,7 +22,7 @@ repo che chiunque sia onboardato possiede.
 | Strato | Cos'è | Chi lo scrive |
 |---|---|---|
 | Contenuto curato | i domini dati della funzione | chi lo chiede, anche tramite un agente: chi non ne è content owner aggiunge, e ciò che cambia o toglie righe che c'erano lo unisce il content owner del repo |
-| Overlay LLM-wiki | `index.md` (catalogo, si legge per primo), `log.md` (journal append-only), pagine entità | anche gli agenti, ed è l'unico strato dove lo fanno anche senza che una persona l'abbia chiesto: un indice da allineare, un rosso dei controlli da correggere |
+| Overlay LLM-wiki | `index.md` (catalogo, si legge per primo), `log/` (il journal, una voce per file; `log.md` tiene le voci di prima), pagine entità | anche gli agenti, ed è l'unico strato dove lo fanno anche senza che una persona l'abbia chiesto: un indice da allineare, un rosso dei controlli da correggere |
 | Harness | `tools/`, `credentials/`, hook, skill | chi mantiene la funzione |
 
 Due regole che valgono ovunque e che spiegano perché gli strati sono separati. L'overlay

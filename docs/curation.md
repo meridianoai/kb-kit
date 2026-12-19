@@ -179,7 +179,13 @@ rilievo: una pagina rientrata sotto un prefisso ritirato.
 
 ## Passo 5 — la voce di journal
 
-Il journal è `log.md`, append-only, e ogni voce apre con un prefisso parseabile che porta la data.
+Il journal di un function repo è la cartella `log/`, **una voce per file**,
+`log/YYYY-MM-DD-<username>--<slug>.md`, con la data della voce, lo username di chi scrive e lo slug
+del branch, e uno slug nuovo se quel path c'è già: così due PR aperte insieme non scrivono mai lo
+stesso file per la voce di journal (`index.md` resta un file solo, e due giri che lo toccano vanno ancora in
+conflitto). `log.md` tiene le voci di prima e non ne riceve altre; in un tier personale il journal
+resta `log.md`, append-only. Ogni voce apre con un prefisso parseabile che porta la data, e si legge
+in ordine: `log.md`, poi le voci di `log/` nell'ordine in cui sono arrivate su `main`.
 Il vocabolario delle operazioni è **estendibile**: chi conia un valore nuovo lo aggiunge
 all'elenco del `CLAUDE.md` del repo, così il prossimo lo trova invece di reinventarlo.
 
@@ -223,7 +229,7 @@ mostrare la forma: nomi, percorsi e contenuti non vengono da nessuna istanza rea
 3. la voce di indice, una riga in index.md
    - [Collaudo delle pensiline della linea nord](pensiline/collaudo-delle-pensiline.md) - stato delle sei pensiline, e le due da rifare
 
-4. la voce di journal, in coda a log.md
+4. la voce di journal, un file nuovo: log/2026-03-05-<username>--collaudo-pensiline.md
    ## [2026-03-05] finding | Due pensiline su sei hanno il drenaggio sottodimensionato
    Derivato dal verbale di collaudo in _raw/. La pagina la mantiene Anna Ferri, che tiene la
    linea nord.
@@ -241,28 +247,34 @@ momento in cui le fonti sono state esaminate. Il controllo incrementale si può 
 radice del function repo:
 
 ```sh
-grep '^coverage: ' log.md | tail -1
+{ echo log.md; git log --first-parent --reverse --diff-filter=A --name-only --format= -- ':(glob)log/[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]-*.md'; } | while IFS= read -r f; do [ -f "$f" ] && grep -h '^coverage: ' "$f"; done | tail -1
 git diff --name-only <ultimo-coverage>..HEAD
 ```
+
+Il primo comando legge le voci nell'ordine di arrivo su `main`, da `main`; il pattern prende anche un file di dati
+col prefisso di data e senza username e slug, e legge la copia di lavoro: è il controllo a mano. Quello che conta
+è `ingest-audit`, qui sotto, che legge da `HEAD` le sole voci, cioè i file col nome intero.
 
 I domini che nessuno ha indicizzato si riconoscono invece dal marcatore letterale
 `(non ancora indicizzato)` accanto alla loro riga in `index.md`.
 
-**`scripts/ingest-audit` fa le due cose in un colpo solo.** Si esegue dalla radice del function
+**`scripts/ingest-audit` fa le due cose in un colpo solo**, e le fa sull'ultimo commit (`HEAD`): l'indice, il journal e
+il confronto vengono tutti da lì, e un file modificato e non ancora committato non conta. Si esegue dalla radice del function
 repo, e i suoi esiti si leggono così — **non** sono tutti sulla stessa scala:
 
 ```sh
 <kit>/scripts/ingest-audit .
 ```
 
-- **codice 2** — il repo non ha `index.md` e `log.md`: non è un repo con overlay, o non ci è
+- **codice 2** — il repo non ha, nell'ultimo commit, `index.md` e un journal (`log.md` o `log/`): non è un repo con overlay, o non ci è
   stato onboardato. Non c'è niente da misurare.
 - **codice 0, e dice che non trova nessun watermark** — il primo ingest non è avvenuto. Va
   considerato pendente tutto lo strato 0 e 1 elencato in `index.md`.
 - **codice 0, con un watermark** — elenca i file di strato 0 e 1 cambiati dopo quel punto, oppure
   dice che l'overlay è allineato.
 - **codice 3** — il watermark c'è ma **non è nella history** del repo: un rebase, un clone
-  superficiale. Non vuol dire «niente da fare»: vuol dire che la misura non si può fare, e che
+  superficiale; oppure il journal **non si legge**: una voce cifrata su un clone senza la chiave, o
+  un filtro che fallisce, e lo strumento nomina il file. Non vuol dire «niente da fare»: vuol dire che la misura non si può fare, e che
   finché resta così quello strumento non risponde alla domanda.
 
 **E un elenco di pendenze non è un elenco di compiti**: vale quanto dice la prima sezione di questa

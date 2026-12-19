@@ -38,7 +38,7 @@ Stanno in `.claude/rules/` e **non sono caricate a ogni sessione**: entrano legg
 un file che matcha il loro `paths:`, anche dalla radice dell'umbrella. La prima scrittura le fa
 arrivare **dopo**; una scrittura da Bash (`cp`, un heredoc) non le fa arrivare affatto.
 
-- `intake.md`, se e come un file entra: sotto `_raw/` e su `log.md`. **Si legge prima di portare
+- `intake.md`, se e come un file entra: sotto `_raw/`, su `log.md` e su `log/`. **Si legge prima di portare
   dentro materiale da fuori, e prima di scrivere sotto un pattern cifrato, in qualunque cartella.**
 - `curated-layer.md`, cosa può stare nello strato curato e come si scrive: su ogni markdown. **Si
   legge prima di scrivere un documento curato.**
@@ -53,12 +53,11 @@ Questo repo porta un overlay LLM-wiki **per function repo**. Le regole operative
 stanno qui e in `.claude/rules/`: il repo è self-contained. (I razionali di design vivono nella documentazione
 di architettura dell'org, **non distribuita con questo repo**: chiedila all'owner.)
 
-- Layout tier-root: `index.md` (catalogo; **index-first**: leggilo prima di ogni
-  query/ingest), `log.md` (append-only, prefisso `## [YYYY-MM-DD] <op> | <titolo>`;
-  vocabolario degli `<op>` sotto),
-  entity/concept page in `people/`, `orgs/`, `concepts/` (create on demand).
+- Layout tier-root: `index.md` (catalogo; **index-first**: leggilo prima di ogni query/ingest), entity/concept
+  page in `people/`, `orgs/`, `concepts/` (create on demand) e il journal, una voce per file in `log/`: nome e
+  ordine di lettura li dice la testa di `log.md`, che tiene le voci di prima (vocabolario degli `<op>` sotto).
 - **Domini di scrittura**: gli agenti scrivono SOLO `_raw/` (originali da ingerire,
-  creata on demand) e l'overlay (`index.md`, `log.md`, `people/`, `orgs/`,
+  creata on demand) e l'overlay (`index.md`, `log.md`, le voci di `log/`, `people/`, `orgs/`,
   `concepts/`). Lo strato curato (domini dati, README, tools) lo scrive l'umano o
   passa da review.
 - **Vocabolario degli `<op>` del journal** (elenco **estendibile**: chi conia un valore
@@ -87,16 +86,16 @@ di architettura dell'org, **non distribuita con questo repo**: chiedila all'owne
 - **Granularità**: pagine per concetti, serie/formati ricorrenti ed entità durevoli,
   con aggregati; MAI una pagina per singolo record: i record restano strato 0/1 e le
   pagine li linkano.
-- **Coverage watermark**: ogni voce `ingest` in `log.md` termina con una riga
+- **Coverage watermark**: ogni voce `ingest` del journal termina con una riga
   `coverage: <sha>` = HEAD del repo al momento dell'esame delle fonti. Controllo
   incrementale, eseguibile qui senza altri strumenti:
-  `git diff --name-only <ultimo coverage>..HEAD` sui path di strato 0/1 (esclusi overlay
+  `git diff --name-only <ultimo coverage, nell'ordine di lettura>..HEAD` sui path di strato 0/1 (esclusi overlay
   e harness); i domini mai ingeriti sono i marker "(non ancora indicizzato)" in
   `index.md`. Lo script che automatizza il controllo è `ingest-audit`, e viaggia col kit,
   non con questo repo: si esegue dal clone del kit sulla radice di questo.
-- `log.md` ha `merge=union` (`.gitattributes`): journal append-only multi-writer.
-  Non combinare union con file cifrati: un overlay cifrato (es. repo admin/finance)
-  rinuncia allo union.
+- `log.md` ha `merge=union` (`.gitattributes`), per le voci di prima; le voci di `log/` non ne hanno
+  bisogno, perché col loro nome due branch non scrivono lo stesso file. Non combinare union con file cifrati:
+  un overlay cifrato (es. repo admin/finance) rinuncia allo union, e cifra anche le voci di `log/`.
 
 ## Strati 0/1 in questo repo
 

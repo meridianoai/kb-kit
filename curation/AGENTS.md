@@ -78,13 +78,13 @@ skill fa quando una di quelle sei manca.
 | `repos[].curated` | i path in cui una pagina curata può atterrare | **fermati e chiedi**: è l'unico posto in cui quel fatto è dichiarato |
 | `repos[].archetypes` | come si nomina e si struttura ciò che sta in ciascun path curato | procedi, **e dillo**: la proposta di nome e struttura non ha nessun vincolo dell'istanza dietro |
 | `repos[].branch` | il prefisso del branch di persona | procedi fino al commit, poi chiedi il branch |
-| `repos[].journal` | il file append-only in cui va la voce | assumi `log.md`, che è il layout che il kit spedisce, **e dillo** |
+| `repos[].journal` | dove va la voce: la cartella `log/`, una voce per file, o il file append-only `log.md`; un'altra cartella `curate-page` la rifiuta | assumi `log/` se il repo versiona `log/.gitkeep` o una voce di `log/`, che è il layout che il kit spedisce, altrimenti `log.md`, **e dillo** |
 
 Dal repo, sette file. Il `CLAUDE.md` e `.claude/rules/curated-layer.md`: senza il primo fermati,
 e fermati anche se il primo nomina il secondo e il secondo manca, perché lì stanno le regole di
 merito (un repo che non ha assorbito quel giro del kit il secondo non lo nomina, e le ha nel primo); i tre
-dotfile di regole `.frontmatter-rules`, `.index-rules`, `.deixis-rules`; `index.md` e `log.md`
-(se mancano, il repo non è onboardato all'overlay, `ingest-audit` esce 2, e la cura non ha dove
+dotfile di regole `.frontmatter-rules`, `.index-rules`, `.deixis-rules`; `index.md` e il journal,
+`log.md` o `log/` (se mancano, il repo non è onboardato all'overlay, `ingest-audit` esce 2, e la cura non ha dove
 atterrare).
 
 **Che i tre dotfile non dichiarino l'area curata è previsto dal template stesso**, e non è un
@@ -126,7 +126,7 @@ e in particolare il codice 2 vuol dire «non c'è niente da misurare» mentre il
 
 ### 0. Prima di cominciare, leggi la destinazione
 
-Leggi il manifest, il `CLAUDE.md` del repo, il suo `.claude/rules/curated-layer.md` se c'è, i tre dotfile di regole, `index.md` e `log.md`. Una
+Leggi il manifest, il `CLAUDE.md` del repo, il suo `.claude/rules/curated-layer.md` se c'è, i tre dotfile di regole, `index.md` e il journal. Una
 sessione che scrive in un repo senza averne caricato le direttive applica solo quelle che si
 ricorda di andare a cercare, e dall'interno non ha modo di accorgersi di quali le mancano.
 
@@ -181,7 +181,7 @@ dichiarazione: è norma di quel repo.
 **E dichiara contro chi vale la promessa, perché qui vale poco.** Sul nome il presidio è la
 conferma del piano, non il review gate. Il criterio del gate sul nome di un file curato si
 applica solo **quando il diff porta anche l'originale** in `_raw/`, perché è con quello che il
-confronto si fa; il commit di un giro di cura porta la pagina, `index.md` e `log.md`, e
+confronto si fa; il commit di un giro di cura porta la pagina, `index.md` e la voce di journal, e
 l'originale è entrato prima, con il `seed` del triage. Su questi commit quel criterio è inerte.
 
 ### 3. Il frontmatter
@@ -215,7 +215,11 @@ voce che nomina una pagina che non c'è, e che un indice vuoto non è un difetto
 ### 5. La voce di journal
 
 **Mostra** la voce con il prefisso parseabile `## [YYYY-MM-DD] <op> | <titolo>`. Un carattere
-fuori posto lì dentro rende la voce non parseabile senza che niente lo segnali.
+fuori posto lì dentro rende la voce non parseabile senza che niente lo segnali. Col journal in
+`log/` la voce è un file nuovo, `log/YYYY-MM-DD-<username>--<slug>.md`, con la data della voce, lo
+username di chi scrive e lo slug del branch (senza, uno dal titolo); se quel path c'è già, cambia slug. La
+regola per intero sta in testa a `log.md` del repo, e la leggi: un link dentro una voce parte da `log/`
+(`../<path>`).
 
 **L'`op` è uno fra `finding`, `decision` e `fix`**, e lo proponi: `finding` quando si è scoperto
 qualcosa che non si sapeva, `decision` quando ciò che si è scritto vincola il seguito, `fix`
@@ -235,7 +239,7 @@ scritto. La forma sta in `references/plan.md`. Contiene, in quest'ordine:
 1. **la pagina** — path e byte, frontmatter compreso;
 2. **la voce di indice** — il file, **la sezione in cui va**, la riga, e la rimozione del
    segnaposto quando è l'unica riga di quella sezione;
-3. **la voce di journal** — il file e la voce, che va in coda;
+3. **la voce di journal** — il file e la voce: un file nuovo in `log/`, o in coda a `log.md`;
 4. **le righe di regole**, come voce **separata e confermabile a sé**, con accanto le cifre
    della tabella qui sopra: è l'unico modo di far vedere che senza di loro tre controlli su
    quattro non guardano la pagina;
@@ -310,9 +314,9 @@ Dopo la conferma, in quest'ordine.
 
 **Di' la riga che serve sapere**: una pagina curata nuova è **tier human**, quindi il gate può
 dare `PASS` e il merge resta di chi possiede il repo. È cablato, non discrezionale: la funzione
-che classifica l'overlay elenca `index.md`, `log.md` e le cartelle di entità, e una pagina
+che classifica l'overlay elenca `index.md`, il journal (`log.md`, `log/`) e le cartelle di entità, e una pagina
 curata non ci sta dentro. **La conseguenza che vale la pena scrivere**: il commit di un giro di
-cura tocca tre file di due tier diversi — la pagina è human, `index.md` e `log.md` sono auto — e
+cura tocca tre file di due tier diversi — la pagina è human, `index.md` e la voce di journal sono auto — e
 un diff che contiene un file tier human è tier human.
 
 ## Che cosa questa skill NON fa

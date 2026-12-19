@@ -41,7 +41,7 @@ Vedi README.md per la mappa repo.
   **Questa regola PREVALE su qualunque default commit-immediate**: mai commit diretti
   su `main`. I commit proposti da un agente portano SEMPRE il trailer di provenance
   (`Co-Authored-By: <modello>` o `Agent: <nome>`).
-- LLM-wiki overlay: **per function repo** (`index.md` + `log.md` + entity page nel
+- LLM-wiki overlay: **per function repo** (`index.md` + il journal in `log/` + entity page nel
   repo che li possiede); mai un grafo cross-repo (i riferimenti tra repo sono seam
   espliciti `repo + path`).
 
@@ -87,7 +87,7 @@ divergessero**, che è esattamente ciò che quel lavoro esiste per impedire.
 Quindi una sessione così gira dalla root e può scrivere nei repo che ha nominato, **a
 condizione** che di ciascuno legga il `CLAUDE.md` e la sua skill operativa **prima** di
 scrivere, più le regole di `.claude/rules/` che quel `CLAUDE.md` chiede di leggere prima, e che la voce di journal in quel repo dica di averlo fatto — per il triage è la voce
-`seed` nel `log.md`. Quella voce è una **dichiarazione, non una misura**: la scrive la stessa
+`seed` in `log/`. Quella voce è una **dichiarazione, non una misura**: la scrive la stessa
 sessione che doveva leggere, quindi non si legge come un controllo. Vale perché lascia una
 traccia dove non ce n'era nessuna, e chi rilegge il journal vede almeno se il passo è stato
 dichiarato: è più di quanto la regola generale ottenga, che è solo che nessuno si sposti.
@@ -188,7 +188,7 @@ scrittura da Bash non le fa arrivare affatto.
 
 | file | che cosa dice | si carica su |
 |---|---|---|
-| `review-gate.md` | come si legge il verdetto del gate, e quando il gate ha finito | `log.md` |
+| `review-gate.md` | come si legge il verdetto del gate, e quando il gate ha finito | `log.md`, `log/` |
 | `claims.md` | come si afferma qualcosa in questi repo | ogni markdown |
 | `kit-drift.md` | la deriva dal kit non si annota, si rimisura | `clone-update.md`, `onboarding.md`, hook, file di regole |
 | `nested-repo-writes.md` | il controllo sulla lettura prima di scrivere | istruzioni e `.claude/` di un repo annidato |

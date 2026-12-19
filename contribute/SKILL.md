@@ -66,11 +66,16 @@ cancella in silenzio ciò che qualcun altro ha unito nel frattempo. Per questo i
    ownership» (chi è il content owner del repo), la riga «Domini di scrittura» (dove si scrive
    liberamente e che cosa è strato curato) e «Perimetro» (che cosa sta in questo repo e che cosa
    no). Se scriverai nello strato curato leggi anche `.claude/rules/curated-layer.md`; se
-   depositerai in `_raw/`, `.claude/rules/intake.md`. Per ultimi ogni file che modificherai,
-   journal (`log.md`) compreso. Un documento curato che porta `owner:` nel frontmatter ha quel content
+   depositerai in `_raw/`, `.claude/rules/intake.md`. Per ultimi ogni file che modificherai. La
+   voce di journal va dove il `CLAUDE.md` dice, e col nome che la testa di `log.md` dà, che leggi
+   anche quando la voce va in `log/` (lì stanno anche i link e le correzioni): col journal
+   in `log/` è un file nuovo,
+   `log/YYYY-MM-DD-<login>--<slug>.md`, e `get_file_contents` su quel path deve rispondere che non
+   c'è (se c'è, cambi slug al file); in un repo che lo tiene in `log.md` leggi qui anche quello. Un
+   documento curato che porta `owner:` nel frontmatter ha quel content
    owner al posto di quello del repo.
 3. **`push_files`** su `u/<login>/<slug>`, **un'invocazione sola**: tutti i file nell'array
-   `files`, ciascuno col contenuto intero, e la voce di journal **per ultima**, nel formato e col vocabolario degli `op` che il `CLAUDE.md` dichiara. Il messaggio del
+   `files`, ciascuno col contenuto intero, e la voce di journal **per ultima**, col prefisso che la testa di `log.md` dice e col vocabolario degli `op` che il `CLAUDE.md` dichiara. Il messaggio del
    commit dice che cosa cambia e chiude col trailer `Co-Authored-By` che dice che l'ha scritto
    Claude. Lo sha del commit che lo strumento ti restituisce è la **tua testa**, e lo tieni: è la
    testa della PR finché nessun altro spinge sul branch, e ogni `push_files` tuo la sostituisce.
@@ -217,7 +222,7 @@ Chi lavora chiede a Claude, da Claude Code o dalla chat (nell'umbrella solo da C
 Claude porta la modifica fino a `main`: non si ferma alla PR.
 
 1. Branch nuovo da `main` di adesso, `u/<username>/<slug>`; mai un commit su `main`.
-2. Da quel branch legge il `CLAUDE.md` del repo e i file da modificare, journal compreso.
+2. Da quel branch legge il `CLAUDE.md` e i file da modificare; la voce di journal, se c'è, è un file nuovo.
 3. Tutte le modifiche in un commit solo, con la voce di journal per ultima.
 4. PR; merge quando il controllo del kit è verde, il diff tocca solo ciò che è stato chiesto e,
    sullo strato curato, chi ha chiesto ha approvato quel diff.

@@ -145,8 +145,8 @@ Lo stato atteso di una kb personale appena nata, radice e tier:
                         ne spediscono, e la cura li scrive alla prima pagina curata
 
 **La variante a overlay cifrato non e' una scelta del primo stadio, e il manifest la
-rifiuta.** `.gitattributes-encrypted-overlay` dichiara cifrati `index.md` e `log.md`, e su un
-repo che non ha acceso la cifratura il pre-commit del kit rifiuta di committarli in chiaro -
+rifiuta.** `.gitattributes-encrypted-overlay` dichiara cifrati `index.md` e il journal (`log.md` e
+le voci di `log/`), e su un repo che non ha acceso la cifratura il pre-commit del kit rifiuta di committarli in chiaro -
 misurato: e' il primo commit del repo a essere rifiutato. Quindi un'istanza nasce con il
 `.gitattributes` standard in ogni function repo, e la variante si adotta nel secondo stadio,
 insieme a `git-crypt init` (#578): la variante e' una proprieta' di un repo che cifra, non
@@ -555,7 +555,7 @@ def leggi_manifest(path):
                      "e il README del repo lo dice da se'. Togli la chiave." % dove)
         if "encrypted_overlay" in f:
             esci_uso("%s: `encrypted_overlay` non e' una scelta del primo stadio. La variante "
-                     "dichiara cifrati `index.md` e `log.md`, e il pre-commit del kit rifiuta "
+                     "dichiara cifrati `index.md` e il journal (`log.md`, le voci di `log/`), e il pre-commit del kit rifiuta "
                      "di committarli in chiaro su un repo che non ha acceso la cifratura: si "
                      "adotta nel secondo stadio, insieme a `git-crypt init`. Togli la chiave."
                      % dove)
@@ -1948,9 +1948,19 @@ def voce_di_triage(dest, nome):
              if isinstance(primo, dict) and k in primo]
     for k in prese:
         voce[k] = primo[k]
-    return json.dumps(voce, ensure_ascii=False), "`curated` resta vuota finche' non nasce il " \
-        "curato; %s." % ("%s vengono dalla prima voce del file, e si rileggono" % ", ".join(prese)
-                         if prese else "il file non ha una voce da cui prendere le altre chiavi")
+    # Il journal e' il layout del repo, non una taratura dell'istanza: il repo nuovo nasce dal template di oggi, con
+    # le voci in `log/` (#1193), anche dove i fratelli, nati prima, dichiarano ancora `log.md` (lente 4).
+    if "journal" in prese:
+        voce["journal"] = "log/"
+        if isinstance(voce.get("agent_writable"), list) and "log/" not in voce["agent_writable"]:
+            voce["agent_writable"] = voce["agent_writable"] + ["log/"]
+    copiate = [k for k in prese if k != "journal"]
+    nota = ("%s vengono dalla prima voce del file, e si rileggono" % ", ".join(copiate)
+            if copiate else "il file non ha una voce da cui prendere le altre chiavi")
+    if "journal" in prese:
+        nota += ("; `journal` e' `log/`, dove il repo nuovo scrive le voci, anche se la prima voce dice `%s`"
+                 % primo["journal"])
+    return json.dumps(voce, ensure_ascii=False), "`curated` resta vuota finche' non nasce il curato; %s." % nota
 
 
 def direttivi_sopra(dest):

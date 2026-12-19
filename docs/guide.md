@@ -122,7 +122,7 @@ e il file che cita dicono cose diverse ha ragione il file.
 | Chiederti ogni quanto rifare i controlli, e che cosa vuol dire che una pagina è vecchia | niente da eseguire | `docs/maintenance.md` |
 
 **Due nomi che si somigliano e non c'entrano niente.** `scripts/ingest-audit` guarda `index.md` e
-`log.md` di un repo con overlay e dice quali fonti nessuno ha indicizzato; `ingestion/` è il motore
+il journal di un repo con overlay e dice quali fonti nessuno ha indicizzato; `ingestion/` è il motore
 che trasforma materiale già entrato in relazioni tipizzate. Nessuno dei due sa dell'altro, e
 `docs/glossary.md` porta le due voci separate.
 

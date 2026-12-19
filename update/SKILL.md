@@ -474,7 +474,11 @@ dell'aggiornamento successivo legge. Fra quel `git add -A` e il commit si rilanc
 del passo 5 e i controlli del passo 6, e le loro righe di riepilogo devono essere quelle di prima: `.changelog-seen` e la voce
 di journal (qui sotto) sono stati scritti dopo, e un path che la voce cita lo legge `refs-audit`. Dove il repo ha un journal, la voce che prescrive (`fix`, con
 la versione di partenza e quella di arrivo, e la dichiarazione di aver letto `CLAUDE.md`, skill
-operativa e regole richieste del repo prima di scriverci); l'umbrella senza overlay non ne ha. Dove
+operativa e regole richieste del repo prima di scriverci), e va dove il journal la vuole dopo
+l'aggiornamento: in un function repo un file nuovo in `log/`, `log/YYYY-MM-DD-<username>--<slug>.md`,
+salvo che il repo cifri `log.md` e il suo `.gitattributes` non cifri ancora le voci di `log/` (allora la voce
+va in coda a `log.md`, che è cifrato, perché in `log/` finirebbe sul remote in chiaro), e in un tier personale
+in coda a `log.md`; l'umbrella senza overlay non ne ha. Dove
 l'istanza ha un review gate, `main` si raggiunge **solo** da lì: il ciclo è quello della skill
 di blocco dell'umbrella e della regola `.claude/rules/review-gate.md`, che dichiarano criterio e
 tetto prima del primo giro. **Un aggiornamento tocca file che l'istanza riserva a una persona**

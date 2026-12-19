@@ -41,8 +41,8 @@
 #     hanno bisogno del momento in cui il testo è stato scritto: hanno bisogno del momento in
 #     cui si **esegue**, che il lettore ha per definizione. Misurato nel profilo rigoroso:
 #     dichiarare `clone-update.md` produce tre rilievi, tutti e tre su usi corretti;
-#   - `log.md` e `_raw/`, se questo repo li ha: portano con sé la propria data, il primo nel
-#     prefisso di ogni voce e il secondo perché è congelato.
+#   - il journal (`log.md` e `log/`) e `_raw/`, se questo repo li ha: portano con sé la propria
+#     data, il primo nel prefisso di ogni voce e il secondo perché è congelato.
 #
 # UN FILE DATATO NEL NOME NON SI TOGLIE DAL PERIMETRO: lo strumento lo esenta da sé e lo conta
 # nella riga di riepilogo. Un audit, un verbale, uno snapshot portano la data prima che il

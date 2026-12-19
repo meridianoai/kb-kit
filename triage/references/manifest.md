@@ -21,7 +21,7 @@ Dove sta lo decide l'istanza. La convenzione è la root dell'umbrella, accanto a
         "releases/": "una cartella per versione, congelata quando la release chiude",
         "strategy/": "documenti evergreen, si aggiornano invece di congelarsi"
       },
-      "agent_writable": ["_raw/", "index.md", "log.md", "people/", "orgs/", "concepts/"],
+      "agent_writable": ["_raw/", "index.md", "log/", "log.md", "people/", "orgs/", "concepts/"],
       "audio": {
         "egress": false,
         "harness": "<nome dell'harness che trascrive>",
@@ -29,7 +29,7 @@ Dove sta lo decide l'istanza. La convenzione è la root dell'umbrella, accanto a
         "keyterms": "_raw/"
       },
       "branch": "u/",
-      "journal": "log.md",
+      "journal": "log/",
       "gate": { "curato": 2 }
     }
   ]
@@ -45,7 +45,7 @@ Dove sta lo decide l'istanza. La convenzione è la root dell'umbrella, accanto a
 | `repos[].agent_writable` | i path che un agente può scrivere senza review | è una decisione di governance, scritta in prosa nel `CLAUDE.md` del repo |
 | `repos[].audio` | cosa serve sapere quando il triage si ferma davanti a un audio non trascritto | nessuna delle quattro chiavi è derivabile: la prima è una decisione di audience, le altre tre sono fatti dell'harness dell'istanza |
 | `repos[].branch` | il prefisso del branch di persona | convenzione dell'org |
-| `repos[].journal` | il file append-only in cui va la voce `seed` | convenzione dell'istanza |
+| `repos[].journal` | dove va la voce `seed`: `log/`, una voce per file (il layout che il kit spedisce al function repo), oppure un file append-only (`log.md`, il layout di prima e di un tier personale). Una cartella diversa da `log/` non si dichiara: il review gate e `ingest-audit` leggono solo `log/`, e `curate-page` la rifiuta | convenzione dell'istanza |
 | `repos[].gate` | quanto costa al review gate un diff di questo repo, per classe di file: facoltativa, e senza vale il default del kit | è una taratura dell'istanza, non un fatto del repo |
 
 **Le quattro chiavi di `repos[].audio`.** La soglia di sensibilità si decide contro il contenuto,

@@ -144,7 +144,7 @@ quel «sempre» si legge insieme a quella sezione.
 
 **Il repo in review puo' non avere un overlay, e i criteri che lo giudicano tacciono dove non
 c'e'.** A dirlo e' il `CLAUDE.md` del repo, che hai gia' letto, ed e' l'unico posto da cui la
-cosa si sappia: domini di scrittura degli agenti, `index.md`/`log.md`, uno strato curato. Il
+cosa si sappia: domini di scrittura degli agenti, `index.md` e il journal, uno strato curato. Il
 nome del repo non lo dice - la misura di refs-audit lo porta in testa, ma e' un nome - e **il
 tier da solo non lo dice**, perche' etichetta «fuori dai domini di scrittura» anche i file di un
 repo che uno strato curato non ce l'ha affatto: un repo di tooling, cioe' script, prompt, ADR,
@@ -277,9 +277,14 @@ una classe di rilievi, non la lettura.
 5. **Wikilink**: i [[link]] introdotti devono risolvere a pagine del repo (overlay
    o in creazione nel diff). Mai wikilink cross-repo (i riferimenti esterni sono
    testo `repo + path`). Link rotti = finding; cross-repo = FAIL.
-6. **Journal**: se il diff contiene un ingest, log.md deve avere la voce
+6. **Journal**: se il diff contiene un ingest, il journal deve avere la voce
    `## [YYYY-MM-DD] ingest | <titolo>` con riga finale `coverage: <sha>`; index.md
-   aggiornato coerentemente. Mancanze = FAIL.
+   aggiornato coerentemente. Mancanze = FAIL. Il journal e' `log.md` piu' le voci di `log/`:
+   una voce e' un file col nome `log/YYYY-MM-DD-<username>--<slug>.md` direttamente in `log/`,
+   come lo dice la testa di `log.md` del repo, e un altro file di `log/` (dati, un `.md` con
+   un altro nome) non e' journal e non soddisfa il criterio. Una voce nuova sta in un file
+   nuovo con quel nome dove il repo versiona `log/.gitkeep` o una voce; altrimenti in coda a
+   `log.md`. Una voce in `log/` con `log.md` intatto non e' una mancanza.
 
    **La riga `coverage:` appartiene al solo `op` `ingest`**, ed è il `CLAUDE.md` del repo a
    legarcela: il watermark dice fin dove le **fonti** sono state esaminate, ed è l'`ingest` il
@@ -339,8 +344,8 @@ una classe di rilievi, non la lettura.
    Dentro un repo che la porta, si applica ai file dello strato curato, cioe' quelli che la
    classificazione ti mostra fuori dai domini di scrittura degli agenti e che non sono
    harness/meta. Tre esenzioni, e sono le classi in cui l'affermazione porta con se' la propria
-   data: **`log.md`**, dove il prefisso la data ce l'ha per costruzione e la prima persona e i
-   deittici sono corretti; un **file che porta la data nel proprio nome** - un audit, un
+   data: **il journal** (`log.md` e le voci di `log/`), dove il prefisso la data ce l'ha per
+   costruzione e la prima persona e i deittici sono corretti; un **file che porta la data nel proprio nome** - un audit, un
    verbale, uno snapshot: chi legge `2026-07-29-audit.md` la data ce l'ha prima di aprire il
    file, quindi «oggi» li' dentro si legge e vuol dire il 29 luglio; e un termine **citato come
    esempio** da una regola, che non e' un uso.
