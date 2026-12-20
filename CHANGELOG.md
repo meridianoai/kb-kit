@@ -14,6 +14,20 @@ come si verifica di essere arrivati.
 **Questo file parte dal primo rilascio di questo repository**, e non è una perdita: quello che è
 successo prima è già dentro i file che hai in mano. Le versioni sono quelle di `.kb-kit-source`,
 non le date di lavorazione del kit.
+## 2026-12-20 (duecentosessantatreesimo giro: il testo della chat dice cosa fare fuori dalla kb, e chiama la skill col nome nudo)
+### Il testo fisso per le istruzioni permanenti ha due frasi in più, e la skill si chiama `contribute`
+
+**ISTANZE (manuale).** Il testo del punto 6 di «La chat di claude.ai» in `templates/org-annex/README.md` cambia in due punti.
+**Due frasi nuove**, ciascuna in un capoverso suo, dopo quello che comincia «Per scrivere nella kb carica la skill»: «Fuori dai repo della kb
+non cambiare file e non aprire branch: leggi, e per cambiare codice rimanda a Claude Code.» Serve perché la GitHub App che dà alla
+chat la sandbox dell'esecuzione del codice sta spesso anche su repo che non sono della kb (codice, siti), e dalla sandbox nessuna
+azione chiede conferma. La frase non vieta le **issue**: una skill dell'istanza che ne crea una fuori dalla kb (una bacheca di
+attività, per esempio) continua a funzionare. **La seconda**, subito dopo: «Quando una skill caricata copre la richiesta, usa la skill e non gli strumenti di un altro connettore che fanno qualcosa di simile, come un CRM o un'app di note.» In una chat vera, a una richiesta di creare un compito personale, la chat non ha considerato la skill dell'istanza che lo crea e ha usato gli strumenti di altri due connettori installati nell'account. **La skill si scrive «contribute»**, senza il prefisso `kb:`, nelle due righe del
+testo che la nominano: il prefisso è il nome del plugin e cambia con il modo in cui la skill arriva alla chat (col plugin del kit
+intero è `kb:contribute`; in un catalogo dell'org è una voce di nome `contribute`), e il nome nudo vale per tutti e due. Il testo
+resta sotto i 3.000 caratteri delle istruzioni dell'org. **Che cosa rifare**: se hai già copiato il testo nelle preferenze
+personali o nelle istruzioni dell'org, sostituiscilo con quello nuovo (cambiando `<github-org>` e, se serve, `kb-meta`).
+
 ## 2026-12-20 (duecentosessantaduesimo giro: il testo fisso per le istruzioni permanenti della chat)
 ### La chat di claude.ai riceve un testo fisso nelle istruzioni permanenti, uguale per ogni org
 

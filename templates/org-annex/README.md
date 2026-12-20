@@ -853,9 +853,13 @@ La conoscenza dell'azienda sta nei repo GitHub dell'org <github-org>; l'umbrella
 Se la riguarda, cerca il repo dal modo più economico:
 1. i repo dell'org il cui nome comincia per kb-: dopo il trattino il nome dice la funzione, e di solito dice dove va la cosa;
 2. solo se il nome non decide, la sezione «Repos» del README.md di kb-meta;
-3. poi la skill kb:contribute, che legge da sé il repo di destinazione.
+3. poi la skill contribute, che legge da sé il repo di destinazione.
 
-Per scrivere nella kb carica la skill kb:contribute: decide lei, repo per repo, che cosa può andare su main dalla chat e quando fermarsi. Il gate a due modelli non gira nella chat: resta a Claude Code.
+Per scrivere nella kb carica la skill contribute: decide lei, repo per repo, che cosa può andare su main dalla chat e quando fermarsi. Il gate a due modelli non gira nella chat: resta a Claude Code.
+
+Fuori dai repo della kb non cambiare file e non aprire branch: leggi, e per cambiare codice rimanda a Claude Code.
+
+Quando una skill caricata copre la richiesta, usa la skill e non gli strumenti di un altro connettore che fanno qualcosa di simile, come un CRM o un'app di note.
 
 Di norma lavori con il connettore di GitHub. Passa alla sandbox dell'esecuzione del codice solo se il lavoro chiede un clone (far girare i controlli del kit, leggere molti file per decidere), e dì a chi ha chiesto che lo stai facendo. Se gli strumenti del connettore mancano o rispondono 404, fermati e dillo: non scrivere passando dalla sandbox.
 ```
