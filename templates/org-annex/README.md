@@ -753,22 +753,150 @@ capo.
    versione da cui deriva, e il `CHANGELOG.md` del kit dice cosa è cambiato in mezzo. Audit periodico dell'overlay: `scripts/ingest-audit`;
    riferimenti non risolvibili: `scripts/refs-audit`.
 
-   **Nel semplice, la chat di claude.ai**, se l'org la usa: la configura chi è Owner dell'org
-   claude.ai, per tutta l'org, ed è la stessa che `setup-instance` stampa in coda. Dove la chat
-   **scrive**: il connettore personalizzato di GitHub su `https://api.githubcopilot.com/mcp/` col
-   client OAuth di Claude e **senza** l'header `X-MCP-Readonly` (uno creato in sola lettura si
-   rimuove e si aggiunge di nuovo, perché gli header non si cambiano dopo, e ogni membro rifà
-   Connect); nella sua scheda **Tools** ad «Always allow» `create_branch`, `push_files`,
-   `create_or_update_file`, `create_pull_request`, `update_pull_request`, `merge_pull_request`,
-   `issue_write` e le letture (`get_file_contents`, `pull_request_read`, `get_commit`,
-   `list_issues`, `get_me`), a «Blocked» `delete_file`, `create_repository`, `delete_repository`,
-   `fork_repository` e i toolset che il flusso non usa; il plugin `kb` del kit dalla
-   sincronizzazione dei plugin dell'org come **«Required»**, perché porta la skill
-   `kb:contribute`, la sola strada da cui le regole del kit arrivano in chat, e il plugin `github`
-   del catalogo a «Not available»; sul forge, il permesso di scrittura ai soli repo dove chi lavora
-   dalla chat deve scrivere, perché il connettore agisce col suo account. Dove la chat **legge**
-   soltanto: lo stesso connettore **con** `X-MCP-Readonly: true`, e il plugin come «Installed by
-   default».
+   **Nel semplice, la chat di claude.ai**, se la si usa: la sezione «La chat di claude.ai» qui sotto, di cui
+   `setup-instance` stampa in coda una sintesi.
+
+## La chat di claude.ai
+
+Nel profilo semplice la chat di claude.ai può scrivere sui repo della kb. Chi la configura dipende dall'account:
+l'**Owner dell'org claude.ai** (Team o Enterprise), per tutta l'org, oppure **chi usa l'account** se è individuale
+(Pro o Max). Ciò che sul forge spetta a un owner dell'org GitHub resta suo in tutti e due i casi. `setup-instance` ne stampa in coda una sintesi, e questa sezione è l'**unica** che dice che cosa fare se qualcosa non va.
+
+**1. Il plugin `kb`.** Porta la skill `kb:contribute`, che in chat è la sola strada da cui le regole del kit
+arrivano. Nell'org lo rende «Required» la sincronizzazione dei plugin dell'org. Su un account individuale non esiste
+né quella né «Required»: si apre Customize > Plugins > Add > Add marketplace > Add from a repository, con
+`meridianoai/kb-kit` (pubblico), e si installa `kb`. Nessuno lo rende obbligatorio: lo installa chi usa l'account.
+L'avviso di «Add marketplace» offre «Grant access», cioè installare la GitHub App di Claude sul repository della
+marketplace per l'aggiornamento automatico. Senza, «Check for updates» aggiorna a mano. Costano cose diverse: la
+App chiede un'installazione sul repository, il controllo a mano chiede di ricordarsene a ogni rilascio del kit. Il
+kit non misura quale delle due convenga a un account individuale, e non ne prescrive una.
+
+**2. Il connettore di GitHub.** Customize > Plugins, catalogo `anthropics/claude-plugins-official` (marcato
+«verified»), plugin `github`. Il dialogo aggiunge il connettore e «Connect» manda a GitHub per l'autorizzazione.
+Client OAuth: il default del dialogo, «Automatic registration (DCR)», funziona. **Prima di cominciare, sappi che
+l'elenco mostrerà tre voci «github» e va bene così**: l'integrazione nativa (non scrive nei repository), il
+plugin, e «custom connector • api.githubcopilot.com», che è il connettore **del plugin** e non un doppione. Nessuna
+delle tre si toglie: la terza è il connettore del plugin.
+
+**3. Due GitHub App, ciascuna installata sull'org da un owner dell'org GitHub, ciascuna con la propria selezione di
+repo.**
+
+- `claude-github-mcp-connector`, di `anthropics`, serve gli strumenti del connettore. Senza di lei sul repo, il
+  connettore risponde 404 sui repo privati anche con l'identità giusta. «Connect» **autorizza e non installa**,
+  anche per chi è già owner dell'org: l'installazione è un passo a sé, da
+  `https://github.com/apps/claude-github-mcp-connector/installations/new`, sui soli repo della kb dove la chat
+  scrive. Alla fine il ritorno su claude.ai può mostrare «Error Starting Authentication … nothing was connected»:
+  è innocuo, l'installazione è riuscita. L'ordine che regge: Connect da claude.ai, installazione dal link, poi una
+  lettura dalla chat su un repo, fatta con i soli strumenti del connettore, per verificarla: una lettura che
+  passa dalla sandbox non prova niente sul connettore.
+- `claude` (si installa dalle impostazioni dell'org GitHub: GitHub Apps > Claude > Configure > Repository access)
+  serve l'ambiente di esecuzione del codice della chat (la sandbox), che scrive con git e REST
+  (`performed_via_github_app: claude`). **Il kit dichiara tutte e due le app sui repo della kb**, installate da un
+  owner dell'org GitHub, e dice a che cosa serve ciascuna. Il connettore è la strada del **contributo immediato**:
+  le impostazioni per strumento della scheda Tools valgono per lui. La sandbox è la strada di ciò che il connettore
+  non sa fare: far girare da un clone i controlli deterministici del kit (`template-check`, `refs-audit`,
+  `crypt-audit`) prima della spinta, leggere molti file per decidere. **Il criterio fra le due strade è se il lavoro
+  chiede un clone, non quanti file tocca**: una modifica su più file, spinta con un `push_files` solo, resta del
+  connettore. **I controlli che chiedono
+  credenziali di reviewer, come il gate a due modelli dove l'istanza lo ha, non girano nella sandbox**: nella chat
+  non entrano, e restano di Claude Code.
+- **Sulla strada della sandbox la scheda Tools non vale, e non ci sono impostazioni per strumento**: c'è solo
+  l'interruttore dell'esecuzione del codice, acceso o spento. I confini che lì reggono sono la selezione dei repo
+  della app, il ruolo dell'utente GitHub collegato nell'org (un semplice membro), le regole del forge e la skill.
+  **Un rischio, misurato con `gh api apps/claude`**: i permessi della app comprendono in scrittura `contents`,
+  `pull_requests`, `issues`, `actions`, `checks`, **`workflows`**, `repository_creation` e `repository_hooks`, e
+  `administration` solo in lettura (quindi non cancella un repo). Con `workflows` in scrittura può modificare i
+  workflow che eseguono i controlli del kit. La contromisura è la classe protetta e il `CODEOWNERS` su `.github/`:
+  dove la review dei code owner è imposta, una modifica di `.github/` non si unisce senza un maintainer. **Contro chi
+  vale**: con un code owner solo, una PR aperta da lui, o dal suo agente nella chat, che agisce col suo account, si
+  unisce senza review; su un repo consultivo (piano gratuito, privato) la classe protetta è solo una regola scritta.
+- **Chi cambia la selezione dei repo**: un owner dell'org GitHub, dal proprio login. È il default. Rendere owner
+  dell'org l'account GitHub collegato alla chat fa il passo senza di lui, ma da allora la chat agisce **da owner
+  dell'org**, su ogni repo e sulle impostazioni dell'org, per chiunque usi quell'account; su un account condiviso è
+  il raggio più largo possibile, e contro materiale non fidato letto in chat la scheda Tools regge solo sulla
+  strada del connettore, non su quella della sandbox.
+
+**4. La scheda Tools del connettore.** Per sezione, coi nomi che l'interfaccia mostra:
+
+- «Interactive tools»: «Always allow».
+- «Read-only tools»: «Always allow».
+- «Write/delete tools»: l'intestazione resta «Needs approval», e per riga: «Always allow» Create branch, Create or
+  update file, Push files to repository, Update pull request branch; «Always ask» Merge pull request; «Needs
+  approval» Delete file; «Blocked» Create repository, Fork repository.
+- «App-only tools»: niente da impostare.
+
+«Needs approval» chiede solo in modalità Manual; in modalità Auto decide un controllo automatico del rischio, e «Always ask» chiede in tutte e due. La variante in sola lettura
+(header `X-MCP-Readonly`) non si prescrive: la chat serve a scrivere, e le impostazioni per strumento
+restringono. Se un admin di un'org possa imporre queste impostazioni a tutti **non è misurato**, e questo testo non
+lo promette.
+
+**5. Il forge.** Il connettore agisce con l'account GitHub collegato alla chat, sui repo dove quell'account
+scrive e dove la app `claude-github-mcp-connector` è installata: il permesso di scrittura va dato ai soli repo dove chi lavora dalla chat deve scrivere. **Su un account
+condiviso** da più persone chi scrive dalla chat è, per il forge, sempre quell'account: la storia della PR non
+dice chi ha chiesto la modifica, e la review dei code owner non distingue due persone dietro lo stesso account.
+Contro chi vale: questa è una dichiarazione e non un controllo, e il forge non può rilevarla.
+
+**La skill tiene**, misurato (da una scrittura passata per la sandbox): davanti a un file con un pattern cifrato `contribute` si è fermata prima del
+branch dopo aver letto `.gitattributes`, ha chiesto l'approvazione prima dell'unione e l'ha fissata allo sha
+approvato. La chat vede le sei skill del plugin, sul web e sul desktop. Dall'umbrella, dalla chat, non si scrive.
+
+**6. Le istruzioni permanenti.** La chat non sa da sola dove sta la conoscenza dell'azienda, né che per scrivere
+carica `kb:contribute`. Il testo qui sotto lo dice, **uguale per ogni org**: non elenca i repo (non si genera e non
+si aggiorna), perché la chat li trova da sé. Sostituisci `<github-org>` con la tua org GitHub; se il tuo umbrella ha
+un altro nome, cambia anche `kb-meta`, che è il nome che questa guida dà all'umbrella (passo 1 della procedura).
+
+```text
+Quanto segue vale solo nella chat di claude.ai. In Claude Code, e in ogni sessione con un clone, comandano i file del repo (CLAUDE.md e le regole), non questo testo.
+
+La conoscenza dell'azienda sta nei repo GitHub dell'org <github-org>; l'umbrella è kb-meta. Non leggere niente da GitHub se la richiesta non riguarda l'azienda, la sua conoscenza o una modifica alla kb: una ricerca generale, una notizia o un testo che non parla dell'azienda non chiedono nessuna lettura.
+
+Se la riguarda, cerca il repo dal modo più economico:
+1. i repo dell'org il cui nome comincia per kb-: dopo il trattino il nome dice la funzione, e di solito dice dove va la cosa;
+2. solo se il nome non decide, la sezione «Repos» del README.md di kb-meta;
+3. poi la skill kb:contribute, che legge da sé il repo di destinazione.
+
+Per scrivere nella kb carica la skill kb:contribute: decide lei, repo per repo, che cosa può andare su main dalla chat e quando fermarsi. Il gate a due modelli non gira nella chat: resta a Claude Code.
+
+Di norma lavori con il connettore di GitHub. Passa alla sandbox dell'esecuzione del codice solo se il lavoro chiede un clone (far girare i controlli del kit, leggere molti file per decidere), e dì a chi ha chiesto che lo stai facendo. Se gli strumenti del connettore mancano o rispondono 404, fermati e dillo: non scrivere passando dalla sandbox.
+```
+
+**Non si incolla in una chat**: va nelle istruzioni permanenti di claude.ai, che valgono per ogni conversazione
+senza che nessuno le riscriva. Dove, per tipo di account, dal Help Center di claude.ai
+(`support.claude.com`, articoli 14546867 «Set organization instructions», 10185728 «Use Claude's personalization
+features» e 9519177 «How can I create and manage projects?»), **letto e non provato in una chat**:
+
+- **Account individuale (Pro o Max)**: le preferenze personali, in Settings > Your Claude > Instructions («Instructions
+  for Claude» nel layout precedente). Si applicano a tutte le conversazioni dell'account. **La pagina non dichiara un
+  limite di lunghezza**: la misura resta al test dell'owner.
+- **Org Team o Enterprise**: le istruzioni dell'org, in Organization settings > Organization and access >
+  Organization instructions, che imposta un Owner o il Primary Owner. La pagina dichiara **3.000 caratteri al
+  massimo**, e che una modifica può impiegare fino a un'ora per arrivare a tutti i prodotti. Il testo qui sopra ci sta
+  (un test di questo repo lo misura). Valgono in chat, in Claude Cowork e in Claude Code, per questo il testo dice in testa
+  che vale solo nella chat, e in un conflitto con quelle personali prevalgono quelle dell'org.
+- **Le istruzioni di un Project non sono la destinazione**: valgono solo dentro quel Project, non in ogni chat. Sono un
+  ripiego, e il suo limite è quello: una chat aperta fuori dal Project non le ha.
+
+**Che cosa la documentazione non dice, e non si prescrive**: se le preferenze personali hanno un limite di lunghezza;
+se una chat nuova, con solo quel testo, cerca il repo giusto con i soli nomi dei repo o ha bisogno del `README.md` di
+`kb-meta`, e se carica davvero `kb:contribute`. Si misura con la prova dell'owner: il testo nelle preferenze personali,
+una chat **nuova** senza incollare niente, e le richieste che la issue elenca.
+
+### Se qualcosa non va
+
+- **Il connettore risponde 404 sul repo.** Causa: la GitHub App `claude-github-mcp-connector` non è installata sul
+  repo, e un 404 su un repo privato non dice altro. Nel caso misurato non era un problema di identità: lo strumento «Get my user profile» rispondeva l'utente giusto. Un'altra causa possibile è il nome del repo sbagliato. Rimedio: un owner dell'org
+  GitHub la installa dal link del punto 3 e seleziona il repo; poi si ripete la lettura.
+- **Dopo l'installazione, claude.ai mostra «Error Starting Authentication … nothing was connected».** Causa: il
+  ritorno atterra su una callback che si aspetta un Connect avviato da claude.ai. Rimedio: nessuno, è innocuo;
+  l'installazione è riuscita, e si verifica con la lettura.
+- **L'elenco mostra tre voci «github».** Causa: sono l'integrazione nativa, il plugin e il connettore del plugin.
+  Rimedio: nessuno, e non se ne toglie nessuna.
+- **Una scrittura che la scheda Tools doveva fermare è passata.** Causa, la prima da controllare: è passata dalla strada della sandbox, via
+  la GitHub App `claude`, su cui la scheda non vale; il forge la segna `performed_via_github_app: claude`.
+  Un'altra: «Needs approval» in modalità Auto non chiede, lo decide un controllo automatico del rischio.
+  Rimedio: nessuno sulla scheda. Lì i confini sono la selezione dei repo, il ruolo dell'utente collegato, il forge
+  e la skill; chi vuole solo il connettore spegne l'esecuzione del codice, o non seleziona i repo della kb per
+  `claude`.
 
 ## Un function repo in più, su un'istanza che esiste
 

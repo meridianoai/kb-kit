@@ -16,7 +16,12 @@ cercherà, cioè nell'access matrix dell'org: il template ne porta già la riga.
 In un'istanza che dichiara il profilo semplice quel file non c'è: chi entra fa i tre passi della
 sezione «Onboarding» del `README.md` dell'umbrella (l'invito all'org, il connettore di GitHub in
 claude.ai se lavora dalla chat, il clone e il plugin se lavora da Claude Code), il messaggio qui
-sotto si riduce a mandarlo lì, e scrive dalla chat o dal clone come dice il `CLAUDE.md`. La Fase 2, per
+sotto si riduce a mandarlo lì, e scrive dalla chat o dal clone come dice il `CLAUDE.md`. **Se la
+persona lavora dalla chat con un account individuale (Pro o Max)**, il passo 2 ha una metà in più: è lei
+ad aggiungere la marketplace del kit e a installare il plugin `kb`, perché nessuna sincronizzazione dei
+plugin dell'org lo fa per lei, e sei tu a dirle da dove (la sorgente della marketplace). Come si
+fa, passo per passo, e che cosa fare se qualcosa non va, sta nella sezione «La chat di claude.ai» di
+`templates/org-annex/README.md`, punti 1 e 2 e «Se qualcosa non va»: non si ricopia qui né nel messaggio. La Fase 2, per
 chi riceve materiale cifrato, vale nei due profili dal tuo lato; i passi che la persona fa dal suo (la chiave
 GPG, lo sblocco) li dice `onboarding.md` nel rigoroso, e nel semplice la sezione «Se il tuo ruolo riceve
 materiale cifrato» dello stesso `README.md`, che accanto dice anche a che cosa servono le quattro label di stato.

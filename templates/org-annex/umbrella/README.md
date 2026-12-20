@@ -43,7 +43,11 @@ da Claude Code), e Claude porta la modifica fino a `main`: come, lo dice la sezi
 
 1. accetta l'invito all'organizzazione `<github-org>` sul forge, con l'account con cui
    lavorerà;
-2. se lavora dalla chat, collega il connettore di GitHub in claude.ai, con lo stesso account;
+2. se lavora dalla chat, collega il connettore di GitHub in claude.ai, con lo stesso account. **Su un account
+   individuale (Pro o Max)** non c'è chi installa il plugin per lui: aggiunge da sé la marketplace del kit da
+   Customize > Plugins e installa il plugin `kb`, che chi possiede l'istanza gli indica. Senza, la chat scrive
+   senza la skill `kb:contribute`, cioè senza le fermate del kit. Nell'org claude.ai (Team o Enterprise) lo
+   installa per tutti il suo Owner, e non c'è niente da aggiungere;
 3. se lavora da Claude Code, clona questo repo e i function repo che il suo ruolo riceve,
    ciascuno nella cartella che la tabella «Repos» qui sopra gli assegna, imposta come email
    dei commit quella dell'org per la sola cartella di questi repo (un `includeIf` nel suo

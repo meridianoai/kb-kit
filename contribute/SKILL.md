@@ -27,7 +27,10 @@ del repo in `.claude/rules/` in chat non arrivano da sole: quando un passo le no
 Gli strumenti sono quelli del connettore di GitHub (`create_branch`, `get_file_contents`,
 `push_files`, `create_pull_request`, `pull_request_read`, `merge_pull_request`,
 `update_pull_request`, `get_commit`, `list_issues`, `issue_write`, `get_me`). Se in questa chat non ci sono, o rispondono che
-non hai il permesso di scrittura, dillo e fermati: la modifica dalla chat non si fa.
+non hai il permesso di scrittura, o un 404 su un repo che esiste, dillo e fermati: la modifica dalla chat non si fa, e chi
+configura la chat trova la causa in «Se qualcosa non va», nella sezione «La chat di claude.ai» della guida di istanziazione
+del kit. **Non scrivi passando dalla sandbox dell'esecuzione del codice al posto del connettore**: è la strada su cui le
+impostazioni della scheda Tools non valgono, e un connettore che non risponde non è un permesso di cambiarla.
 
 ## Prima del branch: tre letture che non servono a scrivere
 
@@ -150,6 +153,23 @@ La PR resta aperta, e chi ha chiesto sa perché e chi deve decidere, quando:
 Fermarsi vuol dire: la PR resta aperta, con `update_pull_request` e `reviewers` chiedi la review a
 chi decide se ne conosci lo username, e altrimenti lo scrivi nella descrizione della PR; poi dici a
 chi ha chiesto che cosa resta e a chi. Non unisci, nemmeno se lo strumento te lo lascerebbe fare.
+
+## Quando il lavoro chiede un clone
+
+Il flusso qui sopra è quello del connettore, e vale anche per una modifica su più file: un `push_files` solo li porta
+tutti. **Il criterio per cambiare strada è se il lavoro chiede un clone, non quanti file tocca.** Lo chiede far girare
+da un clone i controlli deterministici del kit (`template-check`, `refs-audit`, `crypt-audit`) prima della spinta, o
+leggere molti file per decidere: lì la strada è la sandbox dell'esecuzione del codice, quando la chat ce l'ha.
+
+- **Lo dici a chi ha chiesto, prima di cominciare**: sulla sandbox le impostazioni per strumento della scheda Tools non
+  valgono, e a reggere sono la selezione dei repo, il ruolo dell'utente collegato, il forge e questa skill.
+- **Le fermate di «Quando ti fermi» valgono uguale**: il pattern cifrato, la classe protetta, le righe tolte o cambiate
+  di un curato, il merge senza l'approvazione di chi ha chiesto. Vale anche ciò che dalla chat non si fa, **tranne «niente
+  motore di ingestion né audit»**, che dice che il connettore non ha una shell: sulla sandbox i controlli deterministici
+  del kit si fanno girare, ed è il motivo per cui ci si va. Il motore di ingestion resta fuori.
+- **I controlli che chiedono credenziali di reviewer non ci sono**: il gate a due modelli di un'istanza che lo ha resta
+  di Claude Code.
+- Un connettore che non risponde non è una ragione per andarci: sta sopra.
 
 ## Triage e cura dalla chat
 

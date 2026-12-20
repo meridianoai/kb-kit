@@ -76,9 +76,7 @@ repo senza il `CODEOWNERS` della classe protetta, un kit installato con modifich
 file da scrivere che passa da un link); 3 nessun profilo scelto, niente scritto.
 """
 
-import contextlib
 import difflib
-import io
 import importlib.machinery
 import importlib.util
 import json
@@ -654,11 +652,9 @@ def stampa_coda(manifest, repi, profilo, umbrella, senza_blocco=None):
     print("   passo che lo unisca da solo. Dove l'istanza l'ha aggiunto, vale solo se il diff sta nei domini degli")
     print("   agenti, i controlli sono verdi e il repo non cifra (docs/hosting.md).")
     riga_del_journal("10.")
-    buf = io.StringIO()
-    with contextlib.redirect_stdout(buf):
-        SI.stampa_chat()
-    print(re.sub(r"^8\. ", "11. ", buf.getvalue(), count=1), end="")
-    print("    Dall'umbrella, dalla chat, non si scrive.")
+    print("11. Se la chat scrive: chi e' Owner dell'org claude.ai (o chi usa un account individuale) la configura come dice")
+    print("    la sezione «La chat di claude.ai» di templates/org-annex/README.md del kit. Dall'umbrella, dalla chat, non si")
+    print("    scrive.")
     print("12. Chi entra: i tre passi della sezione «Onboarding» del README.md dell'umbrella.")
 
 

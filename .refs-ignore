@@ -1,4 +1,6 @@
 # .refs-ignore - DERIVATO: token che un path non sono.
+anthropics/claude-plugins-official  # owner/repo GitHub del catalogo ufficiale dei plugin di claude.ai, citato dalla guida della chat (#1219): non e' un path
+meridianoai/kb-kit  # owner/repo GitHub della marketplace pubblica del kit, citato dalla guida della chat (#1219): non e' un path
 modify/delete  # tipo di conflitto di git, citato nel rientro dopo una rotazione: non e' un path
 nat/PREROUTING  # catena iptables citata nel changelog: non e' un path, e non esce da nessun perimetro
 origin/main  # ref di git, il main del remoto, citato nella sequenza di rientro dopo una rotazione: non e' un path

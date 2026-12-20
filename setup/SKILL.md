@@ -303,21 +303,16 @@ Lo strumento lo stampa in coda, e tu lo ripeti alla persona con i nomi dei suoi 
   guida); nel semplice i tre passi della sezione «Onboarding» del `README.md` dell'umbrella, che
   dice anche come riceve materiale cifrato chi deve riceverlo e a che cosa servono le quattro
   label, e per chi detiene le chiavi il passo 8;
-- **nel semplice, la chat di claude.ai**, se l'org la usa. La configura chi è Owner dell'org
-  claude.ai, per tutta l'org, e lo strumento la stampa in coda per intero. Dove la chat **scrive**:
-  il connettore personalizzato di GitHub su `https://api.githubcopilot.com/mcp/`, col client OAuth
-  di Claude e **senza** l'header `X-MCP-Readonly` (uno già creato in sola lettura si rimuove e si
-  aggiunge di nuovo, perché gli header non si cambiano dopo, e ogni membro rifà Connect); nella sua
-  scheda **Tools**, ad «Always allow» `create_branch`, `push_files`, `create_or_update_file`,
-  `create_pull_request`, `update_pull_request`, `merge_pull_request`, `issue_write` e le letture
-  (`get_file_contents`, `pull_request_read`, `get_commit`, `list_issues`, `get_me`), a «Blocked»
-  `delete_file`, `create_repository`, `delete_repository`, `fork_repository` e i toolset che il
-  flusso non usa; il plugin `kb` dalla sincronizzazione dei plugin dell'org come **«Required»**,
-  perché porta la skill `kb:contribute`, la sola strada da cui le regole del kit arrivano in chat, e
-  il plugin `github` del catalogo a «Not available»; sul forge il permesso di scrittura ai soli repo
-  dove chi lavora dalla chat deve scrivere, perché il connettore agisce con il suo account. Dove la
-  chat **legge** soltanto: lo stesso connettore **con** `X-MCP-Readonly: true`, e il plugin `kb`
-  come «Installed by default».
+- **nel semplice, la chat di claude.ai**, se la si usa. La configura l'Owner dell'org claude.ai per tutta
+  l'org, o chi usa l'account se è individuale (Pro o Max), e lo strumento ne stampa in coda una sintesi. In
+  sintesi: il plugin `kb` (per l'org «Required», per un account individuale dalla marketplace `meridianoai/kb-kit`,
+  senza nessuno che lo imponga); il connettore di GitHub dal plugin `github` del catalogo
+  `anthropics/claude-plugins-official`, di cui l'elenco mostra tre voci «github» ed è giusto; la GitHub App
+  `claude-github-mcp-connector` installata da un owner dell'org GitHub sui repo della kb (il Connect autorizza e non
+  installa); la GitHub App `claude`, della sandbox, installata anch'essa (il gate a due modelli non gira lì); la scheda Tools per sezione, che vale solo per il connettore e non per la sandbox, dove i confini sono la selezione dei repo, il ruolo dell'utente collegato, il forge e la skill, e la app ha `workflows` in scrittura; il
+  permesso di scrittura sul forge ai soli repo dove si scrive, e su un account condiviso chi scrive è sempre
+  l'account collegato. **Il testo per esteso, e che fare se qualcosa non va, stanno nella sezione «La chat di
+  claude.ai» di `templates/org-annex/README.md`, e non si ricopiano qui.**
 
 ## Passo 6 — la sessione cambia cartella
 

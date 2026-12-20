@@ -9,10 +9,15 @@ prima di scrivere, e quello resta il testo che comanda.
 
 ## Per chi
 
-Per chi lavora dalla chat su un'istanza la cui org ha abilitato la scrittura dalla chat: il
-connettore di GitHub che scrive, e il permesso di scrittura sui repository della kb. La
-configurazione dell'org (il connettore, quali strumenti sono permessi e quali bloccati, il plugin
-richiesto a tutti i membri) non la fa questa skill, e una chat in sola lettura non ne ha bisogno.
+Per chi lavora dalla chat su un'istanza dove la scrittura dalla chat è configurata: il connettore di
+GitHub che scrive, e il permesso di scrittura sui repository della kb. La configurazione (il
+connettore, quali strumenti sono permessi e quali bloccati, il plugin `kb`) non la fa questa skill.
+Dipende dall'account: in un'org claude.ai (Team o Enterprise) la fa l'Owner dell'org, e il plugin lo
+rende «Required» per tutti i membri; su un account individuale (Pro o Max) la fa chi usa l'account, e
+il plugin `kb`, che porta questa skill, lo installa lui da una marketplace che aggiunge a mano, senza
+che niente lo renda obbligatorio. Come si fa, e che cosa fare se qualcosa non va, lo dice la sezione
+«La chat di claude.ai» di `templates/org-annex/README.md`, che questo testo non ricopia. Una chat in
+sola lettura non ha bisogno di questa skill.
 
 Da Claude Code la skill si carica allo stesso modo, ma lì il `CLAUDE.md` del repo si carica da
 solo e la skill aggiunge poco: il flusso è lo stesso, con `git` al posto degli strumenti del

@@ -14,6 +14,66 @@ come si verifica di essere arrivati.
 **Questo file parte dal primo rilascio di questo repository**, e non è una perdita: quello che è
 successo prima è già dentro i file che hai in mano. Le versioni sono quelle di `.kb-kit-source`,
 non le date di lavorazione del kit.
+## 2026-12-20 (duecentosessantaduesimo giro: il testo fisso per le istruzioni permanenti della chat)
+### La chat di claude.ai riceve un testo fisso nelle istruzioni permanenti, uguale per ogni org
+
+**ISTANZE (manuale).** La sezione «La chat di claude.ai» di `templates/org-annex/README.md` ha un punto 6 con un testo da mettere
+nelle istruzioni permanenti di claude.ai, non da incollare in una chat: nelle preferenze personali per un account individuale
+(Pro o Max), nelle istruzioni dell'org per Team o Enterprise (3.000 caratteri al massimo, e il testo ci sta). È uno solo, uguale
+per ogni org, e non elenca i repo: dice che vale solo nella chat e non in Claude Code, che non si legge niente da GitHub se la
+richiesta non riguarda l'azienda, che il repo si cerca dai nomi `kb-` e solo se non bastano dal README dell'umbrella, che per
+scrivere si carica `kb:contribute` (che decide, repo per repo, che cosa va su `main` dalla chat), che il gate a due modelli resta
+a Claude Code e che la sandbox serve solo se il lavoro chiede un clone. **Che cosa rifare**: chi configura la chat sostituisce
+`<github-org>` (e `kb-meta`, se il suo umbrella ha un altro nome) e mette il testo dove dice il punto. La coda di
+`setup-instance` porta una riga che lo rimanda alla guida. Niente da rigenerare: nessun file dell'istanza cambia.
+
+## 2026-12-19 (duecentosessantunesimo giro: l'account individuale della chat negli onboarding, e quale strada per quale lavoro)
+### L'onboarding dell'umbrella nomina il ramo dell'account individuale della chat
+
+**ISTANZE.** Il `README.md` dell'umbrella (sezione «Onboarding», passo 2) dice adesso che chi lavora dalla chat con un account
+individuale (Pro o Max) aggiunge da sé la marketplace del kit da Customize > Plugins e installa il plugin `kb`, che chi possiede
+l'istanza gli indica: nessuna sincronizzazione dei plugin dell'org lo fa per lui, e senza la skill `kb:contribute` la chat scrive
+senza le fermate del kit. Nell'org claude.ai (Team o Enterprise) il plugin lo installa per tutti l'Owner, e non c'è niente da
+aggiungere. Il file è del template, e `update-instance` lo porta nel profilo semplice: **che cosa rifare**, se l'istanza lo ha
+scritto di suo, è aggiungere quel passo al suo `README.md`, e dire a chi usa un account individuale da quale marketplace
+installare il plugin.
+
+**Quale strada per quale lavoro, nella guida di istanziazione:** la sezione «La chat di claude.ai» di `templates/org-annex/README.md` dice
+adesso che il criterio fra il connettore e la sandbox è **se il lavoro chiede un clone**, non quanti file tocca: una modifica su più
+file, spinta con un `push_files` solo, resta del connettore, e la sandbox è per far girare da un clone i controlli del kit prima
+della spinta e per leggere molti file per decidere. La skill di contributo si ferma se gli strumenti del connettore mancano o
+rispondono 404, e non scrive passando dalla sandbox al posto suo; quando il lavoro va sulla sandbox per quel criterio lo dice a chi
+ha chiesto, e le sue fermate valgono uguale. La coda di `setup-instance` porta la stessa frase.
+
+## 2026-12-19 (duecentosessantesimo giro: la chat di claude.ai da un account individuale, e il connettore di GitHub misurato)
+### La chat di claude.ai: un ramo per l'account individuale, il connettore del plugin e due GitHub App
+
+**ISTANZE (manuale).** Su un account individuale (Pro o Max) non esiste la sincronizzazione dei plugin dell'org né «Required»: chi
+usa l'account aggiunge la marketplace `meridianoai/kb-kit` da Customize > Plugins e installa il plugin `kb`, e nessuno lo
+rende obbligatorio. Il connettore di GitHub non è più un connettore personalizzato rifatto a mano senza l'header
+`X-MCP-Readonly`: è il plugin `github` del catalogo `anthropics/claude-plugins-official`, con il client OAuth di default.
+L'elenco mostra poi tre voci «github» ed è giusto. La variante in sola lettura non si prescrive più. Sull'org GitHub un
+owner installa la GitHub App `claude-github-mcp-connector` sui repo della kb dove la chat scrive: «Connect» autorizza e
+non installa, e senza l'app il connettore risponde 404 sui repo privati. Anche la GitHub App `claude`, della sandbox dell'esecuzione del codice, si installa sui repo della kb: serve a far
+girare da un clone i controlli deterministici (`template-check`, `refs-audit`, `crypt-audit`) prima della spinta, a
+leggere molti file e alle modifiche su più file, mentre il gate a due modelli non gira lì. Sulla sandbox la scheda Tools
+non vale: reggono la selezione dei repo, il ruolo dell'utente collegato, il forge e la skill, e la app ha `workflows` in
+scrittura, quindi può modificare i workflow dei controlli, e la contromisura è la classe protetta e il `CODEOWNERS` su
+`.github/`. La scheda Tools si imposta per sezione («Interactive tools» e «Read-only tools» ad «Always
+allow»; in «Write/delete tools» Merge pull request ad «Always ask», Delete file a «Needs approval», Create repository e
+Fork repository a «Blocked»). Su un account condiviso chi scrive è, per il forge, sempre l'account collegato.
+
+**Che cosa rifare su un'istanza semplice che ha la chat configurata come prima:** un owner dell'org claude.ai legge la
+sezione «La chat di claude.ai» di `templates/org-annex/README.md` del kit (la coda di `setup-instance` ne dà una
+sintesi) e porta la chat alla forma nuova: sostituisce il connettore personalizzato col plugin `github`; un owner dell'org
+GitHub installa `claude-github-mcp-connector` e `claude` sui repo della kb; la scheda Tools passa alla forma per sezione
+di sopra (Update pull request branch ad «Always allow», Merge pull request ad «Always ask», Delete file a «Needs
+approval»); e se il plugin `github` era «Not available», lo rende disponibile. Chi usa un account individuale installa
+il plugin `kb` dalla marketplace, aggiunge il connettore dal plugin `github` del catalogo e imposta la scheda Tools
+sullo stesso connettore, e un owner dell'org GitHub installa le due app come sopra. Un'org che non scrive dalla chat non ha niente da fare. Il testo della guida
+riporta anche che cosa fare davanti a un 404, a «Error Starting Authentication» dopo l'installazione, alle tre voci
+«github» e a una scrittura che la scheda Tools non ha fermato.
+
 ## 2026-12-18 (duecentocinquantanovesimo giro: il journal di un function repo ha una voce per file in `log/`, e due PR aperte insieme non scrivono più la voce nello stesso file)
 ### Il journal di un function repo ha una voce per file in `log/`
 

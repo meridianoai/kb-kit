@@ -298,9 +298,8 @@ ricostruisce e non scrive niente.
    classe protetta (senza, la review dei code owner non scatta): con un code owner solo, una PR aperta da lui, o dal suo
    agente nella chat, che agisce col suo account, si unisce senza review, e lì la ferma solo la regola;
 6. gli hook attivati e il guard su `main` dei cloni che li hanno possono restare;
-7. se l'org scrive dalla chat, chi è Owner dell'org claude.ai ricrea il connettore senza l'header di
-   sola lettura, imposta la scheda Tools e rende «Required» il plugin del kit con la skill
-   `kb:contribute` (lo strumento stampa il dettaglio). Dall'umbrella, dalla chat, non si scrive;
+7. se la chat scrive, chi è Owner dell'org claude.ai, o chi usa un account individuale, la configura come dice la
+   sezione «La chat di claude.ai» di `templates/org-annex/README.md`. Dall'umbrella, dalla chat, non si scrive;
 8. il journal: le voci nuove vanno in `log/`, una per file, e `log.md` resta con quelle di prima,
    senza niente da spostare; un `triage.json` che dichiara `"journal": "log.md"` per un function repo
    si porta a `"log/"`, e il suo `agent_writable`, se c'è, prende `log/`, o triage e cura continuano a

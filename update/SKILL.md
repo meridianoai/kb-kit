@@ -535,9 +535,8 @@ simple`, che non ricostruisce e non scrive niente. Per ogni repo:
 7. il `CODEOWNERS`: dove il manifest porta `maintainers` lo strumento l'ha scritto o completato;
    dove non li porta, la coda lo dice, e senza la review dei code owner non scatta.
 
-Se l'org scrive dalla chat, il passo per chi è Owner dell'org claude.ai lo stampa la stessa coda
-(connettore senza header, scheda Tools, plugin «Required» con `kb:contribute`); dall'umbrella, dalla
-chat, non si scrive.
+Se la chat scrive, chi è Owner dell'org claude.ai, o chi usa un account individuale, la configura come dice la
+sezione «La chat di claude.ai» di `templates/org-annex/README.md`; dall'umbrella, dalla chat, non si scrive.
 
 Anche qui **questa sessione ha caricato i `CLAUDE.md` e le regole di prima**, e passando al
 semplice cambiano più che in ogni altro giro: il lavoro che segue si fa da una sessione nuova,
