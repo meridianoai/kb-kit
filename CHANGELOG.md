@@ -14,6 +14,40 @@ come si verifica di essere arrivati.
 **Questo file parte dal primo rilascio di questo repository**, e non è una perdita: quello che è
 successo prima è già dentro i file che hai in mano. Le versioni sono quelle di `.kb-kit-source`,
 non le date di lavorazione del kit.
+## 2026-12-21 (duecentosessantacinquesimo giro: la guida della chat dice che cosa l'Owner di un'org impone davvero)
+### Il punto 3 della sezione «La chat di claude.ai» non promette più una protezione piena
+
+**ISTANZE (manuale).** Il punto 3 di «La chat di claude.ai» in `templates/org-annex/README.md` diceva che in un'org la protezione piena sta sui tre
+override dell'Owner. Era più di quanto l'Owner impone: su Create branch, Create or update file e Push files non c'è nessun limite dell'Owner, e lì
+decide ogni membro. Ora dice che **la sola protezione che l'Owner impone sono i tre override** (Merge pull request su «Restrict to always ask»,
+Create repository e Fork repository su «Restrict to blocked»). **Che cosa rifare**: niente da rigenerare. Chi ha letto la frase di prima non deve
+contare sul fatto che le scritture dalla chat siano coperte dai limiti dell'Owner: sulle tre scritture sopra restano alla scelta di ciascun membro.
+
+## 2026-12-21 (duecentosessantaquattresimo giro: la guida della chat ha il ramo per un'org Team o Enterprise)
+### La sezione «La chat di claude.ai» ha due rami, e un connettore GitHub in sola lettura va ricreato
+
+**ISTANZE (manuale).** La sezione «La chat di claude.ai» di `templates/org-annex/README.md` descriveva i passi con le voci di un
+**account individuale** (Customize > Plugins, la scheda Tools per sezione con «Interactive tools»), e un Owner di un'org Team o
+Enterprise che la seguiva non trovava quelle voci. Ora ha **due rami**, **org Team o Enterprise** e **account individuale**, ciascuno con
+le sole voci della sua interfaccia, scritte in inglese come l'interfaccia le mostra; il ramo individuale tiene le voci di prima.
+**Che cosa cambia per l'org**: il connettore GitHub si aggiunge da «Plugins», catalogo «Anthropic Directory», plugin `github`, pulsante
+«Set up connector» (non con «Add a custom connector»), senza intestazioni e senza impostare «Auto-connect», e lasciando «Everyone» del plugin su «Not available» (misurato: il connettore funziona lo stesso); la pagina del connettore
+dell'Owner **mette solo limiti** («No restriction», «Restrict to always ask», «Restrict to blocked», con «Default restriction for
+unconfigured tools» su «No restriction»), non ha l'impostazione per sezione, e «Always allow» e «Needs approval» li sceglie ogni
+membro; i tre override sono Merge pull request su «Restrict to always ask», Create repository e Fork repository su «Restrict to
+blocked»; «Skills from this connector» va spento. **Il passo dei membri** è un punto a sé (il 5): ogni membro collega il proprio
+account GitHub al connettore, una volta, e di nuovo ogni volta che l'Owner ricrea il connettore. Le voci che un membro vede in quel
+passo **non sono ancora misurate**, e la guida lo dice. I punti 6 e 7 della sezione, che erano il 5 e il 6, si sono spostati di uno: il
+testo fisso per le istruzioni permanenti è ora al punto 7. «Se qualcosa non va» cambia in tre voci: il caso nuovo del connettore GitHub
+aggiunto a mano con l'intestazione `X-MCP-Readonly` (la chat dice di avere solo strumenti di lettura e di non avere `issue_write`, e il
+rimedio è separato per org e per account individuale), la voce sulle voci «github» dell'elenco, che ora distingue l'org dall'account
+individuale, e quella sulla scrittura che la scheda Tools doveva fermare, che per un'org nomina i limiti dell'Owner e la scelta del membro.
+**Che cosa rifare**: se hai configurato il connettore con la guida di prima, rileggi i punti 2, 4 e 5 col tuo tipo di account. **Se
+nell'org il connettore ha l'intestazione `X-MCP-Readonly`, va ricreato**: un'intestazione non si modifica, quindi «Remove» sul
+connettore vecchio, lo si aggiunge di nuovo dal plugin `github` senza intestazioni, e poi ogni membro lo collega di nuovo. La coda di
+`setup-instance` porta la stessa sintesi, e `setup/SKILL.md` e `setup/AGENTS.md` la riassumono; niente da rigenerare, nessun file
+dell'istanza cambia.
+
 ## 2026-12-20 (duecentosessantatreesimo giro: il testo della chat dice cosa fare fuori dalla kb, e chiama la skill col nome nudo)
 ### Il testo fisso per le istruzioni permanenti ha due frasi in più, e la skill si chiama `contribute`
 

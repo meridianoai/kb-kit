@@ -760,7 +760,12 @@ capo.
 
 Nel profilo semplice la chat di claude.ai può scrivere sui repo della kb. Chi la configura dipende dall'account:
 l'**Owner dell'org claude.ai** (Team o Enterprise), per tutta l'org, oppure **chi usa l'account** se è individuale
-(Pro o Max). Ciò che sul forge spetta a un owner dell'org GitHub resta suo in tutti e due i casi. `setup-instance` ne stampa in coda una sintesi, e questa sezione è l'**unica** che dice che cosa fare se qualcosa non va.
+(Pro o Max). Ciò che sul forge spetta a un owner dell'org GitHub resta suo in tutti e due i casi. `setup-instance` ne stampa in coda una sintesi, e questa sezione è la sede **per esteso** di che cosa fare se qualcosa non va: la sintesi in coda può riportarne un rimedio, e se divergono vale questa.
+
+**Due rami, perché l'interfaccia è un'altra.** Dove il testo dice **org Team o Enterprise** parla delle impostazioni dell'organizzazione, che vede
+l'Owner: le sezioni si chiamano «Plugins», «Connectors» e «Marketplaces», e le voci sono quelle di quella interfaccia. Dove dice **account
+individuale** parla di Customize > Plugins. Chi segue il ramo sbagliato non trova le voci che cerca. Le voci stanno fra virgolette **come
+l'interfaccia le mostra, in inglese**: il kit non le traduce e non ne inventa.
 
 **1. Il plugin `kb`.** Porta la skill `kb:contribute`, che in chat è la sola strada da cui le regole del kit
 arrivano. Nell'org lo rende «Required» la sincronizzazione dei plugin dell'org. Su un account individuale non esiste
@@ -771,12 +776,43 @@ marketplace per l'aggiornamento automatico. Senza, «Check for updates» aggiorn
 App chiede un'installazione sul repository, il controllo a mano chiede di ricordarsene a ogni rilascio del kit. Il
 kit non misura quale delle due convenga a un account individuale, e non ne prescrive una.
 
-**2. Il connettore di GitHub.** Customize > Plugins, catalogo `anthropics/claude-plugins-official` (marcato
-«verified»), plugin `github`. Il dialogo aggiunge il connettore e «Connect» manda a GitHub per l'autorizzazione.
-Client OAuth: il default del dialogo, «Automatic registration (DCR)», funziona. **Prima di cominciare, sappi che
-l'elenco mostrerà tre voci «github» e va bene così**: l'integrazione nativa (non scrive nei repository), il
-plugin, e «custom connector • api.githubcopilot.com», che è il connettore **del plugin** e non un doppione. Nessuna
-delle tre si toglie: la terza è il connettore del plugin.
+**2. Il connettore di GitHub.** Il connettore GitHub esce dal plugin `github` del catalogo ufficiale `anthropics/claude-plugins-official`
+(in un'org lo mostra «Anthropic Directory»), e **per GitHub non si usa «Add a custom connector»**. I passi dipendono dal ramo.
+
+- **Org Team o Enterprise** (Owner, impostazioni dell'organizzazione). Misurato da un Owner, passo per passo:
+  1. Se c'è un connettore GitHub aggiunto a mano mesi fa, con l'intestazione `X-MCP-Readonly` (nella pagina del connettore:
+     «Request headers», «Required», «Stored»), si toglie con «Remove»: vedi «Se qualcosa non va». Un connettore in sola lettura non ha `issue_write`.
+  2. **«Plugins»**: nella ricerca dei plugin, sotto **«Marketplace»**, si sceglie **«Anthropic Directory»**. Senza questo filtro `github` non
+     compare. Se «Anthropic Directory» non è fra i cataloghi: «Plugins» > «Add plugins» > «Browse Anthropic sources» lo elenca, e se è già
+     aggiunto risulta «Added»; da lì non si installa niente, serve solo a renderlo disponibile all'org.
+  3. Si apre il plugin **`github`**. La pagina ha **«Everyone»**: **«Not available»**, e sotto **«github»** con **«Not available to
+     org members»** e il pulsante **«Set up connector»**. **Il passo che conta è «Set up connector»**, e **«Everyone» si lascia su «Not
+     available»: non si cambia.** Misurato: dopo «Set up connector» la pagina del plugin mostra ancora «Everyone» su «Not available» (il
+     pulsante è diventato «Open connector»), e la chat ha creato una issue attraverso il connettore lo stesso. Che cosa aggiungerebbe a
+     un membro «Available to install» (per un catalogo di Anthropic la documentazione ammette solo questo e «Not available») non è
+     misurato. Rendere disponibile il plugin, comunque, **non aggiunge il suo connettore**: lo aggiunge un Owner, con «Set up
+     connector».
+  4. «Set up connector» apre un dialogo con **«Make available to org members»**. «Server URL» è già `https://api.githubcopilot.com/mcp/`:
+     si preme **«Continue»**. Poi il nome (default `github`; si può cambiare, per esempio «GitHub MCP», per distinguerlo dall'integrazione
+     nativa), il **sign-in method** (si lascia il proposto: ciascuno col proprio account), l'**OAuth client** (il default, **DCR**, funziona).
+     **«Add extra header» non si clicca**: nessuna intestazione. Si preme **«Add»**. Il dialogo mostra il connettore «Added» con
+     **«Open connector»**, «Skip» e «Done»: si segue «Open connector».
+  5. **Pagina del connettore**: in «Tool permissions» c'è **«Connect»**, che porta su GitHub per **«Authorize»**; dopo l'autorizzazione
+     compare l'elenco degli strumenti. I permessi sono il punto 4.
+  6. **«Auto-connect» non si imposta.** La pagina ha «Auto-connect» con «Set up». Farebbe collegare un membro al primo uso senza la
+     schermata di accesso, perché Claude manda al servizio un'asserzione firmata che verifica solo l'appartenenza all'org, non SSO,
+     MFA o le regole di accesso del servizio. Funziona solo se l'admin del servizio collegato registra l'emittente di Claude come
+     «trusted issuer», ed è in beta. Per GitHub si lascia spento: gli account GitHub dei membri sono personali, non gestiti dall'org, e il
+     risparmio è un solo «Connect» a testa, mentre il costo è scavalcare l'accesso di GitHub e la sua verifica in due passaggi. Che su
+     github.com non ci sia un posto dove registrare quell'emittente non è misurato.
+  7. In **«Connectors»** la voce «GitHub» che c'è di partenza è l'integrazione nativa, e **resta**: non scrive nei repository. «Connectors» >
+     «Add connector» (con «Browse the directory» e «Add a custom connector») non si usa per questo connettore. L'elenco del
+     «Connectors» mostra quindi due voci GitHub, la nativa e quella di «Set up connector»: nessuna delle due si toglie.
+- **Account individuale**: Customize > Plugins, catalogo `anthropics/claude-plugins-official` (marcato «verified»),
+  plugin `github`. Il dialogo aggiunge il connettore e «Connect» manda a GitHub per l'autorizzazione. Client OAuth: il default del dialogo,
+  «Automatic registration (DCR)», funziona. **Prima di cominciare, sappi che l'elenco mostrerà tre voci «github» e va bene così**:
+  l'integrazione nativa (non scrive nei repository), il plugin, e «custom connector • api.githubcopilot.com», che è il connettore **del
+  plugin** e non un doppione. Nessuna delle tre si toglie: la terza è il connettore del plugin.
 
 **3. Due GitHub App, ciascuna installata sull'org da un owner dell'org GitHub, ciascuna con la propria selezione di
 repo.**
@@ -793,7 +829,7 @@ repo.**
   serve l'ambiente di esecuzione del codice della chat (la sandbox), che scrive con git e REST
   (`performed_via_github_app: claude`). **Il kit dichiara tutte e due le app sui repo della kb**, installate da un
   owner dell'org GitHub, e dice a che cosa serve ciascuna. Il connettore è la strada del **contributo immediato**:
-  le impostazioni per strumento della scheda Tools valgono per lui. La sandbox è la strada di ciò che il connettore
+  le impostazioni per strumento valgono per lui: la scheda Tools su un account individuale, i limiti dell'Owner e le scelte dei membri in un'org (punto 4). **Dove questo punto dice «scheda Tools» parla dell'account individuale: in un'org la sola protezione che l'Owner impone sono i tre override (punto 4): su Create branch, Create or update file e Push files non c'è nessun limite dell'Owner, e sul resto decide ogni membro.** La sandbox è la strada di ciò che il connettore
   non sa fare: far girare da un clone i controlli deterministici del kit (`template-check`, `refs-audit`,
   `crypt-audit`) prima della spinta, leggere molti file per decidere. **Il criterio fra le due strade è se il lavoro
   chiede un clone, non quanti file tocca**: una modifica su più file, spinta con un `push_files` solo, resta del
@@ -816,21 +852,44 @@ repo.**
   il raggio più largo possibile, e contro materiale non fidato letto in chat la scheda Tools regge solo sulla
   strada del connettore, non su quella della sandbox.
 
-**4. La scheda Tools del connettore.** Per sezione, coi nomi che l'interfaccia mostra:
+**4. I permessi del connettore.** Dipendono dal ramo, e le due pagine **non sono la stessa**.
 
-- «Interactive tools»: «Always allow».
-- «Read-only tools»: «Always allow».
-- «Write/delete tools»: l'intestazione resta «Needs approval», e per riga: «Always allow» Create branch, Create or
-  update file, Push files to repository, Update pull request branch; «Always ask» Merge pull request; «Needs
-  approval» Delete file; «Blocked» Create repository, Fork repository.
-- «App-only tools»: niente da impostare.
+- **Org Team o Enterprise**: la pagina del connettore, per l'Owner, **mette solo limiti**. Ha tre icone, i cui nomi stanno nei tooltip:
+  **«No restriction»**, **«Restrict to always ask»** e **«Restrict to blocked»**. **«Always allow» e «Needs approval» non sono scelte
+  dell'Owner**: le sceglie ogni membro per sé, dentro questi limiti (punto 5). Che cosa si imposta:
+  - **«Default restriction for unconfigured tools»**: lasciato su **«No restriction»**. Vale per ogni strumento senza un override, compresi
+    quelli che il server aggiungerà in futuro, e cambiarlo cambia tutte le righe senza override.
+  - Le sezioni dell'elenco («Read-only tools», «Write/delete tools», …) **non hanno un'impostazione per tutta la sezione**: l'override
+    si fa riga per riga. Non c'è la sezione «Interactive tools» che si vede su un account individuale.
+  - **Tre override**: **Merge pull request** su **«Restrict to always ask»**; **Create repository** e **Fork repository** su
+    **«Restrict to blocked»**. Il resto senza override, compreso Delete file.
+  - **«Skills from this connector»** (la pagina dice «Applies only when Skills over MCP is on for your organization»): **spento**.
+    Porterebbe nella chat istruzioni che l'istanza non ha scelto, in concorrenza con le sue skill.
+- **Account individuale**: la scheda Tools, per sezione, coi nomi che l'interfaccia mostra:
+  - «Interactive tools»: «Always allow».
+  - «Read-only tools»: «Always allow».
+  - «Write/delete tools»: l'intestazione resta «Needs approval», e per riga: «Always allow» Create branch, Create or
+    update file, Push files to repository, Update pull request branch; «Always ask» Merge pull request; «Needs
+    approval» Delete file; «Blocked» Create repository, Fork repository.
+  - «App-only tools»: niente da impostare.
 
 «Needs approval» chiede solo in modalità Manual; in modalità Auto decide un controllo automatico del rischio, e «Always ask» chiede in tutte e due. La variante in sola lettura
 (header `X-MCP-Readonly`) non si prescrive: la chat serve a scrivere, e le impostazioni per strumento
-restringono. Se un admin di un'org possa imporre queste impostazioni a tutti **non è misurato**, e questo testo non
-lo promette.
+restringono. Su un account individuale chi lo usa le imposta da sé; in un'org l'Owner mette i limiti e nient'altro, quindi **la scelta fra
+«Always allow» e «Needs approval» resta di ogni membro**, e non è un'impostazione che l'Owner possa imporre a tutti.
 
-**5. Il forge.** Il connettore agisce con l'account GitHub collegato alla chat, sui repo dove quell'account
+**5. Il passo di ogni membro (org Team o Enterprise).** L'Owner aggiunge il connettore per l'organizzazione, e **ogni membro lo collega
+col proprio account GitHub, una volta** (la documentazione di Anthropic: «an Owner adds the connector for the organization, and members
+then connect with their own account»). Senza quel passo la chat di quel membro non ha gli strumenti del connettore. **Il passo si ripete
+per tutti ogni volta che l'Owner ricrea il connettore**, per esempio con «Remove» e «Set up connector» di nuovo. Il membro collega il proprio account GitHub
+al connettore e lo autorizza su GitHub (nell'interfaccia dell'Owner il pulsante è «Connect» e la schermata di GitHub «Authorize»), e poi
+sceglie per sé, dentro i limiti dell'Owner, «Always allow» sulle letture; sulle scritture «Needs approval» mostra ogni passo in modalità Manual (in modalità Auto decide un controllo automatico del rischio, come al punto 4). **Le voci che un membro vede non sono ancora misurate**: la
+documentazione dice che cosa deve fare, e non è stato osservato da un account che non sia Owner dove si trovi il connettore nelle sue
+impostazioni, né se gli serva aggiungere anche il plugin `github` oltre al connettore (la documentazione dice che la disponibilità del
+plugin non aggiunge il connettore, non il contrario). Le etichette di quel lato si scrivono qui con la prima prova di un membro, non
+prima: chi la fa da membro le riporta. Su un **account individuale** questo passo non esiste a parte: è il «Connect» del punto 2.
+
+**6. Il forge.** Il connettore agisce con l'account GitHub collegato alla chat, sui repo dove quell'account
 scrive e dove la app `claude-github-mcp-connector` è installata: il permesso di scrittura va dato ai soli repo dove chi lavora dalla chat deve scrivere. **Su un account
 condiviso** da più persone chi scrive dalla chat è, per il forge, sempre quell'account: la storia della PR non
 dice chi ha chiesto la modifica, e la review dei code owner non distingue due persone dietro lo stesso account.
@@ -840,7 +899,7 @@ Contro chi vale: questa è una dichiarazione e non un controllo, e il forge non 
 branch dopo aver letto `.gitattributes`, ha chiesto l'approvazione prima dell'unione e l'ha fissata allo sha
 approvato. La chat vede le sei skill del plugin, sul web e sul desktop. Dall'umbrella, dalla chat, non si scrive.
 
-**6. Le istruzioni permanenti.** La chat non sa da sola dove sta la conoscenza dell'azienda, né che per scrivere
+**7. Le istruzioni permanenti.** La chat non sa da sola dove sta la conoscenza dell'azienda, né che per scrivere
 carica `kb:contribute`. Il testo qui sotto lo dice, **uguale per ogni org**: non elenca i repo (non si genera e non
 si aggiorna), perché la chat li trova da sé. Sostituisci `<github-org>` con la tua org GitHub; se il tuo umbrella ha
 un altro nome, cambia anche `kb-meta`, che è il nome che questa guida dà all'umbrella (passo 1 della procedura).
@@ -893,9 +952,23 @@ una chat **nuova** senza incollare niente, e le richieste che la issue elenca.
 - **Dopo l'installazione, claude.ai mostra «Error Starting Authentication … nothing was connected».** Causa: il
   ritorno atterra su una callback che si aspetta un Connect avviato da claude.ai. Rimedio: nessuno, è innocuo;
   l'installazione è riuscita, e si verifica con la lettura.
-- **L'elenco mostra tre voci «github».** Causa: sono l'integrazione nativa, il plugin e il connettore del plugin.
-  Rimedio: nessuno, e non se ne toglie nessuna.
-- **Una scrittura che la scheda Tools doveva fermare è passata.** Causa, la prima da controllare: è passata dalla strada della sandbox, via
+- **La chat dice che il connettore le dà solo strumenti di lettura, che non ha `issue_write`, e si ferma.** Vale per un'org Team o
+  Enterprise e per un account individuale. Causa: è un connettore GitHub aggiunto a mano, mesi fa, con l'intestazione di richiesta
+  `X-MCP-Readonly`; quell'intestazione lo limita alla lettura, e **non si modifica**: le impostazioni di autenticazione di un connettore non
+  si cambiano dopo averlo aggiunto (documentazione di Anthropic, «You can't change authentication settings after you add a connector»).
+  Rimedio, **org Team o Enterprise**, nell'ordine: **«Remove»** sul connettore vecchio (nella sua pagina la voce «Request headers»
+  mostra l'intestazione, con «Required» e «Stored»); lo si aggiunge di nuovo **dal plugin `github`**, senza intestazioni (punto 2, ramo
+  org); poi **ogni membro collega di nuovo il proprio account** (punto 5), perché è un connettore nuovo. Rimedio, **account
+  individuale**: si toglie il connettore vecchio e lo si aggiunge di nuovo dal plugin `github`, senza intestazioni (punto 2, ramo
+  account individuale), e non c'è un passo dei membri a parte, perché il «Connect» del punto 2 è già quello. **La voce che toglie il
+  connettore su un account individuale non è misurata**: «Remove» è misurato solo nell'interfaccia dell'Owner.
+- **L'elenco mostra più voci «github».** Dipende dal ramo. **Account individuale**: tre, l'integrazione nativa, il plugin e il connettore del
+  plugin («custom connector • api.githubcopilot.com»). Rimedio: nessuno, e non se ne toglie nessuna. **Org Team o Enterprise**: in
+  «Connectors» c'è l'integrazione nativa «GitHub», che c'era già, e il connettore aggiunto con «Set up connector» (il nome lo sceglie chi lo
+  aggiunge, default `github`); il plugin sta in «Plugins», un'altra sezione. Rimedio: nessuno, e non se ne toglie nessuna. Una voce in più
+  con l'intestazione `X-MCP-Readonly` è invece il connettore vecchio del caso qui sopra.
+- **Una scrittura che la scheda Tools doveva fermare è passata** (in un'org: che i limiti dell'Owner o la scelta del membro dovevano
+  fermare). Causa, la prima da controllare: è passata dalla strada della sandbox, via
   la GitHub App `claude`, su cui la scheda non vale; il forge la segna `performed_via_github_app: claude`.
   Un'altra: «Needs approval» in modalità Auto non chiede, lo decide un controllo automatico del rischio.
   Rimedio: nessuno sulla scheda. Lì i confini sono la selezione dei repo, il ruolo dell'utente collegato, il forge

@@ -293,9 +293,11 @@ Lo strumento lo stampa in coda, e tu lo ripeti alla persona con i nomi dei suoi 
   l'org, o chi usa l'account se è individuale (Pro o Max), e lo strumento ne stampa in coda una sintesi. In
   sintesi: il plugin `kb` (per l'org «Required», per un account individuale dalla marketplace `meridianoai/kb-kit`,
   senza nessuno che lo imponga); il connettore di GitHub dal plugin `github` del catalogo
-  `anthropics/claude-plugins-official`, di cui l'elenco mostra tre voci «github» ed è giusto; la GitHub App
+  `anthropics/claude-plugins-official`, con i passi e le voci dell'interfaccia che dipendono dal ramo (org Team o Enterprise, o account
+  individuale; su un account individuale l'elenco mostra tre voci «github» ed è giusto, in un'org le voci sono altre); la GitHub App
   `claude-github-mcp-connector` installata da un owner dell'org GitHub sui repo della kb (il Connect autorizza e non
-  installa); la GitHub App `claude`, della sandbox, installata anch'essa (il gate a due modelli non gira lì); la scheda Tools per sezione, che vale solo per il connettore e non per la sandbox, dove i confini sono la selezione dei repo, il ruolo dell'utente collegato, il forge e la skill, e la app ha `workflows` in scrittura; il
+  installa); la GitHub App `claude`, della sandbox, installata anch'essa (il gate a due modelli non gira lì); i permessi del connettore, che nell'org sono solo limiti dell'Owner («No restriction», «Restrict to always ask», «Restrict to blocked») con la scelta fra «Always allow» e «Needs approval» di ogni membro, e che su un account individuale sono la scheda Tools per sezione; valgono solo per il connettore e non per la sandbox, dove i confini sono la selezione dei repo, il ruolo dell'utente collegato, il forge e la skill, e la app ha `workflows` in scrittura; nell'org, il passo di ogni membro, che collega il
+  proprio account al connettore, e lo ripete se l'Owner lo ricrea; il
   permesso di scrittura sul forge ai soli repo dove si scrive, e su un account condiviso chi scrive è sempre
   l'account collegato. **Il testo per esteso, e che fare se qualcosa non va, stanno nella sezione «La chat di
   claude.ai» di `templates/org-annex/README.md`, e non si ricopiano qui.**
