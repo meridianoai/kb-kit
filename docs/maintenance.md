@@ -17,7 +17,7 @@ Si chiamano entrambi manutenzione e non sono la stessa cosa.
 abbia curato, se l'indice è indietro rispetto alle pagine, se i riferimenti risolvono ancora. È il
 mestiere di cui parla questa pagina.
 
-**Aggiornare l'istanza quando il kit cambia**: `docs/updating.md`, il giro in cinque passi che
+**Aggiornare l'istanza quando il kit cambia**: `docs/updating.md`, il giro in sei passi che
 comincia dall'aggiornamento del kit, col gesto del canale da cui l'hai, e dal changelog, più
 `clone-update.md` dell'umbrella per un clone che esisteva già, nel profilo rigoroso (nel semplice
 sui cloni non c'è niente da eseguire: i controlli girano sul forge). È un'altra cosa, e questa pagina

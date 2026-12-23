@@ -81,7 +81,7 @@ porta la configurazione per una kb costruita col template: la tappa 7 non è ese
 quick start e basta.
 
 **Due tappe che non stanno in fila perché ricorrono.** Aggiornare un'istanza quando il kit cambia:
-`docs/updating.md`, con il giro in cinque passi che comincia dall'aggiornamento del kit, col
+`docs/updating.md`, con il giro in sei passi che comincia dall'aggiornamento del kit, col
 gesto del canale da cui l'hai, e dal changelog. Passare dal review gate prima di mergiare un
 branch: `docs/gate.md`.
 

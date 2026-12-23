@@ -220,6 +220,11 @@ persona. Questa pagina resta la procedura che la skill esegue e cita:
    la classe protetta (`CLAUDE.md`, `.claude/`, `hooks/`, `.github/`). Il profilo che conta è quello
    che l'istanza ha **all'inizio del giro**, letto da `main`: il passaggio dal rigoroso al semplice
    passa ancora dal gate, anche se sul branch `.kit-profile` dice già semplice.
+6. Se la chat di claude.ai è già configurata, il rilascio nuovo ci arriva con un gesto a parte, a ogni aggiornamento e in tutti e
+   due i profili. In un'org l'Owner preme «Re-sync» sul catalogo dei plugin, in «Marketplaces» (se il catalogo
+   fissa uno `sha`, prima lo si alza con una PR); su un account individuale chi lo
+   usa aggiorna il plugin, salvo che abbia acceso l'aggiornamento automatico. Il dettaglio sta nel punto 1 della sezione «La chat di
+   claude.ai» di `templates/org-annex/README.md`. Senza, la chat resta alle skill di prima e niente lo segnala.
 
 I passi 2 e 4 sono deterministici e gratuiti: falli anche quando pensi di non aver toccato
 niente, perché è così che ci si accorge di aver toccato qualcosa.

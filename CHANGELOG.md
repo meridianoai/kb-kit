@@ -14,6 +14,23 @@ come si verifica di essere arrivati.
 **Questo file parte dal primo rilascio di questo repository**, e non è una perdita: quello che è
 successo prima è già dentro i file che hai in mano. Le versioni sono quelle di `.kb-kit-source`,
 non le date di lavorazione del kit.
+## 2026-12-23 (duecentosessantottesimo giro: la guida della chat dice da dove un'org aggiunge il plugin `kb`, e perché ogni impostazione è quella)
+### In un'org il plugin `kb` arriva da un catalogo privato, e a ogni rilascio serve un «Re-sync»
+
+**ISTANZE (manuale).** Il punto 1 di «La chat di claude.ai» in `templates/org-annex/README.md` diceva che in un'org il plugin lo rende
+«Required» la sincronizzazione dell'org, senza i passi. Ora li ha: «Sync from GitHub» accetta solo un repository **privato o
+interno**, e quello del kit è pubblico, quindi serve un repository privato dell'org con un `marketplace.json` di una voce che rimanda
+a `meridianoai/kb-kit`. Il testo da copiare è nella guida. La sezione dice anche **perché** ogni impostazione è quella: «Required»,
+i tre override dell'Owner, «No restriction» come default.
+Le altre correzioni nella stessa sezione: la app `claude-github-mcp-connector` va anche **sull'umbrella**, che la chat legge per la mappa dei
+repo; chi vuole solo il connettore **non** spegne l'esecuzione del codice, che in un'org toglierebbe dalla chat anche le skill dei
+plugin (documentazione di Anthropic); sul catalogo scrive solo chi mantiene l'istanza; e «Se qualcosa non va» ha due voci, per il catalogo che non compare e per la skill che in chat manca.
+**Che cosa rifare**, solo se qualcuno usa la chat, con qualunque account: controlla che la app del connettore veda l'umbrella. In un'org, anche che «Plugins and skills» e «Cloud
+code execution and file creation» siano accesi. Se avevi spento il secondo per usare solo il connettore, riaccenderlo riapre la sandbox:
+nello stesso gesto togli i repo della kb dalla selezione della app `claude`, lasciandole il catalogo. E, dopo aver aggiornato il kit, l'Owner preme «Re-sync» sul catalogo in
+«Marketplaces» (se il catalogo fissa uno `sha`, prima lo alza), o la chat resta alle skill di prima. Un'org che il plugin non ce l'ha ancora crea il catalogo col punto 1 della guida. Uno
+che ha già la sola voce `contribute` va bene per la chat, dove si usa quella; per avere le altre in Claude Code si aggiunge `kb`. `docs/updating.md` e la skill di aggiornamento ora lo ricordano. Niente da rigenerare: nessun file dell'istanza cambia.
+
 ## 2026-12-23 (duecentosessantasettesimo giro: un'aggiunta in coda a un file cifrato non entra più in chiaro da un clone senza chiave)
 ### Il pre-commit rifiuta un contenuto nuovo in un file cifrato, dove il clone non sa cifrare
 

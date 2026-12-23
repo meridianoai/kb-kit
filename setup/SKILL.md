@@ -305,7 +305,7 @@ Lo strumento lo stampa in coda, e tu lo ripeti alla persona con i nomi dei suoi 
   label, e per chi detiene le chiavi il passo 8;
 - **nel semplice, la chat di claude.ai**, se la si usa. La configura l'Owner dell'org claude.ai per tutta
   l'org, o chi usa l'account se è individuale (Pro o Max), e lo strumento ne stampa in coda una sintesi. In
-  sintesi: il plugin `kb` (per l'org «Required», per un account individuale dalla marketplace `meridianoai/kb-kit`,
+  sintesi: il plugin `kb` (per l'org «Required», da un catalogo in un repository **privato** dell'org che rimanda a `meridianoai/kb-kit`, perché «Sync from GitHub» non ne accetta uno pubblico; per un account individuale dalla marketplace `meridianoai/kb-kit`,
   senza nessuno che lo imponga); il connettore di GitHub dal plugin `github` del catalogo
   `anthropics/claude-plugins-official`, con i passi e le voci dell'interfaccia che dipendono dal ramo (org Team o Enterprise, o account
   individuale; su un account individuale l'elenco mostra tre voci «github» ed è giusto, in un'org le voci sono altre); la GitHub App

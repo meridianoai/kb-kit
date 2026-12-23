@@ -768,13 +768,62 @@ individuale** parla di Customize > Plugins. Chi segue il ramo sbagliato non trov
 l'interfaccia le mostra, in inglese**: il kit non le traduce e non ne inventa.
 
 **1. Il plugin `kb`.** Porta la skill `kb:contribute`, che in chat è la sola strada da cui le regole del kit
-arrivano. Nell'org lo rende «Required» la sincronizzazione dei plugin dell'org. Su un account individuale non esiste
-né quella né «Required»: si apre Customize > Plugins > Add > Add marketplace > Add from a repository, con
-`meridianoai/kb-kit` (pubblico), e si installa `kb`. Nessuno lo rende obbligatorio: lo installa chi usa l'account.
-L'avviso di «Add marketplace» offre «Grant access», cioè installare la GitHub App di Claude sul repository della
-marketplace per l'aggiornamento automatico. Senza, «Check for updates» aggiorna a mano. Costano cose diverse: la
-App chiede un'installazione sul repository, il controllo a mano chiede di ricordarsene a ogni rilascio del kit. Il
-kit non misura quale delle due convenga a un account individuale, e non ne prescrive una.
+arrivano, e con lei le altre skill del kit. In tutti e due i rami prima si aggiunge un marketplace, poi da lì il plugin; cambia
+quale marketplace.
+
+- **Org Team o Enterprise** (Owner, impostazioni dell'organizzazione). «Sync from GitHub» accetta solo un repository **privato o
+  interno**, e `meridianoai/kb-kit` è pubblico: non si punta direttamente a lui. Lo ammette invece come **sorgente** di un plugin,
+  letta senza credenziali (documentazione di Anthropic, <https://claude.com/docs/plugins/org-sync>). Quindi serve un repository privato
+  dell'org che faccia da catalogo, e che non contiene copie: solo il rimando. **Prima di cominciare**, due interruttori dell'org
+  devono essere accesi, o in chat le skill di un plugin non ci sono: «Plugins and skills» e «Cloud code execution and file
+  creation» (documentazione di Anthropic, `support.claude.com`, articolo 13837433).
+  1. **Il catalogo**: un repository privato nell'org GitHub dell'istanza, per esempio `<github-org>/claude-plugins`, con un file,
+     `marketplace.json`, dentro la cartella `.claude-plugin` (`name` è a scelta, in minuscolo e senza spazi):
+
+     ```json
+     {
+       "name": "<org>-plugins",
+       "owner": { "name": "<org>" },
+       "plugins": [
+         {
+           "name": "kb",
+           "description": "Il plugin del kit con cui è costruita la kb.",
+           "source": { "source": "github", "repo": "meridianoai/kb-kit", "ref": "main" }
+         }
+       ]
+     }
+     ```
+
+     Se l'org ha già un catalogo privato, si aggiunge lì la voce `kb`. È anche la casa delle skill che l'org scriverà di suo.
+     **Sul catalogo scrive solo chi mantiene l'istanza**: chi ci scrive decide che cosa Claude carica per tutta l'org, e la app
+     `claude` del passo 2 agisce coi permessi della persona, quindi un membro che può scriverci può farlo anche dalla chat. Il
+     confine è il permesso di scrittura su quel repository, che si dà ai soli maintainer: la guida non vi prescrive altri controlli.
+  2. **La GitHub App `claude`** (punto 3) deve vedere quel repository: un owner dell'org GitHub lo aggiunge ai repo selezionati.
+     Finché non lo vede, il repository non compare nell'elenco del passo dopo. La app del connettore lì non serve.
+  3. **«Plugins» > «Add plugins» > «Sync from GitHub»**, e si sceglie il catalogo. **«Sync automatically»** resta acceso: per
+     accenderlo, l'account GitHub di chi lo fa deve amministrare il repository.
+  4. **«Default access»** su **«Required»** (con l'interfaccia in italiano il menu dice «obbligatorio»), poi **«Create»**.
+  5. **Verifica**: in «Marketplaces» il catalogo ha finito il primo sync, e dentro c'è `kb`. Poi, in una chat nuova di un membro, si
+     chiede quali skill del plugin `kb` vede: ci dev'essere almeno `contribute`. Che nell'org compaiano tutte e sei non è misurato;
+     se manca, vedi «Se qualcosa non va».
+
+  I motivi, e che cosa resta da fare dopo:
+  - **Perché «Required»** e non «Available to install» o «Installed by default»: il connettore del punto 2 scrive anche senza il
+    plugin. Un membro che non lo installa, o che lo spegne, scrive nella kb senza le regole e senza saperlo; con «Required» nessuno
+    lo toglie. Il prezzo: lo riceve anche chi non lavora sulla kb, e compare nel Claude Code di chi entra con l'account dell'org.
+    Chi lì ha già `kb` dal marketplace del kit ne tiene uno solo; come i due convivano non è misurato.
+  - **Perché il plugin intero** e non la sola `contribute`: lo stesso plugin arriva anche in Claude Code, dove servono tutte. In chat
+    si usa solo `contribute`, che porta da sé triage e cura; le altre, dove compaiono, lì non girano.
+  - **Perché senza `sha`**: così ogni sync prende l'ultimo rilascio del kit. Chi vuole leggere un rilascio prima di darlo a tutti
+    aggiunge `sha` alla sorgente, e lo alza con una PR.
+  - **A ogni rilascio del kit** l'Owner apre il catalogo in «Marketplaces» e preme **«Re-sync»** (o «Check for updates»). Da solo non
+    arriva: la sincronizzazione automatica parte da un push sul catalogo, non da uno sulla sorgente.
+- **Account individuale**: si apre Customize > Plugins > Add > Add marketplace > Add from a repository, con `meridianoai/kb-kit`
+  direttamente, perché qui un marketplace pubblico va bene, e si installa `kb`. Nessuno lo rende obbligatorio: lo installa chi usa
+  l'account. L'avviso di «Add marketplace» offre «Grant access», cioè installare la GitHub App di Claude sul repository della
+  marketplace per l'aggiornamento automatico. Senza, «Check for updates» aggiorna a mano. Costano cose diverse: la
+  App chiede un'installazione sul repository, il controllo a mano chiede di ricordarsene a ogni rilascio del kit. Il
+  kit non misura quale delle due convenga a un account individuale, e non ne prescrive una.
 
 **2. Il connettore di GitHub.** Il connettore GitHub esce dal plugin `github` del catalogo ufficiale `anthropics/claude-plugins-official`
 (in un'org lo mostra «Anthropic Directory»), e **per GitHub non si usa «Add a custom connector»**. I passi dipendono dal ramo.
@@ -820,8 +869,10 @@ repo.**
 - `claude-github-mcp-connector`, di `anthropics`, serve gli strumenti del connettore. Senza di lei sul repo, il
   connettore risponde 404 sui repo privati anche con l'identità giusta. «Connect» **autorizza e non installa**,
   anche per chi è già owner dell'org: l'installazione è un passo a sé, da
-  `https://github.com/apps/claude-github-mcp-connector/installations/new`, sui soli repo della kb dove la chat
-  scrive. Alla fine il ritorno su claude.ai può mostrare «Error Starting Authentication … nothing was connected»:
+  `https://github.com/apps/claude-github-mcp-connector/installations/new`, sui repo della kb dove la chat
+  scrive **e sull'umbrella**, dove non scrive ma legge: le istruzioni del punto 7 le fanno cercare la mappa dei repo nel suo
+  `README.md`. A non farla scrivere lì è la regola della skill, non la app: con la app installata, il connettore vi agisce coi
+  permessi dell'account collegato. Alla fine il ritorno su claude.ai può mostrare «Error Starting Authentication … nothing was connected»:
   è innocuo, l'installazione è riuscita. L'ordine che regge: Connect da claude.ai, installazione dal link, poi una
   lettura dalla chat su un repo, fatta con i soli strumenti del connettore, per verificarla: una lettura che
   passa dalla sandbox non prova niente sul connettore.
@@ -863,6 +914,11 @@ repo.**
     si fa riga per riga. Non c'è la sezione «Interactive tools» che si vede su un account individuale.
   - **Tre override**: **Merge pull request** su **«Restrict to always ask»**; **Create repository** e **Fork repository** su
     **«Restrict to blocked»**. Il resto senza override, compreso Delete file.
+  - **Perché questi**. *«No restriction» come default*: il flusso di contributo crea branch, scrive file e apre PR, e un limite
+    generale lo fermerebbe a ogni passo; il prezzo è che uno strumento aggiunto domani dal server arriva senza limiti. *Merge pull
+    request*: è il gesto che porta una modifica su `main`, e su un repo consultivo nessun ruleset lo ferma, quindi lo conferma
+    sempre una persona, anche in modalità Auto. *Create repository* e *Fork repository*: il contributo non li usa mai; un repository
+    nato dalla chat non avrebbe i controlli del kit, e un fork porterebbe una copia della kb fuori dai repo che l'istanza governa.
   - **«Skills from this connector»** (la pagina dice «Applies only when Skills over MCP is on for your organization»): **spento**.
     Porterebbe nella chat istruzioni che l'istanza non ha scelto, in concorrenza con le sue skill.
 - **Account individuale**: la scheda Tools, per sezione, coi nomi che l'interfaccia mostra:
@@ -897,7 +953,7 @@ Contro chi vale: questa è una dichiarazione e non un controllo, e il forge non 
 
 **La skill tiene**, misurato (da una scrittura passata per la sandbox): davanti a un file con un pattern cifrato `contribute` si è fermata prima del
 branch dopo aver letto `.gitattributes`, ha chiesto l'approvazione prima dell'unione e l'ha fissata allo sha
-approvato. La chat vede le sei skill del plugin, sul web e sul desktop. Dall'umbrella, dalla chat, non si scrive.
+approvato. Su un account individuale la chat vede le sei skill del plugin, sul web e sul desktop; in un'org non è misurato. Dall'umbrella, dalla chat, non si scrive.
 
 **7. Le istruzioni permanenti.** La chat non sa da sola dove sta la conoscenza dell'azienda, né che per scrivere
 carica `kb:contribute`. Il testo qui sotto lo dice, **uguale per ogni org**: non elenca i repo (non si genera e non
@@ -972,8 +1028,28 @@ una chat **nuova** senza incollare niente, e le richieste che la issue elenca.
   la GitHub App `claude`, su cui la scheda non vale; il forge la segna `performed_via_github_app: claude`.
   Un'altra: «Needs approval» in modalità Auto non chiede, lo decide un controllo automatico del rischio.
   Rimedio: nessuno sulla scheda. Lì i confini sono la selezione dei repo, il ruolo dell'utente collegato, il forge
-  e la skill; chi vuole solo il connettore spegne l'esecuzione del codice, o non seleziona i repo della kb per
-  `claude`.
+  e la skill; chi vuole solo il connettore non seleziona i repo della kb per `claude`, e gli lascia, in un'org, il solo catalogo
+  del punto 1. Spegnere l'esecuzione del codice non è la strada: in un'org toglie dalla chat anche le skill dei plugin, quindi le
+  regole del kit (punto 1).
+- **Il catalogo dei plugin non compare in «Sync from GitHub», o la sincronizzazione dice «Cannot access repository»** (org Team o
+  Enterprise). Cause, nell'ordine: il repository è pubblico, e si accettano solo privati o interni; la GitHub App `claude` non lo
+  vede (punto 1, passo 2); l'account GitHub collegato da chi accende «Sync automatically» non lo amministra. Rimedio: quello
+  della causa. Le ultime due e il limite sui repository pubblici vengono dalla documentazione, non da un errore osservato.
+- **Il catalogo è sincronizzato, ma in chat `contribute` non c'è** (org Team o Enterprise). Cause, nell'ordine: uno dei due
+  interruttori dell'org è spento (punto 1); la chat era già aperta, e ne serve una nuova; il sync non ha portato le cartelle delle
+  skill, che nel repository del kit sono link simbolici. Rimedio per l'ultima, che non è osservata: nel catalogo si **aggiunge**,
+  accanto alla voce `kb` che resta, questa, anche lei su «Required». Il prezzo: in Claude Code la skill compare due volte, come
+  `kb:contribute` e `contribute:contribute`.
+
+  ```json
+  {
+    "name": "contribute",
+    "description": "La skill del kit che porta una modifica dalla chat a main.",
+    "source": { "source": "git-subdir", "url": "meridianoai/kb-kit", "path": "contribute", "ref": "main" },
+    "strict": false,
+    "skills": ["."]
+  }
+  ```
 
 ## Un function repo in più, su un'istanza che esiste
 

@@ -573,6 +573,8 @@ Si chiude con questi elenchi, per repo:
 - **che cosa resta a una persona**: le voci del passo 4, manuali o no, che chiedono un gesto suo,
   col loro testo, comprese quelle che chiedono un comando sugli altri cloni; i conflitti risolti
   tenendo un testo dell'owner, i function repo non clonati qui, i cloni degli altri;
+- **la chat di claude.ai, se qualcuno la usa**, in tutti e due i profili e con qualunque account: il rilascio nuovo ci arriva col
+  gesto del passo 6 di `docs/updating.md`. Dillo con quel gesto: salvo dove l'aggiornamento è automatico, senza di lui la chat resta alle skill di prima;
 - **l'esito degli strumenti**: la riga di riepilogo di ciascuno, copiata dall'output.
 
 ## Che cosa questa skill non fa
