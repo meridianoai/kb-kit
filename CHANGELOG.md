@@ -14,6 +14,19 @@ come si verifica di essere arrivati.
 **Questo file parte dal primo rilascio di questo repository**, e non è una perdita: quello che è
 successo prima è già dentro i file che hai in mano. Le versioni sono quelle di `.kb-kit-source`,
 non le date di lavorazione del kit.
+## 2026-12-23 (duecentosessantasettesimo giro: un'aggiunta in coda a un file cifrato non entra più in chiaro da un clone senza chiave)
+### Il pre-commit rifiuta un contenuto nuovo in un file cifrato, dove il clone non sa cifrare
+
+**ISTANZE.** Su un clone senza la chiave di git-crypt, chi aggiungeva del testo in coda a un file cifrato lo committava **in
+chiaro**, con uscita 0: `hooks/kit-precommit.sh` guardava solo i primi dieci byte del file, che un'aggiunta in coda non cambia. Ora,
+dove il filtro del file non è configurato, un file cifrato passa solo se il suo contenuto è già in un branch o in un tag (una rinomina, il ritorno a
+una versione di prima), o se lo porta un'operazione in corso (un merge o un cherry-pick da un altro branch). Un contenuto nuovo viene rifiutato con
+un messaggio suo, `questo commit cambia un file cifrato da un clone che non sa cifrare`, e il rimedio è in
+`docs/troubleshooting.md`. Un clone sbloccato si comporta come prima. **Che cosa rifare**: ricopia `hooks/kit-precommit.sh` in ogni
+repo che ha la cartella `hooks/`. Vale sui cloni che hanno attivato gli hook, e non guarda i commit già fatti: se da un clone senza
+chiave qualcuno ha modificato un file cifrato, da un clone sbloccato quel file non si apre più (`encrypted file has been tampered with!`),
+e ciò che era stato aggiunto è leggibile nella storia. Il controllo sul forge non lo segnala: guarda solo l'inizio del file.
+
 ## 2026-12-21 (duecentosessantacinquesimo giro: la guida della chat dice che cosa l'Owner di un'org impone davvero)
 ### Il punto 3 della sezione «La chat di claude.ai» non promette più una protezione piena
 

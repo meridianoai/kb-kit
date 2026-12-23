@@ -215,6 +215,29 @@ modo, il messaggio stampa sotto il rimedio del suo caso, e vale quello. `git com
 **Quando ha funzionato.** Dopo lo spostamento `git status --short` non elenca più il file; dopo
 il solo primo comando lo elenca ancora, come `?? <file>`, cioè non tracciato.
 
+### `!!! kit-precommit: questo commit cambia un file cifrato da un clone che non sa cifrare.`
+
+**Causa.** Su questo clone la cifratura non è attiva, e il file nominato dalla riga col trattino è
+cifrato ma ha un contenuto che non sta in nessun branch né tag: di solito qualcuno ci ha aggiunto del testo
+in coda. Il file continua a cominciare come un file cifrato, ma il testo aggiunto entrerebbe in chiaro
+nella storia. Un file cifrato che arriva da un altro branch, con un merge o un cherry-pick, passa.
+
+**Rimedio.** Copia fuori dal repo ciò che hai aggiunto. Se c'è un merge, un cherry-pick, un revert o un
+rebase a metà, annullalo con `git merge --abort` (o lo stesso `--abort` dell'altro comando) e rifallo
+senza modificare quel file: il comando qui sotto, lì, butterebbe la versione che l'operazione sta
+portando. Altrimenti riporta il file com'era; il comando butta le modifiche a quel file:
+
+```sh
+git restore --staged --worktree --source=HEAD -- <file>
+```
+
+La modifica si rifà da un clone sbloccato (`git-crypt unlock`), o la fa chi ha la chiave. Se il file
+non c'è nell'ultimo commit, si toglie dallo staging con `git rm --cached -- <file>`; se l'avevi
+rinominato, riporta anche il nome di prima con il comando qui sopra. `git commit --no-verify` non è un rimedio: il testo resterebbe in chiaro nella storia.
+
+**Quando ha funzionato.** `git status --short` non elenca più il file; uno nuovo tolto dallo staging
+lo elenca come `?? <file>`, cioè non tracciato.
+
 ### `!!! leak: private-key`
 
 **Causa.** Il testo staged contiene l'intestazione di una chiave privata. Questo rilevatore blocca

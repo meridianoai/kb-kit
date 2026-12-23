@@ -192,10 +192,21 @@ fi
 # rifiuto non dipende da questo passo, ma il messaggio allora dice che non ha ricostruito la
 # riga invece di inventarne una.
 #
+# L'INTESTAZIONE NON BASTA dove il filtro non e' configurato: chi aggiunge testo in coda a un
+# file cifrato la conserva, e il testo entrava in chiaro con uscita 0 (#1256, misurato). Un
+# clone che non cifra non puo' produrre un blob cifrato NUOVO: puo' solo riportarne uno che la
+# storia ha gia' (un merge, un cherry-pick, una rinomina, il ritorno a una versione di prima).
+# Quindi li' un blob con l'intestazione passa se e' raggiungibile da un ref o dalle teste delle
+# operazioni in corso, e altrimenti si rifiuta. Non si esenta il commit di merge in blocco:
+# un'aggiunta in coda fatta risolvendo un conflitto passerebbe. `refs/stash` resta fuori,
+# perche' `git stash` scrive commit senza passare da nessun hook. L'elenco degli oggetti si
+# chiede una volta sola, e solo se un caso cosi' c'e'. Limite: se il filtro viene configurato
+# DOPO lo staging dell'aggiunta, da qui quel blob non si distingue da uno cifrato davvero.
+#
 # CONTRO CHI vale: presidia la CONVENZIONE DICHIARATA, cioe' i file che un pattern prende. Un
 # segreto incollato dentro un file che nessun pattern copre questo controllo non lo vede, e
-# per quello valgono i layer qui sotto. Un contenuto in chiaro che cominci per caso con i
-# dieci byte dell'intestazione passa: e' il limite di un controllo sull'intestazione, e un
+# per quello valgono i layer qui sotto. Dove il filtro e' configurato, un contenuto in
+# chiaro che cominci per caso con i dieci byte dell'intestazione passa: e' il limite di un controllo sull'intestazione, e un
 # file cosi' contiene dei NUL, che il layer 1 non guarda comunque. Non si accumula con i layer
 # della privacy: e' un difetto del CLONE (o dello stato dell'index), non del contenuto del
 # diff, e il suo rimedio non c'entra con dichiarazioni di tier o denylist, quindi esce con il
@@ -203,7 +214,7 @@ fi
 # vede al giro dopo. E vale sui cloni dove questi hook sono ATTIVI: un clone senza
 # `core.hooksPath` non esegue niente di questo file.
 #
-# Se una delle due interrogazioni a git fallisce, o la cartella temporanea non si crea, il
+# Se una delle interrogazioni a git fallisce, o la cartella temporanea non si crea, il
 # controllo NON ha guardato, e un controllo che non ha guardato rifiuta dicendolo invece di
 # lasciar passare col verdetto di un commit pulito: e' la regola del segnale positivo che il
 # layer 1 applica piu' sotto. Prima la pipe stava dentro un `< <(...)` e il suo codice si
@@ -270,6 +281,8 @@ crypt_chiaro=""        # i file dichiarati cifrati il cui blob staged e' in chia
 crypt_accendi=""       # i filtri (uno per riga, senza doppioni) dei file nello stato (a)
 crypt_rinormalizza=0   # quanti nello stato (b)
 crypt_sblocca=0        # quanti nello stato (c)
+crypt_alterati=""      # i file con l'intestazione e un contenuto nuovo, dove il filtro non c'e' (#1256)
+crypt_in_corso=0       # 1 se c'e' un merge, cherry-pick, revert o rebase a meta'
 crypt_nonso=0          # quanti nello stato (c'): cifra gia', ma con quale chiave da qui non si vede
 if [ -s "$crypt_tmpd/paths" ]; then
   git check-attr --cached --stdin -z filter < "$crypt_tmpd/paths" > "$crypt_tmpd/attrs" \
@@ -280,7 +293,34 @@ if [ -s "$crypt_tmpd/paths" ]; then
       *) continue ;;
     esac
     case "$(git cat-file blob ":0:$crypt_path" 2>/dev/null | head -c 10 | od -An -tx1 | tr -d ' \n')" in
-      00474954435259505400) continue ;;
+      00474954435259505400)
+        [ -z "$(git config --get "filter.$crypt_val.clean")" ] || continue
+        if [ ! -f "$crypt_tmpd/storia" ]; then
+          set -- --exclude=refs/stash --all
+          # MERGE_HEAD porta una riga per ramo: `git rev-parse MERGE_HEAD` leggerebbe solo la prima.
+          for crypt_t in MERGE_HEAD CHERRY_PICK_HEAD REVERT_HEAD REBASE_HEAD; do
+            # REBASE_HEAD resta anche dopo `git rebase --quit`: vale solo col rebase a meta'.
+            if [ "$crypt_t" = REBASE_HEAD ] && [ ! -d "$(git rev-parse --git-path rebase-merge)" ] \
+               && [ ! -d "$(git rev-parse --git-path rebase-apply)" ]; then continue; fi
+            crypt_t="$(git rev-parse --git-path "$crypt_t")"
+            [ -f "$crypt_t" ] || continue
+            while IFS= read -r crypt_line; do
+              [ -z "$crypt_line" ] || set -- "$@" "$crypt_line"
+            done < "$crypt_t"
+            crypt_in_corso=1
+          done
+          git rev-list --objects "$@" > "$crypt_tmpd/storia" || crypt_non_guardato "git rev-list --objects"
+        fi
+        crypt_sha="$(git rev-parse -q --verify ":0:$crypt_path")" && [ -n "$crypt_sha" ] \
+          || crypt_non_guardato "git rev-parse del blob staged"
+        grep -q "^$crypt_sha" "$crypt_tmpd/storia"
+        case $? in
+          0) ;;
+          1) crypt_alterati="$crypt_alterati
+    - $crypt_path (filtro '$crypt_val')" ;;
+          *) crypt_non_guardato "la lettura degli oggetti gia' nella storia" ;;
+        esac
+        continue ;;
     esac
     # In chiaro. Quale riga lo dichiara, dal `.gitattributes` alla radice nell'index.
     crypt_pattern=""
@@ -365,6 +405,27 @@ $crypt_val" ;;
   done < "$crypt_tmpd/attrs"
 fi
 rm -rf "$crypt_tmpd"
+if [ -n "$crypt_alterati" ]; then
+  echo "!!! kit-precommit: questo commit cambia un file cifrato da un clone che non sa cifrare."
+  echo "    Il file comincia come un file cifrato, ma questo contenuto non e' in nessun branch ne'"
+  echo "    tag, e qui il filtro non e' configurato: se hai aggiunto del testo, entrerebbe IN CHIARO."
+  printf '%s\n' "${crypt_alterati#$'\n'}"
+  echo "    'git commit --no-verify' non e' un'uscita: lo lascerebbe in chiaro nella storia."
+  echo "    Metti da parte fuori dal repo cio' che hai aggiunto, poi:"
+  if [ "$crypt_in_corso" = 1 ]; then
+    echo "    - qui c'e' un merge, un cherry-pick, un revert o un rebase a meta': annullalo con"
+    echo "      'git merge --abort' (o lo stesso '--abort' dell'altro comando) e rifallo senza"
+    echo "      modificare quel file. NON riportare il file a HEAD: butteresti la versione che"
+    echo "      l'operazione sta portando."
+  else
+    echo "    - riporta il file com'era: 'git restore --staged --worktree --source=HEAD -- <file>'"
+    echo "      (butta le modifiche al file);"
+    echo "    - se il file non c'e' in HEAD, toglilo con 'git rm --cached -- <file>'; se l'avevi"
+    echo "      rinominato, riporta anche il nome di prima col comando qui sopra."
+  fi
+  echo "    La modifica si rifa' da un clone sbloccato ('git-crypt unlock')."
+  [ -n "$crypt_chiaro" ] || exit 1
+fi
 if [ -n "$crypt_chiaro" ]; then
   echo "!!! kit-precommit: questo commit scriverebbe IN CHIARO nella storia un file che il repo"
   echo "    dichiara cifrato. Un segreto committato cosi' resta leggibile a chiunque abbia il"
