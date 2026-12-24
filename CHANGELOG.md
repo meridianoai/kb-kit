@@ -14,6 +14,35 @@ come si verifica di essere arrivati.
 **Questo file parte dal primo rilascio di questo repository**, e non è una perdita: quello che è
 successo prima è già dentro i file che hai in mano. Le versioni sono quelle di `.kb-kit-source`,
 non le date di lavorazione del kit.
+## 2026-12-24 (duecentosettantunesimo giro: il `CLAUDE.md` della radice di una kb personale porta solo ciò che serve a ogni sessione)
+### «Da dove si lavora» della radice personale è più corta, e non dice più che ogni organizzazione registra il guard
+
+**ISTANZE.** Il `CLAUDE.md` della radice di una kb personale lo carica ogni sessione aperta sotto di lei, tier e organizzazioni compresi, ma
+la sezione «Da dove si lavora» diceva soprattutto come ci si sposta **partendo dalla radice**. Quei gesti li dà già l'hook di avvio
+`.claude/hooks/session-routing.py`, alla sola sessione aperta nella radice, quindi escono dal `CLAUDE.md`: la sezione passa da 1.876 a 839
+byte. Restano la regola di fondo (il lavoro su un repo si fa da una sessione aperta in quel repo), che cosa si fa dalla radice, e la
+riapertura della sessione fra due repo.
+Esce anche una frase falsa: «i repo di un'organizzazione registrano quel guard». Il guard «leggi prima di scrivere» lo registrano i repo
+che portano i template attuali delle org; un'organizzazione nata prima, o mai aggiornata, può non averlo, e una sessione che lavora lì si credeva protetta da un
+controllo che non c'era. Per andare dalla radice a un'organizzazione si continua ad aprire una sessione nella cartella del suo repo.
+**Che cosa rifare**, solo se hai la radice di una kb personale: nel suo `CLAUDE.md` sostituisci il blocco fra i marcatori `kit:normativo`
+con quello di `templates/personal-umbrella/CLAUDE.md`, marcatori compresi, e lascia il testo tuo fuori dal blocco. Finché non lo fai,
+`scripts/template-check <radice> --template personal-umbrella` esce `MANCA BLOCCO  CLAUDE.md` e `RESIDUO  CLAUDE.md`. Prima controlla che
+la radice registri l'hook di avvio nel suo `.claude/settings.json`: senza, nessun testo di avvio dice più il gesto `/cd <tier>`, e resta la
+riapertura della sessione, che va sempre bene. L'hook non cambia, e nei tier e nelle organizzazioni non c'è niente da rifare.
+
+## 2026-12-24 (duecentosettantesimo giro: la guida della chat vale anche per un catalogo dei plugin già collegato)
+### Un catalogo già collegato si porta su «Required», e un aggiornamento si verifica dal testo, non dalla data
+
+**ISTANZE (manuale).** La sezione «La chat di claude.ai» di `templates/org-annex/README.md` diceva «Default access» su «Required» solo
+fra i passi di chi collega il catalogo per la prima volta. Ora dice anche dove si cambia dopo: in «Marketplaces» per tutto il catalogo,
+in «Plugins» per la sola voce. Dice come si vede che un aggiornamento è arrivato: chiedendo in una chat nuova un passo della versione
+nuova, perché la data della voce in «Plugins» può restare quella di prima. «Se qualcosa non va» ha il caso della skill che risponde
+ancora col testo vecchio.
+**Che cosa fare**, solo se la tua org Team o Enterprise ha già un catalogo collegato: l'Owner controlla che la voce che porta
+`contribute` sia su «Required». Con ogni altro valore, un membro senza il plugin può scrivere nella kb dalla chat senza le regole, e
+senza saperlo.
+
 ## 2026-12-23 (duecentosessantottesimo giro: la guida della chat dice da dove un'org aggiunge il plugin `kb`, e perché ogni impostazione è quella)
 ### In un'org il plugin `kb` arriva da un catalogo privato, e a ogni rilascio serve un «Re-sync»
 

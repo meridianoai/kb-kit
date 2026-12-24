@@ -1078,7 +1078,7 @@ def rendi_tier(cfg, t, tpl, files):
 
 # Segnaposto dei template personali che lo strumento sostituisce: uno sopravvissuto e' un testo del
 # template cambiato sotto lo strumento. `<tier>` vale solo nei file del tier: nella radice compare
-# in un blocco normativo come segnaposto del lettore («`/cd <tier>`»), e li' resta.
+# nel testo dell'hook di avvio come segnaposto del lettore («<tier>/.claude/skills/»), e li' resta.
 PROPRI_PERSONALE = ("<kb>", "<tier-1>", "<tier-2>", "<orgs>", "<chi lo legge, e che cosa ci va",
                     "<materia del tier>", "<mittenti, chat", "<altri lettori>", "<segni>", "<FPR>",
                     "<persona>", "<rimando alla voce personale", "<prefisso del branch",

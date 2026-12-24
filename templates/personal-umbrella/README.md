@@ -93,9 +93,17 @@ Dalla radice a un tier l'instradamento dice `/cd <tier>`: misurato con questi te
 2.1.332), dopo `/cd` il `CLAUDE.md` del tier arriva e una scrittura senza lettura passa, perché il
 tier non registra il guard e quello della radice smette di valere. Un tier che registra il guard,
 perché ospita repo annidati, incontra invece il falso rifiuto che il guard dà dopo `/cd` in un
-repo che lo registra, e per lui, come per i repo di un'organizzazione, si apre una sessione nella
-sua cartella finché il guard non è corretto. Fra due repo si riapre la sessione, perché dopo `/cd`
-il `CLAUDE.md` e le skill del repo di partenza restano in contesto.
+repo che lo registra, e per lui si apre una sessione nella sua cartella finché il guard non è
+corretto. Per un'organizzazione si apre sempre una sessione nella cartella del repo: il guard lo
+registrano i repo che portano i template attuali delle org, e un'organizzazione nata prima, o mai
+aggiornata, può non averlo. Fra due repo si riapre la sessione, perché dopo `/cd` il `CLAUDE.md` e le skill del repo di
+partenza restano in contesto.
+
+Questi gesti li dà l'hook di avvio, alla sola sessione aperta nella radice. Il `CLAUDE.md` porta ciò
+che serve a ogni sessione sotto la radice: dove si fa il lavoro su un repo, che cosa si fa dalla
+radice, e la riapertura fra due repo. Dove l'hook non gira resta la regola di fondo, aprire una
+sessione nel repo: misurato con la CLI 2.1.355, una sessione aperta in una sottocartella
+dell'umbrella (`_triage/`, `writing/`) riceve il `CLAUDE.md` della radice e non il testo dell'hook.
 
 ## Audience dei riferimenti
 

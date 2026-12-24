@@ -803,6 +803,10 @@ quale marketplace.
   3. **«Plugins» > «Add plugins» > «Sync from GitHub»**, e si sceglie il catalogo. **«Sync automatically»** resta acceso: per
      accenderlo, l'account GitHub di chi lo fa deve amministrare il repository.
   4. **«Default access»** su **«Required»** (con l'interfaccia in italiano il menu dice «obbligatorio»), poi **«Create»**.
+     **Se il catalogo era già collegato**, dipende da che cosa contiene. Se ha altri plugin che non vanno resi obbligatori per tutti, in
+     «Plugins» si cambia «Default access» dal menu della **sola** riga che porta `contribute`. Altrimenti si apre il catalogo da
+     «Marketplaces» e si cambia lì: vale per ogni plugin che non ha un'impostazione propria, compresi quelli aggiunti dopo
+     (documentazione di Anthropic, <https://claude.com/docs/plugins/admin>).
   5. **Verifica**: in «Marketplaces» il catalogo ha finito il primo sync, e dentro c'è `kb`. Poi, in una chat nuova di un membro, si
      chiede quali skill del plugin `kb` vede: ci dev'essere almeno `contribute`. Che nell'org compaiano tutte e sei non è misurato;
      se manca, vedi «Se qualcosa non va».
@@ -818,6 +822,9 @@ quale marketplace.
     aggiunge `sha` alla sorgente, e lo alza con una PR.
   - **A ogni rilascio del kit** l'Owner apre il catalogo in «Marketplaces» e preme **«Re-sync»** (o «Check for updates»). Da solo non
     arriva: la sincronizzazione automatica parte da un push sul catalogo, non da uno sulla sorgente.
+  - **Come si vede che un aggiornamento è arrivato**: dal contenuto, **non dalla data** che la voce mostra in «Plugins». In una chat
+    nuova si chiede alla skill di copiare un passo che sta solo nella versione nuova. Misurato su un'org Team, con voci di una skill
+    sola: dopo un «Re-sync» la chat serviva il testo nuovo, e la data era ancora quella di prima del cambio.
 - **Account individuale**: si apre Customize > Plugins > Add > Add marketplace > Add from a repository, con `meridianoai/kb-kit`
   direttamente, perché qui un marketplace pubblico va bene, e si installa `kb`. Nessuno lo rende obbligatorio: lo installa chi usa
   l'account. L'avviso di «Add marketplace» offre «Grant access», cioè installare la GitHub App di Claude sul repository della
@@ -1035,6 +1042,13 @@ una chat **nuova** senza incollare niente, e le richieste che la issue elenca.
   Enterprise). Cause, nell'ordine: il repository è pubblico, e si accettano solo privati o interni; la GitHub App `claude` non lo
   vede (punto 1, passo 2); l'account GitHub collegato da chi accende «Sync automatically» non lo amministra. Rimedio: quello
   della causa. Le ultime due e il limite sui repository pubblici vengono dalla documentazione, non da un errore osservato.
+- **In chat una skill risponde ancora col testo vecchio** (org Team o Enterprise). La data in «Plugins» non è un sintomo: può restare
+  indietro anche quando il testo è aggiornato (punto 1). Cause, nell'ordine: la chat era già aperta, e ne serve una nuova; è cambiata
+  la sorgente e non il catalogo, e allora la sincronizzazione automatica non parte; la voce ha uno `sha`, e nessuno l'ha alzato; il
+  catalogo è cambiato, ma «Sync automatically» è spento o senza webhook. Rimedio: se c'è uno `sha` lo si alza con una PR sul
+  catalogo; se «Sync automatically» è spento lo si riaccende; se accanto c'è «No webhook yet», «Configure webhook» e poi «Enable
+  webhook»; infine «Re-sync» (o «Check for updates») in «Marketplaces», e si riprova in una chat nuova. Le voci del webhook vengono
+  dalla documentazione (<https://claude.com/docs/plugins/org-sync>), non da un caso osservato.
 - **Il catalogo è sincronizzato, ma in chat `contribute` non c'è** (org Team o Enterprise). Cause, nell'ordine: uno dei due
   interruttori dell'org è spento (punto 1); la chat era già aperta, e ne serve una nuova; il sync non ha portato le cartelle delle
   skill, che nel repository del kit sono link simbolici. Rimedio per l'ultima, che non è osservata: nel catalogo si **aggiunge**,
