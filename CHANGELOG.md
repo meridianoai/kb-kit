@@ -14,6 +14,26 @@ come si verifica di essere arrivati.
 **Questo file parte dal primo rilascio di questo repository**, e non è una perdita: quello che è
 successo prima è già dentro i file che hai in mano. Le versioni sono quelle di `.kb-kit-source`,
 non le date di lavorazione del kit.
+## 2026-12-26 (duecentosettantaquattresimo giro: il review gate gira senza i moduli, gli hook e le impostazioni del repo in review)
+### Il review gate parte con le impostazioni di chi lancia, e chiama git e python senza passare dal repo in review
+
+**ISTANZE (manuale).** Quando `scripts/review-gate` rivede un branch, adesso: il python con cui legge la politica del gate e il verdetto
+parte da una cartella neutra; i comandi git del gate girano senza gli hook del repo, tranne il push di `--merge`, che passa sempre dal guard pre-push
+di `main`; e il reviewer parte con le impostazioni di chi lancia, non con quelle del repo in review (`claude` con
+`--setting-sources user --strict-mcp-config`, `codex` con il repo dichiarato non fidato per quel solo giro). Il reviewer apre il `CLAUDE.md`
+e le regole del repo perché il prompt glielo chiede; `claude` non riceve più da solo il `CLAUDE.md` di una cartella sopra il repo, né i file
+che questi importano con `@`, come già non li riceveva `codex`.
+**Che cosa rifare**: aggiorna il kit su ogni macchina da cui si lancia il gate; in un'istanza non c'è nessun file da ricopiare. Poi cinque
+controlli, ciascuno solo se ti riguarda. Se contavi che il reviewer applicasse una regola scritta solo nel `CLAUDE.md` dell'umbrella o in un file
+importato con `@`, riportala nel `CLAUDE.md` o in `.claude/rules/` del repo. Se contavi che il `.claude/settings.json` del repo, o il `settings.local.json` accanto, valesse per il reviewer: un modello o un effort si
+dichiarano con `REVIEW_GATE_MODEL` e `REVIEW_GATE_EFFORT`, una regola `permissions.deny` o una variabile di `env` si spostano nelle impostazioni
+utente di chi lancia. Se un hook tuo doveva partire durante la review (un `post-checkout`,
+per esempio), non parte più. E se la tua CLI `claude` è vecchia e non conosce una delle due opzioni, il gate esce `2` con l'errore della CLI:
+aggiornala. E se `python3` viene da uno strumento che sceglie la versione dalla cartella (asdf, mise), serve una versione globale: senza, il gate
+esce `2` prima della review e lo dice, con `claude` sempre e con `codex` quando c'è un `triage.json` da leggere.
+**E una regola d'uso, che vale anche dopo l'aggiornamento**: un branch scritto da qualcuno di cui non ti fidi si legge come differenza prima di
+lanciarci il gate, `git diff --stat main...<branch>` e poi i file che comandano. La trovi in `docs/gate.md`, sezione «Uso».
+
 ## 2026-12-24 (duecentosettantunesimo giro: il `CLAUDE.md` della radice di una kb personale porta solo ciò che serve a ogni sessione)
 ### «Da dove si lavora» della radice personale è più corta, e non dice più che ogni organizzazione registra il guard
 

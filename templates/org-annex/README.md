@@ -776,7 +776,7 @@ quale marketplace.
   letta senza credenziali (documentazione di Anthropic, <https://claude.com/docs/plugins/org-sync>). Quindi serve un repository privato
   dell'org che faccia da catalogo, e che non contiene copie: solo il rimando. **Prima di cominciare**, due interruttori dell'org
   devono essere accesi, o in chat le skill di un plugin non ci sono: «Plugins and skills» e «Cloud code execution and file
-  creation» (documentazione di Anthropic, `support.claude.com`, articolo 13837433).
+  creation» (documentazione di Anthropic, `support.claude.com`, articolo «Manage plugins for your organization»).
   1. **Il catalogo**: un repository privato nell'org GitHub dell'istanza, per esempio `<github-org>/claude-plugins`, con un file,
      `marketplace.json`, dentro la cartella `.claude-plugin` (`name` è a scelta, in minuscolo e senza spazi):
 
@@ -988,8 +988,8 @@ Di norma lavori con il connettore di GitHub. Passa alla sandbox dell'esecuzione 
 
 **Non si incolla in una chat**: va nelle istruzioni permanenti di claude.ai, che valgono per ogni conversazione
 senza che nessuno le riscriva. Dove, per tipo di account, dal Help Center di claude.ai
-(`support.claude.com`, articoli 14546867 «Set organization instructions», 10185728 «Use Claude's personalization
-features» e 9519177 «How can I create and manage projects?»), **letto e non provato in una chat**:
+(`support.claude.com`, articoli «Set organization instructions», «Use Claude's personalization features» e
+«How can I create and manage projects?»), **letto e non provato in una chat**:
 
 - **Account individuale (Pro o Max)**: le preferenze personali, in Settings > Your Claude > Instructions («Instructions
   for Claude» nel layout precedente). Si applicano a tutte le conversazioni dell'account. **La pagina non dichiara un

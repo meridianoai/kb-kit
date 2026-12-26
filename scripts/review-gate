@@ -129,6 +129,25 @@ CWD_LANCIO="$PWD"
 cd "$REPO" 2>/dev/null || { echo "review-gate: path non valido: $REPO" >&2; exit 2; }
 top=$(git rev-parse --show-toplevel 2>/dev/null) || { echo "review-gate: non è un repo git" >&2; exit 2; }
 cd "$top"
+# --- la cartella corrente e' il repo in review: git senza hook, python da una cartella neutra ---
+# I comandi git del gate girano senza gli hook del repo, in tutto lo script (#935, punto 1): una funzione e non un `-c` su
+# ogni riga, cosi' che un comando aggiunto domani nasca uguale. Il push dello stadio C e' l'eccezione
+# (`command git push`): deve passare dal guard pre-push di main. Chi ha un hook suo che si aspetta di
+# partire durante il gate (`post-checkout`, per esempio) non lo vede piu' partire.
+# `core.fsmonitor` va con lei: anche quello e' un hook, e `core.hooksPath` non lo riguarda.
+git() { command git -c core.hooksPath=/dev/null -c core.fsmonitor=false "$@"; }
+# Gli strumenti del kit chiamano git per conto loro, e quella funzione non la ereditano: le stesse opzioni
+# gli arrivano dall'ambiente, in coda a quelle che chi lancia ha gia' messo li'.
+strumento_del_kit() {   # strumento_del_kit <path dello strumento> [argomenti]
+  local n="${GIT_CONFIG_COUNT:-0}"
+  env "GIT_CONFIG_COUNT=$((n + 2))" "GIT_CONFIG_KEY_$n=core.hooksPath" "GIT_CONFIG_VALUE_$n=/dev/null" \
+    "GIT_CONFIG_KEY_$((n + 1))=core.fsmonitor" "GIT_CONFIG_VALUE_$((n + 1))=false" python3 "$@"
+}
+# Python lanciato con `-c` o da stdin cerca i moduli nella cartella corrente, quindi parte da `/`
+# (#619): chi chiama questa funzione le passa path ASSOLUTI, e la subshell lascia lo script dov'era.
+# Gli strumenti lanciati per path (`python3 "$KIT_DIR/scripts/..."`) li cercano nella cartella del file,
+# che e' quella del kit.
+python3_neutro() { (cd / && exec python3 "$@"); }
 # --- chi produce il verdetto: provider, modello, effort (#203, #230) ---
 # Meta' di un verdetto non viene da questo script: viene dal reviewer che lo stadio B
 # interroga, e fino alla #203 quella meta' non era ne' dichiarata ne' osservabile. La riga
@@ -180,6 +199,12 @@ case "$REVIEW_GATE_PROVIDER" in
     # su questo blocco: la prima stesura lo faceva dopo, e attribuiva la cifra a se stesso).
     command -v python3 >/dev/null || {
       echo "review-gate: il provider 'claude' estrae il verdetto da JSON e richiede python3, assente su questo host." >&2
+      exit 2; }
+    # E deve partire da dove il gate lo lancia (`python3_neutro`): uno shim che sceglie la versione
+    # dalla cartella corrente (asdf, mise) fuori dal repo puo' non averne una, e senza questa riga
+    # lo si scopriva a review pagata.
+    python3_neutro -c '' || {
+      echo "review-gate: python3 c'e' ma non parte dalla cartella /, da cui il gate lo lancia (la causa e' qui sopra). Se e' uno shim che sceglie la versione dalla cartella, dichiara una versione globale." >&2
       exit 2; }
     # effort: nessun default nostro, si eredita quello della CLI e lo si dichiara come tale.
     REVIEWER_EFFORT_DICH="${REVIEW_GATE_EFFORT:-default della CLI}"
@@ -887,9 +912,8 @@ echo "-- commit rivisto: $REF ($_da)"
 # l'istanza scrive gia' e che il kit non spedisce compilato, nella voce `repos[]` il cui `path` e' il
 # nome di questo repo: e' lo stesso posto e la stessa regola di ricerca di `curate-page`
 # (`../triage.json` rispetto alla radice del repo), con `REVIEW_GATE_MANIFEST` per un path
-# diverso. Il manifest sta FUORI dal repo in review, quindi un branch non lo riscrive; ma il
-# lettore qui sotto gira dalla radice del repo in review, e un modulo python del branch puo'
-# girare dentro il gate e cambiare la politica letta (#619): contro un branch non e' piena.
+# diverso. Il manifest sta FUORI dal repo in review, quindi un branch non lo riscrive, e il lettore
+# qui sotto non importa moduli dalla cartella del repo in review (`python3_neutro`, #619).
 # Il livello 1 e' ammesso solo per `dominio`: e' l'unica classe che ADR 0002 D4 lascia
 # mergiare senza una persona. Fuori dai domini la persona la tiene il tier (stadio C, prima
 # del livello), e un livello 1 dichiarato li' stamperebbe una promessa che il gate non mantiene.
@@ -979,7 +1003,7 @@ elif ! command -v python3 >/dev/null; then
 else
   # `PYTHONIOENCODING`: i messaggi portano caratteri non ASCII, e con un locale ASCII python
   # morirebbe stampando il rifiuto invece di stamparlo.
-  _pol_out="$(PYTHONIOENCODING=utf-8 python3 -c "$POLITICA_PY" "$top" "$POL_PATH" "$POL_MOSTRA" "$POL_DICH")" || _pol_rc=$?
+  _pol_out="$(PYTHONIOENCODING=utf-8 python3_neutro -c "$POLITICA_PY" "$top" "$POL_PATH" "$POL_MOSTRA" "$POL_DICH")" || _pol_rc=$?
 fi
 if [[ $_pol_rc -ne 0 ]]; then
   # Il motivo l'ha gia' scritto python su stderr. Un rc diverso da 3 e' python che non e'
@@ -1368,7 +1392,7 @@ _cl_pref=(); _cl_modo=(); _cl_kit=(); _cl_rc=0; _cl_out=""
 if ! command -v python3 >/dev/null; then
   _cl_rc=127
 else
-  _cl_out="$(python3 "$KIT_DIR/scripts/template-check" --classi-verbatim 2>/dev/null)" || _cl_rc=$?
+  _cl_out="$(strumento_del_kit "$KIT_DIR/scripts/template-check" --classi-verbatim 2>/dev/null)" || _cl_rc=$?
 fi
 if [[ $_cl_rc -eq 0 || $_cl_rc -eq 3 ]]; then
   while IFS= read -r _riga; do
@@ -2622,7 +2646,7 @@ fi
 if command -v python3 >/dev/null && [[ -x "$KIT_DIR/scripts/refs-audit" ]]; then
   # `|| true`: refs-audit esce 1 quando trova errori, e con `set -e` quel codice
   # ucciderebbe il gate prima della review (osservato su un repo con un link rotto).
-  REFS=$(python3 "$KIT_DIR/scripts/refs-audit" . 2>&1 | tail -20 || true)
+  REFS=$(strumento_del_kit "$KIT_DIR/scripts/refs-audit" . 2>&1 | tail -20 || true)
 else
   REFS="(refs-audit non eseguibile su questo host: python3 assente)"
 fi
@@ -2686,7 +2710,7 @@ elif [[ ! -x "$KIT_DIR/scripts/frontmatter-audit" ]]; then
   _fm_rc="-"; _fm_causa=strumento
 else
   _fm_rc=0
-  _fm_out=$(python3 "$KIT_DIR/scripts/frontmatter-audit" . 2>&1) || _fm_rc=$?
+  _fm_out=$(strumento_del_kit "$KIT_DIR/scripts/frontmatter-audit" . 2>&1) || _fm_rc=$?
   # **Un `0` o un `1` SENZA la riga di riepilogo non e' una misura: e' lo strumento morto.**
   # Python esce `1` su un'eccezione non catturata, cioe' lo stesso codice di «ho trovato dei
   # rilievi», e senza riepilogo ne' righe `RILIEVO` il criterio non ha niente da promuovere:
@@ -3250,13 +3274,22 @@ rc=0
 errfile=$(mktemp "${TMPDIR:-/tmp}/review-gate-reviewer-err-XXXXXX")
 outfile=$(mktemp "${TMPDIR:-/tmp}/review-gate-reviewer-out-XXXXXX")
 textfile=$(mktemp "${TMPDIR:-/tmp}/review-gate-reviewer-text-XXXXXX")
+# Con un TMPDIR relativo i due path lo sono anche loro, e chi estrae il verdetto parte da `/` (#619).
+[[ "$outfile" == /* ]] || outfile="$PWD/$outfile"
+[[ "$textfile" == /* ]] || textfile="$PWD/$textfile"
 case "$REVIEW_GATE_PROVIDER" in
   claude)
     # `--output-format json` invece di `text`, e porta tre cose insieme: il verdetto arriva
     # in un campo (`.result`) invece che da un grep su stdout, il modello EFFETTIVO sta in
     # `.modelUsage` (#203 chiusa per misura invece che per dichiarazione), e costo e turni
     # del giro sono li' senza leggere nessun transcript (#246, strada 2).
-    args=(-p --output-format json --allowedTools "Read,Grep,Glob" --disallowedTools "Bash")
+    # `--setting-sources user --strict-mcp-config`: la CLI parte con le impostazioni di chi lancia, che
+    # possono portare l'autenticazione, e senza quelle del repo in review. Cosi' non carica da sola
+    # nemmeno il `CLAUDE.md` e le regole del repo: il reviewer li apre con Read, come il prompt gli
+    # chiede. Misurato sulla CLI 2.1.355, le due opzioni insieme. Scartata `--restricted`: confina la
+    # lettura alla cartella di lavoro, e il diff oltre soglia si consegna in un file che sta fuori.
+    args=(-p --output-format json --allowedTools "Read,Grep,Glob" --disallowedTools "Bash"
+          --setting-sources user --strict-mcp-config)
     [[ -n "$REVIEW_GATE_MODEL" ]] && args+=(--model "$REVIEW_GATE_MODEL")
     [[ -n "$REVIEW_GATE_EFFORT" ]] && args+=(--effort "$REVIEW_GATE_EFFORT")
     "$REVIEWER_BIN" "${args[@]}" < "$PF" >"$outfile" 2>"$errfile" || rc=$?
@@ -3268,7 +3301,18 @@ case "$REVIEW_GATE_PROVIDER" in
     # che restano leggibili solo nel banner testuale su stderr. Fra le due superfici si
     # sceglie quella che permette di DICHIARARE chi ha emesso il verdetto, perche' e' cio'
     # che la #203 chiede; il conteggio dei token si legge dallo stesso banner.
-    args=(exec -s read-only -o "$textfile" -c "model_reasoning_effort=$REVIEW_GATE_EFFORT")
+    # `projects={...untrusted}`: la CLI parte senza la configurazione del repo in review, anche dove chi
+    # lancia lo ha dichiarato fidato. `approval_policy="never"` va con lei: da non fidato la CLI chiede
+    # un'approvazione anche per leggere un file, nessuno risponde, e il reviewer non apre niente. La sandbox
+    # in sola lettura resta (misurato: `cat` riesce, `touch` respinto). La tabella intera e non `projects."<path>".trust_level=...`, che
+    # non ha effetto: misurato su codex-cli 0.180.0. Il path entra in una stringa TOML, e si protegge.
+    _top_toml="${top//\\/\\\\}"; _top_toml="${_top_toml//\"/\\\"}"
+    for _i in {1..31} 127; do   # ogni carattere di controllo, che un nome di cartella puo' avere e TOML no
+      printf -v _ctl "\\$(printf '%03o' "$_i")"; printf -v _esc '\\u%04x' "$_i"
+      _top_toml="${_top_toml//"$_ctl"/$_esc}"
+    done
+    args=(exec -s read-only -o "$textfile" -c "model_reasoning_effort=$REVIEW_GATE_EFFORT"
+          -c "projects={\"$_top_toml\"={trust_level=\"untrusted\"}}" -c 'approval_policy="never"')
     [[ -n "$REVIEW_GATE_MODEL" ]] && args+=(-m "$REVIEW_GATE_MODEL")
     "$REVIEWER_BIN" "${args[@]}" < "$PF" >"$outfile" 2>"$errfile" || rc=$?
     ;;
@@ -3327,7 +3371,7 @@ case "$REVIEW_GATE_PROVIDER" in
     # apostrofate sono la norma. Misurato: un `puo'` in un commento del python spezzava la
     # citazione e bash provava a eseguire il resto come shell, con un errore di sintassi
     # che punta a una riga di python.
-    MISURA=$(python3 - "$outfile" "$textfile" <<'PY'
+    MISURA=$(python3_neutro - "$outfile" "$textfile" <<'PY'
 import json, sys
 try:
     d = json.load(open(sys.argv[1]))
@@ -3813,7 +3857,7 @@ if [[ "$MERGE" -eq 1 ]]; then
     printf '     [ "$(git branch --show-current)" = %q ] && [ "$(git rev-parse HEAD)" = %s ] && git reset --keep %s\n' "$MAIN" "$merge_fatto" "$main_prima" >&2
     exit 2
   fi
-  if ! REVIEW_GATE_OK=1 git push -q; then
+  if ! REVIEW_GATE_OK=1 command git push -q; then
     # Un push che esce con errore non dice se sul remote il merge sia arrivato (la connessione puo'
     # cadere dopo che il server l'ha accettato), e il gate non prova a indovinarlo: la destinazione
     # di un push la decide la configurazione di git (pushurl, refspec, piu' URL), e ogni verifica

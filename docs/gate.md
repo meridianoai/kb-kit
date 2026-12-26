@@ -301,7 +301,8 @@ misurata è il modo in cui il gate smette di essere un controllo restando instal
 | turni | sì, `num_turns` | no: una invocazione, un turno |
 | esecuzione di comandi | negata (`--disallowedTools Bash`) | permessa; confinamento **chiesto** (`-s read-only`) e non verificato: vedi sotto |
 | come si legge un file | strumenti dedicati (`Read,Grep,Glob`), separati dall'esecuzione | **eseguendo un comando**: non c'è altra superficie di lettura. Perciò il divieto del prompt è sugli **effetti**, non sui comandi: vedi «Sul ramo `codex` leggere è eseguire» |
-| strumenti nativi del reviewer (ricerca web, scrittura) | presenti e **gated dai permessi**, non tolti: un `.claude/settings.json` del repo in review li riapre. `Bash` invece è **tolto**: vedi «Dove costa, e contro chi la restrizione regge» | **disponibili e usati**, e `-s read-only` non li tocca: vedi «E il confinamento è sui comandi, non sul reviewer» |
+| impostazioni del repo in review | **non caricate** (`--setting-sources user --strict-mcp-config`): vedi «Il reviewer parte con le impostazioni di chi lancia» | **non caricate** (`-c projects={…untrusted}`), anche dove il repo è dichiarato fidato |
+| strumenti nativi del reviewer (ricerca web, scrittura) | presenti e **gated dai permessi** di chi lancia, non tolti. `Bash` invece è **tolto**: vedi «Dove costa, e contro chi la restrizione regge» | **disponibili e usati**, e `-s read-only` non li tocca: vedi «E il confinamento è sui comandi, non sul reviewer» |
 
 Dove un campo manca, la riga lo **nomina** invece di ometterlo: un campo assente si legge come
 «non c'è stato», che è la stessa ragione per cui il confronto col clone del kit dichiara
@@ -351,6 +352,22 @@ e aggiunge, dove prima taceva, che gli strumenti nativi restano fuori e che il p
 la ricerca web. È un divieto scritto, non un meccanismo: della stessa specie di quello
 sull'esecuzione, e con lo stesso valore.
 
+**Il reviewer parte con le impostazioni di chi lancia, non con quelle del repo in review.** Dal
+2026-12-26 il gate lancia `claude` con `--setting-sources user --strict-mcp-config`: hook, skill e agenti
+dichiarati sotto `.claude/` del repo, e i server di `.mcp.json`, non entrano nel giro, e non entrano
+nemmeno i server MCP di chi lancia. Restano le impostazioni utente, che possono portare
+l'autenticazione. Misurato sulla CLI 2.1.355 con le due opzioni insieme. Due conseguenze per chi ha
+un'istanza. Niente di ciò che il `.claude/settings.json` del repo, o un `settings.local.json` accanto, dichiara vale più per il reviewer: un
+modello o un effort si dichiarano con `REVIEW_GATE_MODEL` e `REVIEW_GATE_EFFORT`, una variabile di `env` nello
+shell di chi lancia, una regola `permissions.deny` nelle impostazioni utente di chi lancia. E dei `CLAUDE.md`
+la CLI mette nel contesto da sola solo quello utente di chi lancia: quello del repo e le regole di `.claude/rules/` il reviewer li apre con
+`Read`, che è ciò che il prompt gli chiede per prima cosa, mentre quello di una cartella sopra il repo
+(l'umbrella) e i file che questi importano con `@` non arrivano da soli. Una regola che il reviewer deve applicare
+sta quindi nel `CLAUDE.md` o nelle regole del repo in review, come già valeva per `codex`. `codex` parte con il repo dichiarato non fidato per
+quel solo giro, qualunque cosa dica la configurazione di chi lancia, e il suo `.codex/config.toml` non
+si carica; `approval_policy="never"` va insieme, perché da non fidato la CLI chiederebbe un'approvazione
+anche per leggere un file (misurato su `codex-cli 0.180.0`).
+
 **Dove costa, e contro chi la restrizione regge.** Su un repo `tier: public` il costo è basso. Su
 un repo `tier: private` il reviewer ha nel prompt contenuto privato (i file cifrati no: sono
 esclusi dal diff, e dalla `#1009` il gate non parte da un clone che li decifra), e che possa metterne un pezzo in una query verso un terzo è un confine diverso da «lo vede il
@@ -366,21 +383,18 @@ Misurato il 2026-08-24 con i flag di restrizione del gate
   sugli **effetti** — non modificare, non uscire in rete, non far stampare un file cifrato —
   perché sull'altro provider vietare i comandi vuol dire vietare la lettura. Qui l'assenza di
   `Bash` è un modo **in più** di ottenere quella promessa, non la promessa;
-- **gli altri strumenti non sono tolti, sono solo gated dai permessi**, e quei permessi il
-  **repo in review può dettarli**. Su un workspace fidato — cioè un repo in cui qualcuno ha
-  già lavorato, che è il caso normale — un `.claude/settings.json` **committato** che conceda
-  `WebSearch` e `Write` li apre davvero: ricerca live riuscita e file scritto nell'albero.
+- **gli altri strumenti non sono tolti, sono solo gated dai permessi**, e i permessi sono quelli di
+  **chi lancia**: ciò che le sue impostazioni utente concedono, `WebSearch` o `Write` per esempio,
+  il reviewer ce l'ha. Dal 2026-12-26 il `.claude/settings.json` del repo in review non si carica,
+  quindi le sue voci non contano.
 
-Su un workspace **non** fidato quelle stesse voci vengono ignorate, e la CLI lo dice su stderr
-(`Ignoring N permissions.allow entries from .claude/settings.json: this workspace has not been
-trusted`). La differenza è lo stato di trust, non l'essere committato: la riga di questo
-documento che diceva il contrario è stata corretta il 2026-08-24, e come ci si era sbagliati
-sta nella `#418`. E `Agent` non compare in `--allowedTools` e gira lo stesso, quindi
-l'allowlist dichiarata non è l'inventario della superficie.
+E `Agent` non compare in `--allowedTools` e gira lo stesso, quindi l'allowlist dichiarata non è
+l'inventario della superficie.
 
 **Quanto di questa superficie è misurato, e quanto no.** Misurate sono la ricerca web su
 entrambi i provider, e sul provider di default la scrittura, `Bash` e la delega. Non misurate
-restano le altre superfici che una CLI agentica porta con sé: gli strumenti MCP, e quelli di
+restano le altre superfici che una CLI agentica porta con sé: su `codex`
+gli strumenti MCP di chi lancia (su `claude` sono spenti, vedi sopra), e quelli di
 collaborazione che `codex` dichiara al modello nel proprio messaggio developer (`spawn_agent`,
 `followup_task`, `send_message`, `wait_agent`, `interrupt_agent`, `list_agents`, leggibili con
 `codex debug prompt-input`). Cosa erediti un sotto-agente di *quella* CLI non è stato provato:
@@ -438,6 +452,14 @@ review-gate [--merge] [--branch <nome>] [<repo>]
 
 Senza `--branch` cerca l'unico branch `u/**` o `agent/**` avanti rispetto a `main`; se ce ne
 sono più d'uno chiede di specificarlo. Senza `<repo>` lavora sulla directory corrente.
+
+**Un branch scritto da qualcuno di cui non ti fidi si legge prima come differenza.** Il gate porta i
+file del branch nel working tree e li dà a leggere a un modello, sulla macchina e con i permessi di chi
+lo lancia. Quindi prima di lanciarlo si guarda che cosa il branch tocca, senza aprirlo:
+`git diff --stat main...<branch>`, e poi il diff dei file che comandano (per esempio hook, script, `.claude/`,
+`.codex/`, `.mcp.json`). I comandi git del gate girano senza gli hook del repo, tranne il
+push di `--merge`, che passa dal guard pre-push di `main`: un hook tuo che si aspettava di partire
+durante la review, un `post-checkout` per esempio, non parte più.
 
 **Quale commit rivede.** Il branch locale col nome del branch, se c'è, altrimenti `origin/<branch>`;
 lo sha lo stampa la riga sotto l'intestazione, `-- commit rivisto: <sha> (…)`, insieme al ref da
@@ -848,11 +870,11 @@ tiene il tier; e ricadere sul default quando è scritta male: una
 politica o un manifest che il gate rifiuta fanno uscire `2` prima della review, col motivo.
 
 **Contro chi vale.** Un manifest **dentro** il repo in review si rifiuta, anche passato con la
-variabile, perché lo scriverebbe il branch che si sta rivedendo. Contro un branch non è comunque
-piena, finché resta aperta la `#619`: il lettore della politica gira dalla radice del repo in
-review, e un modulo python che il branch porta lì gira dentro il gate, con i permessi di chi lo
-lancia, e può cambiare la politica letta. E il manifest si legge dal disco, non da un commit: vale la
-copia che sta lì in quel momento, rivista o no. Non è piena nemmeno contro **chi lancia il gate**: senza la variabile, la politica si trova solo dal
+variabile, perché lo scriverebbe il branch che si sta rivedendo, e chi legge il manifest gira da una
+cartella neutra, non dalla radice del repo in review. Il manifest si legge dal disco, non da un commit: vale la
+copia che sta lì in quel momento, rivista o no. Per un
+branch scritto da qualcuno di cui non ti fidi la regola viene prima della politica: si legge come differenza
+(«Uso»). Non è piena contro **chi lancia il gate**: senza la variabile, la politica si trova solo dal
 clone che sta nell'umbrella col nome che la voce dichiara. Da un clone altrove o da un worktree il
 gate usa il default, e la variabile non sempre basta: la voce si riconosce dal nome della
 cartella del repo in review, quindi `REVIEW_GATE_MANIFEST` col `triage.json` dell'umbrella basta
