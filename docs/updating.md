@@ -89,9 +89,20 @@ persona. Questa pagina resta la procedura che la skill esegue e cita:
    siano non è scritto qui: sono i markdown del template che portano un footer di versione,
    e si chiedono con `grep -rlE '[Vv]ersione[^*]*\*\*[0-9]{4}-[0-9]{2}-[0-9]{2}' templates/`.
 
-   **Per un'istanza di org nata da `setup-instance` la fusione la fa `scripts/update-instance`**, su
-   tutti i file e tutti i repo insieme (la sezione «Il profilo d'uso di un'istanza di org» più sotto):
-   la ricetta che segue resta il gesto per una kb personale e per un repo che lo strumento rifiuta.
+   **Per un'istanza di org la fusione la fa `scripts/update-instance`**, su tutti i file e tutti i
+   repo clonati insieme (la sezione «Il profilo d'uso di un'istanza di org» più sotto): col
+   manifest se l'istanza è nata da `setup-instance`, e senza manifest, con `--file-by-file`, se è
+   nata a mano. Quale delle due vale lo dice `scripts/update-instance <umbrella> --status`, prima di
+   scrivere qualunque cosa. La ricetta che segue resta il gesto per una kb personale, ed è ciò che
+   `--file-by-file` esegue su ogni path del template: sceglie il testo del profilo dove il file ne ha
+   due, toglie i file del solo rigoroso da un repo che passa al semplice, riconosce la skill
+   rinominata (dal testo del template che porta, e fra più d'una che lo porta dal nome che la guida prescrive), fonde il
+   `.gitattributes` di un function repo con l'overlay cifrato contro la sua variante,
+   `.gitattributes-encrypted-overlay`, e non contro il file standard (che uscirebbe uguale, senza
+   la riga che cifra le voci di `log/`), e con `--maintainers` scrive `.github/CODEOWNERS`. In un
+   punto fa di più della ricetta: una riga che avevi riempito al posto di un segnaposto non è un
+   conflitto, quindi dove il kit la toglie o la cambia il valore va via, e lo strumento elenca in
+   una `nota` i valori che non restano in nessun'altra riga riempita.
 
    **Il modo che non perde ciò che hai scritto tu è una fusione a tre vie**, e vale per ogni
    file che il template spedisce e che la tua istanza ha già, non solo per i derivati, salvo
@@ -214,12 +225,33 @@ persona. Questa pagina resta la procedura che la skill esegue e cita:
    averne persa una.
 4. `scripts/refs-audit <istanza>`: fino a `0 avvisi` e `0 voci inutili`. Un avviso o una voce
    inutile che c'era già prima di aggiornare non l'ha portato l'aggiornamento: puoi toglierlo in questo giro o in uno a
-   parte, ma lo decidi tu e lo dici, invece di lasciarlo senza che nessuno lo sappia.
+   parte, ma lo decidi tu e lo dici, invece di lasciarlo senza che nessuno lo sappia. Rimandare ha
+   un costo da quando l'istanza ha il workflow dei controlli: sul forge gli stessi strumenti
+   (`refs-audit`, `frontmatter-audit`, `index-audit`, `deixis-audit`, `rules-audit`) sono rossi a ogni
+   uscita diversa da 0 e da 3 (e a un 3 che prima dell'intervallo non c'era), quindi un rilievo di prima che ne fa uscire 1 uno tiene rosso «kit:
+   controlli» su `main`, e nel profilo semplice, col ruleset, da lì si unisce solo una PR che lo corregge. Quelli che
+   l'aggiornamento porta, perché toglie file e regole, si chiudono in questo giro: un testo datato
+   (una voce di journal, un brief) che cita un file tolto non si riscrive, e il riferimento si
+   dichiara in `.refs-allow` col motivo; un documento vivo che lo cita si corregge; una voce di
+   `.refs-allow` o di `.refs-ignore` che esce `INUTILE` si toglie, dal clone sbloccato.
 5. Se il repo ha un workflow a branch: nel profilo rigoroso passa dal gate prima di mergiare
    (`docs/gate.md`); nel semplice da una PR, che un maintainer unisce perché un aggiornamento tocca
    la classe protetta (`CLAUDE.md`, `.claude/`, `hooks/`, `.github/`). Il profilo che conta è quello
    che l'istanza ha **all'inizio del giro**, letto da `main`: il passaggio dal rigoroso al semplice
-   passa ancora dal gate, anche se sul branch `.kit-profile` dice già semplice.
+   passa ancora dal gate, anche se sul branch `.kit-profile` dice già semplice. Vale anche per il
+   branch: un'istanza rigorosa lavora sul branch personale `u/<username>` che ha già, portato a
+   `main` di adesso (`git switch u/<username>`, poi `git merge --ff-only main`), e non ne apre uno nuovo accanto; prima guarda che
+   non porti commit che `main` non ha, dai due lati: dopo `git fetch`, `git log --oneline
+   main..origin/u/<username>` e, se il branch c'è anche in locale, `git log --oneline
+   main..u/<username>` non stampano commit (un errore perché il branch da quel lato non c'è non è
+   «niente»: vale l'altro comando). Quelli sono lavoro non unito, e il merge in avanti veloce da
+   solo non li vede. Del gate tre
+   cose stanno in `docs/gate.md` e si leggono lì: da un clone che decifra il gate non parte, e si
+   blocca il clone o se ne usa uno senza chiave (sezione «Tre cose che il gate fa e che conviene
+   sapere»; in un clone nato sul branch dell'aggiornamento `main` si crea con `git branch main
+   origin/main`); chi produce il verdetto lo dicono le variabili d'ambiente di chi lancia (sezione
+   «Chi produce il verdetto»); e il merge che il gate non fa ha la forma della sezione «Merge
+   quando il gate non mergia da sé».
 6. Se la chat di claude.ai è già configurata, il rilascio nuovo ci arriva con un gesto a parte, a ogni aggiornamento e in tutti e
    due i profili. In un'org l'Owner preme «Re-sync» sul catalogo dei plugin, in «Marketplaces» (se il catalogo
    fissa uno `sha`, prima lo si alza con una PR); su un account individuale chi lo
@@ -239,7 +271,8 @@ dichiara in `.kit-profile` (`profile: simple` o `profile: strict`), e il valore 
 i repo dell'istanza.
 
 **Un'istanza nata prima dei profili è rigorosa e non dichiara niente, e al primo aggiornamento passa
-al semplice, salvo che dichiari il rigoroso.** Se vuoi restare rigoroso, scrivi `profile: strict` in
+al semplice, salvo che dichiari il rigoroso.** Se vuoi restare rigoroso, passa `--profile strict` allo
+strumento, che scrive la dichiarazione, oppure scrivi e committa `profile: strict` in
 `.kit-profile` di ogni repo prima di aggiornare. Che cosa cambia nei due casi lo stampa
 
 ```sh
@@ -249,7 +282,8 @@ python3 <clone del kit>/scripts/update-instance --explain
 e la skill `kb:update` te lo mostra e ti chiede quale scegli prima di toccare qualunque file: senza
 una risposta non scrive niente.
 
-**Il passaggio lo esegue `scripts/update-instance`**, per un'istanza nata da `setup-instance`:
+**Il passaggio lo esegue `scripts/update-instance`**. Per un'istanza nata da `setup-instance`, col
+manifest (per una nata a mano, più sotto, senza):
 
 ```sh
 python3 <clone del kit>/scripts/update-instance <manifest.json> <umbrella> --kit "$K" [--profile simple|strict]
@@ -265,12 +299,46 @@ il testo che hai scritto resta, e dove il kit ha cambiato la stessa riga lo stru
 conflitto. Prima di scrivere verifica, fra l'altro, tre cose, e si ferma (uscita 2) se una manca: ogni repo pulito,
 lo stesso profilo dichiarato in tutti (altrimenti dice quale repo dichiara che cosa), e un manifest
 che ricostruisce la nascita di ogni repo file per file (altrimenti un valore sbagliato finirebbe nelle
-righe nuove del kit). Vuole clonati sotto l'umbrella tutti i function repo del manifest. Non
-committa e non tocca il forge: i comandi del forge li stampa in coda. Lavora sull'istanza intera:
-se anche un solo repo non è nato da `setup-instance` la rifiuta, e allora tutti i repo si fondono
-file per file con la ricetta del passo 3. I comandi del forge, in quel caso, li stampa
-`python3 <kit>/scripts/update-instance <manifest> <umbrella> --forge --profile simple`, che non
-ricostruisce e non scrive niente.
+righe nuove del kit). Un function repo del manifest che non è clonato sotto l'umbrella non lo
+ferma: lo salta, lo nomina e con `--apply` esce 1, e quel repo lo aggiorna poi chi lo ha clonato,
+con lo stesso manifest e lo stesso profilo; una funzione che l'umbrella non ha mai avuto invece lo
+ferma, perché quella si apre con `kb:setup`. Non committa e non tocca il forge: i comandi del forge li stampa in
+coda. Col manifest ricostruisce l'istanza intera: se anche un solo repo non è nato da
+`setup-instance` la rifiuta, e allora tutti i repo si fondono file per file, senza manifest:
+
+```sh
+python3 <clone del kit>/scripts/update-instance <umbrella> --status
+python3 <clone del kit>/scripts/update-instance <umbrella> --file-by-file --kit "$K" [--profile simple|strict] [--maintainers @chi-unisce,...]
+python3 <clone del kit>/scripts/update-instance <umbrella> --file-by-file --kit "$K" [--profile simple|strict] [--maintainers @chi-unisce,...] --apply
+```
+
+`--status` dice come è nato ogni repo e quale strada vale, e si lancia prima di scrivere un
+manifest, che alla strada file per file non serve. `--file-by-file` legge i repo dal clone
+(l'umbrella, e le sottocartelle che sono un repo, che il suo `.gitignore` ignora e che portano un
+segno del template: un altro repo clonato lì sotto, o uno che git non legge, lo nomina e non lo tocca), prende come
+base il template al commit che il repo nomina, o se non lo nomina la versione più vicina alla
+copia, e stampa lo stesso piano con le stesse uscite. Vuole in `--kit` un clone con la storia
+intera: con uno superficiale si ferma, e si ferma se un repo è già allineato a un kit più nuovo di
+quello installato, quando il clone dato come `--kit` quel commit lo porta. Se non lo porta, il repo
+esce «senza un'ancora che la storia del kit abbia»: un'ancora che il clone non conosce può essere
+di un kit più nuovo, e prima di applicare si aggiorna il clone. **Un function repo che cifra `log.md` (l'overlay cifrato) non arriva a `0 divergenze`**: gli
+resta la sola riga `manca la riga 'log.md merge=union'`, che la sua variante toglie di proposito e
+che non si aggiunge; lì si guarda anche che `git check-attr filter -- log.md log/<una voce>.md`
+risponda lo stesso filtro per tutti e due, cioè che la riga che cifra le voci del journal ci sia.
+Il comando risponde per il nome che gli si dà, non per ogni voce possibile: lo si lancia sul nome
+della voce che si sta per committare.
+Se non c'è, lo strumento lo dice con una riga `ATTENZIONE` nel piano di quel repo: o la si scrive
+prima del commit, o in `log/` di quel repo non si scrive niente e il journal resta in `log.md`
+(il punto sul journal, più sotto). Un'istanza che non ha scritto niente di suo
+qui non arriva byte per byte allo stato di una nuova: le righe nuove del kit portano i segnaposto,
+che lo strumento elenca e che si sostituiscono a mano. Due limiti: senza un commit nominato dal repo
+un file che avevi tolto apposta torna come un file nuovo del kit, e il piano lo marca; e un function
+repo non clonato si riconosce solo dal `.gitignore` dell'umbrella, che lo strumento legge per dire
+quali cartelle mancano, fra quelle scritte con la barra finale (`<nome>/`). I file che un repo cifra lo strumento non li legge: il cambio del kit lì lo
+porta a mano chi ha la chiave, dal clone sbloccato, con la ricetta del passo 3. La coda del forge, da sola, la stampa
+`python3 <clone del kit>/scripts/update-instance <umbrella> --forge --profile simple`, che non
+ricostruisce e non scrive niente: senza manifest prende i nomi dei repo sul forge da `origin` di
+ogni clone, e legge `CODEOWNERS` dall'indice, quindi vale già dopo `git add`.
 
 **Passando al semplice**, in quest'ordine (ADR 0018 del kit, Decisione 7):
 
@@ -289,7 +357,14 @@ ricostruisce e non scrive niente.
    prima (un ruleset che chiede un controllo che `main` ancora non ha fermerebbe la PR
    dell'aggiornamento stesso), la policy degli eventi di Actions su ogni repo pubblico, la
    cancellazione del branch, e il ruleset **dove il piano lo regge**, con `.github/CODEOWNERS` per la
-   classe protetta (la chiave `maintainers` del manifest). Lo strumento stampa i comandi;
+   classe protetta (la chiave `maintainers` del manifest, o `--maintainers` sulla strada file per
+   file). Lo strumento stampa i comandi. **Il ruleset di un repo si applica solo dopo aver visto verde
+   il controllo «kit: controlli» sull'ultimo commit del suo `main`**: lo rende obbligatorio, e
+   applicato su un `main` rosso ferma da quel momento ogni PR che non corregge quel rosso. Si legge il controllo per nome
+   (`gh api 'repos/<org>/<repo>/commits/main/check-runs?check_name=kit:%20controlli'`, col filtro che
+   lo strumento stampa), non l'esito della run, che esce rossa anche per il solo job consultivo; `null`
+   vuol dire che il controllo sta ancora girando, e una risposta vuota che non ha ancora girato: in
+   nessuno dei due casi è verde, e si aspetta;
 5. per ogni repo si **misura** in quale dei due casi è, e si dice: **protetto** se è pubblico, o privato
    su un piano che applica il ruleset, e il ruleset è stato accettato
    (`gh api repos/<org>/<repo>/rules/branches/main`, col filtro che lo strumento stampa, dice che una PR
@@ -311,7 +386,10 @@ ricostruisce e non scrive niente.
    scrivere in `log.md`. Un function repo che cifra `log.md` (la variante a overlay cifrato)
    aggiunge al suo `.gitattributes` la riga che cifra le voci, `log/*.md`, che lo strumento propone,
    e da un clone sbloccato la regola in testa a `log.md`, che lo strumento non legge; finché la riga
-   non c'è, la voce di journal va in coda a `log.md`, che è cifrato;
+   non c'è, la voce di journal va in coda a `log.md`, che è cifrato. Le due cose si combinano repo
+   per repo: un repo che non cifra passa subito a `log/`, in `triage.json` e in `agent_writable`; uno
+   che cifra passa a `"journal": "log/"` solo nel commit che porta quella riga, e il suo
+   `agent_writable` non si tocca, perché i file cifrati li scrive chi ha la chiave;
 9. nei repo che cifrano, i file sotto un pattern cifrato restano scritti da chi ha la chiave, dal clone
    sbloccato. Una chiave nuova si concede con `git-crypt add-gpg-user -n`, poi branch e PR che unisce un
    maintainer, perché senza `-n` git-crypt fa un commit su `main` che il ruleset rifiuta; chi ha già

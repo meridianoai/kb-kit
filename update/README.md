@@ -29,5 +29,6 @@ aggiornamento, salvo che dichiari il rigoroso.
 - `SKILL.md` / `AGENTS.md` — gli entrypoint della skill `kb:update` (frontmatter Claude
   Code e specchio per gli agenti generici; stesso corpo).
 - Gli strumenti che esegue sono quelli di `scripts/`, accanto agli altri: `update-instance`, che
-  per un'istanza di org nata da `setup-instance` fa la fusione e il passaggio di profilo,
+  per un'istanza di org fa la fusione e il passaggio di profilo (col manifest se è nata da
+  `setup-instance`, senza se è nata a mano, e `--status` dice quale delle due),
   `template-check`, `refs-audit` e gli altri controlli, e il review gate dove l'istanza ne ha uno.

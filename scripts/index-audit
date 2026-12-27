@@ -47,7 +47,9 @@ Un repo puo' togliere le pagine e tenere `index.md` come catalogo del proprio cu
 togliere l'unica riga lascia il file senza regole, cioe' un 3. `<indice>  catalog  <prefisso>/...`
 dichiara quello stato con i prefissi che ha ritirato, e porta i controlli che gli restano:
 
-  - l'indice deve essere leggibile, con le stesse quattro ragioni di una riga `pages`;
+  - l'indice deve essere leggibile, con le stesse quattro ragioni di una riga `pages` (quello
+    cifrato senza la chiave e' il caso a parte di «Il limite sui file cifrati», e la domanda sulle
+    pagine rientrate si pone lo stesso, perche' non legge l'indice);
   - direttamente sotto un prefisso ritirato non deve esserci nessuna pagina: la selezione e' la
     stessa di `pages`, non ricorsiva. `RITIRATA` e' un rilievo: una pagina rientrata li' viene
     letta come vera da chi parte dall'indice, e nessuna voce la controlla;
@@ -211,14 +213,31 @@ propria radice ha sbagliato la domanda. Qui la radice e' dichiarata, ed e' l'ind
 
 **Un perimetro vuoto non e' un repo pulito.** La cifra delle pagine in perimetro conta le
 pagine DISTINTE che sono state davvero guardate: e' un'unione fra le regole, non una somma,
-e non comprende le pagine di una regola il cui indice non si e' potuto leggere. Una regola
+e non comprende le pagine di una regola il cui indice non si e' potuto leggere, o e' cifrato e
+qui manca la chiave. Una regola
 che non seleziona nessuna pagina esce `VUOTO` e non `0 rilievi`: un overlay inizializzato e mai popolato e' uno stato legittimo, ma
 va detto, o "nessun rilievo" si legge come "ho guardato e va bene". Per questo il conteggio
 delle pagine in perimetro sta nella riga di riepilogo accanto ai rilievi: e' la cifra che deve
 NON essere zero.
 
-Limite dichiarato: i file cifrati sono leggibili solo su un nodo che ha la chiave. Un indice
-che non si legge e' un rilievo con l'errore accanto, non un silenzio.
+### Il limite sui file cifrati (#1245)
+
+Un file cifrato con git-crypt si legge solo da un clone che ha la chiave. Un indice cifrato su un
+clone senza chiave non e' un rilievo: e' dichiarato `NON GUARDATO`. Le condizioni sono tre e si
+misurano tutte e tre: il file comincia con l'intestazione di git-crypt, git dichiara per il path
+a cui l'indice risolve un attributo `filter=git-crypt` o `filter=git-crypt-<nome>`, E questo clone
+non ha la chiave di quel filtro (git-crypt la tiene in `<git-dir>/git-crypt/keys/<nome>` dopo
+`unlock`, `default` per il filtro senza nome). Ogni altro indice che non si legge resta un rilievo
+con l'errore accanto, non un silenzio: compreso quello che resta cifrato su un clone che la chiave
+ce l'ha (un file committato gia' cifrato, cioe' cifrato due volte), che e' l'unico posto da cui
+quel guasto si vede.
+
+L'uscita e' 0 e non 3, ed e' voluto: il workflow dei controlli che il kit spedisce tratta un 3
+come avviso solo se lo stesso audit usciva 3 anche sulla base dell'intervallo, e come errore se la
+base guardava. La PR che accende la cifratura dell'indice passerebbe quindi da 0 a 3, uscirebbe
+rossa e, col ruleset che il kit stampa (nessun bypass), non si unirebbe mai: un rosso che nessuna
+PR corregge. Il prezzo: l'exit code non distingue questo caso da un repo pulito (la specie della
+#266), e la fonte resta la riga di riepilogo.
 
 **Dell'indice non basta che sia versionato: deve esserlo cio' a cui RISOLVE.** `git ls-files`
 versiona il link e non il suo bersaglio, quindi un `index.md` che sia un symlink risulta «file
@@ -228,9 +247,10 @@ secondo e' il piu' insidioso perche' l'esito e' PULITO e non si riproduce su un 
 symlink interni a contenuto versionato restano leciti perche' sono in uso: il kit ne spedisce di
 versionati e un'istanza misurata ci tiene il proprio `CLAUDE.md`.
 
-Sul file di REGOLE si chiede meno, e apposta: che non esca dal repo, non che sia versionato. E'
-una dichiarazione letta com'e' data - come `frontmatter-audit` legge il proprio file di regole -
-e provare lo strumento su un repo prima di committarci dentro le regole deve restare possibile.
+Sul file di REGOLE si chiede meno, e apposta: che non esca dal repo e, se e' un link, che non
+risolva a un file non versionato, o si esce 2. Un file di regole che link non e' non deve essere
+versionato: provare lo strumento su un repo prima di committarci dentro le regole deve restare
+possibile.
 
 Del markdown questo parser modella i **fence** - backtick o tilde, con la loro lunghezza e il
 rientro fino a tre spazi; a chiudere e' solo un delimitatore dello stesso carattere, almeno
@@ -257,12 +277,17 @@ non e' un giudizio ma il denominatore: dice su quante regole le altre sei sono c
 il file dichiara un `catalog` la riga porta due cifre in piu': quanti cataloghi, e quante pagine
 ritirate, che devono essere zero. Altrove resta com'e', e chi la legge non deve cambiare niente.
 
+Allo stesso modo, solo se e' maggiore di zero la riga porta in coda gli indici cifrati senza la
+chiave. Non e' un rilievo: dice che quegli indici qui non sono stati controllati. Con quella cifra
+maggiore di zero, «0 pagine in perimetro» e' lo stato atteso su un clone senza chiave.
+
 **L'exit code ne conosce meno della riga.** Un prefisso inutile e un overlay vuoto escono `0`
 insieme a un repo pulito, ed e' la specie della #266: chi legge solo l'exit code - cioe' chi usa
 questo comando come guardia in una catena - non ha modo di accorgersene. La riga di riepilogo e'
 la fonte; l'exit code e' un riassunto piu' povero, e lo dichiara qui invece di lasciarlo scoprire.
 
-Exit: 0 pulito, 1 almeno un rilievo (`RITIRATA` compresa), 2 uso, 3 il repo non dichiara niente
+Exit: 0 nessun rilievo (un indice `NON GUARDATO` perche' cifrato esce 0: vedi «Il limite sui file
+cifrati»), 1 almeno un rilievo (`RITIRATA` compresa), 2 uso, 3 il repo non dichiara niente
 (NON HO GUARDATO).
 """
 import os, re, subprocess, sys
@@ -277,6 +302,14 @@ import os, re, subprocess, sys
 # file E directory, e a questo strumento quella domanda non si pone - l'indice dichiarato
 # deve essere un FILE. Una copia che non serve e' solo una copia in piu' da presidiare.
 CTRL = re.compile(r"[\x00-\x1f\x7f\u0085\u2028\u2029]")
+
+# I primi dieci byte di un file cifrato da git-crypt, e la riga con cui `git check-attr` dice che
+# un path passa dal suo filtro, con la chiave di default o con una chiave con nome.
+INTESTAZIONE_GITCRYPT = b"\x00GITCRYPT\x00"
+FILTRO_GITCRYPT = re.compile(rb": filter: git-crypt(-[^\s]*)?\s*$")
+# Cio' che `leggi_indice` torna per un indice cifrato senza la chiave: distinto da `None`, che e'
+# «non letto» ed e' un rilievo.
+CIFRATO = object()
 
 
 def _escape(m):
@@ -587,8 +620,29 @@ def leggi_righe(path):
     return regole, cataloghi
 
 
+def chiave_del_filtro(repo, path):
+    """Il nome della chiave git-crypt del filtro che git dichiara per `path` (`default` per
+    `filter=git-crypt`), o None se `path` non passa da quel filtro. Senza risposta, None."""
+    out = subprocess.run(["git", "-C", repo, "check-attr", "filter", "--", path],
+                         capture_output=True)
+    m = FILTRO_GITCRYPT.search(out.stdout) if out.returncode == 0 else None
+    if m is None:
+        return None
+    return (m.group(1) or b"-default")[1:].decode("utf-8", "replace")
+
+
+def ha_la_chiave(repo, nome):
+    """Se questo clone ha la chiave git-crypt `nome`: dopo `git-crypt unlock` sta in
+    `<git-dir>/git-crypt/keys/<nome>`, e `git-crypt lock` la toglie."""
+    out = subprocess.run(["git", "-C", repo, "rev-parse", "--absolute-git-dir"],
+                         capture_output=True)
+    return out.returncode == 0 and bool(nome) and os.path.isfile(
+        os.path.join(os.fsdecode(out.stdout).strip(), "git-crypt", "keys", nome))
+
+
 def leggi_indice(repo, indice, n, versionati_set):
-    """Il testo di un indice dichiarato, o None dopo aver stampato perche' non si e' letto."""
+    """Il testo di un indice dichiarato; None dopo aver stampato perche' non si e' letto;
+    CIFRATO dopo aver stampato che e' cifrato e qui non si guarda."""
     indice_norm = os.path.normpath(indice)
     if indice_norm not in versionati_set:
         print("RILIEVO .index-rules:%d  l'indice dichiarato non e' un file versionato "
@@ -606,15 +660,37 @@ def leggi_indice(repo, indice, n, versionati_set):
               "lo riprodurrebbe" % (una_riga(indice_norm), una_riga(risolto)))
         return None
     try:
-        with open(os.path.join(repo, indice_norm), encoding="utf-8") as fh:
-            return fh.read()
+        with open(os.path.join(repo, indice_norm), "rb") as fh:
+            dati = fh.read()
+        chiave = chiave_del_filtro(repo, risolto) if dati.startswith(INTESTAZIONE_GITCRYPT) else None
+        if chiave is not None and not ha_la_chiave(repo, chiave):
+            print("NON GUARDATO %s  cifrato con git-crypt, e questo clone non ha la chiave: "
+                  "l'indice si controlla da un clone sbloccato" % una_riga(indice_norm))
+            return CIFRATO
+        if not dati.startswith(INTESTAZIONE_GITCRYPT):
+            return dati.decode("utf-8")
+        if chiave is None:
+            # L'intestazione senza un pattern che dichiari il file cifrato: i suoi byte NUL sono
+            # UTF-8 valido, quindi un blob corto poteva decodificare e passare per un indice
+            # (gate, giro 5). Non si decodifica: le due condizioni sono misurate, e si dicono.
+            perche = ("comincia con l'intestazione di git-crypt, e git non lo dichiara sotto un "
+                      "filtro `git-crypt`: non e' un indice che si legge, e senza quel pattern non "
+                      "e' nemmeno un file che un clone sbloccato decifra")
+        else:
+            # La chiave c'e' e il file resta cifrato: «un clone sbloccato» e' questo, e rimandare
+            # a lui farebbe uscire verde l'unico posto da cui il guasto si vede. E' la stessa
+            # ragione di un indice illeggibile su questo nodo, con la sua causa accanto.
+            perche = ("porta l'intestazione di git-crypt anche qui, dove la chiave `%s` c'e' "
+                      "(tipicamente un file committato gia' cifrato, cioe' cifrato due volte): si "
+                      "rimette il testo in chiaro e si committa" % una_riga(chiave))
     except (OSError, UnicodeDecodeError) as e:
         # La causa NON si nomina - "cifrato", "binario" - si nomina l'errore che il
         # sistema ha dato: un avviso che attribuisce il problema a una condizione che
-        # nessuno ha controllato e' un difetto, non un dettaglio di forma.
-        print("RILIEVO %s  indice non letto su questo nodo: %s: %s"
-              % (una_riga(indice_norm), e.__class__.__name__, una_riga(str(e))))
-        return None
+        # nessuno ha controllato e' un difetto, non un dettaglio di forma. Qui sopra la
+        # causa «cifrato» si nomina solo perche' le sue condizioni sono state controllate.
+        perche = "%s: %s" % (e.__class__.__name__, una_riga(str(e)))
+    print("RILIEVO %s  indice non letto su questo nodo: %s" % (una_riga(indice_norm), perche))
+    return None
 
 
 def confronta_voci(testo, indice_norm, prefissi, pagine, versionati, versionati_set, pagine_md):
@@ -713,14 +789,18 @@ def main():
     print("== index-audit: %s @ %s =="
           % (una_riga(os.path.basename(os.path.abspath(repo))), una_riga(ref_label(repo))))
     rules_path = os.path.join(repo, ".index-rules")
-    # Sul file di REGOLE si chiede solo che non esca dal repo, e non anche che sia versionato:
-    # e' una dichiarazione letta com'e' data, esattamente come `frontmatter-audit` legge il
-    # proprio `.frontmatter-rules`, e deve restare possibile provare lo strumento su un repo
-    # prima di committarci dentro le regole. Sull'INDICE invece si chiede di piu', perche'
-    # l'indice e' il contenuto su cui si emette il verdetto.
+    # Sul file di REGOLE, se link non e', non si chiede che sia versionato: deve restare
+    # possibile provare lo strumento su un repo prima di committarci dentro le regole. Se e' un
+    # link, non deve uscire dal repo ne' risolvere a un file non versionato.
     if os.path.lexists(rules_path) and risolve_nel_repo(repo, ".index-rules") is None:
         esci_uso("index-audit: `.index-rules` esce dal repo attraverso un link: quello che "
                  "dichiara non e' la dichiarazione di questo repo")
+    if os.path.islink(rules_path):
+        risolto = risolve_nel_repo(repo, ".index-rules")
+        vero = os.path.join(repo, risolto)
+        if risolto not in versionati and os.path.exists(vero) and not os.path.isdir(vero):
+            esci_uso("index-audit: `.index-rules` e' un link a un file che versionato non e' "
+                     "(%s): quello che dichiara non sta nel branch" % una_riga(risolto))
     if not os.path.lexists(rules_path):
         print("NON HO GUARDATO: nessun `.index-rules` nella radice del repo.")
         print("  Dove stia l'indice e quali file siano pagine dell'overlay lo dichiara il")
@@ -736,7 +816,7 @@ def main():
     versionati_set = set(versionati)
     pagine_md = [p for p in versionati if p.endswith(".md")]
 
-    orfane = morte = inutili = vuoti = non_letti = 0
+    orfane = morte = inutili = vuoti = non_letti = cifrati = 0
     # Un INSIEME e non un contatore, per due ragioni misurate. Sommare fra regole conta
     # due volte una pagina che due indici dichiarano entrambi, e la riga di riepilogo
     # dichiarava 2 su un repo che ha 1 pagina. E le pagine si aggiungono solo DOPO che
@@ -767,6 +847,9 @@ def main():
         testo = leggi_indice(repo, indice, n, versionati_set)
         if testo is None:
             non_letti += 1
+            continue
+        if testo is CIFRATO:
+            cifrati += 1
             continue
 
         perimetro |= pagine
@@ -802,8 +885,13 @@ def main():
         if testo is None:
             non_letti += 1
             continue
-        morte += confronta_voci(testo, indice_norm, prefissi, set(), versionati, versionati_set,
-                                pagine_md)[1]
+        # Di un indice cifrato mancano le voci, non i nomi dei file: le pagine rientrate si
+        # cercano lo stesso, o un clone senza chiave uscirebbe 0 sopra un rilievo.
+        if testo is CIFRATO:
+            cifrati += 1
+        else:
+            morte += confronta_voci(testo, indice_norm, prefissi, set(), versionati,
+                                    versionati_set, pagine_md)[1]
         rientrate = [p for p in sorted(pagine_md) if p not in indici and any(
             p.startswith(pre) and "/" not in p[len(pre):] for pre in prefissi)]
         for p in rientrate:
@@ -816,11 +904,14 @@ def main():
                   "il catalogo del curato" % (una_riga(indice_norm),
                                               ", ".join(una_riga(x) for x in prefissi)))
 
+    coda = ""
+    if cataloghi:
+        coda += "; %d cataloghi, %d pagine ritirate" % (len(cataloghi), len(ritirate))
+    if cifrati:
+        coda += "; %d indici cifrati senza la chiave" % cifrati
     print("-- index-audit: %d pagine non in indice, %d voci morte, %d prefissi inutili "
           "(%d pagine in perimetro, %d indici dichiarati, %d vuoti, %d non letti%s) --"
-          % (orfane, morte, inutili, len(perimetro), len(regole), vuoti, non_letti,
-             ("; %d cataloghi, %d pagine ritirate" % (len(cataloghi), len(ritirate)))
-             if cataloghi else ""))
+          % (orfane, morte, inutili, len(perimetro), len(regole), vuoti, non_letti, coda))
     sys.exit(1 if (orfane or morte or non_letti or ritirate) else 0)
 
 

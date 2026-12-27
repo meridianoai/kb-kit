@@ -18,7 +18,11 @@ kit_main() {
 # Tre controlli indipendenti, con rimedi diversi: il lock del review gate, il rifiuto di un
 # file dichiarato cifrato il cui blob staged e' in chiaro (#570), e il privacy guard.
 # Uscita: 0 si puo' committare, 1 no.
-set -uo pipefail
+# `+e` si scrive e non si da' per scontato: l'ambiente di chi committa puo' accendere errexit
+# prima della prima riga (un `set -e` nel file che `BASH_ENV` nomina, `SHELLOPTS` esportata). Gli
+# esiti qui li legge il file, e un `grep` che non trova niente esce 1: con errexit finiva li',
+# e il commit era rifiutato senza una riga.
+set +e -uo pipefail
 
 # `CDPATH` neutralizzato UNA volta per tutto il file - e, come dice il capoverso in fondo, per
 # ogni processo che il file lancia - prima di qualunque `cd`: bash cerca in
@@ -44,13 +48,13 @@ set -uo pipefail
 # morde, `CDPATH=altro:` si', perche' vince la prima voce che matcha. Misurato su otto forme.
 #
 # `unset` e non `CDPATH=` davanti alla sola `cd`, e la differenza NON e' un argomento sul
-# futuro: `unset` toglie la variabile anche dall'EXPORT, quindi i tre processi che questo file
+# futuro: `unset` toglie la variabile anche dall'EXPORT, quindi i processi che questo file
 # lancia piu' sotto non se la ritrovano, mentre la forma per-comando gliela lascia. E' la strada
 # su cui le due forme si distinguono OGGI - sulla `cd` qui sotto, che e' l'unica del file, sono
 # indistinguibili, e senza un test su quella strada questa scelta resterebbe argomentata qui e
 # basta.
 #
-# Il terzo di quei tre e' `$HOME/bin/privacy-precheck`, il guard personale del nodo, che non fa
+# Uno di quelli e' `$HOME/bin/privacy-precheck`, il guard personale del nodo, che non fa
 # parte del kit: da oggi non vede piu' CDPATH, ed e' un cambiamento voluto, non un effetto
 # collaterale. La ragione, in una riga: un controllo che risolve una directory per nome con
 # CDPATH avvelenato legge le regole di un'ALTRA cartella e passa, e un controllo che passa
@@ -206,8 +210,7 @@ fi
 # CONTRO CHI vale: presidia la CONVENZIONE DICHIARATA, cioe' i file che un pattern prende. Un
 # segreto incollato dentro un file che nessun pattern copre questo controllo non lo vede, e
 # per quello valgono i layer qui sotto. Dove il filtro e' configurato, un contenuto in
-# chiaro che cominci per caso con i dieci byte dell'intestazione passa: e' il limite di un controllo sull'intestazione, e un
-# file cosi' contiene dei NUL, che il layer 1 non guarda comunque. Non si accumula con i layer
+# chiaro che cominci per caso con i dieci byte dell'intestazione passa: e' il limite di un controllo sull'intestazione. Non si accumula con i layer
 # della privacy: e' un difetto del CLONE (o dello stato dell'index), non del contenuto del
 # diff, e il suo rimedio non c'entra con dichiarazioni di tier o denylist, quindi esce con il
 # proprio messaggio come fa il lock. Il prezzo, dichiarato: un leak nello stesso commit si
@@ -236,6 +239,17 @@ fi
 # layer 2a piu' sotto ha un ramo suo per un `TMPDIR` che non si scrive, e questo controllo non
 # deve coprirglielo rifiutando prima con un'altra diagnosi; e perche' un controllo che puo'
 # girare lo stesso gira. Se non si scrive nemmeno li', non si e' guardato niente e si rifiuta.
+#
+# La trap toglie questa cartella e il file dei pattern del layer 2a, che e' una copia della
+# denylist del clone, anche quando lo script e' interrotto mentre legge (Ctrl-C, TERM, HUP): i
+# `rm` piu' sotto li raggiunge solo chi arriva in fondo. Le due variabili si svuotano PRIMA, o un
+# `pat` esportato da chi committa farebbe togliere un file suo. HUP ha una riga sua, col codice
+# che avrebbe comunque (129): la bash 5.2 che aspetta una pipe dentro `$(...)` lo riceve due
+# volte, e la seconda la ferma prima della trap su EXIT (misurato). Durante la pulizia i tre
+# segnali si ignorano, o un secondo Ctrl-C la lascerebbe a meta'. SIGKILL resta scoperto.
+crypt_tmpd=""; pat=""
+trap 'trap "" HUP INT TERM; [ ! -d "$crypt_tmpd" ] || rm -rf "$crypt_tmpd"; [ ! -f "$pat" ] || rm -f "$pat"' EXIT
+trap 'exit 129' HUP
 crypt_tmpd="$(mktemp -d "${TMPDIR:-/tmp}/kit-crypt.XXXXXX" 2>/dev/null)"
 if [ -z "$crypt_tmpd" ] || [ ! -d "$crypt_tmpd" ]; then
   crypt_tmpd="$(git rev-parse --git-dir 2>/dev/null)/kit-crypt.$$"
@@ -257,13 +271,15 @@ crypt_non_guardato() {  # $1 = quale interrogazione a git e' fallita
   exit 1
 }
 git diff --cached --raw -z --diff-filter=d > "$crypt_tmpd/raw" || crypt_non_guardato "git diff --cached --raw"
-# I soli blob regolari: un symlink git non lo passa mai per un filtro (il suo blob e' il path
-# di destinazione), e un sottomodulo non e' un blob. Un rifiuto su quei due manderebbe a un
-# rimedio che non puo' cambiare niente. Il record di `--raw -z` e' `:srcmode dstmode srcsha
+# I blob regolari e, a parte, i link simbolici. Un link git non lo passa mai per un filtro (il
+# suo blob e' il path di destinazione), quindi sotto un pattern cifrato il suo testo resta in
+# chiaro su ogni clone, sbloccato o no: non ha nessuno dei rimedi dei file, e ha un rifiuto
+# suo, piu' sotto (#1198). Un sottomodulo non e' un blob. Il record di `--raw -z` e' `:srcmode dstmode srcsha
 # dstsha status\0path\0`, e con R o C porta due path: quello che il commit scrive e' il secondo.
 # Anche le scritture dell'elenco si controllano: un `printf` che fallisce (disco pieno) lascia
 # un elenco corto che `[ -s ]` legge come «niente da guardare» (gate).
 : > "$crypt_tmpd/paths" || crypt_non_guardato "la scrittura dell'elenco dei file staged"
+: > "$crypt_tmpd/links" || crypt_non_guardato "la scrittura dell'elenco dei link staged"
 while IFS= read -r -d '' crypt_meta && IFS= read -r -d '' crypt_p1; do
   crypt_path="$crypt_p1"
   case "${crypt_meta##* }" in
@@ -275,8 +291,21 @@ while IFS= read -r -d '' crypt_meta && IFS= read -r -d '' crypt_p1; do
   case "$crypt_dstmode" in
     100644|100755) printf '%s\0' "$crypt_path" >> "$crypt_tmpd/paths" \
                      || crypt_non_guardato "la scrittura dell'elenco dei file staged" ;;
+    120000) printf '%s\0' "$crypt_path" >> "$crypt_tmpd/links" \
+              || crypt_non_guardato "la scrittura dell'elenco dei link staged" ;;
   esac
 done < "$crypt_tmpd/raw"
+crypt_link=""          # i link simbolici che il commit scrive sotto un pattern cifrato (#1198)
+if [ -s "$crypt_tmpd/links" ]; then
+  git check-attr --cached --stdin -z filter < "$crypt_tmpd/links" > "$crypt_tmpd/attrs-links" \
+    || crypt_non_guardato "git check-attr --cached"
+  while IFS= read -r -d '' crypt_path && IFS= read -r -d '' crypt_attr && IFS= read -r -d '' crypt_val; do
+    case "$crypt_val" in
+      git-crypt|git-crypt-*) crypt_link="$crypt_link
+    - $crypt_path (filtro '$crypt_val')" ;;
+    esac
+  done < "$crypt_tmpd/attrs-links"
+fi
 crypt_chiaro=""        # i file dichiarati cifrati il cui blob staged e' in chiaro, uno per riga
 crypt_accendi=""       # i filtri (uno per riga, senza doppioni) dei file nello stato (a)
 crypt_rinormalizza=0   # quanti nello stato (b)
@@ -405,6 +434,19 @@ $crypt_val" ;;
   done < "$crypt_tmpd/attrs"
 fi
 rm -rf "$crypt_tmpd"
+if [ -n "$crypt_link" ]; then
+  echo "!!! kit-precommit: questo commit mette un link simbolico sotto un pattern cifrato."
+  echo "    git-crypt non cifra i link: di un link git versiona il bersaglio, e quel testo entra"
+  echo "    IN CHIARO nella storia, anche da un clone sbloccato."
+  printf '%s\n' "${crypt_link#$'\n'}"
+  echo "    Tieni il link fuori dai path che il pattern prende, o versiona li' il file invece del"
+  echo "    link. Se il link deve stare proprio li' e il suo bersaglio non e' riservato, lo dichiara"
+  echo "    chi mantiene il .gitattributes, con una riga '<path del link> -filter -diff' dopo il"
+  echo "    pattern: da quel momento quel path non e' piu' dichiarato cifrato. Quella riga deve"
+  echo "    arrivare su main PRIMA del link, con una modifica a parte: il controllo sul forge legge i"
+  echo "    pattern anche dalla base, dove la riga non c'e' ancora."
+  [ -n "$crypt_alterati$crypt_chiaro" ] || exit 1
+fi
 if [ -n "$crypt_alterati" ]; then
   echo "!!! kit-precommit: questo commit cambia un file cifrato da un clone che non sa cifrare."
   echo "    Il file comincia come un file cifrato, ma questo contenuto non e' in nessun branch ne'"
@@ -506,8 +548,9 @@ if [ ! -r "$HERE/privacy-precheck.sh" ]; then
   echo "    da dichiarare in .kit-tier. Ricopialo dalla cartella hooks/ del kit."
   exit 1
 fi
-# Uscita 3 = il layer 1 ha rifiutato la PROPRIA CONFIGURAZIONE - la dichiarazione in
-# `.kit-tier`, o una neutralizzazione che non e' girata - non trovato un leak.
+# Uscita 3 = il layer 1 ha rifiutato di RISPONDERE - la dichiarazione in `.kit-tier` che non
+# sa risolvere, la lettura di cio' che doveva guardare, uno stadio che non e' girato - non
+# trovato un leak.
 # I due esiti non si sommano: il rimedio in fondo segue la causa (#47), e per un leak dice di
 # dichiarare il valore. Su un rifiuto della configurazione quel rimedio manda a dichiarare una
 # stringa che nessuno ha stampato, a caccia di una riga `leak:` che non esiste - cioe'
@@ -628,7 +671,7 @@ case "$rc_1" in
     # un segnale - il file e' intatto e prescrivere di ricopiarlo manderebbe altrove.
     echo "!!! kit-precommit: il layer 1 e' uscito $rc_1, che non e' fra i codici che il suo"
     echo "    contratto dichiara (0 niente da bloccare, 1 un detector ha parlato, 3 ha"
-    echo "    rifiutato la propria configurazione). Non si sa quindi se sia arrivato in fondo,"
+    echo "    rifiutato di rispondere). Non si sa quindi se sia arrivato in fondo,"
     echo "    e QUESTO rifiuto non viene da un detector: viene dal codice di uscita. Se sopra"
     echo "    c'e' una riga 'leak:', il layer 1 ha fatto in tempo a stamparla e vale quello"
     echo "    che dice; questo messaggio non la sostituisce."
@@ -804,8 +847,77 @@ if [ -f "$DENY" ]; then
       echo "    line) or remove it."
       exit 1
     fi
-    # solo le righe AGGIUNTE: altrimenti rimuovere un leak fa fallire il guard
-    if git diff --cached -U0 | grep "^+" | grep -v "^+++" | grep -nEif "$pat"; then
+    # solo le righe AGGIUNTE: altrimenti rimuovere un leak fa fallire il guard.
+    #
+    # Che cosa si legge lo decide `privacy-precheck.sh`, che lo scrive per esteso in testa, e
+    # questo layer lo CHIEDE a lui (modo `added`) invece di averne una copia: le righe che il
+    # commit aggiunge, prese dal diff per posizione (#1013), e per intero i file che git
+    # tratta da binari e che sono testo (#581), in tutto il repo. Negli altri binari questa
+    # lista NON guarda, ed e' un limite dichiarato, non un file pulito: nei dati compressi un
+    # pattern corto combacia per caso, e un commit con un'immagine verrebbe rifiutato per
+    # niente.
+    #
+    # La risposta finisce con una riga sentinella, e qui la si pretende: un lettore che non
+    # arriva in fondo non la stampa, e nemmeno una copia di quel file che il modo `added` non
+    # lo conosce. In tutti e due i casi questo layer rifiuta invece di leggere un elenco
+    # vuoto come «niente da guardare». La sentinella e' scritta anche qui, apposta: e' il
+    # contratto fra i due file, e se cambia in uno solo lo dice il rifiuto qui sotto.
+    #
+    # Il `grep` gira nel locale di chi committa, che e' quello in cui la lista e' stata scritta
+    # (un pattern con una lettera accentata, senza distinzione fra maiuscole e minuscole, vale
+    # solo li'), e con `-a`: cio' che arriva e' testo per costruzione, e senza, su una riga con
+    # un byte fuori codifica `grep` direbbe solo che un file binario combacia, invece di
+    # stampare la riga.
+    #
+    # La sentinella si cerca e si toglie PER POSIZIONE e a byte, non con un pattern: la
+    # risposta e' lunga quanto cio' che il commit aggiunge, e su una stringa di decine di
+    # megabyte un pattern costa secondi dove un confronto in coda non costa niente.
+    deny_end='kit-precheck-end-of-stream'
+    deny_lines() {   # da `deny_out` a `deny_added`, o un fallimento se la sentinella non chiude
+      local LC_ALL=C
+      local n=${#deny_out} m=${#deny_end}
+      deny_added=""
+      [ "$deny_out" != "$deny_end" ] || return 0
+      [ "$n" -gt "$m" ] || return 1
+      [ "${deny_out:$((n - m - 1))}" = $'\n'"$deny_end" ] || return 1
+      deny_added="${deny_out:0:$((n - m - 1))}"
+    }
+    deny_out="$(bash "$HERE/privacy-precheck.sh" added)"
+    deny_rc=$?
+    if [ "$deny_rc" -ne 0 ] || ! deny_lines; then
+      rm -f "$pat"
+      echo "!!! kit-precommit: reading the staged changes did not succeed, so"
+      echo "    the per-clone denylist has not been applied to this commit."
+      echo "    Source: $DENY_SRC"
+      echo "    Layer 2a is NOT running: a layer that did not look must not let a commit"
+      echo "    through. The reading is done by hooks/privacy-precheck.sh, asked from here,"
+      echo "    and it exited $deny_rc without the answer this file expects. Either a question"
+      echo "    to git failed, or a tool the content is piped through did not run to the end -"
+      echo "    if git printed an error it is above; otherwise check that 'tr' and 'awk' run"
+      echo "    here - or the two files are not from the same copy of the kit: recopy both,"
+      echo "    together, from the hooks/ folder of the kit."
+      exit 1
+    fi
+    # L'esito del `grep` si legge, non si usa da vero o falso: 1 e' «nessuna riga combacia»,
+    # e da 2 in su e' un `grep` che non e' arrivato in fondo, che non deve valere «nessun
+    # token». Lo stesso per un `grep` che dice di aver trovato e non stampa niente.
+    deny_hits=""
+    deny_grc=1
+    if [ -n "$deny_added" ]; then
+      deny_hits="$(printf '%s\n' "$deny_added" | grep -a -nEif "$pat")"
+      deny_grc=$?
+    fi
+    if [ "$deny_grc" -gt 1 ] || { [ "$deny_grc" -eq 0 ] && [ -z "$deny_hits" ]; }; then
+      rm -f "$pat"
+      echo "!!! kit-precommit: looking for the patterns of the list in what this commit adds did"
+      echo "    not succeed, so the per-clone denylist has not been applied to this commit."
+      echo "    Source: $DENY_SRC"
+      echo "    Layer 2a is NOT running: a layer that did not look must not let a commit"
+      echo "    through. If 'grep' printed an error it is above; check that it runs here."
+      exit 1
+    fi
+    if [ -n "$deny_hits" ]; then
+      printf '%s\n' "$deny_hits"
       echo "!!! leak: matched $DENY_SRC"; fail=1; fail_2a=1
     fi
   fi

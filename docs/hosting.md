@@ -27,7 +27,7 @@ sotto dicono il resto:
 |---|---|---|
 | da dove si scrive | dai cloni con i controlli attivi; il sito, l'API e una chat servono a leggere, e una scrittura da lì non incontra i controlli del clone | anche dalla chat e dall'API, dove l'org abilita la scrittura, e dal sito: la modifica arriva a `main` da una PR, e i controlli sono quelli del forge |
 | che cosa guarda la modifica prima di `main` | gli hook del clone, il guard su `main` e il gate, dove sono attivi; poi il workflow sul forge, come nel semplice | il workflow sul forge, su ogni PR e dopo ogni push su `main` (su un repository pubblico, sulle PR solo con la policy degli eventi di Actions, sezione «Che cosa fa il workflow sul forge»); gli hook restano nel repo, e li ha chi li attiva |
-| chiave privata in un commit | **impedita** sui cloni con gli hook attivi, fuori da `hooks/` e `.github/` che il guard salta; su un altro clone, o da una scrittura che non passa da un clone, non è fermata | **rilevata**, non fermata prima (salvo su un clone che ha gli hook attivi, dove vale la riga rigorosa): dal workflow, quando c'è una PR verso `main` o un push su `main`, e solo fuori da `hooks/` e `.github/`, che il guard salta; un push su un altro branch senza PR non lo guarda nessuno |
+| chiave privata in un commit | **impedita** sui cloni con gli hook attivi, fuori da `hooks/`, che il guard salta; su un altro clone, o da una scrittura che non passa da un clone, non è fermata | **rilevata**, non fermata prima (salvo su un clone che ha gli hook attivi, dove vale la riga rigorosa): dal workflow, quando c'è una PR verso `main` o un push su `main`, e solo fuori da `hooks/`, che il guard salta; un push su un altro branch senza PR non lo guarda nessuno |
 | file in chiaro sotto un pattern cifrato | **impedito** sui cloni con gli hook attivi; una scrittura che non passa da un clone (l'API, il sito) lo porta in chiaro, e il workflow lo **rileva** dopo, come nel semplice | **rilevato**, non fermato prima: «dalla chat mai» è una regola del `CLAUDE.md` del profilo semplice che il kit spedisce e della skill di contributo del plugin, `kb:contribute`, e vale solo se il modello le legge: in chat la skill si carica quando il modello giudica che il compito la richiede, e il `CLAUDE.md` lo legge perché la skill glielo fa leggere; una scrittura dall'API lo porta in chiaro, e il workflow esce rosso sulla PR verso `main` e sul push su `main` che lo portano, ma il blob è già nella storia del branch, e un segreto entrato così va ruotato; un push su un altro branch senza PR non lo guarda nessuno |
 | chi unisce in `main` | una persona, dopo il gate, per ciò a cui la politica del gate assegna livello 2 o 3 e per ogni file tier human | chi ha chiesto la modifica, quando i controlli sono verdi; una persona per la classe protetta (`.gitattributes`, `.git-crypt/`, `.github/`, `hooks/`, `.claude/`, `.agents/`, `tools/`, `credentials/`, `.mcp.json`, `.kit-tier`, `.kit-profile`, i tre file di regole, i `.refs-*`, i `CLAUDE.md`, i blocchi normativi); il content owner per le righe cambiate o tolte in un documento curato che non è suo; e non da sola un file sotto un pattern cifrato |
 | branch del job di ingestion | lo unisce una persona, dal gate | lo unisce una persona; **il job** solo dove l'istanza ha aggiunto il passo che unisce (il kit non lo spedisce), e solo se il diff sta nei domini di scrittura degli agenti, i controlli sul forge sono verdi e il repo non cifra |
@@ -130,16 +130,23 @@ sola del privacy guard: dalla radice di un clone aggiornato a quel `main`,
 bash hooks/privacy-precheck.sh tree
 ```
 
-rilegge i file versionati, salvo `hooks/` e `.github/`, invece del solo contenuto in staging; i
-file binari e quelli che non riesce a leggere li salta senza dirlo. Esce **1** su ciò che
-bloccherebbe anche un commit, nominando file e riga: una chiave privata sempre, i dati personali
+rilegge i file versionati, salvo `hooks/`, invece del solo contenuto in staging; sotto `.github/`
+cerca soltanto la chiave privata. Un
+file che git tratta da binario lo legge per intero se è testo: un file che un attributo dichiara
+binario, un testo in una codifica a due byte come UTF-16, un testo coi campi separati da byte NUL.
+Degli altri binari legge le sole sequenze di caratteri stampabili, e lì cerca soltanto la chiave
+privata. Un link simbolico non lo segue né ne legge il bersaglio, e un file che non riesce ad aprire
+lo salta senza dirlo. Esce **1** su ciò che
+bloccherebbe anche un commit, nominando file e riga (di un binario il solo file, fra parentesi quadre
+dopo `binary:`): una chiave privata sempre, i dati personali
 (indirizzi email, indirizzi IPv4) solo su un repo dichiarato `tier: public`, o senza nessuna
 dichiarazione, che vale come `public`. Su un repo
 `tier: private`, che è il default con cui `setup-instance` dichiara i repo che costruisce se il
 manifest non chiede `public`, i dati personali li
 stampa sotto una riga `report:` per rilevatore, fino a venti righe trovate ciascuno, ed **esce 0**: si leggono le righe, non
 l'uscita. **3** vuol dire che
-ha rifiutato la propria configurazione, ed è un controllo che non è avvenuto. Ristampa ciò che
+non ha guardato, perché ha rifiutato la propria configurazione o non è riuscito a leggere ciò che
+doveva guardare: è un controllo che non è avvenuto. Ristampa ciò che
 trova, quindi l'output eredita la sensibilità del repo. **Non rilegge la denylist per-clone**, il
 file `.local/privacy-denylist.txt` che al commit fa girare `hooks/kit-precommit.sh`, cioè l'elenco
 dei termini che chi ha il clone ha dichiarato da non far uscire: per quelli serve una ricerca a
@@ -196,8 +203,9 @@ due i profili, che `template-check` confronta byte per byte. Letto dal file:
   un segreto entrato così va ruotato. Un file che la base della PR porta già in chiaro è un avviso
   che dice come riparare `main`, non un rosso; e il controllo guarda i file, non le regole: un
   `.gitattributes` indebolito lo unisce una persona.
-- **Non guarda `hooks/` e `.github/`** per il privacy guard, che li salta: una PR ci può scrivere
-  senza che il guard la veda. Sono nella classe protetta, che unisce una persona: come regola dove la
+- **Non guarda `hooks/`** per il privacy guard, che la salta, e sotto `.github/` cerca soltanto la
+  chiave privata: una PR può scrivere in `hooks/` senza che il guard la veda, e in `.github/` un
+  indirizzo o un IP. Sono nella classe protetta, che unisce una persona: come regola dove la
   impone solo il `CLAUDE.md`, e con GitHub Team o su un repository pubblico solo se `CODEOWNERS` la assegna a chi mantiene
   l'istanza, e contro chi non ne è maintainer.
 - **Non legge la denylist per-clone**, che sul forge non c'è.

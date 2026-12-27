@@ -238,10 +238,64 @@ rinominato, riporta anche il nome di prima con il comando qui sopra. `git commit
 **Quando ha funzionato.** `git status --short` non elenca più il file; uno nuovo tolto dallo staging
 lo elenca come `?? <file>`, cioè non tracciato.
 
+### `!!! kit-precommit: questo commit mette un link simbolico sotto un pattern cifrato.`
+
+**Causa.** Il commit aggiunge un link simbolico in un path che il `.gitattributes` dichiara cifrato.
+git-crypt non cifra i link: di un link git versiona il bersaglio, e quel testo entrerebbe in chiaro
+nella storia, anche da un clone sbloccato.
+
+**Rimedio.** Tieni il link fuori dai path che il pattern prende. Se il link è nuovo, toglilo dallo
+staging e ricrealo altrove:
+
+```sh
+git rm --cached -- <link>
+```
+
+Se invece il link ha preso il posto di un file che il repo versionava già, quel comando metterebbe
+in staging la cancellazione del file: riporta il file com'era, con
+`git restore --staged --worktree --source=HEAD -- <path>`. E se il link non l'hai messo tu, ma è
+arrivato unendo `main`, il link sta già su `main`: va tolto o dichiarato lì, da chi mantiene il
+repo, e il merge si rifà dopo.
+
+Se il link deve stare proprio lì e il suo bersaglio non è riservato, lo dichiara chi mantiene il
+`.gitattributes`, con una riga `<link> -filter -diff` dopo il pattern (il path fra virgolette, se
+contiene uno spazio). Quella riga deve arrivare su
+`main` prima del link, con una modifica a parte: il controllo sul forge legge i pattern anche dalla
+base della PR, dove la riga non c'è ancora, e con il link e la riga nella stessa PR resta rosso.
+
+**Quando ha funzionato.** Il commit successivo non stampa più quel messaggio.
+
+### `!!! kit-precommit: reading the staged changes did not succeed, so`
+
+**Causa.** Il controllo della denylist per-clone chiede a `hooks/privacy-precheck.sh` le righe che
+il commit aggiunge, e non ha avuto la risposta che si aspetta. Il caso più comune è un
+aggiornamento a metà: dei due file `hooks/kit-precommit.sh` e `hooks/privacy-precheck.sh` uno è
+stato ricopiato dal kit e l'altro no. L'altro caso è uno strumento che su quella macchina non gira
+(`git`, `tr`, `awk`): allora sopra c'è l'errore di git o dello strumento.
+
+**Rimedio.** Ricopia i due file insieme dalla cartella `hooks/` del kit, e committali con gli altri
+file dell'aggiornamento.
+
+**Quando ha funzionato.** Il commit successivo non stampa più quel messaggio.
+
+### `!!! kit-precommit: looking for the patterns of the list in what this commit adds did`
+
+**Causa.** Il `grep` che cerca i termini della denylist per-clone in ciò che il commit aggiunge non
+è arrivato in fondo: la lista non è stata applicata, e il commit è rifiutato per questo, non per un
+termine trovato. Sopra il messaggio c'è l'errore di `grep`.
+
+**Rimedio.** Dipende da quell'errore: tipicamente memoria esaurita su un commit molto grande, che
+si divide in commit più piccoli.
+
+**Quando ha funzionato.** Il commit successivo non stampa più quel messaggio.
+
 ### `!!! leak: private-key`
 
 **Causa.** Il testo staged contiene l'intestazione di una chiave privata. Questo rilevatore blocca
-su ogni repo, qualunque `tier:` dichiari `.kit-tier`, e nessuna dichiarazione lo spegne.
+su ogni repo, qualunque `tier:` dichiari `.kit-tier`, e nessuna dichiarazione lo spegne. Legge anche
+i file binari: se la riga sotto il messaggio porta, dopo il numero, `[binary: <file>]`,
+l'intestazione sta dentro quel file binario. Nel nome stampato ogni carattere che non è una lettera,
+una cifra, `/`, `.`, `_` o `-` compare come `_`.
 
 **Rimedio.** Togli la chiave dal file, poi rifai lo staging e il commit:
 
@@ -257,7 +311,10 @@ il commit.
 
 **Causa.** Il repo dichiara `tier: public` in `.kit-tier`, o non ha quel file, che vale lo
 stesso: lì un indirizzo email o un IPv4 nelle righe che il commit aggiunge lo bloccano, salvo i
-pochi valori di esempio che il guard esenta da sé. Su un repo
+pochi valori di esempio che il guard esenta da sé. Di un file che git tratta da binario ma che è
+testo (per esempio un file in UTF-16) il guard legge tutte le righe, non solo quelle cambiate, a
+ogni commit che lo tocca, e la riga stampata non dice in quale file sta: lo dice
+`bash hooks/privacy-precheck.sh tree`, che stampa il path davanti a ogni riga. Su un repo
 `tier: private`, che è il default di `scripts/setup-instance`, questi due rilevatori non bloccano.
 
 **Rimedio.** Se il valore sta nel repo per scelta, tipicamente il dominio di posta dell'org, si

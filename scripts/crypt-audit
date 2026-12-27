@@ -18,7 +18,7 @@ non e' un antenato (un push che riscrive `main`), e in quel caso sempre anche `<
 (un `main` riportato indietro); senza `--base`, tutta la storia di `<head>`. Un clone shallow, che la storia non la
 ha intera, esce 2.
 Il repo si guarda dalla sua radice, anche se il path ne nomina una sottocartella. Di ognuno l'**albero
-intero**: ogni file regolare di ogni commit, non solo quelli che il commit cambia. Ogni commit perche' un file in
+intero**: ogni file regolare e ogni link di ogni commit, non solo quelli che il commit cambia. Ogni commit perche' un file in
 chiaro aggiunto e poi cifrato da un commit dopo resta nella storia, e un merge senza squash lo porta su `main`; l'albero
 intero e non la differenza dai genitori perche' un merge, o un `.gitattributes` aggiunto, cambiato o tolto, possono
 mettere sotto un pattern un file che nessun commit «porta» (il gate del blocco che ha scritto lo strumento ne ha
@@ -48,9 +48,11 @@ il pattern, un pattern ristretto) non lo vede: dentro l'intervallo i pattern del
 ma dopo il merge i file che quel pattern avrebbe preso non sono sotto nessun pattern, e qui escono puliti. Il
 `.gitattributes` e' della classe che una persona unisce, e quella e' la sua difesa, non questa.
 
-Solo i file regolari, come il pre-commit. Un link non lo cifra git-crypt (i filtri non si applicano ai link), e il suo
-testo, il bersaglio, resta in chiaro: qui non si guarda, ed e' un limite dichiarato, non un file pulito. Un submodule
-non ha un contenuto nel repo.
+I file regolari e i link simbolici, come il pre-commit. Un link non lo cifra git-crypt (i filtri non si applicano ai
+link), e il suo testo, il bersaglio, resta in chiaro: un link sotto un pattern cifrato esce IN CHIARO, come un file
+senza l'intestazione, e la riga dice che e' un link. Chi lo dichiara non cifrato con una riga `-filter` lo fa su `main`
+PRIMA di portare il link: i pattern si leggono anche da `<base>` (il paragrafo qui sotto), dove quella riga non c'e'
+ancora, e nella stessa PR del link non basta. Un submodule non ha un contenuto nel repo.
 
 Un blob e' sotto un pattern cifrato se il suo path ha `filter=git-crypt` o `filter=git-crypt-<nome>` (la forma a chiave
 nominata) secondo il `.gitattributes` di UNO di tre alberi: `<base>`, `<head>` e il commit stesso. `<base>` perche' una
@@ -63,6 +65,20 @@ lancia, non del repo: sul forge non c'e').
 
 Un blob cifrato da git-crypt comincia con i dieci byte `\\0GITCRYPT\\0`, anche se il file e' vuoto: e' lo stesso
 confronto che fa il pre-commit. Un blob sotto un pattern che non li ha e' IN CHIARO.
+
+L'intestazione da sola non dice che tutto il blob e' cifrato. git-crypt ricava il nonce (12 byte dopo l'intestazione)
+dal contenuto, quindi un file cifrato di nuovo non comincia con la versione cifrata di prima. Lo strumento guarda
+percio' anche le voci che ogni commit dell'intervallo modifica rispetto a ciascun genitore: un blob sotto un pattern,
+con l'intestazione, che comincia con tutto il blob cifrato che il genitore ha allo stesso path (almeno 22 byte,
+intestazione e nonce) ed e' piu' lungo, ha in coda byte che nessuno ha cifrato, ed e' IN CHIARO. La coppia path-blob
+che la base porta gia', sotto un suo pattern, non si conta: non l'ha portata l'intervallo.
+
+LIMITI DICHIARATI di questo secondo controllo. Riconosce una forma sola: l'aggiunta in coda alla versione cifrata che
+il GENITORE del commit ha allo STESSO path. Ogni altra alterazione di un file cifrato e' fuori dal suo perimetro e qui
+esce pulita: per quelle valgono il pre-commit dei cloni e la rilettura di chi unisce. E sbaglia nella direzione del
+rosso quando una versione cifrata intera prende il posto di una troncata, che il troncamento sia nato nell'intervallo
+o stia gia' nella base: ha la stessa forma di un'aggiunta in coda. Li' il file nuovo e' quello giusto, e il rimedio
+stampato non serve: lo dice chi unisce, sapendolo.
 
 ## Uscite
 
@@ -91,8 +107,10 @@ import subprocess
 import sys
 
 INTESTAZIONE = b"\0GITCRYPT\0"
+MINIMO_CIFRATO = len(INTESTAZIONE) + 12     # intestazione e nonce: il blob cifrato piu' corto
 RIGA_GIT_CRYPT = re.compile(rb"(?:^|\s)filter=git-crypt(?:-\S*)?(?:\s|$)")
 MODI_REGOLARI = (b"100644", b"100755")
+MODO_LINK = b"120000"
 
 
 def esci(codice, msg):
@@ -143,8 +161,8 @@ def risolvi(g, rev, nome):
     return p.stdout.strip().decode()
 
 
-def file_regolari(g, albero):
-    """(path, blob) dei file regolari di `albero`, intero."""
+def file_regolari(g, albero, link):
+    """(path, blob) dei file regolari e dei link simbolici di `albero`, intero. I link si aggiungono anche a `link`."""
     out = g.ok("ls-tree", "-r", "-z", "--full-tree", albero)
     voci = set()
     for rec in out.split(b"\0"):
@@ -152,8 +170,10 @@ def file_regolari(g, albero):
             continue
         meta, _, path = rec.partition(b"\t")
         modo, tipo, sha = meta.split(b" ")
-        if tipo == b"blob" and modo in MODI_REGOLARI:
+        if tipo == b"blob" and (modo in MODI_REGOLARI or modo == MODO_LINK):
             voci.add((path, sha.decode()))
+            if modo == MODO_LINK:
+                link.add((path, sha.decode()))
     return voci
 
 
@@ -223,6 +243,75 @@ def testa_dei_blob(g, shas):
     return ris
 
 
+def modificati(g, genitore, commit):
+    """(path, blob di prima, blob di adesso) dei file regolari che `commit` modifica rispetto a `genitore`."""
+    campi = g.ok("diff-tree", "-r", "-z", "--no-renames", "--raw", genitore, commit).split(b"\0")
+    for meta, path in zip(campi[0::2], campi[1::2]):
+        modo_v, modo_n, sha_v, sha_n, stato = meta[1:].split(b" ")
+        if stato == b"M" and modo_v in MODI_REGOLARI and modo_n in MODI_REGOLARI:
+            yield path, sha_v.decode(), sha_n.decode()
+
+
+def dimensioni(g, shas):
+    """{sha: dimensione in byte} dei blob chiesti."""
+    ris = {}
+    if not shas:
+        return ris
+    out = g.ok("cat-file", "--batch-check", input="".join(s + "\n" for s in shas).encode())
+    for riga in out.splitlines():
+        campi = riga.split()
+        if len(campi) != 3 or campi[1] != b"blob":
+            esci(2, "git cat-file non ha dato la dimensione di un blob")
+        ris[campi[0].decode()] = int(campi[2])
+    return ris
+
+
+def comincia_con(g, nuovo, vecchio, n):
+    """I primi `n` byte del blob `nuovo` sono quelli del blob `vecchio`, lungo `n`. Si leggono a pezzi, tutti e due."""
+    procs = []
+    try:
+        for sha in (vecchio, nuovo):
+            procs.append(subprocess.Popen(["git", "-C", g.repo, "cat-file", "blob", sha], stdout=subprocess.PIPE,
+                                          stderr=subprocess.DEVNULL, env=g.env))
+        while n > 0:
+            quanto = min(n, 1 << 20)
+            a, b = [p.stdout.read(quanto) for p in procs]
+            if len(a) != quanto or len(b) != quanto:
+                esci(2, "git cat-file si e' interrotto confrontando i blob %s e %s" % (vecchio, nuovo))
+            if a != b:
+                return False
+            n -= quanto
+        return True
+    finally:
+        for p in procs:
+            p.stdout.close()
+            p.kill()        # del blob nuovo si legge solo l'inizio
+            p.wait()
+
+
+def aggiunte_in_coda(g, commit, sotto, della_base):
+    """{(path, blob): (commit, blob di prima, byte in piu')} dei blob sotto un pattern cifrato che cominciano con tutto
+    il blob cifrato che il genitore ha allo stesso path, e sono piu' lunghi."""
+    coppie = {}     # (path, blob di prima, blob di adesso) -> il primo commit che la porta
+    if sotto:
+        for c, *genitori in commit:
+            for genitore in genitori:
+                for p, vecchio, nuovo in modificati(g, genitore, c):
+                    if (p, nuovo) in sotto and (p, nuovo) not in della_base:
+                        coppie.setdefault((p, vecchio, nuovo), c)
+    shas = sorted({sha for _, vecchio, nuovo in coppie for sha in (vecchio, nuovo)})
+    teste = testa_dei_blob(g, shas)
+    cifrate = {k: c for k, c in coppie.items() if teste[k[1]] == teste[k[2]] == INTESTAZIONE}
+    lungo = dimensioni(g, sorted({sha for _, vecchio, nuovo in cifrate for sha in (vecchio, nuovo)}))
+    ris = {}
+    for (p, vecchio, nuovo), c in cifrate.items():
+        n = lungo[vecchio]
+        # sotto intestazione e nonce non e' un blob di git-crypt, e la sola intestazione apre qualunque file cifrato
+        if (p, nuovo) not in ris and lungo[nuovo] > n >= MINIMO_CIFRATO and comincia_con(g, nuovo, vecchio, n):
+            ris[(p, nuovo)] = (c, vecchio, lungo[nuovo] - n)
+    return ris
+
+
 def main(argv):
     repo, head, base = ".", None, None
     args = list(argv)
@@ -270,7 +359,7 @@ def main(argv):
     # intervallo che non va avanti si guarda sempre (review della #1204)
     if b is not None and h not in {c[0] for c in commit} \
             and g.run("merge-base", "--is-ancestor", b, h).returncode != 0:
-        commit.append([h])
+        commit.append(g.ok("rev-list", "--parents", "--no-walk", h).decode().split())
 
     # (path, blob) -> (commit, valore del filtro, albero che lo prende): il primo commit in cui quel file e' sotto un pattern
     sotto = {}
@@ -284,8 +373,9 @@ def main(argv):
     # #1189, giro 9), e uno dei commit da cui l'intervallo parte, piu' vecchio della base, nascondeva un file che main
     # aveva cifrato e la PR rimetteva in chiaro (lenti 1 e 4 della #1204)
     candidati = set()
+    link = set()    # le coppie (path, blob) che in almeno un albero guardato sono un link simbolico
     if b is not None:
-        voci = file_regolari(g, b)
+        voci = file_regolari(g, b, link)
         val = filtri(g, b, sorted({p for p, _ in voci}))
         candidati = {(p, sha) for p, sha in voci if e_git_crypt(val.get(p, b""))}
     teste = testa_dei_blob(g, sorted({sha for _, sha in candidati}))
@@ -295,7 +385,7 @@ def main(argv):
     visti = set()   # (path, blob, firma dei .gitattributes del commit)
     firme = set()
     for c, *_ in commit:
-        voci = file_regolari(g, c)
+        voci = file_regolari(g, c, link)
         for x in voci & di_main:
             gia_su_main.setdefault(x, c)
         firma = tuple(sorted(x for x in voci if e_attributi(x[0])))
@@ -336,10 +426,20 @@ def main(argv):
     for (p, sha), (c, val, nome) in sorted(sotto.items()):
         if teste.get(sha) != INTESTAZIONE:
             in_chiaro += 1
-            print("IN CHIARO %s  blob %s nel commit %s, sotto filter=%s secondo il .gitattributes %s"
-                  % (citato(p), sha[:12], c[:12], val.decode("utf-8", "replace"), nome))
+            print("IN CHIARO %s  blob %s nel commit %s, sotto filter=%s secondo il .gitattributes %s%s"
+                  % (citato(p), sha[:12], c[:12], val.decode("utf-8", "replace"), nome,
+                     ": e' un link simbolico, che git-crypt non cifra" if (p, sha) in link else ""))
+    in_coda = aggiunte_in_coda(g, commit, sotto, candidati)
+    for (p, sha), (c, prima, in_piu) in sorted(in_coda.items()):
+        in_chiaro += 1
+        _, val, nome = sotto[(p, sha)]
+        print("IN CHIARO %s  blob %s nel commit %s, sotto filter=%s secondo il .gitattributes %s: ha l'intestazione di "
+              "un file cifrato ma comincia con tutto il blob cifrato di prima (%s) ed e' piu' lungo di %d byte, e quei "
+              "byte non li ha cifrati nessuno" % (citato(p), sha[:12], c[:12], val.decode("utf-8", "replace"), nome,
+                                                  prima[:12], in_piu))
     for (p, sha), c in sorted(gia_su_main.items()):
-        print("GIA' SU MAIN %s  blob %s, in chiaro nella base e sotto un suo pattern" % (citato(p), sha[:12]))
+        print("GIA' SU MAIN %s  blob %s, in chiaro nella base e sotto un suo pattern%s"
+              % (citato(p), sha[:12], ": e' un link simbolico, che git-crypt non cifra" if (p, sha) in link else ""))
     print("-- crypt-audit: %d in chiaro, %d gia' su main (%d blob sotto un pattern cifrato, %d commit) --"
           % (in_chiaro, len(gia_su_main), len(sotto) + len(gia_su_main), len(commit)))
     if in_chiaro:
@@ -349,6 +449,17 @@ def main(argv):
         print("  sbloccato (`git add --renormalize`) e il branch si riscrive senza il commit in chiaro, o si")
         print("  riapre da un branch nuovo; se il file viene da un main piu' vecchio della base, si riparte dal")
         print("  main di adesso.")
+    if in_coda:
+        print("  Per le righe con byte in coda `git add --renormalize` non basta, perche' git-crypt non apre un file")
+        print("  cosi': si riparte dalla versione di prima, si rifa' la modifica da un clone sbloccato e il branch si")
+        print("  riscrive senza il commit che li ha aggiunti.")
+    if any(x in link for x in list(sotto) + list(gia_su_main)):
+        print("  Un link simbolico git-crypt non lo cifra mai, nemmeno da un clone sbloccato: il suo testo e' il")
+        print("  bersaglio, e su un link `git add --renormalize` non cambia niente. Va tolto dai path che il pattern")
+        print("  prende. Se deve stare proprio li' e il bersaglio non e' riservato, chi mantiene il `.gitattributes`")
+        print("  lo dichiara non cifrato con una riga `<path del link> -filter -diff` dopo il pattern: quella riga")
+        print("  deve arrivare su main PRIMA del link, con una modifica a parte, perche' questo controllo legge i")
+        print("  pattern anche dalla base, dove la riga non c'e' ancora.")
     if gia_su_main:
         print("  GIA' SU MAIN: questi file non li ha portati l'intervallo, li porta gia' la base (il merge-base")
         print("  della PR con main, o il commit prima del push). Se main li porta ancora, va riparato: chi ha la")

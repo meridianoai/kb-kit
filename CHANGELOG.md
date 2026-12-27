@@ -14,6 +14,245 @@ come si verifica di essere arrivati.
 **Questo file parte dal primo rilascio di questo repository**, e non è una perdita: quello che è
 successo prima è già dentro i file che hai in mano. Le versioni sono quelle di `.kb-kit-source`,
 non le date di lavorazione del kit.
+## 2026-12-27 (duecentosettantaseiesimo giro: `update-instance` aggiorna anche un'istanza di org nata a mano, senza manifest, e dice prima quale strada vale; `index-audit` non esce più rosso su un indice cifrato che il forge non può leggere; il ruleset si applica dopo aver visto verde il controllo)
+### `index-audit` non conta più come rilievo un indice cifrato su un clone senza la chiave
+
+**ISTANZE (manuale).** Un function repo con l'overlay cifrato dichiara cifrato `index.md`. Su un clone senza la chiave, come quello
+del workflow dei controlli sul forge, `scripts/index-audit` trovava al posto dell'indice il blob cifrato, lo contava fra gli indici
+non letti e usciva 1: il controllo «kit: controlli» restava rosso a ogni push e a ogni PR, un rosso vero sullo stesso job non si
+distingueva più da quello, e nel profilo semplice nessuna PR si univa. Adesso un indice che comincia con l'intestazione di git-crypt
+**e** che git dichiara sotto un filtro `git-crypt` (anche con una chiave con nome), su un clone che la chiave di quel filtro non
+l'ha, non è un rilievo: lo strumento stampa `NON
+GUARDATO <indice>  cifrato con git-crypt, e questo clone non ha la chiave`, lo conta a parte in coda alla riga di riepilogo (`; 1
+indici cifrati senza la chiave`, che compare solo se è maggiore di zero) ed esce 0. Le pagine di quell'indice non entrano nel
+perimetro: lì «0 pagine in perimetro» è lo stato atteso, e l'indice si controlla da un clone sbloccato, dove lo strumento lavora
+come prima. Su una riga `catalog` le pagine rientrate sotto un prefisso ritirato si cercano lo stesso, perché quella domanda non
+legge l'indice. Un indice che non si legge per un'altra ragione (non UTF-8, o con quell'intestazione ma senza un pattern che lo
+dichiari cifrato) resta un rilievo, con uscita 1; e lo resta un indice che porta l'intestazione su un clone sbloccato, che la
+chiave ce l'ha: è un file committato già cifrato, e quel clone è il solo posto da cui si vede. **Perché 0 e non 3**: il workflow tratta un 3 come avviso solo se lo stesso audit
+usciva 3 anche sulla base dell'intervallo; la PR che accende la cifratura dell'indice passerebbe da 0 a 3, uscirebbe rossa, e col
+ruleset che il kit stampa non si unirebbe mai. Il prezzo: l'uscita non distingue questo caso da un repo pulito, e la fonte resta la
+riga di riepilogo. **Che cosa rifare**: niente se il workflow prende il kit dal suo branch principale, che è il default; se fissi
+la versione del kit con la variabile `KB_KIT_REF`, portala a una versione che porta questo giro, o il controllo resta rosso. Chi
+aveva rimandato il ruleset di un repo cifrato per quel rosso può riguardare il controllo.
+
+### `update-instance` aggiorna un'istanza di org nata a mano, senza manifest, e dice prima quale strada vale
+
+**ISTANZE (manuale).** Un'istanza di org costruita a mano, o nata prima di `setup-instance`, lo strumento la rifiutava, ma solo
+dopo aver chiesto un manifest, e la fusione file per file restava una ricetta da eseguire a mano su ogni file. Che cosa cambia:
+
+- `scripts/update-instance <umbrella> --status` non vuole un manifest e non scrive: per l'umbrella e per ogni function repo clonato
+  dice come è nato (da `setup-instance` o a mano), da quale kit vengono i suoi file, che profilo dichiara, e in fondo quale strada
+  vale, col comando. Si lancia prima di scrivere un manifest, che serve a una sola delle due strade;
+- `scripts/update-instance <umbrella> --file-by-file [--profile simple|strict] [--kit <clone con la storia>] [--maintainers @a,@b]
+  [--apply]` è la ricetta del passo 3 di `docs/updating.md` eseguita su ogni path del template e su ogni repo clonato. I repo li
+  legge dal clone: l'umbrella, e le sottocartelle che sono un repo, che il suo `.gitignore` ignora e che portano un segno del
+  template (`.kit-profile`, la regola `repo-declarations.md`, un `CLAUDE.md` o `AGENTS.md` coi blocchi del kit, o `index.md`
+  accanto a `log.md`); un altro repo clonato lì sotto, o uno il cui `.git` git non legge, lo nomina, non lo tocca, e con `--apply`
+  esce 1. Sceglie il testo del profilo
+  per i file che ne hanno due, toglie i file del solo rigoroso da un repo che passa al semplice, riconosce la cartella della skill
+  rinominata (dal testo del template che porta, e fra più d'una dal nome che la guida prescrive) e `community-profile.md`, e prende come base
+  il template al commit che il repo nomina o, se non lo nomina, la versione più vicina alla copia: per questo `--kit` vuole un
+  clone con la storia intera, e con uno superficiale lo strumento si ferma; si ferma anche se un repo è già allineato a un kit più
+  nuovo di quello installato, perché fonderlo lo riporterebbe indietro (lo vede se il clone dato come `--kit` quel commit lo
+  porta; se non lo porta il repo esce «senza un'ancora che la storia del kit abbia», e prima si aggiorna il clone). Una riga dell'istanza che è la riga del template coi
+  segnaposto sostituiti non passa per testo vostro: dove il kit la toglie o la cambia il valore va via con lei, e una `nota` per
+  file elenca i valori che dopo l'aggiornamento non restano in nessun'altra riga riempita. Le righe nuove del kit arrivano coi loro
+  segnaposto, e un'altra `nota` per file li elenca. Un hook o un workflow in cui l'istanza aveva aggiunto righe arriva com'è nel
+  kit, come prescrive il confronto, e una `nota` dice che quelle righe vanno via. Per un function repo il cui
+  `.gitattributes` cifra `index.md` o `log.md` la proposta è fusa contro `.gitattributes-encrypted-overlay` e non contro il file
+  standard, che usciva uguale e lasciava fuori la riga che cifra le voci di `log/`: senza quella riga le voci nuove del journal
+  andrebbero sul remoto in chiaro. `.gitattributes` resta una proposta, che scrive chi aggiorna: finché non è scritta lo
+  strumento lo dice con una riga `ATTENZIONE` nel piano di quel repo, che conta fra i punti da rileggere, e se la proposta porta dei conflitti lo dice la sua riga. Con `--maintainers`, verso il
+  semplice, scrive `.github/CODEOWNERS` o completa quello che c'è in `.github/`. Il piano ha le stesse righe e le stesse uscite della strada col
+  manifest. A differenza di quella, un'istanza che non ha scritto niente di suo qui non arriva byte per byte allo stato di una
+  nuova: restano da sostituire i segnaposto delle righe nuove, e da risolvere i conflitti dove l'istanza ha ricomposto una riga.
+  Due limiti dichiarati: senza un commit del kit nominato dal repo, un file che l'istanza aveva tolto apposta torna come un file
+  nuovo, e il piano lo marca; e un function repo non clonato si riconosce solo dal `.gitignore` dell'umbrella, di cui lo strumento
+  stampa le cartelle che mancano, sono vuote, o hanno un `CLAUDE.md` senza essere un repo, fra quelle scritte con la barra finale. I file che un repo cifra non li legge: lì il cambio del kit lo porta a mano chi ha la chiave;
+- col manifest, un function repo che non è clonato sotto l'umbrella non ferma più lo strumento: lo salta, lo nomina e con
+  `--apply` esce 1, e quel repo lo aggiorna poi chi lo ha, con lo stesso manifest e lo stesso profilo. Una cartella con quel nome
+  che non è un repo suo lo ferma ancora, e lo ferma una funzione del manifest che l'umbrella non ha mai avuto;
+- su un function repo che cifra `log.md` (l'overlay cifrato) `template-check` esce 1 per la sola riga `manca la riga 'log.md merge=union'`, che
+  la variante cifrata toglie di proposito. `update-instance` adesso la riconosce, lo dice, e non la conta fra le cose da
+  rileggere: prima quel repo usciva a ogni aggiornamento con un avviso che parlava di un testo cambiato o di un'ancora sbagliata.
+
+**Che cosa rifare**: niente su un'istanza già aggiornata, con un'eccezione. Chi ha già aggiornato a mano un function repo con
+l'overlay cifrato, con la ricetta di prima, guarda che la riga che cifra le voci del journal ci sia: `git -C <repo> check-attr
+filter -- log.md log/<una voce>.md`, col nome di una voce che c'è o di quella che sta per scrivere, deve rispondere lo stesso
+filtro per tutti e due (il comando risponde per il nome che gli si dà, non per ogni voce possibile). Se la voce di `log/` risponde
+`unspecified`, nessun confronto lo segnala e una voce scritta in `log/` va sul remoto in chiaro: o si aggiunge al suo
+`.gitattributes` la riga `log/*.md` con lo stesso filtro di `log.md`, con una PR, o in quel repo il journal resta in `log.md`. Chi deve aggiornare un'istanza nata a mano parte da `--status`.
+
+### La coda del forge si stampa senza manifest, legge `CODEOWNERS` dall'indice, e mette il controllo verde prima del ruleset
+
+**ISTANZE (manuale).** `scripts/update-instance <umbrella> --forge --profile simple` non vuole più un manifest: i repo li legge dal
+clone e il loro nome sul forge da `origin` di ciascuno (un URL di GitHub, senza distinguere le maiuscole), e se un clone non lo
+dichiara, o due cloni dichiarano lo stesso repo, si ferma e lo dice; con più URL su `origin` vale il primo, quello da cui git
+scarica. Col manifest davanti
+confronta quei nomi col manifest, e se non coincidono si ferma invece di stampare comandi per il repo sbagliato. `CODEOWNERS` lo
+legge dall'indice e non dall'ultimo commit: un file già passato da `git add` non esce più come mancante, e la coda dice quando è
+solo in staging. E nel profilo semplice, prima del comando che applica il ruleset, la coda (anche quella di `update-instance` col
+manifest e di `--file-by-file`) stampa per ogni repo il comando che legge il controllo «kit: controlli» sull'ultimo commit di
+`main`. **Che cosa cambia nel gesto**: il ruleset di un repo si applica solo dopo aver visto `success` su quel controllo, perché lo
+rende obbligatorio, e applicato su un `main` rosso ferma da quel momento ogni PR che non corregge quel rosso. Si legge il
+controllo per nome e non l'esito della run, che esce rossa anche per il solo job consultivo `kit: template-check`; `null` vuol
+dire che il controllo sta ancora girando, e una risposta vuota che non ha ancora girato: in nessuno dei due casi è verde. La riga della coda sul journal nomina a parte i repo che
+lo cifrano, dove `agent_writable` non si tocca. **Che cosa rifare**: niente dove il ruleset è già applicato
+e le PR si uniscono. Dove non è ancora applicato, prima il controllo.
+
+### La skill di aggiornamento porta i passi che lasciava a chi aggiorna
+
+**ISTANZE (manuale).** `kb:update` dice ora, nel punto in cui servono: come si sceglie la strada (`--status`,
+passo 1); che un'istanza rigorosa che passa al semplice lavora sul branch personale che ha già, portato a `main` dopo aver guardato
+che non porti commit non uniti, e non ne apre uno accanto (passo 3); come si applica repo per repo la voce sul journal in `log/`, e che un repo che cifra il journal ci passa solo nel
+commit che porta la riga `log/*.md` (passo 4); dove finisce un paragrafo del template che l'istanza ha riscritto o tradotto, e dove
+va un blocco normativo nuovo in una sezione riscritta (passo 5); che un function repo che cifra `log.md` non arriva a zero
+divergenze, perché resta la riga `manca la riga 'log.md merge=union'` che la sua variante toglie di proposito, che quella riga
+non si aggiunge, e che lì la verifica la fa `git check-attr` sulle voci di `log/` (passo 5); come si chiudono gli avvisi di `refs-audit` che l'aggiornamento stesso produce (passo 6); la forma del
+merge che il gate non fa, e tre cose del gate che non stanno nell'istanza: il clone bloccato per un repo che cifra e chi produce
+il verdetto, che sono nella guida del kit, e da quale copia delle skill legge il revisore (passo 7); che `git-crypt lock -a`
+cancella dal clone tutte le chiavi, e che dove anche una sola non si può riavere il clone non si blocca (passo 7); il controllo verde prima del ruleset (passo 8).
+E dice che cosa costa rimandare un rilievo che c'era già e che fa uscire 1 uno strumento: dal merge il workflow lo conta rosso
+sul forge, e nel semplice, col ruleset, si unisce solo una PR che lo corregge (passo 6); che una voce di journal già scritta non si riscrive per prendere il testo nuovo
+del template (passo 5); e che un function repo sbloccato sotto l'umbrella ferma anche il gate dell'umbrella (passo 7).
+`docs/updating.md` porta, di questi: la strada, il branch personale, la voce sul journal repo per repo, gli avvisi di `refs-audit`,
+il costo del rimandare, il controllo verde prima del ruleset, e la verifica del function repo con l'overlay cifrato.
+**Che cosa rifare**: niente; vale dal prossimo aggiornamento.
+
+## 2026-12-26 (duecentosettantacinquesimo giro: il privacy guard legge le righe che cominciano con `++` e i file che git tratta da binari, `crypt-audit` vede un'aggiunta in coda a un file cifrato, e gli audit non aprono un link che esce dal repo)
+### `crypt-audit` vede il testo aggiunto in coda a un file cifrato
+
+**ISTANZE (manuale).** `scripts/crypt-audit`, che il workflow dei controlli sul forge lancia su ogni PR e dopo ogni push su `main`,
+confronta ora anche ogni file cifrato che un commit dell'intervallo modifica con la versione del commit genitore: se la versione
+nuova comincia con tutta la vecchia ed è più lunga, i byte in più non li ha cifrati nessuno, e il file esce `IN CHIARO` con una riga
+che lo dice (uscita 1). **Che cosa rifare**: niente sui file dell'istanza: lo strumento arriva col kit, e il workflow lo prende da lì.
+Se fissi la versione del kit con la variabile `KB_KIT_REF`, portala a una versione che ha questo confronto: finché non la sposti il
+workflow usa lo strumento vecchio, che su un'aggiunta in coda resta verde e non lo dice.
+**Che cosa cambia da domani**: una PR o un push che portano un commit così escono rossi, anche se un commit dopo ha rimesso il file
+com'era, perché la storia dell'intervallo lo porta. `git add --renormalize` lì non basta, perché git-crypt non apre un file alterato:
+si riparte dalla versione di prima, si rifà la modifica da un clone sbloccato e il branch si riscrive senza quel commit; ciò che era
+stato aggiunto in chiaro, se era riservato, va considerato esposto. Il perimetro, dichiarato nell'intestazione dello strumento: è la
+rilevazione di questa sola forma, fra un commit e il suo genitore allo stesso path, non una verifica dell'integrità di un file
+cifrato, per la quale restano il pre-commit dei cloni e la rilettura di chi unisce. Un file che la base porta già così non lo
+segnala, e nemmeno una coda che la base raggiunge già nella propria storia: succede quando `main` viene riportato indietro a un
+commit successivo a quello che l'ha aggiunta. E può uscire rosso a torto quando una versione cifrata intera
+prende il posto di una troncata: lì il file nuovo è quello giusto, e lo dice chi unisce.
+
+### Gli audit non aprono un link che non porta a un file versionato del repo
+
+**ISTANZE (manuale).** `refs-audit`, `frontmatter-audit`, `deixis-audit` e `rules-audit` trattano ora un file in perimetro che è un
+link simbolico come `index-audit` trattava già il proprio indice: lo aprono solo se risolve a un file versionato dello stesso repo.
+Altrimenti non si legge ed è un rilievo, `ERRORE` per `refs-audit`, con uscita 1: `e' versionato ma esce dal repo attraverso un
+link`, oppure `e' versionato ma risolve a un file che versionato non e'`. Anche un link verso un file di un sottomodulo esce così:
+per lo strumento non è un file versionato di questo repo. Un file di regole
+(`.frontmatter-rules`, `.deixis-rules`, `.index-rules`, `.refs-external`, `.refs-allow`, `.refs-ignore`) che è un link fuori dal
+repo, o a un file non versionato, ferma lo strumento che lo legge con uscita 2, `index-audit` compreso; un file di regole che non è
+un link si legge anche prima di committarlo, come prima. **Che cosa rifare**: niente, se nessun link versionato dell'istanza porta fuori dal repo o a un file non
+tracciato. Altrimenti l'audit che ieri passava oggi lo segnala, e il rimedio è versionare il bersaglio o togliere il link. Dove lo
+segnala dipende dal caso: un link che esce dal repo è un rilievo ovunque, sul clone e nel controllo sul forge; un link a un file non
+versionato lo è solo dove quel file c'è, cioè sul clone di chi l'ha creato, mentre in un clone nuovo e sul forge è un link rotto, e
+conta fra i file non letti. Il repo è il path che si passa allo strumento: lanciato su una sottocartella, un link che porta fuori da
+quella esce dal repo, anche se resta nello stesso repository. I link a file versionati, come un `CLAUDE.md` che punta ad
+`AGENTS.md`, si leggono come prima.
+
+### Un link simbolico sotto un pattern cifrato viene rifiutato, al commit e sul forge
+
+**ISTANZE.** git-crypt non cifra i link simbolici: di un link git versiona il bersaglio, e quel testo sta in chiaro nella storia anche
+su un clone sbloccato. Ora `hooks/kit-precommit.sh` rifiuta il commit che scrive un link sotto un pattern `filter=git-crypt`, con un
+messaggio suo (`questo commit mette un link simbolico sotto un pattern cifrato`), e `scripts/crypt-audit` lo riporta come `IN CHIARO`,
+dicendo che è un link (uscita 1; se lo porta già la base, `GIA' SU MAIN` e uscita 4). **Che cosa rifare**: ricopia
+`hooks/kit-precommit.sh` insieme a `hooks/privacy-precheck.sh`, come dice la voce sul privacy guard; `crypt-audit` arriva col kit
+(con `KB_KIT_REF` fissata, quando la sposti).
+**Che cosa cambia da domani**: un link come `ln -s normale.md link.secret.md` viene rifiutato anche se il suo bersaglio non ha niente
+di riservato. Le uscite sono due: tenere il link fuori dai path che il pattern prende, o dichiararlo non cifrato nel
+`.gitattributes`, con una riga `<path del link> -filter -diff` dopo il pattern, che è una modifica di chi mantiene quel file. Quella
+riga deve arrivare su `main` prima del link, con una modifica a parte: il controllo sul forge legge i pattern anche dalla base della
+PR, dove la riga non c'è ancora, e con il link e la riga nella stessa PR resta rosso. Un repo che ha già un link così su `main` vede
+nel controllo sul forge un avviso a ogni PR, finché non sceglie una delle due, e al commit di un merge che porta quel link da `main`
+il rifiuto scatta anche per chi il link non l'ha messo, se il merge si chiude con `git commit`; un merge automatico non esegue il
+pre-commit, e lì il link lo vede il controllo sul forge. Il testo di quell'avviso nomina il solo rimedio dei
+file («chi ha la chiave li cifra da un clone sbloccato»), che per un link non cambia niente: valgono le due uscite qui sopra. Misurato su 24
+repository che versionano dei link: nessuno ne ha sotto un pattern cifrato. `docs/troubleshooting.md` ha la voce del messaggio nuovo.
+
+### Il privacy guard legge anche le righe che cominciano con `++`, i file che git tratta da binari e le righe in un'altra codifica
+
+**ISTANZE.** `hooks/privacy-precheck.sh` e il controllo della denylist per-clone in `hooks/kit-precommit.sh` leggono ora anche il testo
+che un commit aggiunge nelle forme qui sotto, e lo leggono dallo stesso punto: il secondo lo chiede al primo.
+
+- le righe aggiunte si riconoscono dalla loro posizione nel diff e non da come cominciano: una riga di contenuto che comincia con
+  `++` passa dai detector e dalla denylist come le altre. Il diff si chiede a git in una forma fissa, che non dipende dalla
+  configurazione di chi committa (i colori, un programma di diff esterno, un `textconv`). Chi ha git
+  configurato con `diff.submodule=diff` vedeva letto anche il contenuto di un sottomodulo: ora si legge il solo puntatore, e il
+  contenuto si controlla nel repository del sottomodulo. Dove chi committa ha un `textconv` per un
+  file, il guard legge anche le righe che quella conversione aggiunge, in più e non al posto del resto: è così che il testo di un
+  file cifrato con git-crypt resta letto al commit su un clone sbloccato, come prima, salvo i file cortissimi detti nei limiti;
+- un file che git tratta da binario ma che è testo si legge per intero, riga per riga, da tutti i detector e dalla denylist. I casi
+  sono tre: un file che un attributo dichiara `-diff` o `binary`; un testo in una codifica a due byte come UTF-16, anche quando sta
+  in coda a un testo a un byte; un testo che porta dei byte NUL, per esempio come separatori di campo;
+- negli altri binari (immagini, archivi, PDF) il solo detector della chiave privata legge le sequenze di caratteri stampabili; un
+  NUL chiude la sequenza, salvo dove è la metà di un carattere a due byte. La
+  riga che stampa porta, dopo il numero, `[binary: <file>]`, e nel nome ogni carattere che non è una lettera, una cifra, `/`, `.`,
+  `_` o `-` compare come `_`. Indirizzi, IP e denylist lì non guardano: è un limite dichiarato, non un file pulito;
+- una riga con un byte che il locale non decodifica (un file in latin-1 su una macchina in UTF-8) si legge come le altre;
+- l'audit dell'albero, `privacy-precheck.sh tree`, che è anche quello che gira sul forge, legge gli stessi file. Non segue più i link
+  simbolici: di un link il repo versiona il bersaglio, non il contenuto che ci si trova. E legge tutto il repo anche quando un file
+  versionato ha un nome che comincia con `-`;
+- se git, o uno degli strumenti da cui il testo passa (`tr`, `awk`, `sed`, `wc`, `grep`, `xargs`), non risponde o si ferma a metà,
+  il guard rifiuta con un messaggio suo invece di rispondere `nothing to scan`: `reading what to scan did not succeed` oppure
+  `looking for '<detector>' in the text to scan did not succeed` (uscita 3) per i detector, `the per-clone denylist has not been
+  applied` per la denylist, anche quando a fermarsi è il `grep` che cerca i pattern della lista. Lo stesso quando sul clone un
+  programma di conversione (`textconv`) non gira su un file del commit: il testo che mostrerebbe non si può leggere, e prima del
+  rifiuto una riga dice che la causa è quella (`the diff of the files that have a 'textconv'`);
+- `privacy-precheck.sh` accetta un argomento solo, `staged` o `tree`: con un altro valore, con un argomento vuoto o con un secondo
+  argomento esce 3 con una riga `usage:` invece di eseguire il controllo del commit.
+
+**Che cosa rifare**: ricopia `hooks/privacy-precheck.sh` e `hooks/kit-precommit.sh`, **insieme**, in ogni repo che ha la cartella
+`hooks/`. Col solo `kit-precommit.sh` nuovo, un repo che ha una denylist per-clone rifiuta ogni commit con `reading the staged
+changes did not succeed`: `docs/troubleshooting.md` ha la voce di quel messaggio. Un commit interrotto non lascia più nella cartella
+temporanea una copia della denylist: se ne trovi di vecchie (`privacy-patterns.*` in `$TMPDIR` o in `/tmp`), cancellale.
+**Che cosa cambia da domani**: un commit può essere rifiutato se aggiunge una riga, o tocca un file, che il guard prima non leggeva
+e che porta un indirizzo, un IP, una chiave o un token della denylist. Di un file binario che è testo il guard legge il file intero
+e non le sole righe cambiate, anche quando il commit lo rinomina soltanto: un valore che quel file porta già viene segnalato a ogni
+commit che lo tocca, finché non lo si toglie o, per un indirizzo o un IP che il repo contiene per costruzione, non lo si dichiara in
+`.kit-tier`. Sul forge il controllo `privacy-precheck.sh tree` può uscire rosso su un file che il repo porta da tempo: è contenuto
+che nessuno aveva letto, e il rimedio è lo stesso.
+**I limiti.** Un file cifrato con git-crypt il cui testo è di 22 byte o meno non si legge al commit nemmeno su un clone sbloccato,
+perché `git-crypt diff` non ne stampa il testo: era così anche prima. Un testo in una codifica a due byte che porta caratteri fuori da
+Latin-1 e dalla punteggiatura tipografica (in UTF-16 il polacco o il cirillico, o
+un simbolo come ✅ in un file corto) si legge come un binario: lì guarda il solo detector della chiave.
+Al contrario, un binario fatto quasi solo di stringhe si legge come testo: fra i cataloghi di traduzione compilati (`.mo`) uno su
+quattro, e su un repo pubblico gli indirizzi che porta bloccano finché non si dichiarano in `.kit-tier`. Un file binario che git
+prende per testo, perché nel tratto iniziale che git guarda non c'è nessun byte NUL, passa riga per riga da tutti i detector, come
+prima, e lì i NUL si tolgono soltanto: due campi separati da un NUL si leggono attaccati. Lo stesso in un file che git tratta da
+binario dove i NUL sono almeno un byte su quattro, come dei campi a larghezza fissa riempiti di NUL: si tolgono tutti; e dove
+sono pochi, un campo di un solo carattere fra due NUL si legge attaccato ai due vicini. La denylist si confronta nel locale di chi
+committa: un pattern con una lettera accentata combacia solo con un testo nella stessa codifica della lista, e in un locale UTF-8 un
+`.` del pattern non attraversa un byte fuori codifica. Quando il blocco viene da un file binario che è testo, la riga stampata non
+dice in quale file sta: `bash hooks/privacy-precheck.sh tree` stampa il path davanti a ogni riga. Nell'audit dell'albero, di `grep`
+che legge i file di testo si conosce il solo esito: uno che non stampa niente, o che si ferma su un errore a metà, non si distingue
+da uno che ha letto tutto; e lì non si legge il testo del bersaglio di un link (al commit sì), né un file che non si riesce ad
+aprire.
+**I tempi**, in secondi, misurati su file generati e su una macchina sotto carico, prima e dopo. Al commit: un testo ordinario 0,04
+e 0,06; 1.500 immagini 0,11 e 1,1; un binario da 50 MB 0,03 e 2,2; un testo in UTF-16 da 13 MB 0,11 e 3,7; un CSV da 40 MB 12,2 e
+19,5, e lo stesso file dichiarato `-diff` 0,30 e 20,8; 2.000 testi piccoli 0,19 e 0,46; 3.000 immagini piccole 0,22 e 1,1; 2.000
+file piccoli dichiarati `-diff` 0,16 e 10,4. Nell'audit dell'albero: i 185 file del kit 2,8 e 4,2; 3.000 immagini, 2.000 file `-diff`
+e 2.000 testi 0,06 e 6,4; i file grandi qui sopra, circa 150 MB, 26 e 51. Il costo cresce con i byte che il guard legge, con due
+eccezioni che crescono col numero dei file: un file che git tratta da binario ma che è testo si legge da solo, circa 5 millisecondi
+l'uno, e nell'audit dell'albero ogni file che git tratta da binario costa circa 1 millisecondo.
+`docs/hosting.md` dice che cosa l'audit dell'albero legge adesso.
+
+### Una chiave privata sotto `.github/` ferma il commit e il controllo sul forge
+
+**ISTANZE.** Il detector della chiave privata di `hooks/privacy-precheck.sh` legge ora anche ciò che sta sotto `.github/`, al commit e
+nell'audit dell'albero che gira sul forge; indirizzi e IP lì restano fuori, come prima, perché la configurazione di un forge li
+porta per costruzione. **Che cosa rifare**: ricopia i due hook, come per la voce qui sopra. **Che cosa cambia da domani**: un file
+sotto `.github/` che porta la riga di intestazione di una chiave privata, per esempio un workflow che la scrive con un `echo` o la
+cerca con un `grep`, ferma il commit che lo tocca e fa uscire rosso `privacy-precheck.sh tree`, anche sul forge. Su quel detector non
+c'è niente da dichiarare: la riga si spezza o si toglie. Misurato sulle cartelle `.github/` di 62 repository, 1.058 file: nessuno
+porta una riga così, mentre 23 portano un indirizzo e 44 un numero che il detector degli IP prende. `docs/hosting.md` dice la regola
+nuova.
+
 ## 2026-12-26 (duecentosettantaquattresimo giro: il review gate gira senza i moduli, gli hook e le impostazioni del repo in review)
 ### Il review gate parte con le impostazioni di chi lancia, e chiama git e python senza passare dal repo in review
 

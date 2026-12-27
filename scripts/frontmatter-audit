@@ -189,6 +189,15 @@ restano blob, e lo strumento li conta nella riga di riepilogo invece di lasciarl
 `0 rilievi` accanto a `12 non leggibili` non e' lo stesso verdetto di `0 rilievi` accanto a
 `0 non leggibili` (la specie della #266).
 
+Un path versionato che e' un link simbolico si apre solo se risolve a un file versionato di
+questo repo: altrimenti non si legge, ed e' un rilievo (#1200). Il file di regole che e' un
+link si legge solo se non esce dal repo e non risolve a un file non versionato, o si esce 2;
+quello che link non e' si legge anche prima del commit. Due confini di questa regola. Guarda
+il bersaglio CHE C'E': dove il file non versionato manca, cioe' in un clone nuovo e sul forge,
+quel link e' un link rotto, e conta fra i file non letti (per il file di regole, come un file
+che non c'e'), non fra i rilievi. E il repo e' il path dato: lanciato su una sottocartella, un
+link che porta fuori da quella esce dal repo, anche se resta nello stesso repository.
+
 Exit: 0 pulito, 1 almeno un rilievo, 2 uso o regole illeggibili, 3 nessuna regola
 dichiarata (NON HO GUARDATO: non e' un pass).
 
@@ -258,6 +267,33 @@ def tracked_all(repo):
     if out.returncode != 0:
         esci_uso("frontmatter-audit: non e' un repo git: %s" % una_riga(repo))
     return [os.fsdecode(p) for p in out.stdout.split(b"\0") if p]
+
+
+def risolve_nel_repo(repo, rel):
+    """A quale path relativo alla radice risolve `rel`, seguendo tutti i link, o None se esce
+    dal repo. La stessa funzione sta negli altri audit, e la suite le confronta."""
+    radice = os.path.realpath(repo)
+    vero = os.path.realpath(os.path.join(repo, rel))
+    if vero == radice:
+        return "."
+    if not vero.startswith(radice + os.sep):
+        return None
+    return os.path.relpath(vero, radice)
+
+
+def fuori_confine(repo, rel, versionati):
+    """Perche' il path versionato `rel` non si apre, o None se si apre. Una directory o un
+    bersaglio assente, dentro il repo, passano: li dice chi prova a leggerli."""
+    risolto = risolve_nel_repo(repo, rel)
+    if risolto is None:
+        return ("e' versionato ma esce dal repo attraverso un link: quello che si leggerebbe "
+                "non e' contenuto di questo repo")
+    vero = os.path.join(repo, risolto)
+    if risolto not in versionati and os.path.exists(vero) and not os.path.isdir(vero):
+        return ("e' versionato ma risolve a un file che versionato non e' (%s): quello che si "
+                "leggerebbe non sta nel branch, e un clone nuovo non lo riproduce"
+                % una_riga(risolto))
+    return None
 
 
 def in_repo(versionati):
@@ -1113,6 +1149,13 @@ def main():
     print("== frontmatter-audit: %s @ %s =="
           % (una_riga(os.path.basename(os.path.abspath(repo))), una_riga(ref_label(repo))))
     rules_path = os.path.join(repo, ".frontmatter-rules")
+    if os.path.lexists(rules_path) and risolve_nel_repo(repo, ".frontmatter-rules") is None:
+        esci_uso("frontmatter-audit: `.frontmatter-rules` esce dal repo attraverso un link: "
+                 "quello che dichiara non e' la dichiarazione di questo repo")
+    if os.path.islink(rules_path) and fuori_confine(repo, ".frontmatter-rules", set(versionati)):
+        esci_uso("frontmatter-audit: `.frontmatter-rules` e' un link a un file che versionato non e' "
+                 "(%s): quello che dichiara non sta nel branch"
+                 % una_riga(risolve_nel_repo(repo, ".frontmatter-rules")))
     if not os.path.exists(rules_path):
         print("NON HO GUARDATO: nessun `.frontmatter-rules` nella radice del repo.")
         print("  Le chiavi obbligatorie, i path da risolvere e i valori leciti li dichiara")
@@ -1174,7 +1217,13 @@ def main():
 
     rilievi = illeggibili = 0
     non_letti = []
+    file_versionati = set(versionati)
     for rel in sorted(per_file):
+        perche = fuori_confine(repo, rel, file_versionati)
+        if perche:
+            print("RILIEVO %s  %s" % (una_riga(rel), perche))
+            rilievi += 1
+            continue
         try:
             with open(os.path.join(repo, rel), encoding="utf-8") as fh:
                 testo = fh.read()

@@ -9,15 +9,538 @@
 # design. There is no per-clone allowlist any more: what a repo contains by design is a
 # property of the repo, so it is declared once and it holds on every clone.
 # Usage: privacy-precheck.sh [staged|tree]   (default: staged)
-# Exit:  0 nothing blocking · 1 a detector spoke (`leak:` above) · 3 this file refused its own
-#        configuration - the declaration in `.kit-tier`, or a neutralising pass that did not
-#        run - and the diagnosis is this file's own, not a leak.
+# Exit:  0 nothing blocking · 1 a detector spoke (`leak:` above) · 3 this file refused to
+#        answer - a declaration in `.kit-tier` it cannot resolve, the text to scan that could
+#        not be read, a stage that did not run - and the diagnosis is this file's own, not a
+#        leak.
 #        THREE DECLARED IS NOT THREE POSSIBLE: `bash` can end this script with a code of its
 #        own (2 on a syntax error, and more), so the receiver needs a branch for what this
 #        contract does NOT foresee, and `kit-precommit.sh` has one - it cannot fall onto a
 #        foreseen case, or a failure arrives dressed as an ordinary diagnosis (#269).
-set -uo pipefail
-mode="${1:-staged}"
+# `+e` is written, not taken for granted: the environment of whoever commits can turn errexit on
+# before the first line of this file (a `set -e` in the file `BASH_ENV` names, an exported
+# `SHELLOPTS`). This file reads exit codes itself, and a `grep` that finds nothing exits 1:
+# under errexit it ended there, and every clean commit was refused without a word.
+set +e -uo pipefail
+# The pathspecs of this file are written with git's magic (`:(exclude)`, `:(top)`, `:/`) and
+# have to be read that way. The variables below change how git reads a pathspec, git hands
+# them down to its hooks, and under them a pathspec of this file can name no file at all - a
+# question git answers «nothing», with success. So they do not reach the git of this file.
+unset GIT_LITERAL_PATHSPECS GIT_GLOB_PATHSPECS GIT_NOGLOB_PATHSPECS GIT_ICASE_PATHSPECS
+# No argument means `staged`. An argument this file does not know, an empty one, or a second
+# one, is refused below, once the functions exist: read as `staged`, a misspelt `tree` - or a
+# variable that was meant to say `tree` and is empty - would run a different check from the
+# one asked for.
+case "$#" in 0) mode=staged ;; 1) mode="$1" ;; *) mode="" ;; esac
+
+# WHAT THIS GUARD READS, for its own detectors and for the per-clone denylist of
+# `kit-precommit.sh`, which asks this file for it (mode `added`, at the end of this block):
+# one reader, so that the two layers cannot come to look at different things.
+#
+# Three populations, because one way of reading does not fit them all:
+#
+#   - TEXT, line by line. In `staged` mode the lines the commit ADDS, taken from the diff BY
+#     POSITION: in `-U0` they come after an `@@` line and the headers of a file before the
+#     first one, so a header is told from content by where it is and never by how it begins
+#     (#1013). The diff is asked for in a fixed shape (`--no-color --no-ext-diff
+#     --no-textconv`): what is parsed here must not depend on the git configuration of
+#     whoever commits. Where that configuration converts a file for display (a `textconv`),
+#     the lines the converted diff adds are read as well, and never instead: it is how the
+#     text of a file encrypted with git-crypt is read on an unlocked clone. In `tree` mode
+#     every non-empty line of every versioned file.
+#   - TEXT THAT GIT TREATS AS BINARY, of which a diff carries no line (#581): a file an
+#     attribute declares binary, text in a two-byte encoding, text whose fields are
+#     separated by NUL bytes. It is read WHOLE - «the lines a commit adds» is something only
+#     a diff can say - line by line, by every detector, at each commit that touches it.
+#   - EVERYTHING ELSE THAT IS BINARY, as runs of printable characters, and by `private-key`
+#     alone. An address or an IP is a SHAPE, and compressed data produces short shapes by
+#     chance; a key header is seventeen fixed characters and does not. This is a declared
+#     limit, not a clean bill: in a file of this population the personal-data detectors and
+#     the denylist do not look.
+#
+# WHICH FILE IS WHICH. Whether a file is binary is asked to git, with the question the diff
+# itself answers, so that no file falls between the populations: `--numstat` in `staged`
+# mode, attributes included, and `ls-files --eol` in `tree` mode. A file git calls binary
+# and that carries no NUL byte is text. For one that does, `blob_kind` applies git's own
+# test for text to what is left once the NULs are set aside - at most one non-printable
+# byte every 128 - with one difference: the bytes 0x10-0x1F are not counted, because in a
+# two-byte encoding they are half of the typographic quotes and dashes of ordinary prose.
+# Text in a two-byte encoding whose letters are outside Latin-1 does not pass that test
+# and is read as a binary: a declared limit.
+#
+# The NULs of a file that passes are removed where they are dense (a two-byte encoding
+# has about one for every other byte). Where they are sparse each NUL is judged on its own:
+# one that has another NUL two bytes away is half of a two-byte character and is removed (a
+# tail in a two-byte encoding behind one-byte text reads only that way), and every other
+# one is a line break (there it separates fields, and removing it would join two fields
+# into one token).
+#
+# The binary files of a commit are counted, and those that stay binary are read, in ONE
+# pass over all of them, not one file at a time: the cost of a commit must not grow with a
+# process, or several, for every image it carries. `git cat-file --batch` writes them one
+# after the other, each behind a line that says how long it is, and `blob_stats` and
+# `labelled` follow that framing. A file that turns out to be text is then read on its own,
+# and in `tree` mode the same framing is written here from the working copy, one file at a
+# time: there the cost does grow with the number of those files.
+#
+# The tools that see arbitrary bytes run under `LC_ALL=C`, and so do the functions of this
+# file that count or compare them: the patterns are ASCII, so nothing they match changes,
+# and a byte sequence the locale cannot decode no longer makes a line disappear or join
+# the next one.
+#
+# A SYMLINK is not followed in `tree` mode: what the repo versions of a link is its target
+# path, not the content found there. In `staged` mode the diff carries that path as a line.
+#
+# A stage that does not run must not read as «nothing was added». So every stream that
+# goes through external tools is announced by a line the shell writes itself (`OPENED`) and
+# is closed by a sentinel line that travels THROUGH the tools, last: a tool that is missing,
+# that prints nothing, or that dies halfway loses the sentinel, and `split_tags`, which
+# receives everything, then prints no closing line of its own - which is what the shell
+# requires before it scans. The line that opens a stream is written after a line break of
+# its own, so that it stays a line even behind a stream that stopped in the middle of one,
+# and the status of every pipeline is read as well. What all this does NOT prove is that a
+# tool which ran to the end did its job: of `grep`, where the files of `tree` mode are read,
+# only the exit status is known, and that status does not tell a `grep` that stopped on an
+# error from one that could not open a file.
+#
+# A run shorter than MIN_RUN is dropped: the one detector that reads the runs is
+# `private-key`, and its shortest match is seventeen characters.
+MIN_RUN=17
+SENTINEL='kit-precheck-end-of-stream'
+OPENED='kit-precheck-stream-opens'
+LISTED='kit-precheck-list-ends'
+FILE_HEAD='kit-precheck-file'
+TR_TO='\001\002\002\002\002\002\002\002\002\002\002\002'
+# The paths of the files that have a `textconv` are arguments of a `git diff`, and a command
+# line has a maximum length: they are handed over in lots of at most this many bytes.
+TC_LOT=65536
+opened() { printf '\n%s\n' "$OPENED"; }
+# NOTE FOR WHOEVER EDITS THE AWK PROGRAMS BELOW: they live inside single shell quotes, so an
+# apostrophe in a comment ends the program.
+#
+# <prefix> [n]: stdin to stdout, every non-empty line behind the prefix - and, with `n`,
+# behind its line number and a colon as well, the way `grep -n` prints it. The LAST line,
+# if it is the sentinel, passes as it is: only there, so a line of content that happens to
+# read the same stays content.
+prefixed() {
+  KIT_S="$SENTINEL" KIT_P="$1" KIT_N="${2:-}" LC_ALL=C awk '
+    function emit(s) {
+      n++
+      if (s == "") return
+      if (numbered) print p n ":" s; else print p s
+    }
+    BEGIN { p = ENVIRON["KIT_P"]; numbered = (ENVIRON["KIT_N"] != "") }
+    have { emit(prev) }
+    { prev = $0; have = 1 }
+    END { if (have) { if (prev == ENVIRON["KIT_S"]) print prev; else emit(prev) } }'
+}
+# <prefix>: stdin is a `git diff -U0`, stdout the lines it adds, each behind the prefix.
+# No line of a diff can read like the sentinel: its headers do not, and its content begins
+# with the sign of the change.
+added_lines() {
+  KIT_S="$SENTINEL" KIT_P="$1" LC_ALL=C awk '
+    $0 == ENVIRON["KIT_S"] { print; next }
+    /^diff / { h = 0; next }
+    /^@@/ { h = 1; next }
+    h && /^\+/ { print ENVIRON["KIT_P"] $0 }'
+}
+# stdin: text in which every NUL has become the byte 1. stdout: the same, with
+# the byte 2 in place of each NUL that has another NUL two bytes away, i.e. of each half of
+# a two-byte character - before it in the first expression, which runs twice because a
+# match ends on the NUL the next one would begin with, and after it in the second.
+N1=$'\001'
+N2=$'\002'
+nul_halves() {
+  LC_ALL=C sed -E -e "s/$N1([^$N1$N2])([$N1$N2])/$N2\\1\\2/g" \
+                  -e "s/$N1([^$N1$N2])([$N1$N2])/$N2\\1\\2/g" \
+                  -e "s/([$N1$N2][^$N1$N2])$N1/\\1$N2/g"
+}
+# stdin: binary files, framed. stdout: their runs of printable characters, one a line. The
+# lines of the framing and the sentinel are runs like the others, and long enough to stay.
+# A NUL inside a run is judged the way `blob_lines` judges the sparse ones: half of a
+# two-byte character goes, so that a key header written in a two-byte encoding is one run,
+# and any other NUL ends the run - two strings a NUL separates are two strings, and read
+# as one they could spell a header the file does not contain. NULs in a row count as one.
+blob_runs() {
+  LC_ALL=C tr -c '\000\011\040-\176' '\n' | LC_ALL=C tr -s '\000' | LC_ALL=C tr '\000' '\001' \
+    | nul_halves | LC_ALL=C tr -d '\002' | LC_ALL=C tr '\001' '\n' | LC_ALL=C grep -aE ".{$MIN_RUN,}"
+}
+# stdin: files one after the other, each behind a line that ends with its length in bytes
+# (`<id> blob <length>` as `git cat-file --batch` writes it, or the length alone) and
+# followed by a line feed, then the sentinel. Before they get here `tr` has turned every
+# NUL into the byte 1 and every byte that counts as non-printable into the byte 2, which
+# keeps every length as it was (`TR_TO` spells the twelve bytes out: a repetition is not
+# something every `tr` reads the same way). stdout: `<id> <length> <NULs> <non-printable>` for each
+# file - the id is its position where the framing has none - then the sentinel. Any line
+# that is not where the lengths say it must be is a failure, not a file.
+blob_stats() {
+  KIT_S="$SENTINEL" LC_ALL=C awk '
+    BEGIN { c1 = sprintf("%c", 1); c2 = sprintf("%c", 2); st = 0 }
+    function done_one() { print id, size, nul, ctl; st = 0 }
+    ended { bad = 1; exit }
+    st == 0 {
+      if ($0 == ENVIRON["KIT_S"]) { ended = 1; next }
+      m = split($0, h, " ")
+      if (!(m == 1 || (m == 3 && h[2] == "blob")) || h[m] !~ /^[0-9]+$/) { bad = 1; exit }
+      k++
+      id = (m == 3) ? h[1] : k
+      size = h[m] + 0; got = 0; nul = 0; ctl = 0
+      st = (size == 0) ? 2 : 1
+      next
+    }
+    st == 1 {
+      len = length($0)
+      if (got + len > size) { bad = 1; exit }
+      line = $0
+      nul += gsub(c1, "", line); ctl += gsub(c2, "", line)
+      if (got + len == size) { done_one(); next }
+      got += len + 1
+      if (got == size) st = 2
+      next
+    }
+    st == 2 { if ($0 != "") { bad = 1; exit } done_one(); next }
+    END { if (bad || st != 0 || !ended) exit 1; print ENVIRON["KIT_S"] }'
+}
+# <length> <NULs> <non-printable>: how a file git treats as binary is to be read -
+#   lines   no NUL byte: text as it is
+#   dense   text once the NULs are removed
+#   sparse  text once every NUL is a line break
+#   binary  none of those
+blob_kind() {
+  local rest=$(($1 - $2))
+  if [ "$2" -eq 0 ]; then kind=lines
+  elif [ $(($3 * 128)) -gt "$rest" ]; then kind=binary
+  elif [ $(($2 * 3)) -ge "$rest" ]; then kind=dense
+  else kind=sparse
+  fi
+}
+# <kind> <prefix> [n], stdin: a file that is text, then the sentinel. stdout: its lines.
+# In a `sparse` file the NULs become the byte 1, `nul_halves` turns those with another NUL
+# two bytes away into the byte 2, and then the bytes 2 go and the bytes 1 are line breaks.
+blob_lines() {
+  if [ "$1" = sparse ]; then
+    LC_ALL=C tr '\000' '\001' | nul_halves \
+      | LC_ALL=C tr -d '\002' | LC_ALL=C tr '\001' '\n' | prefixed "$2" "${3:-}"
+  else LC_ALL=C tr -d '\000' | prefixed "$2" "${3:-}"
+  fi
+}
+# <prefix>, stdin: a list `<line of the framing><TAB><path>`, one per binary file and in
+# the order of the files, then the line `LISTED`, then what `blob_runs` printed. stdout:
+# each run behind the prefix and the label of its file. In the label every character
+# outside [A-Za-z0-9/._-] is replaced, on purpose: the detector reads the whole line, and
+# a file name is not what is being scanned here. A line of the framing is recognised only
+# where the next file is due, so a run that reads like one stays a run.
+labelled() {
+  KIT_S="$SENTINEL" KIT_L="$LISTED" KIT_P="$1" LC_ALL=C awk '
+    function handle(s) {
+      if (i <= n && s == want[i]) { cur = lab[i]; i++ }
+      else print p "[binary: " cur "] " s
+    }
+    BEGIN { p = ENVIRON["KIT_P"]; odd = "[^A-Za-z0-9/._-]"; i = 1 }
+    !listed {
+      if ($0 == ENVIRON["KIT_L"]) { listed = 1; next }
+      t = index($0, "\t"); n++
+      want[n] = substr($0, 1, t - 1); l = substr($0, t + 1); gsub(odd, "_", l); lab[n] = l
+      next
+    }
+    have { handle(prev) }
+    { prev = $0; have = 1 }
+    END { if (have) { if (prev == ENVIRON["KIT_S"]) print prev; else handle(prev) } }'
+}
+# stdin: what `collect` printed, i.e. streams of tagged lines, each between `OPENED` and
+# the sentinel. An empty line is the line break `opened` writes, and no stage writes
+# another: every line of content is behind a tag. stdout: the lines tagged `T`, then those tagged `K`, without the tag, and
+# then - only if every stream that was opened was closed, and no line is one this file did
+# not write - a closing line: the sentinel followed by the bytes of the first and of the
+# second group, or the sentinel alone with `plain`.
+split_tags() {
+  KIT_S="$SENTINEL" KIT_O="$OPENED" KIT_PLAIN="${1:-}" LC_ALL=C awk '
+    $0 == "" { next }
+    $0 == ENVIRON["KIT_O"] { if (open) bad = 1; open = 1; next }
+    $0 == ENVIRON["KIT_S"] { if (!open) bad = 1; open = 0; next }
+    { c = substr($0, 1, 1) }
+    c == "T" { print substr($0, 2); tb += length($0); next }
+    c == "K" { k[++nk] = substr($0, 2); kb += length($0); next }
+    { bad = 1 }
+    END {
+      if (bad || open) exit 1
+      for (j = 1; j <= nk; j++) print k[j]
+      if (ENVIRON["KIT_PLAIN"] != "") print ENVIRON["KIT_S"]
+      else print ENVIRON["KIT_S"] " " tb + 0 " " kb + 0
+    }'
+}
+# What follows is shared by the two modes: `n_bin` files git treats as binary, their
+# framing lines in `bin_head`, their paths in `bin_path`, and what `blob_stats` said of
+# them on stdin. It sets `bin_kind`, or fails if the answer is not about those files.
+read_stats() {
+  local id size nul ctl j=0 ended=0
+  while read -r id size nul ctl; do
+    if [ "$id" = "$SENTINEL" ]; then ended=1; break; fi
+    [ "$j" -lt "$n_bin" ] || return 1
+    [ "$id" = "${bin_id[$j]}" ] || return 1
+    case "$size$nul$ctl" in ''|*[!0-9]*) return 1 ;; esac
+    [ -n "$size" ] && [ -n "$nul" ] && [ -n "$ctl" ] || return 1
+    blob_kind "$size" "$nul" "$ctl"
+    bin_kind[$j]="$kind"; bin_size[$j]="$size"
+    j=$((j + 1))
+  done
+  [ "$ended" = 1 ] && [ "$j" -eq "$n_bin" ]
+}
+# The list `labelled` wants, for the files whose kind is `binary`.
+runs_list() {
+  local j
+  for ((j = 0; j < n_bin; j++)); do
+    [ "${bin_kind[$j]}" = binary ] || continue
+    printf '%s\t%s\n' "${bin_head[$j]}" "${bin_path[$j]//$'\n'/?}"
+  done
+  printf '%s\n' "$LISTED"
+}
+# <text tag> <runs tag> <pathspec...>: `staged` mode. An empty runs tag means that nobody
+# asked for the runs.
+collect_staged() {
+  local LC_ALL=C
+  local ttag="$1" rtag="$2" rec m dm ds st p j ended n_all=0 n_bin=0 n_runs=0 stats kind
+  local tc tc_rc tc_names a v top n_tc=0 src take lot_b
+  local -a all_mode all_sha all_path all_src bin_id bin_head bin_path bin_kind bin_size tc_spec tc_from lot
+  shift 2
+  opened
+  { git diff --cached -U0 --no-color --no-ext-diff --no-textconv --submodule=short -- "$@" \
+      && printf '%s\n' "$SENTINEL"; } | LC_ALL=C tr -d '\000' | added_lines "$ttag" || return 1
+  # What the commit writes, file by file: the mode and the blob. A record of `--raw -z`
+  # is `:<mode> <mode> <blob> <blob> <status>`, then the path, and with a rename or a
+  # copy two paths, of which the second is the one written. The first is kept: the diff of
+  # a renamed file is a diff only if git is told where the file comes from.
+  ended=0
+  while IFS= read -r -d '' rec; do
+    if [ "$rec" = "$SENTINEL" ]; then ended=1; break; fi
+    m="${rec#* }"; dm="${m%% *}"; m="${m#* }"; m="${m#* }"; ds="${m%% *}"; st="${m#* }"
+    IFS= read -r -d '' p || return 1
+    src=""
+    case "$st" in R*|C*) src="$p"; IFS= read -r -d '' p || return 1 ;; esac
+    all_mode[$n_all]="$dm"; all_sha[$n_all]="$ds"; all_path[$n_all]="$p"; all_src[$n_all]="$src"
+    n_all=$((n_all + 1))
+  done < <(git diff --cached --raw -z --no-abbrev --diff-filter=d --no-color --no-ext-diff --no-textconv -- "$@" \
+             && printf '%s\0' "$SENTINEL")
+  [ "$ended" = 1 ] || return 1
+  # THE TEXT A CONVERSION SHOWS, read too. Where the configuration of this clone gives the
+  # diff driver of a file a `textconv`, the diff above carries the blob as the commit writes
+  # it and not what that program prints: for a file encrypted with git-crypt, on an unlocked
+  # clone, the encrypted bytes and not the text - and that text is what this guard has always
+  # read there. So for those files, and only for them, the lines the converted diff adds are
+  # read as well. «As well» and not «instead»: a conversion shows what its program decides
+  # to show, and what leaves this machine is the blob.
+  #
+  # Which files: those whose `diff` attribute names a driver that has a `textconv`, and -
+  # where the driver called `default` has one - those with no `diff` attribute at all, which
+  # is the driver git gives them. A renamed file is asked for together with the path it
+  # comes from: with the destination alone git would show the whole file as added, and a
+  # rename would be refused for lines the commit does not add.
+  tc="$(git config --get-regexp '^diff\..*\.textconv$')"
+  tc_rc=$?
+  # 0: there are some. 1: there are none. Anything else: the question failed.
+  case "$tc_rc" in 0|1) ;; *) return 1 ;; esac
+  if [ -n "$tc" ] && [ "$n_all" -gt 0 ]; then
+    tc_names=$'\n'
+    while IFS= read -r v; do
+      v="${v#diff.}"; tc_names="$tc_names${v%%.textconv *}"$'\n'
+    done <<< "$tc"
+    top="$(git rev-parse --show-toplevel)" && [ -n "$top" ] || return 1
+    # The driver of each file: the answers come in the order of the questions, three fields
+    # each, and the sentinel is looked for only where the last answer ends.
+    ended=0; j=0
+    while IFS= read -r -d '' p; do
+      if [ "$j" -eq "$n_all" ]; then [ "$p" != "$SENTINEL" ] || ended=1; break; fi
+      IFS= read -r -d '' a && IFS= read -r -d '' v || return 1
+      [ "$p" = "${all_path[$j]}" ] || return 1
+      take=0
+      case "$tc_names" in *$'\n'"$v"$'\n'*) take=1 ;; esac
+      if [ "$v" = unspecified ]; then
+        case "$tc_names" in *$'\n'default$'\n'*) take=1 ;; esac
+      fi
+      if [ "$take" = 1 ]; then
+        tc_spec[$n_tc]=":(top,literal)$p"; tc_from[$n_tc]=""
+        [ -z "${all_src[$j]}" ] || tc_from[$n_tc]=":(top,literal)${all_src[$j]}"
+        n_tc=$((n_tc + 1))
+      fi
+      j=$((j + 1))
+    done < <(printf '%s\0' "${all_path[@]}" | git -C "$top" check-attr --stdin -z diff \
+               && printf '%s\0' "$SENTINEL")
+    [ "$ended" = 1 ] || return 1
+    # In lots, each a stream of its own. A file and the path it comes from stay in one lot.
+    j=0
+    while [ "$j" -lt "$n_tc" ]; do
+      lot=(); lot_b=0
+      while [ "$j" -lt "$n_tc" ]; do
+        a=$((${#tc_spec[$j]} + ${#tc_from[$j]} + 2))
+        [ "${#lot[@]}" -eq 0 ] || [ $((lot_b + a)) -le "$TC_LOT" ] || break
+        lot[${#lot[@]}]="${tc_spec[$j]}"
+        [ -z "${tc_from[$j]}" ] || lot[${#lot[@]}]="${tc_from[$j]}"
+        lot_b=$((lot_b + a)); j=$((j + 1))
+      done
+      opened
+      if ! { git diff --cached -U0 --no-color --no-ext-diff --textconv --submodule=short -- "${lot[@]}" \
+               && printf '%s\n' "$SENTINEL"; } | LC_ALL=C tr -d '\000' | added_lines "$ttag"; then
+        # Said here, on stderr, because only here the cause is known: stdout is the text.
+        echo "privacy-precheck: the diff of the files that have a 'textconv' on this clone did" >&2
+        echo "    not succeed: a conversion program did not run, or failed on one of them, so" >&2
+        echo "    the text it shows could not be read. They are listed by" >&2
+        echo "    git config --get-regexp '^diff\..*\.textconv\$'" >&2
+        return 1
+      fi
+    done
+  fi
+  # Which of those git treats as binary: the same files, in the same order.
+  ended=0; j=0
+  while IFS= read -r -d '' rec; do
+    if [ "$rec" = "$SENTINEL" ]; then ended=1; break; fi
+    p="${rec#*$'\t'}"; p="${p#*$'\t'}"
+    if [ -z "$p" ]; then   # a rename or a copy: the source, then the destination
+      IFS= read -r -d '' p || return 1
+      IFS= read -r -d '' p || return 1
+    fi
+    [ "$j" -lt "$n_all" ] && [ "$p" = "${all_path[$j]}" ] || return 1
+    case "$rec" in
+      "-"$'\t'"-"$'\t'*)
+        # A submodule that takes the place of a binary file has nothing to read here.
+        if [ "${all_mode[$j]}" != 160000 ]; then
+          bin_id[$n_bin]="${all_sha[$j]}"; bin_path[$n_bin]="$p"
+          n_bin=$((n_bin + 1))
+        fi ;;
+    esac
+    j=$((j + 1))
+  done < <(git diff --cached --numstat -z --diff-filter=d --no-color --no-ext-diff --no-textconv -- "$@" \
+             && printf '%s\0' "$SENTINEL")
+  [ "$ended" = 1 ] && [ "$j" -eq "$n_all" ] || return 1
+  [ "$n_bin" -gt 0 ] || return 0
+  stats="$( { printf '%s\n' "${bin_id[@]}" | git cat-file --batch && printf '%s\n' "$SENTINEL"; } \
+            | LC_ALL=C tr '\000\001-\007\013\016\017\177' "$TR_TO" | blob_stats )" || return 1
+  read_stats <<< "$stats" || return 1
+  for ((j = 0; j < n_bin; j++)); do
+    bin_head[$j]="${bin_id[$j]} blob ${bin_size[$j]}"
+    if [ "${bin_kind[$j]}" = binary ]; then n_runs=$((n_runs + 1)); continue; fi
+    opened
+    { git cat-file blob "${bin_id[$j]}" && printf '\n%s\n' "$SENTINEL"; } \
+      | blob_lines "${bin_kind[$j]}" "$ttag+" || return 1
+  done
+  if [ "$n_runs" -eq 0 ] || [ -z "$rtag" ]; then return 0; fi
+  opened
+  { runs_list
+    { for ((j = 0; j < n_bin; j++)); do
+        [ "${bin_kind[$j]}" != binary ] || printf '%s\n' "${bin_id[$j]}"
+      done | git cat-file --batch && printf '\n%s\n' "$SENTINEL"; } | blob_runs
+  } | labelled "$rtag" || return 1
+}
+# stdin: file names, NUL-separated. stdout: every non-empty line of those files the way
+# `grep -nH` prints it, then the sentinel. The names go to `grep` after a `--`: a
+# versioned file may be called like an option.
+grep_lines() {
+  local x
+  LC_ALL=C xargs -0 grep -anHE -e '.' -- 2>/dev/null
+  x=$?
+  # 0: lines were found. 1 and 123: in some call `grep` found none or could not open a
+  # file, as `xargs` reports it (BSD, GNU). Anything else: `xargs` or `grep` did not run.
+  case "$x" in 0|1|123) printf '%s\n' "$SENTINEL" ;; *) return 1 ;; esac
+}
+# The files of `bin_path` one after the other, each behind its length and followed by a
+# line feed: the framing `blob_stats` reads, written from the working copy.
+tree_frames() {
+  local j
+  for ((j = 0; j < n_bin; j++)); do
+    wc -c < "${bin_path[$j]}" && cat < "${bin_path[$j]}" && printf '\n' || return 1
+  done
+}
+# The same for the files whose kind is `binary`, each behind the line `runs_list` names.
+tree_run_frames() {
+  local j
+  for ((j = 0; j < n_bin; j++)); do
+    [ "${bin_kind[$j]}" = binary ] || continue
+    printf '%s\n' "${bin_head[$j]}" && cat < "${bin_path[$j]}" && printf '\n' || return 1
+  done
+}
+# <text tag> <runs tag> <pathspec...>: `tree` mode.
+collect_tree() {
+  local LC_ALL=C
+  local ttag="$1" rtag="$2" rec info w p j ended=0 n_bin=0 n_runs=0 stats kind
+  local -a texts bin_id bin_head bin_path bin_kind bin_size
+  texts=()
+  shift 2
+  while IFS= read -r -d '' rec; do
+    if [ "$rec" = "$SENTINEL" ]; then ended=1; break; fi
+    info="${rec%%$'\t'*}"; w="${info#* w/}"; w="${w%% *}"; p="${rec#*$'\t'}"
+    [ "$p" != "-" ] || p="./-"   # to `grep`, a file called `-` is its standard input
+    case "$w" in
+      '') ;;   # a symlink, or a file the working copy does not have
+      -text) bin_path[$n_bin]="$p"; n_bin=$((n_bin + 1)) ;;
+      *) texts+=("$p") ;;
+    esac
+  done < <(git ls-files --eol -z -- "$@" && printf '%s\0' "$SENTINEL")
+  [ "$ended" = 1 ] || return 1
+  if [ "$n_bin" -gt 0 ]; then
+    # `blob_stats` numbers the files from 1, in the order it meets them
+    for ((j = 0; j < n_bin; j++)); do bin_id[$j]=$((j + 1)); done
+    stats="$( { tree_frames && printf '%s\n' "$SENTINEL"; } \
+              | LC_ALL=C tr '\000\001-\007\013\016\017\177' "$TR_TO" | blob_stats )" || return 1
+    read_stats <<< "$stats" || return 1
+    for ((j = 0; j < n_bin; j++)); do
+      bin_head[$j]="$FILE_HEAD ${bin_id[$j]}"
+      case "${bin_kind[$j]}" in
+        lines) texts+=("${bin_path[$j]}") ;;
+        binary) n_runs=$((n_runs + 1)) ;;
+        *)
+          opened
+          { cat && printf '\n%s\n' "$SENTINEL"; } < "${bin_path[$j]}" \
+            | blob_lines "${bin_kind[$j]}" "$ttag${bin_path[$j]//$'\n'/?}:" n || return 1 ;;
+      esac
+    done
+    if [ "$n_runs" -gt 0 ] && [ -n "$rtag" ]; then
+      opened
+      { runs_list
+        { tree_run_frames && printf '\n%s\n' "$SENTINEL"; } | blob_runs
+      } | labelled "$rtag" || return 1
+    fi
+  fi
+  [ "${#texts[@]}" -gt 0 ] || return 0
+  opened
+  printf '%s\0' "${texts[@]}" | grep_lines | LC_ALL=C tr -d '\000' | prefixed "$ttag" || return 1
+}
+# <text tag> <runs tag> <pathspec...>: the text to scan, on stdout, each line behind the
+# tag of its population, as streams that `split_tags` checks. A non-zero status means that
+# a question to git failed: whoever calls must refuse, not scan what arrived.
+collect() {
+  if [ "$mode" = tree ]; then collect_tree "$@"; else collect_staged "$@"; fi
+}
+# What `split_tags` printed is in `$sel`: its last line says where the first group of
+# lines ends and the second begins. Sets `text` and `keytext`, or fails if that line is
+# not there or does not add up - which is the stream that did not arrive whole.
+split_sel() {
+  local LC_ALL=C
+  local n=${#sel} last tb kb
+  last="${sel:$((n > 96 ? n - 96 : 0))}"
+  last="${last##*$'\n'}"
+  case "$last" in "$SENTINEL "*) ;; *) return 1 ;; esac
+  tb="${last#"$SENTINEL "}"; kb="${tb#* }"; tb="${tb%% *}"
+  case "$tb" in ''|*[!0-9]*) return 1 ;; esac
+  case "$kb" in ''|*[!0-9]*) return 1 ;; esac
+  [ $((tb + kb + ${#last})) -eq "$n" ] || return 1
+  text=""; keytext=""
+  [ "$tb" -eq 0 ] || text="${sel:0:$((tb - 1))}"
+  [ "$kb" -eq 0 ] || keytext="${sel:$tb:$((kb - 1))}"
+}
+
+case "$mode" in
+  staged|tree) ;;
+  added)
+    # For `kit-precommit.sh` alone: the lines of the first two populations, everywhere in
+    # the repo, each with the `+` of an added line, and then the sentinel as the last line.
+    # No declaration of `.kit-tier` reaches this: the per-clone denylist is the regime that
+    # does not move. On a failure nothing is said here: the layer that asked says it.
+    collect T '' :/ | split_tags plain || exit 3
+    exit 0 ;;
+  *)
+    echo "!!! privacy-precheck: usage: privacy-precheck.sh [staged|tree] - one argument at"
+    echo "    most, and no other value. Refusing instead of running a check nobody asked for."
+    exit 3 ;;
+esac
 
 # The tier declaration: under which regime the content of THIS REPO is committed, and which
 # literal values that content carries by design.
@@ -409,14 +932,25 @@ if [ "$TIER_IDX" != out-of-commit ] &&
   fi
 fi
 
-if [ "$mode" = "tree" ]; then
-  text="$(git ls-files -z -- . ':(exclude)hooks/' ':(exclude).github/' \
-          | xargs -0 grep -InHE '.' 2>/dev/null || true)"
-else
-  text="$(git diff --cached -U0 -- . ':(exclude)hooks/' ':(exclude).github/' \
-          | grep '^+' | grep -v '^+++' || true)"
+# The tags of what `collect` prints: `T` is text every detector reads, `K` is what
+# `private-key` alone reads - the runs of the binary files, and whatever is under `.github/`.
+# That folder stays out of what the personal-data detectors read: the configuration of a
+# forge carries addresses and dotted version numbers by design, and blocking on them would
+# stop ordinary commits. A private key has no such case.
+unread() {
+  echo "!!! privacy-precheck: reading what to scan did not succeed - a question to git failed,"
+  echo "    or a tool this guard pipes the content through did not run to the end - so the"
+  echo "    detectors would have looked at an empty or truncated input and reported clean."
+  echo "    Refusing: this is not a leak, and nothing has been scanned. If git printed an"
+  echo "    error it is above; otherwise check that 'tr', 'awk', 'sed', 'wc', 'grep' and 'xargs'"
+  echo "    run here."
+  exit 3
+}
+sel="$( { collect T K . ':(exclude)hooks/' ':(exclude).github/' && collect K K .github/; } | split_tags )" || unread
+split_sel || unread
+if [ -z "$text" ] && [ -z "$keytext" ]; then
+  echo "OK: privacy-precheck ($mode): nothing to scan"; exit 0
 fi
-if [ -z "$text" ]; then echo "OK: privacy-precheck ($mode): nothing to scan"; exit 0; fi
 
 # The `+` git puts in front of an added line is a marker THIS FILE added by asking for a
 # diff, not text of the repo, and every line of the staged text carries it. It has to go
@@ -434,15 +968,21 @@ if [ -z "$text" ]; then echo "OK: privacy-precheck ($mode): nothing to scan"; ex
 # looking and said clean, which is the defect this correction was removing, rebuilt by the
 # correction itself. Here an empty result cannot be «nothing was added», because that case
 # already returned.
-if [ "$mode" != "tree" ]; then
-  if ! stripped="$(printf '%s\n' "$text" | sed 's/^+/ /')" || [ -z "$stripped" ]; then
+#
+# The marker goes from both groups of lines, so that a line is printed the same way whichever
+# group it was read in.
+unmark() {   # <lines>: sets `stripped`, or refuses
+  if ! stripped="$(printf '%s\n' "$1" | LC_ALL=C sed 's/^+/ /')" || [ -z "$stripped" ]; then
     echo "!!! privacy-precheck: neutralising the diff markers did not produce the text to"
     echo "    scan, so every detector would have looked at an empty or truncated input and"
     echo "    reported clean. Refusing: check that 'sed' runs here, or recopy hooks/ from the"
     echo "    kit."
     exit 3
   fi
-  text="$stripped"
+}
+if [ "$mode" != "tree" ]; then
+  if [ -n "$text" ]; then unmark "$text"; text="$stripped"; fi
+  if [ -n "$keytext" ]; then unmark "$keytext"; keytext="$stripped"; fi
 fi
 
 # The delimiter of the `sed` below is a control character and NOT `/`. The pattern no longer
@@ -602,7 +1142,7 @@ neutralise_literals() {
 rc=0
 reported=0
 det() {
-  local name="$1" re="$2" allow="${3:-}" verdict="${4:-block}" scan hits one
+  local name="$1" re="$2" allow="${3:-}" verdict="${4:-block}" scan hits one pass grc
   # The exemption is of the TOKEN, not of the LINE. The filter used to drop every line that
   # matched the allow, so an allowed address next to a foreign one saved them both, and the
   # main case needs NO declaration at all: `git@` is a COMMITTED allow, so a line saying
@@ -628,6 +1168,10 @@ det() {
   # They exit 3 and not 1 for the reason every other refusal in this file does: it is this
   # guard refusing its own machinery, not a leak, so the remedy of a leak must not be printed
   # under it.
+  # Nothing of the first two populations in scope: there is no text for this detector, and
+  # an empty input must not reach the stages below, which take an empty result for a stage
+  # that did not run.
+  [ -n "$text" ] || return 0
   scan="$text"
   if [ -n "$allow" ]; then
     # `$allow` is a LIST, one regex per line, and each one is a substitution of its own,
@@ -651,10 +1195,19 @@ det() {
     # live substitution, rewriting the text being scanned without anything saying so. Neither
     # shape has a case in the two lists below: this is robustness, and it is here because the
     # guard already existed and covered half of what it was written for.
+    #
+    # Each pass is tried in the locale of whoever commits and, only if that fails, bytewise.
+    # A `sed` that reads multibyte text gives up on a byte sequence the locale cannot decode,
+    # and a line in another encoding is ordinary content: without the second attempt, on that
+    # `sed` it would turn every such commit into the refusal below. The first attempt stays
+    # because it is the one that keeps a multibyte character next to an allowed token whole
+    # in the lines this guard prints.
     while IFS= read -r one; do
       case "$one" in *[![:space:]]*) ;; *) continue ;; esac
-      if ! scan="$(printf '%s\n' "$scan" | sed -E "s${SEP}${one}${SEP} ${SEP}Ig" 2>/dev/null)" ||
-         [ -z "$scan" ]; then
+      if { ! pass="$(printf '%s\n' "$scan" | sed -E "s${SEP}${one}${SEP} ${SEP}Ig" 2>/dev/null)" ||
+           [ -z "$pass" ]; } &&
+         { ! pass="$(printf '%s\n' "$scan" | LC_ALL=C sed -E "s${SEP}${one}${SEP} ${SEP}Ig" 2>/dev/null)" ||
+           [ -z "$pass" ]; }; then
         echo "!!! privacy-precheck: neutralising the committed allows for the '$name' detector"
         echo "    did not produce the text to scan, so this detector would have looked at an"
         echo "    empty or truncated input and reported clean. Refusing. The allows it uses are"
@@ -662,6 +1215,7 @@ det() {
         echo "    check that 'sed' runs here, or recopy hooks/ from the kit."
         exit 3
       fi
+      scan="$pass"
     done <<EOF
 $allow
 EOF
@@ -678,7 +1232,21 @@ EOF
   # the lines printed are the NEUTRALISED ones, i.e. what the detector actually looked at:
   # the allowed token is not the reason for the block, and showing it would get it declared
   # a second time without anything changing.
-  hits="$(printf '%s\n' "$scan" | grep -nEi "$re" || true)"
+  #
+  # `-a` and the C locale: a line is matched as bytes, whatever else it carries. The detector
+  # patterns are ASCII, so on text nothing changes.
+  #
+  # The status is read, not discarded: 1 is «no line matched», and anything above it is a
+  # `grep` that did not run, which must not read as a clean text. So is a `grep` that says it
+  # matched and prints nothing.
+  hits="$(printf '%s\n' "$scan" | LC_ALL=C grep -a -nEi "$re")"
+  grc=$?
+  if [ "$grc" -gt 1 ] || { [ "$grc" -eq 0 ] && [ -z "$hits" ]; }; then
+    echo "!!! privacy-precheck: looking for '$name' in the text to scan did not succeed, so"
+    echo "    this detector would have reported clean without having looked. Refusing: this is"
+    echo "    not a leak. Check that 'grep' runs here."
+    exit 3
+  fi
   if [ -n "$hits" ]; then
     if [ "$verdict" = "block" ]; then
       echo "!!! leak: $name"; printf '%s\n' "$hits" | head -20; rc=1
@@ -813,6 +1381,11 @@ if [ "$pd" != "off" ]; then
   det "email"     '[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}' '(^|[^A-Za-z0-9._%+@-])git@
 @(example\.(com|org|net)|domain\.tld|github\.com|gitlab\.com|bitbucket\.org)\.*([^A-Za-z0-9._%+@-]|$)' "$pd"
   det "ipv4"      '([0-9]{1,3}\.){3}[0-9]{1,3}' '(^|[^0-9.])(127\.0\.0\.1|0\.0\.0\.0|192\.0\.2\.|198\.51\.100\.|203\.0\.113\.)' "$pd"
+fi
+# `private-key` is the one detector that also reads the runs of the binary files, and
+# what the commit or the tree carries under `.github/`.
+if [ -n "$keytext" ]; then
+  if [ -n "$text" ]; then text="$text"$'\n'"$keytext"; else text="$keytext"; fi
 fi
 det "private-key" 'BEGIN ([A-Z ]+)?PRIVATE KEY'
 
