@@ -14,7 +14,51 @@ come si verifica di essere arrivati.
 **Questo file parte dal primo rilascio di questo repository**, e non è una perdita: quello che è
 successo prima è già dentro i file che hai in mano. Le versioni sono quelle di `.kb-kit-source`,
 non le date di lavorazione del kit.
-## 2026-12-31 (trecentoventisettesimo giro: il controllo «leggi prima di scrivere» consiglia sempre lo stesso passo per spostarsi in un altro repository, e dice che cosa fare se il suo script manca; il tier personale non versiona più le impostazioni locali di Claude Code)
+## 2026-12-31 (trecentoventinovesimo giro: `review-gate --range` rilegge con un modello ciò che è già su `main`)
+### `review-gate --range <base>..<testa>`: rileggere dopo il merge
+
+**ISTANZE (manuale).** Riguarda chi ha modifiche che arrivano su `main` senza che un modello le abbia lette, per esempio un'istanza nel profilo semplice, e chi si accorge che a un merge è mancato un giro.
+
+- **`review-gate --range <base>..<testa>` rilegge i commit dopo `<base>` fino a `<testa>`**, con gli stessi criteri e lo stesso formato di verdetto. Un merge solo si rilegge con `'<merge>^1..<merge>'`. Trova che cosa va corretto; non unisce, non spinge e non fa `git fetch`, e con `--merge` si rifiuta.
+- **Le uscite sono pensate per un lavoro automatico.** `0`: il reviewer ha avuto tutto e non ha trovato niente da correggere. `1`: c'è da correggere, e l'esito dice su quali file la correzione va a una persona. `2`: nessun verdetto, si rilancia lo stesso intervallo. `3`: niente da correggere in ciò che ha letto, ma una parte non l'ha letta (file cifrati, submodule, binari, file in Git LFS, un diff grande che non ha aperto tutto), e la guarda una persona. `4`: fra i due estremi non cambia niente.
+- **Contro che cosa non vale**: un segreto incollato in chiaro, che al merge è già sul forge; ciò che il reviewer non legge; ciò che entra fra un giro e l'altro. Un errore di contenuto resta su `main` finché il giro non passa.
+- **Un file che allora era in chiaro e che oggi è cifrato ferma il giro** (`2`), o il reviewer potrebbe aprirlo: il messaggio dice fino a dove rileggere. Non lo riconosce se nel frattempo ha cambiato nome.
+- `docs/gate.md`, «Rileggere un intervallo già su `main`», dice che cosa succede con ogni forma di intervallo e quanto costa un giro. Un lavoro a orario che la lanci il kit non lo spedisce, e `docs/hosting.md`, dove parla di chi legge le modifiche nel semplice, rimanda lì.
+
+Senza `--range` il gate fa quello che faceva: stesse uscite e stessi testi. Nel prompt è cambiata una frase sola, quella su che cosa copre una voce di `.refs-allow` per un nome elencato in `.refs-external`: vale sul punto della riga che nomina, e il prompt diceva ancora «sulla riga».
+
+**Che cosa rifare.** Niente.
+
+## 2026-12-31 (trecentoventottesimo giro: `crypt-audit` fa cercare una versione buona nella storia prima di togliere un file rovinato, la regola `fresh` riconosce un file solo ricifrato e un nome riusato, `template-check` non segnala più il commento sopra quella regola)
+### `crypt-audit`: un file rovinato non si toglie, prima si cerca nella storia
+
+**ISTANZE (manuale).** Riguarda chi ha file cifrati con git-crypt. Quando su `main` c'è un file cifrato con del testo aggiunto, il log del controllo mandava a `git rm` se la riga non nominava nessuna versione di prima. Una versione buona però ci può essere lo stesso, nella storia del file: chi seguiva il log la toglieva.
+
+- **Adesso il log stampa, per ogni file, il comando che ne elenca le versioni**, col percorso già scritto: si copia com'è anche con spazi, accenti e apostrofi, e segue il file attraverso una rinomina. Dice come si prova ogni versione e come si rimette quella buona.
+- **Se nessuna si apre il log non fa togliere il file**: manda a `docs/troubleshooting.md`, voce «`crypt-audit: uscita 1`», passo 3. Lì c'è scritto di fermarsi e chiedere a chi custodisce le chiavi, senza rimettere né togliere niente: git-crypt dà la stessa risposta per un file rovinato e per la chiave sbagliata, quindi un file che aveva cambiato livello sembrava perso, e può essere recuperabile. Vale anche per una versione che si apre solo con un'altra chiave.
+- **Una versione è buona se il comando di prova non stampa niente ed esce 0.** Prima il log chiedeva solo l'uscita 0, che git-crypt dà anche per un file mai cifrato, con un avviso.
+- Che cosa il controllo segnala, e con quale uscita, non cambia.
+
+**Che cosa rifare.** Niente. Se in passato hai tolto un file con `git rm` perché lo diceva il log, la versione buona può essere ancora nella storia: la cerca lo stesso comando, scritto in `docs/troubleshooting.md` alla voce «`crypt-audit: uscita 1`», passo 3.
+
+### `frontmatter-audit`: ricifrare un file non è rivederlo
+
+**ISTANZE.** Riguarda chi ha attivato una regola `fresh` in `.frontmatter-rules`, cioè il controllo che la data di revisione scritta in una pagina non sia più vecchia della sua ultima modifica.
+
+- **Un file solo cifrato, decifrato o ricifrato** (`git add --renormalize`, o `crypt-access revoke`) contava come modificato quel giorno, e la data vera usciva come un errore. Adesso lo strumento apre le due versioni con le chiavi del clone e confronta il testo, senza stamparlo: se è uguale non segnala niente, e una `NOTA` dice quali file e perché.
+- **Se il clone non ha tutte e due le chiavi non lo può sapere, e lo dice**: il rilievo resta, con scritto che il commit può avere solo ricifrato il file. Succede in ogni clone dopo la rotazione della chiave di default, perché la nuova prende il posto della vecchia: lì si aggiorna la data. Due cloni possono quindi rispondere in modo diverso, e `docs/encryption.md`, dove dice «Ricifrare un file non è rivederlo», dice che cosa fare in ognuno. Un clone bloccato un file cifrato non lo legge, come prima.
+- **Un file rinominato su un nome che era stato di un altro, cancellato prima**, prendeva la data di quella cancellazione. Adesso conta la sua storia, salvo che la rinomina sia stata fatta dentro un commit di merge.
+- Una modifica vera resta un rilievo, anche nello stesso commit di una ricifratura. Un caso solo sfugge: un file che lascia il suo percorso cambiato e ricifrato, e ci torna col testo di prima sotto un'altra chiave.
+
+**Che cosa rifare.** Con `kb:update` non riporti niente a mano: `update-instance` porta da solo i due testi che adesso lo dicono, in ogni function repo, e tiene ciò che ci hai scritto. Sono il paragrafo «`fresh` dice che una data di revisione» di `.claude/rules/repo-declarations.md`, che sta solo nel profilo rigoroso e che `template-check` segnala finché manca, e il commento in testa a `.frontmatter-rules`, che nessuno strumento confronta. Una data che avevi alzato per far tacere il controllo dopo una ricifratura si lascia com'è: rimettere quella di prima è una modifica, e il controllo la segnalerebbe.
+
+### `template-check`: il commento sopra la riga `fresh`
+
+**ISTANZE (manuale).** Togliere il `#` alla riga `fresh` di `.frontmatter-rules`, come il commento lì sopra dice di fare, faceva uscire `PLACEHOLDER?` su quel commento, che nomina `<YYYY-MM-DD>` per spiegarlo. Adesso un segnaposto citato fra backtick, in una riga di commento con `#` uguale a quella del template, non esce. Escono come prima quello in una riga di commento che hai cambiato, quello senza backtick, quello in una regola e quello in un markdown.
+
+**Che cosa rifare.** Niente. Se per farlo tacere avevi cambiato o tolto quel commento, puoi rimettere quello del template.
+
+## 2026-12-31 (trecentoventisettesimo giro: il controllo «leggi prima di scrivere» dà lo stesso consiglio in ogni testo per spostarsi in un altro repository, e dice che cosa fare se il suo script manca; il tier personale non versiona più le impostazioni locali di Claude Code)
 ### Il controllo «leggi prima di scrivere» e `/cd`
 
 **ISTANZE.** Riguarda chi lavora con Claude Code in un'istanza di organizzazione o nella radice di una kb personale. Il controllo ferma una scrittura in un repository di cui la sessione non ha letto le regole. **Ciò che era fermato resta fermato**: cambiano il consiglio e un messaggio d'errore.
@@ -30,7 +74,7 @@ non le date di lavorazione del kit.
 2. Con `kb:update`, o in un'organizzazione con `update-instance`, i file arrivano da soli. Se li riporti a mano, in `.claude/settings.json` **sostituisci** il comando della voce `PreToolUse`, non aggiungerne una seconda accanto: con tutte e due la vecchia continuerebbe a dare l'errore di prima, e `template-check` non segnala il doppione. Il suo suggerimento adesso nomina tutte e due le strade.
 3. Un tier personale che ospita altri repository può avere una copia dello script e delle sue voci, presa a mano dalla radice. `template-check` non la confronta: ricopia lo script e il comando della voce `PreToolUse`.
 
-**I file che cambiano.** `.claude/hooks/read-before-write.py` e `.claude/settings.json`, in ogni repository di un'organizzazione e nella radice di una kb personale. Nell'umbrella del profilo rigoroso, anche `.claude/rules/nested-repo-writes.md` e il `CLAUDE.md`, sezione «Da dove si lavora». Nella radice personale, anche `.claude/hooks/session-routing.py` e il `CLAUDE.md`, sezione «Da dove si lavora». `docs/model.md` e `templates/personal-umbrella/README.md` arrivano col kit.
+**I file che cambiano.** `.claude/hooks/read-before-write.py` e `.claude/settings.json`, in ogni repository di un'organizzazione e nella radice di una kb personale. Nell'umbrella del profilo rigoroso, anche `.claude/rules/nested-repo-writes.md` e il `CLAUDE.md`, sezione «Da dove si lavora». Nella radice personale, anche `.claude/hooks/session-routing.py` e il `CLAUDE.md`, sezione «Da dove si lavora». `docs/model.md`, `templates/personal-umbrella/README.md`, `setup/SKILL.md` e `setup/AGENTS.md` arrivano col kit.
 
 ### Il `.gitignore` di un tier personale
 

@@ -373,6 +373,12 @@ esecutore che, quando su `main` un controllo è rosso, corregge e apre una PR da
 chiave git-crypt, perché reagisce a contenuto che può venire dalla chat di chiunque e unisce da sola
 nell'overlay, che è in chiaro; quella che deve vedere i file cifrati la fa una persona.
 
+Quell'esecutore parte da un controllo rosso, quindi vede ciò che vedono i controlli. **Un errore di contenuto con tutti i controlli
+verdi** lo cerca una rilettura con un modello, `review-gate --range`: `docs/gate.md`, «Rileggere un intervallo già su `main`», dice
+come si lancia, con quali uscite, e contro che cosa **non** vale (un segreto incollato in chiaro, che al merge è già sul forge; ciò che il reviewer non legge,
+per esempio i file cifrati; ciò che entra fra un giro e l'altro). Anche quella gira su un clone senza la chiave: su uno sbloccato il gate non parte. Il lavoro
+che la lanci a orario il kit non lo spedisce.
+
 **Nel profilo rigoroso, perché non il bypass, ed è una misura e non una preferenza.** L'unica definizione del tier auto
 nel kit è la funzione del review gate che riconosce i **domini di scrittura degli agenti**, e il
 registry non è in quell'elenco. La chiave `store` non ha un default proprio perché dove finisca il
@@ -577,7 +583,7 @@ compare solo nelle note di cablaggio del motore sotto `ingestion/` e nella riga 
 
 **Nessun passo che unisca da solo il branch del job**, per il profilo semplice, e **nessuna
 riparazione dopo il merge**: il kit spedisce la regola (le tre condizioni, il clone senza chiave) e
-non il comando che le esegue.
+non il comando che le esegue. Il comando che rilegge ciò che è già su `main` c'è, `review-gate --range`, e trova senza correggere.
 
 **Nessuna prevenzione sul forge dei file riservati che entrano in chiaro**: il workflow li rileva
 dopo, e non li ferma prima (lo dice la sezione sul workflow); vale in tutti e due i profili.

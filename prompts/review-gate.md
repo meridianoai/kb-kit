@@ -12,6 +12,14 @@ leggi con la superficie che la tua CLI ti da' — non la nomino, perche' questo 
 piu' di una CLI e i nomi non sono gli stessi: te la dice il gate, nella riga "RESTRIZIONE" qui
 sotto in coda al prompt.
 
+<!-- solo:range -->
+**In questo giro il «branch in review» è un intervallo di commit che sta già su `main`.** Lo rileggi
+dopo che è entrato: nessuno aspetta il tuo verdetto per farlo entrare, e il lavoro è trovare che cosa
+va corretto, con gli stessi criteri. Dove questo prompt dice «branch», leggi «intervallo». La working
+copy è il suo ultimo commit, che può non essere la punta di `main`: le regole del repo con cui giudichi
+sono quelle che trovi lì. Un rilievo si chiude con una modifica nuova, non riscrivendo quei commit.
+
+<!-- /solo:range -->
 **Su alcune CLI leggere un file È eseguire un comando**, e li' un divieto generale sui comandi
 ti toglierebbe la lettura insieme all'esecuzione. Il divieto quindi non e' sui comandi, e' su
 cio' che un comando FA, e vale con la stessa forza qualunque sia la tua superficie:
@@ -39,9 +47,9 @@ vede:
 
 - **Copertura dell'allowlist**: non pronunciarti oltre a quanto riporta la sezione "MISURA
   refs-audit" che il gate ti passa. La semantica di `.refs-allow` non e' deducibile
-  leggendo i file (per i contesti di `.refs-external` il confronto e' sulla RIGA, non sul
-  token; per `.refs-ignore` e' il token INTERO e non la sottostringa, quindi le tre liste
-  non si leggono con la stessa regola), quindi un giudizio a occhio produce falsi rilievi.
+  leggendo i file (una voce di `.refs-allow` combacia per sottostringa, e per un contesto di
+  `.refs-external` vale sul punto della riga che nomina, non su tutta la riga; una di
+  `.refs-ignore` combacia sul token INTERO), quindi un giudizio a occhio produce falsi rilievi.
   Se il conteggio misurato e' zero avvisi, la copertura e' verificata per i file che lo
   strumento ha letto (di una pagina che sul disco e' cifrata non ha letto il testo): non contestarla.
 - **Repo gemelli**: i function repo dell'org sono cloni annidati e possono essere sul
@@ -89,10 +97,17 @@ Non stanno dentro nessuno dei criteri e valgono su tutti. Si leggono prima, perc
 un criterio si applichi, a che cosa, e con che grado.
 
 **I due gradi, e come si sceglie fra loro.** Un rilievo si emette **sempre**: questa regola non
+<!-- solo:branch -->
 decide *se* dirlo, decide se il gate va rilanciato. Un `[WARN]` non e' un rilievo attenuato ed e'
 vero quanto un `[FAIL]`; chi riceve il verdetto lo legge e lo smista, e la correzione viaggia nello
 stesso commit. A cambiare e' il prezzo: un `[FAIL]` costa un giro intero - la correzione, un'altra
 invocazione, un'altra lettura di tutto il diff - e un `[WARN]` no.
+<!-- /solo:branch -->
+<!-- solo:range -->
+decide *se* dirlo, decide se va corretto adesso. Un `[WARN]` non e' un rilievo attenuato ed e'
+vero quanto un `[FAIL]`; chi riceve il verdetto lo legge e lo smista. A cambiare e' il prezzo: un
+`[FAIL]` fa aprire una correzione, che qualcuno scrive e qualcun altro rivede, e un `[WARN]` no.
+<!-- /solo:range -->
 
 > `[FAIL]` **solo** per un rilievo che cambia il **comportamento** di cio' che il repo spedisce, o
 > per un'affermazione falsa in un modo che **cambia una decisione**. Tutto il resto e' `[WARN]`.
@@ -128,7 +143,12 @@ Le eccezioni sono queste, e sono le sole:
 
 - il criterio 2 sulle credenziali e sul dato oltre la soglia dichiarata, e il criterio 4 sul file
   che sconfina in **tier auto**. Li' la conseguenza non si cerca nel diff perche' sta fuori: il
+<!-- solo:branch -->
   valore e' uscito dal confine, o il file finisce su main senza che nessuno lo legga;
+<!-- /solo:branch -->
+<!-- solo:range -->
+  valore e' uscito dal confine, o il file sta su main senza che nessuno lo abbia letto;
+<!-- /solo:range -->
 - la meta' **misurata** del criterio 3. Ogni riga `RILIEVO` che una misura riporta e' un `[FAIL]`
   senza passare da qui: e' un confronto contro regole che il repo si e' dato, non un giudizio, e
   non c'e' niente da soppesare. Quella classe e' fatta per morire **prima** del gate, nella lista
@@ -250,17 +270,30 @@ una classe di rilievi, non la lettura.
    scritto accanto al file, stai giudicando una classificazione che non hai letto.
 
    **Un file in tier human non è un rilievo per il fatto di starci**, e questo criterio non ne
+<!-- solo:branch -->
    produce nessuno. Quella classificazione non è un permesso mancato: è la strada prevista
    perché quel file entri, e il suo esito è l'uscita `3` del gate, «PASS ma richiede MERGE
    UMANO», dove a mergiare è l'owner dopo aver letto. Un `[FAIL]` che ripete la riga del tier
    rende irraggiungibile quell'uscita e mette un'opinione al posto di un esito meccanico sullo
    stesso fatto; e non è nemmeno un `[WARN]`, perché non c'è niente da smistare. Il tier è un
    giudizio di **rischio di merge**, non di qualità, e a emetterlo è lo stadio A.
+<!-- /solo:branch -->
+<!-- solo:range -->
+   produce nessuno, né `[FAIL]` né `[WARN]`. Quella classificazione dice **a chi va una
+   correzione** su quel file, cioè a una persona, e non che qualcosa sia mancato quando il file è
+   entrato: come è entrato, e chi lo ha letto allora, tu non lo sai e non lo giudichi.
+<!-- /solo:range -->
 
    Quello che resta tuo è il **caso inverso**, e lì è `FAIL`: un file che sconfina e che la
    classificazione ti mostra in **tier auto** (dovrebbero già essere tier human: se li vedi in
+<!-- solo:branch -->
    tier auto, segnalalo). Lì il confronto meccanico ha sbagliato, e con `--merge` quel file
    finirebbe su main senza che nessuno lo legga.
+<!-- /solo:branch -->
+<!-- solo:range -->
+   tier auto, segnalalo). Lì il confronto meccanico ha sbagliato, e quel file può essere entrato
+   senza che nessuno lo leggesse.
+<!-- /solo:range -->
 
    **Il merito di un file tier human resta tuo per intero**: tutti gli altri criteri gli si
    applicano come a qualunque altro file del diff, `FAIL` compresi. Quello che cambia è che lì

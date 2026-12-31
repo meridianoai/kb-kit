@@ -595,44 +595,45 @@ controllo arriva dopo: quel file è già nella storia, sul forge, e se è entrat
      il blob o il path è scritto male, o in quel clone non c'è. Se la riga non finisce così, si comincia dal passo 2.
   2. **Se `main` quel file non lo ha così**, chi ha un clone sbloccato rifà la modifica su un branch nuovo da `main`, e la PR
      vecchia si chiude. Qui si finisce. Se git si ferma con `smudge filter git-crypt failed`, anche `main` ha un file così: si va
-     al passo 3.
+     al passo 3. È quello che git scrive lì davanti, e se la PR lo ha rinominato non ha il nome della riga.
   3. **Se `main` lo ha già così**, da un clone sbloccato non riescono più nemmeno `git pull` e `git switch`: prima di rifare la
-     modifica si rimette la versione di prima, ancora cifrata. **Quale sia si cerca da un clone sbloccato**: è la prima che, col
-     comando del passo 1, non stampa niente ed esce 0 con la chiave del nome di oggi.
+     modifica si rimette la versione di prima, ancora cifrata.
+     **Quale sia si cerca dalla radice di un clone sbloccato** (da una sottocartella l'elenco qui sotto esce vuoto, senza
+     errore): è la prima che, col comando del passo 1, non stampa niente ed esce 0. Si comincia con la chiave che il nome ha oggi
+     su `main`. La dice, in un clone nuovo che non si sblocca, `git check-attr filter -- <path>`: `git-crypt` è quella di
+     default, `git-crypt-<nome>` quella nominata. La riga del log può portare quella di prima.
 
      - Si comincia dai blob che la riga nomina fra parentesi, nell'ordine: dopo due aggiunte di fila ne nomina due, e il più
        recente è rovinato anche lui.
      - Se la riga non ne nomina nessuno («finisce con almeno 32 byte di testo leggibile»), o nessuno di quelli si apre, si passa
-       alla storia. Il log del controllo qui manda subito a `git rm`: prima si cerca. Si provano i commit di `main` che hanno
-       toccato il file, dal più recente, ciascuno col path che l'elenco stampa sotto quel commit, che prima di una rinomina è un
-       altro:
+       alla storia. Si provano le versioni che il file ha avuto su `main`, dalla più recente, anche sotto un altro nome.
+       L'elenco porta una riga per versione: il blob è l'ultimo codice prima della lettera (`A`, `M`, o `R` e un numero). Il log del
+       controllo stampa lo stesso comando, col path già scritto. **`<path>`, qui e sotto, è il nome che il
+       file ha su `main`.** Si copia dal log com'è, apici compresi; se la PR lo ha rinominato, è invece quello che git scrive prima di
+       `smudge filter git-crypt failed`, e si scrive fra apici singoli: un apostrofo al suo interno diventa `'\''`. Fra virgolette
+       doppie la shell cambia un nome con `$`, e il comando può scrivere sul file accanto:
 
        ```sh
        git fetch
-       git -c core.quotePath=false log --follow --name-only --oneline refs/remotes/origin/main -- "<path>"
-       git cat-file blob "<commit>:<path di allora>" | git-crypt smudge > /dev/null    # con una chiave nominata: git-crypt smudge --key-name=<nome>
+       git --literal-pathspecs -c core.quotePath=false log --root --follow --cc --raw --abbrev=12 --oneline refs/remotes/origin/main -- <path>
+       git cat-file blob <blob> | git-crypt smudge > /dev/null    # con una chiave nominata: git-crypt smudge --key-name=<nome>
        ```
 
-       L'elenco si può fermare prima, se il file è stato rinominato e modificato nello stesso commit: allora si riparte da lì col
-       nome vecchio.
+       Un codice di soli zeri è un commit che ha tolto il file, e un commit senza righe sotto un merge che non l'ha cambiato:
+       si saltano tutti e due.
+     - **Se non se ne apre nessuna, ci si ferma: il file non si rimette e non si toglie.** Si scrive a chi custodisce le chiavi del
+       repo, col nome del file e il blob che la riga del log nomina. Il testo può essere ancora recuperabile: sotto un'altra
+       chiave, perché `encrypted file has been tampered with` è la stessa risposta per un file rovinato e per la chiave sbagliata,
+       sotto un nome di prima, o su un altro branch. Finché `main` ha quel file così, un clone sbloccato non si aggiorna.
 
-     Poi la si rimette da un clone nuovo in cui **non** si dà `git-crypt unlock`. `<versione buona>` è il blob, o
-     `<commit>:<path di allora>`. Se si apre solo con la chiave di un altro livello, il file ha cambiato nome e livello insieme al
-     danno: la si rimette col nome che aveva allora, e quello di oggi si toglie con `git rm`. **Se non se ne è aperta
-     nessuna**, al posto di `git cat-file` e `git add` si dà `git rm <path>`, e il file si riscrive da una copia in chiaro, se
-     qualcuno ce l'ha.
-
-     ```sh
-     git switch -c rimetti-il-file origin/main
-     git cat-file blob "<versione buona>" > "<path>"
-     git add "<path>"
-     git commit -m "Rimette la versione cifrata di <path>"
-     ```
+     La versione che si è aperta si rimette coi passi che il log stampa sotto quel comando, uno per volta e in quell'ordine, da un
+     clone nuovo in cui **non** si dà `git-crypt unlock`. Il log dice anche quando fermarsi: se il file su `main` non c'è, se la
+     chiave non è quella con cui la versione si è aperta, o se il comando che la legge risponde `fatal`.
 
      Unita quella PR, in un clone sbloccato si dà `git pull` e si rifà la modifica. Se un `git pull` di prima si era fermato, il
-     file manca dal disco e risulta cancellato: si rimette con `git restore <path>`, e quella cancellazione non si committa. Se
-     `git pull` risponde `untracked working tree files would be overwritten`, i file che elenca li aveva già scritti il pull di
-     prima: si spostano fuori dal clone e lo si ripete.
+     file manca dal disco e risulta cancellato: si rimette con `git --literal-pathspecs restore -- <path>`, e quella cancellazione
+     non si committa. Se `git pull` risponde `untracked working tree files would be overwritten`, i file che elenca li aveva già
+     scritti il pull di prima: si spostano fuori dal clone e lo si ripete.
 
   Il testo aggiunto, se era riservato, va considerato esposto anche dopo la correzione: resta nella storia.
 - **Il rosso è su `main`**, dopo un'unione o una spinta: la correzione è una PR nuova da un clone sbloccato, che rinomina il file col

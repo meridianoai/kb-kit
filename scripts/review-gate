@@ -16,12 +16,16 @@
 # review (#917).
 #
 # Uso: review-gate [--merge] [--branch <nome>] [<repo-path>]
+#      review-gate --range <base>..<testa> [<repo-path>]      rilegge un intervallo gia' su main, e non puo' unire (#1249)
 # Exit: 0 PASS (mergiato se --merge), 1 FAIL review, 2 uso/ambiente (anche dopo un PASS, con
 #       --merge, se il merge non si fa - non riesce, o qualcosa si e' mosso durante la review: riga
 #       d'esito MERGE NON FATTO - o MERGE INCERTO se il merge e' fatto in locale e il push e' uscito
 #       con errore),
 #       3 richiede merge umano (file tier-human nel diff, o livello 2-3 dalla politica del
 #       gate letta da triage.json, #571, o righe non UTF-8 che codex non ha avuto, #1374), 4 niente da riesaminare.
+# Exit con --range: 0 PASS e il reviewer ha avuto tutto il diff, 1 FAIL (c'e' da correggere), 2 nessun verdetto, 3 PASS ma una parte del
+#       diff il reviewer non l'ha letta e la guarda una persona, 4 fra i due estremi non cambia niente. Che cosa ne fa un lavoro
+#       automatico lo dice docs/gate.md, «Rileggere un intervallo gia' su main».
 set -euo pipefail
 # Un file troncato (un aggiornamento interrotto, il disco pieno) arrivava in fondo e usciva 0, che vuol dire approvato, senza nessuna
 # review. Il controllo sta sulla prima riga che gira: tagliato piu' su, o vuoto, lo script non ha niente con cui accorgersene.
@@ -50,14 +54,15 @@ USCITA_CHIUSA=""; DECISO=0; LETTORE_VIA=0
 # Su bash 3.2, quella di macOS, con `set -e` e un trap EXIT una variabile non definita chiude lo script con uscita 0, che qui vuol dire
 # approvato; su bash 5 esce 1, che vuol dire bocciato. Da quando c'e' un trap EXIT, quindi, un'uscita diversa da 2 vale solo se l'ha decisa
 # `finisci`: lo zero della fine del file compreso. Prima di quel trap lo stesso errore esce 1 su tutte e due (misurato), e non approva niente.
+_IL="il branch"; _QUESTO="questo branch"   # che cosa si rivede, nei testi: con `--range` diventa «l'intervallo»
 FINE=""; _sig=""; _uscita=""   # azzerati: dall'ambiente deciderebbero loro (`FINE=0` rimetteva lo zero)
 finisci() { FINE="$1"; exit "$1"; }
 non_decisa() {  # non_decisa <codice>: dice che il gate si e' fermato per conto suo
   [[ -z "$_sig" && "$1" -ne 2 && "$1" != "$FINE" ]] || return 1
-  local _r="il branch non e' approvato ne' bocciato, qualunque cosa dica una riga qui sopra. Rilancia il gate"
+  local _r="$_IL non e' approvato ne' bocciato, qualunque cosa dica una riga qui sopra. Rilancia il gate"
   [[ "${_uscita:-}" != stadio_c_interrotto ]] || _r="che ne e' del merge lo dice la riga == ESITO qui sopra: segui quella"
   # Da qui non si distinguono un difetto dello script, una scrittura a disco pieno e un segnale che il gate non intercetta (`perl -e 'alarm …'`).
-  echo "review-gate: mi sono fermato prima della fine, per un errore mio o di questo computer, o perche' qualcosa mi ha interrotto, non per il branch (uscita $1): $_r. Prima guarda qui sopra: se la causa e' scritta ed e' del computer (disco pieno, permessi, un limite di tempo), togli quella. Altrimenti, se succede di nuovo, e' un difetto del kit: segnalalo con quelle righe." >&2
+  echo "review-gate: mi sono fermato prima della fine, per un errore mio o di questo computer, o perche' qualcosa mi ha interrotto, non per $_IL (uscita $1): $_r. Prima guarda qui sopra: se la causa e' scritta ed e' del computer (disco pieno, permessi, un limite di tempo), togli quella. Altrimenti, se succede di nuovo, e' un difetto del kit: segnalalo con quelle righe." >&2
 }
 trap LETTORE_VIA=1 PIPE; [[ "$(trap -p PIPE)" == *LETTORE_VIA* ]] || LETTORE_VIA=1
 canale_chiuso() {
@@ -149,7 +154,7 @@ KIT_DIR="$(cd -P "$(dirname "$_io")/.." && pwd -P)"
 # con un primo operando vuoto il repo non e' stato indicato affatto - ha vinto il default. Un
 # avviso che attribuisce il problema a una condizione che nessuno ha controllato e' esso stesso
 # un difetto, anche quando la direzione dell'errore e' prudente. (rilievo della lente 1)
-MERGE=0; BRANCH=""; BRANCH_DATO=0; REPO=""; REPO_DATO=0
+MERGE=0; BRANCH=""; BRANCH_DATO=0; REPO=""; REPO_DATO=0; RANGE=""
 # Un argomento che comincia per `-` non e' un path e non arriva a `cd`: `cd -` non fallisce,
 # e' la scorciatoia per $OLDPWD, quindi la guardia del `cd` non scatta e il gate lavora su un
 # repo che NESSUNO HA NOMINATO. `cd -- "$REPO"` non basta: sotto bash disarma `--help` e `-P`,
@@ -183,6 +188,13 @@ while [[ $# -gt 0 ]]; do case "$1" in
      [[ $# -ge 2 ]] || { echo "review-gate: --branch vuole il nome del branch da rivedere: review-gate --branch <branch>" >&2; exit 2; }
      [[ -n "$2" && "$2" != -* ]] || { echo "review-gate: --branch vuole il nome del branch da rivedere, non '$(una_riga "$2")': una flag, o una variabile vuota" >&2; exit 2; }
      BRANCH="$(una_riga "$2")"; BRANCH_DATO=1; shift 2;;
+  --range) [[ -z "$RANGE" ]] || { echo "review-gate: --range e' indicata due volte, '$RANGE' e '$(una_riga "${2:-}")': il gate rilegge un intervallo solo" >&2; exit 2; }
+     # Un nome di ref non puo' avere `..` dentro ne' cominciare per un punto: cosi' tre punti, o due intervalli in uno, non passano. Un
+     # estremo vuoto per git vale HEAD, cioe' una variabile non espansa rileggerebbe un intervallo che nessuno ha scritto.
+     RANGE="$(una_riga "${2:-}")"; _base="${RANGE%%..*}"; _testa="${RANGE#*..}"
+     [[ "$RANGE" == *..* && -n "$_base" && -n "$_testa" && "$_base" != -* && "$_testa" != [-.]* && "$_testa" != *..* ]] \
+       || { echo "review-gate: --range vuole i due estremi, scritti tutti e due e con due punti in mezzo: review-gate --range <base>..<testa>, non '$RANGE'" >&2; exit 2; }
+     shift 2;;
   -*) echo "review-gate: '$(una_riga "$1")' non è un path, e non è una flag nota" >&2; exit 2;;
   *) [[ "$REPO_DATO" -eq 0 ]] || { echo "review-gate: argomento di troppo: '$(una_riga "$1")' (questo comando prende un solo path)" >&2; exit 2; }
      REPO="$1"; REPO_DATO=1; shift;;
@@ -191,6 +203,13 @@ esac; done
 # come un branch, cercava `refs/remotes/origin/HEAD`, che in un clone e' di solito un riferimento simbolico al
 # branch di default del remote (`origin/main`), e lo diceva un ref rimasto: il rimedio stampato, eseguito,
 # cancellava quel ref (#1047).
+# Un intervallo e' gia' su main: non c'e' niente da unire, e nemmeno un branch da scegliere. Si rifiuta qui, prima di guardare il repo.
+if [[ -n "$RANGE" && ( "$MERGE" -eq 1 || "$BRANCH_DATO" -eq 1 ) ]]; then
+  if [[ "$MERGE" -eq 1 ]]; then echo "review-gate: --range rilegge commit che sono gia' su main, e non unisce niente: togli --merge. Per rivedere e unire un branch: review-gate --merge --branch <branch>" >&2
+  else echo "review-gate: --range e --branch non vanno insieme: o un intervallo gia' su main, o un branch da unire" >&2; fi
+  exit 2
+fi
+[[ -z "$RANGE" ]] || { _IL="l'intervallo"; _QUESTO="questo intervallo"; }
 if [[ "$BRANCH" == HEAD ]]; then
   echo "review-gate: HEAD non e' un nome di branch (git non lo accetta come tale): passa il nome del branch da rivedere, review-gate --branch <branch>" >&2
   exit 2
@@ -299,6 +318,8 @@ perche_niente_temporaneo() {
   else n="$n c'e' e i permessi ci sono: guarda se il disco e' pieno, con df, o se hai finito la tua quota"; fi
   printf '%s.%s' "$n" "$r"
 }
+separati() { local r; r="$(printf '%s, ' "$@")"; printf '%s' "${r%, }"; }                       # tutti, separati da una virgola
+separati_righe() { local r; r="$(printf '%s\n' "$1" | awk 'NR > 1 {printf ", "} {printf "%s", $0}')"; printf '%s' "$r"; }   # lo stesso, da un testo con un nome per riga
 temporaneo() {  # temporaneo <variabile> <nome>: ci scrive il path
   local _nuovo
   _nuovo=$(mktemp "${TMPDIR:-/tmp}/review-gate-$2-XXXXXX" 2>/dev/null) || {
@@ -517,8 +538,9 @@ fi
 # mentre il remote risponde. Il gate parte lo stesso, ma lo dice QUI, prima di qualunque uscita:
 # stampata con l'intestazione, la riga mancava proprio nei giri in cui il gate si fermava sul
 # confronto (rilievo delle lenti a blocco chiuso).
+# Con `--range` il fetch non si fa: gli estremi sono quelli che chi lancia ha scritto, e un fetch sposterebbe `origin/main` sotto di loro.
 FETCH_OK=1
-git fetch -q origin 2>/dev/null || FETCH_OK=0
+[[ -n "$RANGE" ]] || git fetch -q origin 2>/dev/null || FETCH_OK=0
 if [[ "$FETCH_OK" -eq 0 ]] && git remote get-url origin >/dev/null 2>&1; then
   echo "-- fetch da origin non riuscito: i ref di tracciamento possono essere vecchi, o aggiornati solo in parte; la punta del branch in review la chiedo comunque al remote"
 fi
@@ -559,8 +581,58 @@ lock_di_un_altro() {
 }
 [[ ! -e "$LOCK" ]] || lock_di_un_altro
 
+# --- l'intervallo da rileggere, con `--range` (#1249) ---
+# I due estremi diventano due sha qui, e da qui in poi sono la base del confronto e il commit rivisto: il resto del gate non distingue. Un
+# branch vince su un tag con lo stesso nome, come per `MAIN_RIF`.
+# Due cose si pretendono, e ciascuna e' una frase che il prompt o l'esito dicono: la base e' un antenato della testa (o fra le righe ce ne
+# sarebbero di tolte che nessuno ha tolto, per esempio dopo un force-push), e la testa sta gia' su main (o il reviewer giudicherebbe come
+# gia' unito cio' che non lo e'). «Su main» vale per il `main` di questo clone o per `origin/main` dell'ultimo fetch.
+commit_di() {  # commit_di <revisione>
+  local r="$1"; ! git show-ref -q --verify "refs/heads/${r%%[~^@]*}" 2>/dev/null || r="refs/heads/$r"   # anche `main~3`
+  git rev-parse -q --verify "$r^{commit}" 2>/dev/null
+}
+MAIN_NOTI=()
+if [[ -n "$RANGE" ]]; then
+  _poco=""; [[ "$(git rev-parse --is-shallow-repository 2>/dev/null || true)" != true ]] \
+    || _poco=" Questo clone e' shallow, e la storia che gli manca puo' essere la causa: git fetch --unshallow origin, poi rilancia."
+  RANGE_BASE=$(commit_di "$_base") || {
+    printf "review-gate: la base '%s' non e' un commit che questo clone conosce. Mi fermo prima della review.%s\n" "$_base" "$_poco" >&2
+    _log="$MAIN"; git rev-parse -q --verify "$MAIN_RIF^{commit}" >/dev/null 2>&1 || _log="origin/$MAIN"   # in un clone $MAIN puo' stare solo li'
+    echo "  Se e' il primo commit del repo a cui hai aggiunto ^ o ~1, prima di quello non c'e' niente: usa quel commit come base, e il suo contenuto resta fuori. Se $MAIN e' stato riscritto, la base di prima puo' non esserci piu'. I commit fra cui scegliere: git log $_log" >&2
+    exit 2; }
+  RANGE_TESTA=$(commit_di "$_testa") || {
+    printf "review-gate: la testa '%s' non e' un commit che questo clone conosce. Mi fermo prima della review.%s\n" "$_testa" "$_poco" >&2
+    echo "  Il gate con --range non fa fetch: se il commit e' arrivato su main da poco, git fetch origin, poi rilancia." >&2
+    exit 2; }
+  _rc=0; git merge-base --is-ancestor "$RANGE_BASE" "$RANGE_TESTA" 2>/dev/null || _rc=$?
+  if [[ $_rc -ne 0 ]]; then
+    if [[ $_rc -eq 1 ]]; then printf "review-gate: la base %s non e' un antenato della testa %s: non e' un intervallo di main. Mi fermo prima della review.%s\n" "$RANGE_BASE" "$RANGE_TESTA" "$_poco" >&2
+    else printf "review-gate: git non sa dire se la base %s e' un antenato della testa %s (manca un oggetto?). Mi fermo prima della review.\n" "$RANGE_BASE" "$RANGE_TESTA" >&2; fi
+    echo "  Se i due estremi sono scambiati, girali. Se main e' stato riscritto (un force-push), la base di prima non ne fa piu' parte: il punto in comune lo dice git merge-base $RANGE_BASE $RANGE_TESTA, e se non stampa niente le due storie non ne hanno: si riparte dal primo commit di quella di adesso" >&2
+    exit 2
+  fi
+  RANGE_DOVE=""; RANGE_DOPO=0
+  for _r in "$MAIN_RIF" "refs/remotes/origin/$MAIN"; do
+    _c=$(git rev-parse -q --verify "$_r^{commit}" 2>/dev/null) || continue
+    MAIN_NOTI+=("$_c")
+    git merge-base --is-ancestor "$RANGE_TESTA" "$_c" 2>/dev/null || continue
+    _n=$(git rev-list --count "$RANGE_TESTA..$_c" 2>/dev/null || echo 0)
+    [[ -z "$RANGE_DOVE" || "$_n" -gt "$RANGE_DOPO" ]] || continue   # dei due, quello che ne sa di piu': un `main` locale indietro tacerebbe
+    RANGE_DOVE="${_r#refs/heads/}"; RANGE_DOVE="${RANGE_DOVE#refs/remotes/}"; RANGE_DOPO="$_n"
+  done
+  if [[ ${#MAIN_NOTI[@]} -eq 0 ]]; then
+    printf "review-gate: il branch principale '%s' non risolve in questo repo, ne' come branch ne' su origin: non so dire se l'intervallo e' gia' li'.\n" "$MAIN" >&2
+    echo "  Se si chiama in un altro modo, dichiaralo:  MAIN_BRANCH=<nome> review-gate ..." >&2
+    exit 2
+  elif [[ -z "$RANGE_DOVE" ]]; then
+    printf "review-gate: la testa %s non sta su %s, ne' qui ne' su origin all'ultimo fetch, e --range rilegge solo cio' che c'e' gia'. Mi fermo prima della review.%s\n" "$RANGE_TESTA" "$MAIN" "$_poco" >&2
+    echo "  Se e' stata unita da poco, git fetch origin e rilancia. Se il branch principale non e' $MAIN, dichiaralo con MAIN_BRANCH=<nome>. Se e' un branch da unire: review-gate --branch <branch>" >&2
+    exit 2
+  fi
+fi
+
 # --- individua il branch in review ---
-if [[ -z "$BRANCH" ]]; then
+if [[ -z "$BRANCH" && -z "$RANGE" ]]; then
   # niente mapfile: non esiste su bash 3.2 (macOS di serie)
   # `u/**` e non `u/*`: il glob di for-each-ref non attraversa la barra, quindi con `u/*`
   # un branch `u/<username>/<slug>` e' INVISIBILE e il gate risponde "nessun branch avanti
@@ -794,7 +866,7 @@ fi
 # commit non puo' verificare che la versione che rivedrebbe lo contenga, e il ref dell'ultimo fetch non
 # lo dice.
 REMOTO_STATO=""; REMOTO_SHA=""
-if git remote get-url origin >/dev/null 2>&1; then
+if [[ -z "$RANGE" ]] && git remote get-url origin >/dev/null 2>&1; then
   REMOTO_STATO=ignoto
   _ls_rc=0; _ls=$(git ls-remote --exit-code origin "refs/heads/$BRANCH" 2>/dev/null) || _ls_rc=$?
   # ls-remote confronta la CODA del ref: si tiene solo la riga col ref esatto.
@@ -856,7 +928,7 @@ crea_branch_rimedio() {
   fi
   printf '    git branch %s %s\n' "$(apici "$BRANCH")" "$REMOTO_SHA" >&2
 }
-if ! git show-ref -q --verify "$REF"; then
+if [[ -z "$RANGE" ]] && ! git show-ref -q --verify "$REF"; then
   # Ne' branch locale ne' ref di tracciamento, ma il remote il branch ce l'ha (un clone `--single-branch`
   # o `--depth`, il cui refspec non lo prende): lo stesso rimedio di quando `origin/<branch>` c'e' e non
   # e' la punta (#1042). Prima usciva «branch non trovato», senza rimedio, subito dopo che `ls-remote`
@@ -872,6 +944,7 @@ fi
 # scelta del branch qui sopra lo dice gia' (e' la sua domanda che non ha risposta), con `--branch`
 # quella scelta non si attraversa e il primo uso era il diff dello stadio A, che sotto `set -e`
 # usciva 128 senza nessuna riga che dicesse perche' (#923).
+[[ -z "$RANGE" ]] || { REF="$RANGE_TESTA"; MAIN_RIF="$RANGE_BASE"; }   # da qui il confronto e' fra i due estremi
 MAIN_RIVISTO=$(git rev-parse -q --verify "$MAIN_RIF^{commit}") || {
   printf "review-gate: il branch principale '%s' non risolve in questo repo.\n" "$MAIN" >&2
   echo "  Se il branch principale di questo repo si chiama in un altro modo, dichiaralo:  MAIN_BRANCH=<nome> review-gate ..." >&2
@@ -948,6 +1021,7 @@ REF=$(git rev-parse -q --verify "$REF_NOME^{commit}") || { echo "review-gate: br
 # Con --merge resta sempre il `main` locale, perche' e' li' che il gate unisce, e lo stadio C pretende il punto di stacco che si e' rivisto.
 # Il verso opposto, un branch che porta commit di `main` mai spinti, il gate non lo cambia: quei commit non sono nel diff, e lo dice.
 _mo=""; _base_warn=""; _base_da="$MAIN, che qui non e' un branch locale"
+[[ -z "$RANGE" ]] || _base_da="l'inizio dell'intervallo, escluso"
 _main_qui="$MAIN_RIVISTO"   # il `main` di questo clone, anche quando il confronto passa a `origin/main`
 if [[ "$MAIN_RIF" == refs/heads/* ]]; then
   _base_da="$MAIN locale"
@@ -1125,6 +1199,12 @@ fi
 # un altro worktree).
 if [[ "$top" == "$KIT_DIR" ]]; then
   _drift=$(git diff --name-only HEAD "$REF" -- "${TOOL_FILES[@]}" 2>/dev/null || true)
+  if [[ -n "$_drift" && -n "$RANGE" ]]; then
+    echo "review-gate: i file dello strumento differiscono fra HEAD e la testa dell'intervallo: $(echo "$_drift" | tr '\n' ' ')" >&2
+    echo "  Durante la review questo clone va su quella testa, e lo strumento sarebbe meta' di adesso e meta' di allora. Lancialo da un worktree di questo clone fatto apposta, in una cartella nuova. Non da un altro clone: li' il gate non riconoscerebbe il kit, e un difetto in un hook uscirebbe [UPSTREAM] invece di [FAIL]. Dalla radice di questo clone:" >&2
+    printf '    git worktree add --detach <cartella nuova> %s\n    <cartella nuova>/scripts/review-gate --range %s..%s .\n    git worktree remove <cartella nuova>\n' "$RANGE_DOVE" "$RANGE_BASE" "$RANGE_TESTA" >&2
+    exit 2
+  fi
   if [[ -n "$_drift" ]]; then
     echo "review-gate: i file dello strumento differiscono fra HEAD e $BRANCH:" >&2
     echo "  $(echo "$_drift" | tr '\n' ' ')" >&2
@@ -1169,6 +1249,13 @@ if [[ "$top" == "$KIT_DIR" ]]; then
   fi
 fi
 
+if [[ -n "$RANGE" ]]; then
+  echo "== review-gate: $(una_riga "${top##*/}") · intervallo $RANGE, gia' su $MAIN =="
+  echo "-- dal commit: $RANGE_BASE, escluso"
+  _da="$(git rev-list --count "$RANGE_BASE..$RANGE_TESTA" 2>/dev/null || echo '?') commit, su $RANGE_DOVE"
+  [[ "$RANGE_DOPO" == 0 ]] || _da+=", che dopo ne ha altri $RANGE_DOPO"
+  echo "-- al commit: $RANGE_TESTA ($_da)"
+else
 echo "== review-gate: $(una_riga "${top##*/}") · branch $BRANCH =="
 # Il commit che si rivede, per intero, e da quale ref e' stato letto (#1040): il nome del branch da
 # solo non dice se il verdetto vale per la punta spinta. «dell'ultimo fetch» quando il remote non ha
@@ -1187,6 +1274,7 @@ echo "-- commit rivisto: $REF ($_da)"
 echo "-- base del confronto: $MAIN_RIVISTO ($_base_da)"
 if [[ -n "$_base_warn" ]]; then
   echo "-- WARN: $_base_warn"; [[ "$_base_warn" != *rilancia: ]] || avanza_main "$_mo"
+fi
 fi
 
 # --- la politica: tre livelli per classe di file, letta da triage.json (#571) ---
@@ -1239,7 +1327,7 @@ def stampa(fonte, dich):
 # lascerebbe al branch la scelta del proprio livello. Vale per la variabile come per il default.
 reale, radice = os.path.realpath(path), os.path.realpath(top)
 if reale == radice or reale.startswith(radice + os.sep):
-    no("%s sta dentro il repo in review: la politica la sceglierebbe il branch che si sta rivedendo" % mostra)
+    no("%s sta dentro il repo in review: la politica la sceglierebbe %s che si sta rivedendo" % (mostra, sys.argv[6]))
 # Lo stesso da un worktree, se il manifest sta nel clone o e un link che ci porta: li c e aperto un branch, anche questo.
 def comune(d):
     amb = {k: v for k, v in os.environ.items() if k not in ("GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR")}
@@ -1371,7 +1459,7 @@ elif ! command -v python3 >/dev/null; then
   exit 2
 else
   # `PYTHONIOENCODING`: un nome di cartella che non e' UTF-8 si stampa com'e' invece di far morire python.
-  _pol_out="$(PYTHONIOENCODING=utf-8:surrogateescape python3_neutro -c "$POLITICA_PY" "$top" "$POL_PATH" "$POL_MOSTRA" "$POL_DICH" "$POLITICA_DEFAULT")" || _pol_rc=$?
+  _pol_out="$(PYTHONIOENCODING=utf-8:surrogateescape python3_neutro -c "$POLITICA_PY" "$top" "$POL_PATH" "$POL_MOSTRA" "$POL_DICH" "$POLITICA_DEFAULT" "$_IL")" || _pol_rc=$?
 fi
 if [[ $_pol_rc -ne 0 ]]; then
   # Il motivo l'ha gia' scritto python su stderr. Un rc diverso da 3 e' python che non e'
@@ -1669,6 +1757,7 @@ done < <(diff_rivisto -z --raw && printf 'fine\0')
 _base_diff="$(git merge-base "$MAIN_RIVISTO" "$REF" 2>/dev/null || true)"
 # Il `main` di qui conta anche quando il confronto e' con `origin/main`: puo' dichiarare cifrato un file con un commit mai spinto.
 crypt_alberi=("$MAIN_RIVISTO" "$REF"); [[ -z "$_base_diff" ]] || crypt_alberi+=("$_base_diff"); [[ "$_main_qui" == "$MAIN_RIVISTO" ]] || crypt_alberi+=("$_main_qui")
+crypt_alberi+=(${MAIN_NOTI[@]+"${MAIN_NOTI[@]}"})   # con `--range` il main di adesso: un file dichiarato cifrato dopo l'intervallo resta fuori lo stesso
 _all_paths=()
 for _i in ${dn_st[@]+"${!dn_st[@]}"}; do
   _all_paths+=("${dn_da[$_i]}"); [[ -z "${dn_a[$_i]}" ]] || _all_paths+=("${dn_a[$_i]}")
@@ -1949,10 +2038,10 @@ elif [[ $kit_hooks_nel_diff -gt 0 ]]; then
   _coda=""
   [[ $kit_hooks_cancellati -gt 0 ]] && _coda="; fuori dal conto $kit_hooks_cancellati cancellazioni sotto $_cl_mostra, che restano dell'istanza"
   if [[ ${#kit_verbatim[@]} -gt 0 ]]; then
-    echo "-- copie verbatim del kit: ${#kit_verbatim[@]} su $kit_hooks_nel_diff file sotto $_cl_mostra che il branch porta$_coda. I rilievi su questa classe sono [UPSTREAM] --"
+    echo "-- copie verbatim del kit: ${#kit_verbatim[@]} su $kit_hooks_nel_diff file sotto $_cl_mostra che $_IL porta$_coda. I rilievi su questa classe sono [UPSTREAM] --"
     printf '   %s\n' "${kit_verbatim[@]}"
   elif [[ "$kit_verbatim_stato" == "ok" ]]; then
-    echo "-- nessuna copia verbatim del kit: $kit_hooks_nel_diff file sotto $_cl_mostra che il branch porta$_coda. I rilievi su di essi restano [FAIL] --"
+    echo "-- nessuna copia verbatim del kit: $kit_hooks_nel_diff file sotto $_cl_mostra che $_IL porta$_coda. I rilievi su di essi restano [FAIL] --"
   else
     echo "-- $kit_hooks_nel_diff file sotto $_cl_mostra nel diff, confronto col kit NON fatto ($kit_verbatim_stato). I rilievi su di essi restano [FAIL] --"
   fi
@@ -2128,7 +2217,7 @@ if [[ ${#norm_malformati[@]} -gt 0 ]]; then
   echo "   marcatori kit:normativo SBILANCIATI o solo NOMINATI (${#norm_malformati[@]}), nessun intervallo ricavato: ${norm_malformati[*]}. Restano [FAIL]."
 fi
 if [[ ${#norm_non_letti[@]} -gt 0 ]]; then
-  echo "   NON letti dall'albero del branch (${#norm_non_letti[@]}), quindi non si sa se portino blocchi: ${norm_non_letti[*]}. Restano [FAIL]."
+  echo "   NON letti dall'albero $([[ -n "$RANGE" ]] && echo "della testa" || echo "del branch") (${#norm_non_letti[@]}), quindi non si sa se portino blocchi: ${norm_non_letti[*]}. Restano [FAIL]."
 fi
 if [[ ${#norm_cifrati[@]} -gt 0 ]]; then
   echo "-- blocchi kit:normativo: ${#norm_cifrati[@]} file cifrati o dichiarati tali, non aperti, quindi non si sa se ne portino: ${norm_cifrati[*]} --"
@@ -2169,7 +2258,7 @@ alla_base() {  # alla_base <path, vuoto per un file aggiunto>
   if [[ -z "$_base_diff" ]] || ! _o="$(blocchi_di "$_base_diff:$1")"; then echo "non letto alla base"; return 0; fi
   case "$_o" in '') ;; CIFRATO) echo "cifrato";; *MALFORMATO*) echo "marcatori sbilanciati alla base";; *) echo "blocco normativo alla base";; esac
 }
-livello_diff=0; livello_perche=()
+livello_diff=0; livello_perche=(); di_persona=()   # `di_persona`: i file che un agente non corregge da se' (lo dice l'esito di `--range`)
 # la guardia sul conteggio e non l'espansione nuda: su bash 3.2 un array vuoto sotto `set -u`
 # muore con «unbound variable», ed e' il diff vuoto che piu' sotto esce 4.
 [[ ${#cls_path[@]} -gt 0 ]] && for _i in "${!cls_path[@]}"; do
@@ -2181,7 +2270,7 @@ livello_diff=0; livello_perche=()
   elif [[ -n "$_perche" ]]; then
     _alza="$_perche"
   elif [[ "$_c" == curato ]] && in_elenco "$_p" "${norm_non_letti[@]:-}"; then
-    _alza="non letto sul branch"
+    _alza="non letto $([[ -n "$RANGE" ]] && echo "sulla testa" || echo "sul branch")"
   elif [[ "$_c" != harness ]] && in_elenco "$_p" "${norm_cifrati[@]:-}"; then
     _alza="cifrato"   # anche nei domini, come per un file che lo era alla base: del suo contenuto nessuno ha visto niente (#498)
   elif [[ "$_c" == curato ]] && in_elenco "$_p" "${norm_file[@]:-}"; then
@@ -2199,6 +2288,7 @@ livello_diff=0; livello_perche=()
     [[ $_lh -gt $_l ]] && _l=$_lh
     _etichetta="$_c, $_alza"
   fi
+  [[ $_l -lt 2 && "$_c" == dominio ]] || di_persona+=("$_p")
   if [[ $_l -gt $livello_diff ]]; then livello_diff=$_l; livello_perche=(); fi
   [[ $_l -eq $livello_diff ]] && livello_perche+=("$_p ($_etichetta)")
 done
@@ -2208,6 +2298,8 @@ case "$livello_diff" in
   3) LIVELLO_DICE="due revisori (rigiro con l'altro provider sullo stesso commit, dentro il tetto), poi il merge di una persona";;
   *) LIVELLO_DICE="";;
 esac
+# Un intervallo e' gia' unito: il livello non dice chi unisce, dice a chi va una correzione.
+[[ -z "$RANGE" || -z "$LIVELLO_DICE" ]] || { LIVELLO_DICE="una correzione va a una persona"; [[ ${#di_persona[@]} -gt 0 ]] || LIVELLO_DICE="una correzione la puo' fare un agente"; }
 echo "-- politica del gate: $POLITICA_FONTE --"
 _righe_pol=""
 for _c in $POLITICA_RIGA; do
@@ -2221,7 +2313,10 @@ if [[ $livello_diff -gt 0 ]]; then
 fi
 if [[ ${#_submodule[@]} -gt 0 ]]; then   # `-- WARN`: e' cio' che il filtro prescritto alle istanze lascia passare
   for _i in "${!_submodule[@]}"; do cita "${_submodule[$_i]}"; _submodule[_i]="$_cit"; done
+  if [[ -n "$RANGE" ]]; then echo "-- WARN: ${#_submodule[@]} submodule, cioe' il puntatore a un commit di un altro repository: i file che contiene il reviewer non li vede. Una persona apre quel repository a quel commit e guarda; se nessuno lo voleva, si toglie da $MAIN: ${_submodule[*]} --"
+  else
   echo "-- WARN: ${#_submodule[@]} submodule, cioe' il puntatore a un commit di un altro repository: i file che contiene il reviewer non li vede, quindi non lo unisce il gate. Una persona apre quel repository a quel commit e guarda; se nessuno lo voleva, si toglie dal branch: ${_submodule[*]} --"
+  fi
 fi
 
 # provenance trailer sui commit del branch
@@ -2249,6 +2344,11 @@ while IFS= read -r _c; do
 done < <(git rev-list "$MAIN_RIVISTO".."$REF")
 [[ -n "${unsigned// /}" ]] && echo "-- WARN: commit non firmati: $unsigned"
 
+if [[ -n "$RANGE" && ${#auto[@]} -eq 0 && ${#human[@]} -eq 0 ]]; then
+  echo "review-gate: fra i due estremi non cambia niente, e nessuno ha letto niente"
+  [[ "$RANGE_BASE" == "$RANGE_TESTA" ]] || echo "   In mezzo ci sono dei commit: se uno ha aggiunto qualcosa che un altro ha tolto, sta ancora nella storia, e il gate non lo guarda."
+  exit 4
+fi
 if [[ ${#auto[@]} -eq 0 && ${#human[@]} -eq 0 ]]; then
   echo "review-gate: diff vuoto"
   # Un giro interrotto fra il merge e la fine del push lascia il merge in main solo qui, e chi rilanciava leggeva «diff vuoto» e basta (#934).
@@ -2320,7 +2420,7 @@ _st=$(git status --porcelain) || { echo "review-gate: git status non risponde, e
 # Un'ispezione che fallisce non si legge come pulita: ogni ramo qui sotto che non puo' concludere
 # ferma il gate (rilievo del gate, giro 3).
 _crypt_tmp=""
-pulisci_confine() { [[ -z "$_crypt_tmp" ]] || rm -f "$_crypt_tmp" "$_crypt_tmp.err" "$_crypt_tmp.dir" "$_crypt_tmp.testa"; _crypt_tmp=""; }
+pulisci_confine() { [[ -z "$_crypt_tmp" ]] || rm -f "$_crypt_tmp" "$_crypt_tmp.err" "$_crypt_tmp.dir" "$_crypt_tmp.testa" "$_crypt_tmp.indice"; _crypt_tmp=""; }
 confine_fermo() {  # confine_fermo <che cosa non si e' potuto guardare>
   pulisci_confine
   echo "review-gate: $1: non so dire se il reviewer troverebbe file cifrati in chiaro, mi fermo prima della review." >&2
@@ -2537,7 +2637,7 @@ if [[ ${#crypt_chiavi[@]} -gt 0 || ${#crypt_in_chiaro[@]} -gt 0 ]]; then
   echo "  Il reviewer e' un servizio esterno: quello che apre esce dal nodo, e il divieto scritto nel prompt e' una richiesta, non un confine." >&2
   # I comandi qui sotto sono eseguiti sul banco, per le chiavi e per la chiave tolta a mano.
   if [[ ${#crypt_chiavi[@]} -gt 0 ]]; then
-    echo "  La strada che non tocca le chiavi e' un clone fatto apposta, che la chiave non l'ha mai avuta, in una cartella nuova fuori da questo repo, col branch gia' spinto. I comandi si lanciano dalla cartella di lavoro del repo in review, qui «$(una_riga "${top##*/}")»:" >&2
+    echo "  La strada che non tocca le chiavi e' un clone fatto apposta, che la chiave non l'ha mai avuta, in una cartella nuova fuori da questo repo, $([[ -n "$RANGE" ]] && echo "coi commit dell'intervallo gia' spinti" || echo "col branch gia' spinto"). I comandi si lanciano dalla cartella di lavoro del repo in review, qui «$(una_riga "${top##*/}")»:" >&2
     # Qui la politica si e' trovata dalla posizione della cartella, li' si trovera' dal nome: il clone prende quello con cui finisce il
     # `path` della voce, che puo' essere un link con un altro nome, e il manifest si passa.
     _nome="${top##*/}"; _man=""
@@ -2546,8 +2646,13 @@ if [[ ${#crypt_chiavi[@]} -gt 0 || ${#crypt_in_chiaro[@]} -gt 0 ]]; then
     if [[ $POL_DICH -eq 1 ]]; then _man='REVIEW_GATE_MANIFEST=<lo stesso di adesso, col path intero> '
     elif [[ "$_pol_out" == manifest:* ]]; then _man="REVIEW_GATE_MANIFEST=\"\$(git rev-parse --show-toplevel)/$POL_MOSTRA\" "; fi
     [[ "$MAIN" == main ]] || _man+="MAIN_BRANCH=$(apici "$MAIN") "
+    if [[ -n "$RANGE" ]]; then
+      printf '    git clone "$(git remote get-url origin)" <cartella>/%s\n    %s%s --range %s..%s <cartella>/%s\n' \
+        "$_nome" "$_man" "$(apici "$KIT_DIR/scripts/review-gate")" "$RANGE_BASE" "$RANGE_TESTA" "$_nome" >&2
+    else
     printf '    git clone --branch %s "$(git remote get-url origin)" <cartella>/%s\n    git -C <cartella>/%s branch %s %s\n    %s%s --branch %s <cartella>/%s\n' \
       "$(apici "$BRANCH")" "$_nome" "$_nome" "$(apici "$MAIN")" "$(apici "refs/remotes/origin/$MAIN")" "$_man" "$(apici "$KIT_DIR/scripts/review-gate")" "$(apici "$BRANCH")" "$_nome" >&2
+    fi
     echo "  L'altra e' bloccare, ma git-crypt lock -a CANCELLA dal clone tutte le chiavi: una che non e' registrata per te in .git-crypt/keys/<nome>/ e di cui non hai un file esportato e' persa, e i suoi file non si aprono piu'. Come si controlla prima lo dice docs/gate.md, «L'altra strada e' bloccare il clone»." >&2
     echo "  Dalla cartella di lavoro di ciascun repo, worktree o submodule che l'elenco nomina (git-crypt/keys/ e' del working tree principale, worktrees/<nome>/ del worktree con quel nome, modules/<nome>/ del submodule; <cartella>/.git/ e' del repo a cui appartiene quella cartella, e il resto del path si legge allo stesso modo; gli altri working tree li dice git worktree list, per quel repo git -C <cartella> worktree list):" >&2
     echo "    git-crypt lock -a" >&2
@@ -2577,6 +2682,38 @@ segnale_confine() {
 }
 trap chiudi_confine EXIT; trap 'segnale_confine HUP' HUP; trap 'segnale_confine INT' INT; trap 'segnale_confine TERM' TERM
 confine_dei_cifrati
+
+# La testa di un intervallo puo' essere piu' vecchia della cifratura di un file: li' il file e' in chiaro sul disco, e il reviewer lo apre,
+# che stia nel diff o no. Il controllo qui sopra non lo vede, perche' guarda cio' che dichiara la testa. Si chiede quindi a `main` di adesso.
+# Un file che anche li' e' in chiaro non ferma: dichiarato e mai cifrato, il reviewer lo legge anche rivedendo un branch.
+chiaro_in() {  # chiaro_in <commit>:<path>: li' c'e' un file, non vuoto e non cifrato?
+  [[ "$(git cat-file -t "$1" 2>/dev/null)" == blob ]] || return 1
+  git cat-file blob "$1" 2>/dev/null | { head -c 10; cat > /dev/null; } > "$_crypt_tmp.testa" || confine_fermo "git non legge un file della testa che $MAIN di adesso dichiara cifrato"
+  [[ -s "$_crypt_tmp.testa" ]] && ! testa_git_crypt < "$_crypt_tmp.testa"
+}
+if [[ -n "$RANGE" ]]; then
+  _scoperti=(); _primo=""; _visto="$REF"
+  for _c in "${MAIN_NOTI[@]}"; do
+    [[ "$_c" != "$REF" && "$_c" != "$_visto" ]] || continue
+    _visto="$_c"; temporaneo _crypt_tmp checkattr
+    ( export GIT_INDEX_FILE="$_crypt_tmp.indice"; rm -f "$GIT_INDEX_FILE"; git read-tree "$_c" \
+      && git ls-tree -r -z --name-only "$REF" | git check-attr -z --cached --stdin filter > "$_crypt_tmp" ) 2>/dev/null \
+      || confine_fermo "non riesco a chiedere a git quali file della testa $MAIN di adesso dichiara cifrati"
+    while IFS= read -r -d '' _p && IFS= read -r -d '' _a && IFS= read -r -d '' _v; do
+      case "$_v" in git-crypt|git-crypt-*) ;; *) continue;; esac
+      if chiaro_in "$REF:$_p" && ! chiaro_in "$_c:$_p"; then
+        cita "$_p"; in_elenco "$_cit" ${_scoperti[@]+"${_scoperti[@]}"} || _scoperti+=("$_cit"); [[ -n "$_primo" ]] || _primo="git log --oneline $REF..$_c -- $(apici ":(top,literal)$_p")"
+      fi
+    done < "$_crypt_tmp"
+    pulisci_confine
+  done
+  if [[ ${#_scoperti[@]} -gt 0 ]]; then
+    echo "review-gate: alla testa dell'intervallo sono in chiaro dei file che $MAIN di adesso dichiara cifrati (${#_scoperti[@]}): $(separati "${_scoperti[@]}"). Il reviewer e' un servizio esterno e li leggerebbe dal disco: mi fermo prima della review." >&2
+    echo "  Tieni la stessa base, e come testa prendi un commit in cui sono gia' cifrati, o non ci sono piu'. Che cosa e' successo al primo dopo questa testa:" >&2
+    echo "    $_primo" >&2
+    exit 2
+  fi
+fi
 
 # --- con --merge, main dev'essere libero di aprirsi QUI (#917) ---
 # Lo stadio C fa `git switch "$MAIN"` nel working tree da cui il gate e' partito, e git rifiuta
@@ -2669,6 +2806,11 @@ fi
 # quotano con `apici`: un rimedio si incolla, e un `;` nel nome eseguirebbe un altro comando (#924).
 rescue_rimedio() {  # rescue_rimedio <branch di salvataggio> <sha salvato>
   local rescue="$1" now="$2" tip dove="" _l _wt="" _wt_dir="" _lock=0 prima="" guardia="" q
+  if [[ -n "$RANGE" ]]; then   # non c'e' un branch in cui riportarli
+    { echo ""; echo "!! Durante la review sono comparsi commit su HEAD staccato: $now"
+      echo "!! Salvati sul branch $rescue. L'intervallo non ha un branch suo: guardali con git log $rescue, e se vanno tenuti portali su $MAIN con una PR."; } >&2
+    return 0
+  fi
   # La punta del branch si legge dal branch LOCALE col nome del branch, se c'e', anche quando si e'
   # rivisto quello remoto: un worktree aperto durante la review lo crea e ci committa, e una punta
   # letta dal ref remoto faceva dire «avanti» a commit che non lo erano, o stampare un `reset
@@ -2907,7 +3049,7 @@ restore() {
     echo "" >&2
     echo "!! Durante la review e' stato fatto, e poi lasciato, il commit ${_c%% *}." >&2
     if [[ "${_c#* }" != "-" ]]; then
-      echo "!! Salvato sul branch ${_c#* }: guardalo con git log ${_c#* }, e se va tenuto portalo tu nel branch." >&2
+      echo "!! Salvato sul branch ${_c#* }: guardalo con git log ${_c#* }, e se va tenuto portalo tu $([[ -n "$RANGE" ]] && echo "su $MAIN con una PR" || echo "nel branch")." >&2
     else
       echo "!! NON sono riuscito a salvarlo su un branch, e sta solo nel reflog. Salvalo tu:" >&2
       printf '!!   git branch gate-rescue-manuale %s\n' "${_c%% *}" >&2
@@ -2963,7 +3105,11 @@ orig_ref=$(ramo_aperto || git rev-parse HEAD)
 # che fallisce - e chi leggeva la riga credeva aperta una finestra in cui non committare che non
 # c'era (#922).
 _reflog_prima=$(reflog_conta)
-git switch -q --detach "$REF" || {
+# La testa di un intervallo puo' essere vecchia, e portare un file che oggi e' ignorato e che qui esiste solo sul disco (`.env`, una lista
+# locale): git lo riscriverebbe senza dirlo, e il ritorno non lo rimette. Con questa opzione rifiuta, e nomina il file.
+_nuovi=(); [[ -z "$RANGE" ]] || _nuovi=(--no-overwrite-ignore)
+git switch -q ${_nuovi[@]+"${_nuovi[@]}"} --detach "$REF" || {
+  [[ -z "$RANGE" ]] || echo "review-gate: se git nomina dei file, passare a quel commit li riscriverebbe, e cio' che hanno adesso sta solo sul tuo disco. Lancia il gate da un clone fatto apposta." >&2
   echo "review-gate: non riesco a staccare il working tree sul commit da rivedere (git ha scritto la causa qui sopra): nessuna review fatta." >&2
   exit 2; }
 _staccato=1
@@ -3141,11 +3287,11 @@ if [[ "$REVIEW_GATE_PROVIDER" == codex && -n "$DIFF_INTERO" ]]; then
   [[ -z "$_latin" ]] || _latin=$(printf '%s\n' "$DIFF_INTERO" | senza_non_utf8 nomi | LC_ALL=C sort -u) || _awk_rotto
   if [[ -n "$_latin" ]]; then
     DIFF_INTERO=$(printf '%s\n' "$DIFF_INTERO" | senza_non_utf8 diff) || _awk_rotto
-    echo "-- WARN: $(printf '%s\n' "$_latin" | grep -c '') file di testo con righe che non sono UTF-8, e codex rifiuta un prompt che le porta: il reviewer sa che sono cambiati e non vede come, quindi questo branch il gate non lo unisce. Li legge una persona, o un giro con REVIEW_GATE_PROVIDER=claude (e REVIEW_GATE_MODEL vuoto, o un modello suo), che quelle righe le riceve: $(printf '%s' "$_latin" | tr '\n' ' ') --"
+    echo "-- WARN: $(printf '%s\n' "$_latin" | grep -c '') file di testo con righe che non sono UTF-8, e codex rifiuta un prompt che le porta: il reviewer sa che sono cambiati e non vede come$([[ -n "$RANGE" ]] || echo ", quindi questo branch il gate non lo unisce"). Li legge una persona, o un giro con REVIEW_GATE_PROVIDER=claude (e REVIEW_GATE_MODEL vuoto, o un modello suo), che quelle righe le riceve: $(printf '%s' "$_latin" | tr '\n' ' ') --"
   fi
 fi
 [[ ${#_binari[@]} -eq 0 ]] || echo "-- ${#_binari[@]} file binari, o di testo con un byte nullo: il reviewer sa che sono cambiati e non vede come: ${_binari[*]} --"
-[[ ${#_nasc_no[@]} -eq 0 ]] || echo "-- WARN: ${#_nasc_no[@]} file che git da' per binari e che non sembrano esserlo, ma qui non si leggono come UTF-8: il reviewer sa che sono cambiati e non vede come. Li legge una persona, anche se il gate li ha uniti: ${_nasc_no[*]} --"
+[[ ${#_nasc_no[@]} -eq 0 ]] || echo "-- WARN: ${#_nasc_no[@]} file che git da' per binari e che non sembrano esserlo, ma qui non si leggono come UTF-8: il reviewer sa che sono cambiati e non vede come. Li legge una persona$([[ -n "$RANGE" ]] || echo ", anche se il gate li ha uniti"): ${_nasc_no[*]} --"
 if [[ ${#enc_changed[@]} -gt 0 ]]; then
   taglia_a_fine_riga DIFF "$DIFF_INTERO" "$DIFF_TAGLIO"
   DIFF_IN_LINEA=$(printf '%s' "$DIFF" | wc -c | tr -d ' ')
@@ -3515,9 +3661,9 @@ while p not in visti:
   # con un riepilogo e' arrivato in fondo, e l'ultima riga e' la sua legenda, non la causa
   [[ -z "$_refs_ultima" || $'\n'"$_refs_out" == *$'\n-- refs-audit: '* ]] || _l+=" L'ultima riga che ha scritto: $_refs_ultima."
   if [[ "$_refs_rc" == 2 && "$_refs_out" == *"(cifrato con git-crypt)"* ]]; then
-    _l+=" Il reviewer lo sa, ma nessuno ha cercato link rotti in questo branch. Rilanciare il gate non serve, perche' parte solo da un clone bloccato: dalla radice di un clone sbloccato, con $BRANCH aperto, lancia python3 <kit>/scripts/refs-audit . e leggilo tu."
+    _l+=" Il reviewer lo sa, ma nessuno ha cercato link rotti in $_QUESTO. Rilanciare il gate non serve, perche' parte solo da un clone bloccato: dalla radice di un clone sbloccato, con ${BRANCH:-il commit $REF} aperto, lancia python3 <kit>/scripts/refs-audit . e leggilo tu."
   else
-    _l+=" Il reviewer lo sa, ma la ricerca di link rotti in questo branch manca, o si e' fermata a meta': tolta la causa, si rilancia il gate."
+    _l+=" Il reviewer lo sa, ma la ricerca di link rotti in $_QUESTO manca, o si e' fermata a meta': tolta la causa, si rilancia il gate."
   fi
   echo "$_l --"
 fi
@@ -3756,7 +3902,7 @@ else
   [[ -n "$_fm_dich" ]] && FMAUDIT="$FMAUDIT"$'\n'"${_fm_dich%$'\n'}"
 fi
 if [[ "$_fm_causa" == host ]]; then
-  FMAUDIT="(frontmatter-audit non eseguito: su questo host manca python3. NON e' «nessun rilievo»: e' una misura che non esiste, e non e' lavoro di questo branch.)"
+  FMAUDIT="(frontmatter-audit non eseguito: su questo host manca python3. NON e' «nessun rilievo»: e' una misura che non esiste, e non e' lavoro di $_QUESTO.)"
 elif [[ "$_fm_causa" == strumento ]]; then
   FMAUDIT="(frontmatter-audit non eseguito: lo script del kit non c'e' o non e' eseguibile. NON e' «nessun rilievo».)"
   # `-` e' un VALORE dell'esito, non un ramo con un testo proprio: la regola del prompt e la
@@ -3846,10 +3992,10 @@ if [[ "$_fm_causa" != regole || "$_fm_rc" == 2 || ${#_fm_cause[@]} -gt 0 ]]; the
   case "$_fm_causa" in
     host) _l="su questo computer manca python3";;
     strumento) _l="lo script frontmatter-audit del kit non c'e', o non e' eseguibile";;
-    *) if [[ "$_fm_rc" == 3 ]]; then _l="con questo branch il repo non dichiara nessuna regola, e il branch tocca .frontmatter-rules"
-       else _l="e' uscito $_fm_rc; la misura, o il perche' non c'e', si legge lanciando python3 <kit>/scripts/frontmatter-audit . dalla radice di un clone del repo con $BRANCH aperto (sbloccato, se le regole sono cifrate)"; fi;;
+    *) if [[ "$_fm_rc" == 3 ]]; then _l="con $_QUESTO il repo non dichiara nessuna regola, e $_IL tocca .frontmatter-rules"
+       else _l="e' uscito $_fm_rc; la misura, o il perche' non c'e', si legge lanciando python3 <kit>/scripts/frontmatter-audit . dalla radice di un clone del repo con ${BRANCH:-il commit $REF} aperto (sbloccato, se le regole sono cifrate)"; fi;;
   esac
-  echo "-- WARN: frontmatter-audit, il controllo dei campi in testa alle pagine, non ha dato una misura: $_l. Il reviewer lo sa, ma nessuno li ha controllati in questo branch. --"
+  echo "-- WARN: frontmatter-audit, il controllo dei campi in testa alle pagine, non ha dato una misura: $_l. Il reviewer lo sa, ma nessuno li ha controllati in $_QUESTO. --"
 fi
 if [[ ${#_fm_cause[@]} -gt 0 ]]; then
   FMAUDIT="$FMAUDIT"$'\n'"(file che spiegherebbero l'assenza di una misura, toccati da questo diff: ${_fm_cause[*]})"
@@ -3920,8 +4066,10 @@ for _d in */; do
   NESTED+="  ${_d%/}@$(git -C "$_d" rev-parse --abbrev-ref HEAD 2>/dev/null || echo '?') ($(git -C "$_d" rev-parse --short HEAD 2>/dev/null || echo '?'))"$'\n'
 done
 [[ -z "$NESTED" ]] && NESTED="  (nessuno)"$'\n'
-CLASS=$(printf 'Branch: %s\nBase del confronto: %s, %s\nTier AUTO:\n%s\nTier HUMAN:\n%s\nCome si leggono tre di quelle ragioni: `(cifrato)` e `(nome da segreto)` vogliono dire che il contenuto del file non è nel\ndiff e non va aperto; `(harness/meta)` vuol dire configurazione, regole o istruzioni in chiaro, che si\nleggono come ogni altro file.\nCloni annidati visibili dal disco (stato al momento della review):\n%s' "$BRANCH" "$MAIN_RIVISTO" "$_base_da" "$(printf '  %s\n' "${auto[@]:-nessuno}")" "$(printf '  %s\n' "${human[@]:-nessuno}")" "$NESTED")
-[[ ${#_submodule[@]} -eq 0 ]] || CLASS+=$'\n'"Submodule (il diff ne porta il solo identificativo del commit, e i file che contiene non li ricevi: non dire di averli letti; li guarda una persona prima del merge): ${_submodule[*]}"
+_che="Branch: $BRANCH"
+[[ -z "$RANGE" ]] || _che="Intervallo: i $(git rev-list --count "$RANGE_BASE..$RANGE_TESTA") commit di $MAIN che arrivano a $RANGE_TESTA. Il diff è la differenza fra i due estremi: ciò che un commit ha aggiunto e un altro ha tolto non c'è."
+CLASS=$(printf '%s\nBase del confronto: %s, %s\nTier AUTO:\n%s\nTier HUMAN:\n%s\nCome si leggono tre di quelle ragioni: `(cifrato)` e `(nome da segreto)` vogliono dire che il contenuto del file non è nel\ndiff e non va aperto; `(harness/meta)` vuol dire configurazione, regole o istruzioni in chiaro, che si\nleggono come ogni altro file.\nCloni annidati visibili dal disco (stato al momento della review):\n%s' "$_che" "$MAIN_RIVISTO" "$_base_da" "$(printf '  %s\n' "${auto[@]:-nessuno}")" "$(printf '  %s\n' "${human[@]:-nessuno}")" "$NESTED")
+[[ ${#_submodule[@]} -eq 0 ]] || CLASS+=$'\n'"Submodule (il diff ne porta il solo identificativo del commit, e i file che contiene non li ricevi: non dire di averli letti; li guarda una persona$([[ -n "$RANGE" ]] || echo " prima del merge")): ${_submodule[*]}"
 
 # La classe della #270 come la vede il reviewer. I rami sono gli stessi dello stadio A e
 # dicono cose diverse apposta: «nessuno» e «non ho guardato» non sono la stessa risposta, e
@@ -3963,8 +4111,24 @@ if [[ ${#norm_cifrati[@]} -gt 0 ]]; then
   KITNORM="$KITNORM"$'\n'"  (questi sono cifrati o dichiarati tali, e il gate non li ha aperti, quindi non sai se portino blocchi: ${norm_cifrati[*]})"
 fi
 
+# Il prompt e' uno, e le frasi che valgono solo per un branch da unire, o solo per un intervallo gia' unito, stanno fra due marcatori:
+# `<!-- solo:branch -->` e `<!-- solo:range -->`, ciascuno su una riga sua. Una copia per caso divergerebbe alla prima correzione (#1249).
+# Un marcatore scritto male si ferma qui: lascerebbe nel prompt il testo dell'altro caso, o ne toglierebbe uno che vale sempre.
+testo_del_prompt() {
+  awk -v tengo="$1" '
+    /^<!-- *\/?solo:/ {
+      if ($0 == "<!-- solo:branch -->" || $0 == "<!-- solo:range -->") { if (dentro != "") exit 3; dentro = ($0 ~ /branch/ ? "branch" : "range"); next }
+      if (dentro != "" && $0 == "<!-- /solo:" dentro " -->") { dentro = ""; next }
+      exit 3
+    }
+    dentro == "" || dentro == tengo
+    END { if (dentro != "") exit 3 }' "$PROMPT"
+}
+_solo=branch; [[ -z "$RANGE" ]] || _solo=range
+testo_del_prompt "$_solo" > /dev/null || {
+  echo "review-gate: in prompts/review-gate.md un marcatore «solo:» e' scritto male, aperto due volte o mai chiuso: il reviewer riceverebbe le regole sbagliate. Mi fermo prima della review." >&2; exit 2; }
 temporaneo PF prompt
-{ cat "$PROMPT";
+{ testo_del_prompt "$_solo";
   # La restrizione EFFETTIVA, iniettata dal gate invece che scritta nel prompt, e la
   # ragione e' che il prompt e' un file solo mentre i provider sono due e non impongono la
   # stessa cosa. Finche' ce n'era uno, "niente Bash, e il gate te lo impedisce anche
@@ -4194,7 +4358,7 @@ if [[ $rc -ne 0 ]]; then
   tail -5 "$errfile" >&2 || true
   # Una CLI vecchia si ferma sull'opzione che non conosce, prima di chiamare il modello: si guarda la testa di stderr, prima dell'eco del prompt.
   if _opz=$(head -8 "$errfile" 2>/dev/null | LC_ALL=C grep -E "^(error: unknown option|error: unexpected argument|Error: unknown configuration field|Error loading config)"); then
-    echo "review-gate: la CLI '$REVIEW_GATE_PROVIDER' si e' fermata sulle opzioni o sulla configurazione, prima di rivedere il branch: «$(una_riga "${_opz%%$'\n'*}")». Se e' nel tuo file di configurazione, correggilo; se e' un'opzione che la CLI non conosce, la CLI e' vecchia: aggiornala (claude dalla 2.1.169, codex dalla 0.149.0). Poi rilancia."
+    echo "review-gate: la CLI '$REVIEW_GATE_PROVIDER' si e' fermata sulle opzioni o sulla configurazione, prima di rivedere $_IL: «$(una_riga "${_opz%%$'\n'*}")». Se e' nel tuo file di configurazione, correggilo; se e' un'opzione che la CLI non conosce, la CLI e' vecchia: aggiornala (claude dalla 2.1.169, codex dalla 0.149.0). Poi rilancia."
   fi
   # DOPO la coda dell'errore, non prima: una riga di configurazione messa sopra l'errore vero
   # si legge come la sua causa, e su un fallimento che col modello non c'entra - un limite
@@ -4446,7 +4610,7 @@ fi
 # «presente ma in una forma che non so leggere» non sono la stessa risposta, e chiamarle
 # entrambe «assente» manda a cercare nel posto sbagliato.
 if [[ -n "$DIFFFILE" ]]; then
-  _cop=""; _cop_n=""
+  _cop=""; _cop_n=""; _cop_a=""; _cop_parz=""
   # In una variabile ad apici SINGOLI: il backtick della classe, dentro doppi apici, sarebbe
   # una sostituzione di comando.
   _re_cop='^[[:space:]*_`>-]*COPERTURA:'
@@ -4473,7 +4637,7 @@ if [[ -n "$DIFFFILE" ]]; then
     _u="$(printf '%s' "$_line" | tr '[:lower:]' '[:upper:]')"
     # E a dichiarare e' la FORMA intera, non il prefisso (#481): `- COPERTURA: aperti 8/8 dichiarati ma ne ha letti 3` e' un
     # rilievo sulla copertura, e il gate ne leggeva il denominatore e taceva. Una riga col solo prefisso conta se non ce n'e' una buona.
-    if [[ "$_u" =~ $_re_forma ]]; then _cop="$_line"; _cop_n="${BASH_REMATCH[2]}"
+    if [[ "$_u" =~ $_re_forma ]]; then _cop="$_line"; _cop_a="${BASH_REMATCH[1]}"; _cop_n="${BASH_REMATCH[2]}"; _cop_parz="${BASH_REMATCH[3]}"
     elif [[ -z "$_cop_n" && "$_u" =~ $_re_cop ]]; then _cop="$_line"; fi
   done <<< "$verdict_out"
   if [[ -z "$_cop" ]]; then
@@ -4516,6 +4680,8 @@ case "$verdict_out" in *'[WARN]'*) WARN_NOTA="   I [WARN] non bloccano il merge:
    ora; decisione di merito -> una issue o una voce di backlog; forma -> lascia stare.
    Non rilanciare il gate per applicarli: ogni giro rivede anche le correzioni del giro
    prima, quindi una correzione che aggiunge prosa produce il rilievo successivo.";; esac
+[[ -z "$WARN_NOTA" || -z "$RANGE" ]] || WARN_NOTA="   I [WARN] non decidono il verdetto: si leggono e si smistano. Errore di fatto -> si corregge;
+   decisione di merito -> una issue o una voce di backlog; forma -> lascia stare."
 # La dichiarazione della #270, ed e' il punto per cui quella issue non si chiude con la sola
 # classificazione: senza, un `PASS` SPOSTA il problema invece di risolverlo. Chi legge un
 # `PASS` ci mette dentro «rivisto e a posto» anche per quei file, mentre il gate ha smesso di
@@ -4556,6 +4722,8 @@ if [[ "$verdict" == "FAIL" ]]; then FAIL_NOTA="   Un [FAIL] nomina un'occorrenza
    cerca la stessa specie su TUTTO il diff, non nel solo file segnalato: una classe lo
    attraversa, e il reviewer lo legge intero mentre chi rilegge un file no. Correggerne una
    per giro consuma il tetto senza che nessuna riga di questo output lo dica."
+  [[ -z "$RANGE" ]] || FAIL_NOTA="   Un [FAIL] nomina un'occorrenza, non l'inventario della sua classe: prima di correggere cerca la
+   stessa specie su tutto il diff dell'intervallo, e guarda che su $MAIN di adesso il difetto ci sia ancora."
 fi
 
 KIT_NOTA=""
@@ -4685,6 +4853,45 @@ righe_d_esito() {
           [[ -n "$FAIL_NOTA" ]] && echo "$FAIL_NOTA"; return 0; }
 
 # --- stadio C ---
+# Un intervallo finisce qui, e non arriva mai al merge. L'uscita la legge un lavoro automatico: 0 vuol dire che il reviewer ha avuto tutto e
+# non ha trovato niente da correggere. Se una parte non l'ha letta, il PASS non la copre e l'uscita e' 3, con che cosa e' rimasto fuori.
+if [[ -n "$RANGE" ]]; then
+  _fuori=()
+  [[ ${#enc_changed[@]} -eq 0 ]] || _fuori+=("cifrati, o col nome dei segreti (${#enc_changed[@]}): $(separati "${enc_changed[@]}")")
+  [[ ${#_sotto[@]} -eq 0 ]] || _fuori+=("in una cartella col nome di un cifrato (${#_sotto[@]}): $(separati "${_sotto[@]}")")
+  [[ ${#_submodule[@]} -eq 0 ]] || _fuori+=("submodule (${#_submodule[@]}): $(separati "${_submodule[@]}")")
+  [[ ${#_binari[@]} -eq 0 ]] || _fuori+=("binari (${#_binari[@]}): $(separati "${_binari[@]}")")
+  [[ ${#_nasc_no[@]} -eq 0 ]] || _fuori+=("che non si leggono come UTF-8 (${#_nasc_no[@]}): $(separati "${_nasc_no[@]}")")
+  [[ -z "$_latin" ]] || _fuori+=("con righe non UTF-8, che codex non riceve e claude si' ($(printf '%s\n' "$_latin" | grep -c '')): $(separati_righe "$_latin")")
+  # Di un file Git LFS git ha un puntatore, un testo che comincia con quella riga: si chiede ai due estremi, perche' nel diff la riga puo' non
+  # esserci. Uno spostamento senza modifiche non conta: il contenuto e' quello di prima.
+  puntatore_lfs() { local r=""; IFS= read -r -n 60 r < <(git cat-file blob "$1" 2>/dev/null) || :; [[ "$r" == "version https://git-lfs.github.com/spec/"* ]]; }
+  _lfs=()
+  for _i in ${dn_st[@]+"${!dn_st[@]}"}; do
+    _f="${dn_da[$_i]}"; _f2="${dn_a[$_i]:-$_f}"
+    [[ "${dn_st[$_i]}" != R100 ]] || continue
+    if puntatore_lfs "$_base_diff:$_f" || puntatore_lfs "$REF:$_f2"; then cita "$_f2"; _lfs+=("$_cit"); fi
+  done
+  [[ ${#_lfs[@]} -eq 0 ]] || _fuori+=("in Git LFS, di cui il diff ha solo il puntatore (${#_lfs[@]}): $(separati "${_lfs[@]}")")
+  if [[ -n "$DIFFFILE" ]]; then
+    # «aperti 3/3 — non aperti: x.md» si contraddice, e vale la parte che dice di no. «Nessuno» vale solo da solo: un file puo' chiamarsi `nessuno.md`.
+    _nessuno='^(NESSUN[OA]?|0)( FILE)?[^A-Z0-9]*$'
+    _resto="$(printf '%s' "$_cop" | tr '[:lower:]' '[:upper:]')"
+    if [[ "$_resto" == *"NON APERTI"* ]]; then _resto="${_resto##*NON APERTI}"; _resto="${_resto#"${_resto%%[A-Z0-9]*}"}"; [[ ! "$_resto" =~ $_nessuno ]] || _resto=""; else _resto=""; fi
+    if [[ -z "$_cop_n" ]]; then _fuori+=("il diff e' grande, e quanti dei suoi $DIFF_MAN_N file il reviewer abbia aperto non lo ha detto")
+    elif [[ "$_cop_a" != "$DIFF_MAN_N" || "$_cop_n" != "$DIFF_MAN_N" || -n "$_cop_parz" || -n "$_resto" || -n "$_man_scarto" ]]; then
+      _fuori+=("il diff e' grande, e il reviewer non dice di averne aperti tutti i $DIFF_MAN_N file: $(una_riga "$_cop")"); fi
+  fi
+  fuori_dice() { [[ ${#_fuori[@]} -eq 0 ]] || { echo "   Il reviewer non ha letto tutto, e questo lo guarda una persona:"; printf '   - %s\n' "${_fuori[@]}"; }; }
+  if [[ "$verdict" == "FAIL" ]]; then esito "FAIL (intervallo gia' su $MAIN: c'e' da correggere)"
+    echo "   Una correzione e' un commit nuovo, con la sua PR: quelli dell'intervallo non si riscrivono."
+    if [[ ${#di_persona[@]} -eq 0 ]]; then echo "   I file dell'intervallo li puo' correggere un agente."
+    else echo "   Se il rilievo e' su uno di questi file la correzione va a una persona (${#di_persona[@]}): $(separati "${di_persona[@]}")"; fi
+    fuori_dice; finisci 1
+  fi
+  if [[ ${#_fuori[@]} -gt 0 ]]; then esito "PASS su cio' che il reviewer ha letto, e una parte non l'ha letta"; fuori_dice; finisci 3; fi
+  esito "PASS (intervallo gia' su $MAIN: niente da correggere)"; finisci 0
+fi
 if [[ "$verdict" == "FAIL" ]]; then esito "FAIL (branch lasciato in review)"; finisci 1; fi
 if [[ ${#human[@]} -gt 0 ]]; then esito "PASS ma richiede MERGE UMANO (file tier-human)"
   echo "   livello $livello_diff: $LIVELLO_DICE."; finisci 3; fi

@@ -1,12 +1,13 @@
-source-commit: b7787debd137a0ce7aca76746f19e402abfd6933
+source-commit: b41903c6cc91f987df1870a21e50264b2cc273d2
 source-ref: main
-version: 1.5.20
+version: 1.5.21
 shipped-hook: gate-lock-precheck.sh
 shipped-hook: kit-precommit.sh
 shipped-hook: pre-commit
 shipped-hook: pre-merge-commit
 shipped-hook: prepare-commit-msg
 shipped-hook: privacy-precheck.sh
+outdated-release: 3e863398fe93513c2ab3d940d072eb5c3bba72e6 1.5.20 function-repo:simple function-repo:strict function-repo:simple:encrypted function-repo:strict:encrypted
 outdated-release: 7e77a4292b35a6ae3116caff665e9ddec5dd127c 1.5.19 hooks umbrella:simple umbrella:strict function-repo:simple function-repo:strict function-repo:simple:encrypted function-repo:strict:encrypted personal-umbrella personal-tier
 outdated-release: f02a0e1747dc4d798beadf9f4ca1cc4240c314af 1.5.18 hooks umbrella:simple umbrella:strict function-repo:simple function-repo:strict function-repo:simple:encrypted function-repo:strict:encrypted personal-umbrella personal-tier
 outdated-release: ce6a7c58276ed6f3cb658072767c7d83af8b6ca1 1.5.17 hooks umbrella:simple umbrella:strict function-repo:simple function-repo:strict function-repo:simple:encrypted function-repo:strict:encrypted personal-umbrella personal-tier

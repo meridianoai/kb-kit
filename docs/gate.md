@@ -516,7 +516,11 @@ non che costi meno.
 
 ```sh
 review-gate [--merge] [--branch <nome>] [<repo>]
+review-gate --range <base>..<testa> [<repo>]
 ```
+
+La seconda forma rilegge commit che stanno già su `main`, e non unisce niente: ha la sua sezione, «Rileggere un intervallo già su `main`», con
+le sue uscite. Il resto di questa pagina parla di un branch.
 
 Senza `--branch` cerca l'unico branch `u/**` o `agent/**` avanti rispetto a `main`, cioè con commit che non stanno
 né nel tuo `main` né in `origin/main`; se ce ne sono più d'uno chiede di specificarlo. Senza `<repo>` lavora sulla directory corrente.
@@ -778,6 +782,94 @@ gate. Quella è il **criterio d'uscita**, e non sta qui: per chi lavora da quest
 nella voce 3 della lista di chiusura della skill `dev-block`, per chi esegue il gate da
 un'istanza nel blocco `kit:normativo` «Quando il gate ha finito» di `.claude/rules/review-gate.md` dell'umbrella. È
 lì che sono definiti il tetto e i giri che il messaggio di merge qui sotto chiede di riportare.
+
+## Rileggere un intervallo già su `main`
+
+```sh
+review-gate --range <base>..<testa> [<repo>]
+```
+
+Serve dove una modifica arriva su `main` senza che un modello l'abbia letta, per esempio nel profilo semplice, o quando a un merge è
+mancato un giro. Il reviewer è lo stesso, con gli stessi criteri e lo stesso formato di verdetto; il prompt gli dice che l'intervallo è
+già su `main` e che il lavoro è trovare che cosa va corretto. `<base>` è l'ultimo commit già riletto, e resta fuori; `<testa>`
+è l'ultimo da rileggere. Un merge solo si rilegge con `'<merge>^1..<merge>'`, fra apici perché in zsh il `^` può essere un carattere speciale.
+
+**Non scrive e non unisce.** `--range` con `--merge`, o con `--branch`, si rifiuta prima di guardare il repo. Il gate non fa `git fetch`, quindi
+`origin/main` resta dov'era e gli estremi vanno portati nel clone prima. Durante la review il working tree sta sulla testa, su HEAD staccato e col
+lock, come per un branch; alla fine, o se lo si interrompe con un segnale, torna dov'era. Fa eccezione un file cambiato da qualcuno in quel clone mentre la review gira: git può rifiutare il ritorno, e allora il clone resta su HEAD staccato, l'uscita non cambia e una riga `!!` lo dice. Resta solo qualche riga nel reflog di `HEAD`. Un `kill -9` invece lascia
+HEAD staccato e il lock: `git switch <il tuo branch>`, poi si toglie il lock col comando che il giro dopo stampa. Se la testa è vecchia e portava un file che oggi è ignorato e sta solo sul tuo disco, il gate si ferma invece di riscriverlo. L'unico ref che può creare è un
+`gate-rescue-*`, se qualcuno committa in quel clone mentre la review gira.
+
+### Le uscite
+
+Le legge anche un lavoro automatico, che ha solo quelle. **Dopo `0`, `1`, `3` e `4` l'intervallo è stato guardato e il giro dopo può partire dalla
+sua testa. Dopo ogni altro codice no**: si riparte dalla stessa base.
+
+| Codice | Significato | Cosa fare |
+|---|---|---|
+| 0 | PASS, e il reviewer ha avuto tutto il diff | niente |
+| 1 | FAIL, con la riga `== ESITO: FAIL`: c'è da correggere. Senza quella riga è un errore, e vale come `2` | una correzione è un commit nuovo, con la sua PR. L'esito dice su quali file va a una persona e su quali può farla un agente |
+| 2 | nessun verdetto: uso sbagliato, intervallo che non si può rileggere, reviewer che non risponde, errore del gate | il messaggio dice quale; poi si rilancia lo stesso intervallo |
+| 3 | PASS su ciò che il reviewer ha letto, ma una parte non l'ha letta, e l'esito la elenca | la guarda una persona |
+| 4 | fra i due estremi non cambia niente, e nessuno ha letto niente | niente. Se in mezzo ci sono dei commit l'esito lo dice, perché ciò che uno ha aggiunto e un altro ha tolto resta nella storia |
+
+Un `FAIL` con una parte non letta esce `1`, ed elenca anche quella. **Un file che chiede una persona non fa salire l'uscita a `3`**, come fa su un branch:
+qui non c'è un merge da decidere, e la differenza conta solo per chi corregge.
+
+### Che cosa riceve il reviewer
+
+La differenza fra i due estremi, non un commit alla volta: **ciò che un commit aggiunge e un altro toglie non lo vede nessuno**, e resta nella storia. Un
+segreto entrato e uscito così si cerca con uno scanner.
+
+| Intervallo | Che cosa succede |
+|---|---|
+| vuoto, o con commit che si annullano | uscita `4`, il reviewer non si chiama |
+| un commit solo, o con merge dentro | la differenza, coi due lati di ogni merge |
+| con dentro un force-push, cioè una base che non è più un antenato della testa | uscita `2`: `git merge-base <base> <testa>` dà un punto in comune da cui ripartire. Se non stampa niente non ce n'è: si riparte dal primo commit della storia di adesso |
+| dal primo commit del repo | la base è quel commit, e il suo contenuto resta fuori: prima non c'è niente con cui confrontarlo |
+| con una testa che non sta su `main`, né qui né su `origin/main` dell'ultimo fetch | uscita `2`: un branch si rivede con `--branch` |
+| con file cifrati, o col nome riservato ai segreti (`*.secret.*`, `*.confidential.*`, `secrets.md`, `.mcp.json`) | esclusi dal diff, uscita `3` |
+| con una testa più vecchia della cifratura di un file, che lì è ancora in chiaro | uscita `2`, anche se il file non è nel diff: alla testa starebbe in chiaro sul disco, e il reviewer potrebbe aprirlo. Il messaggio nomina i file; si rilegge fino a una testa in cui sono già cifrati. Vale per i file che `main` di adesso dichiara cifrati **con lo stesso nome**: se uno intanto è stato rinominato, il gate non può saperlo, e il testo di allora arriva al reviewer |
+| con un submodule aggiunto o spostato, un binario, o un file in Git LFS aggiunto, cambiato o tolto | il reviewer sa che è cambiato e non vede come, uscita `3` |
+| con righe di testo che non sono UTF-8 | con `codex` come sopra, uscita `3`; `claude` quelle righe le riceve, salvo in un file che git dà per binario |
+| più grande della porzione che entra nel prompt | il resto arriva per path (vedi «Il diff oltre la soglia si consegna, non si tronca»). Se il reviewer non dichiara di aver aperto tutti i file, o ne nomina uno non aperto, uscita `3` |
+| in un clone shallow a cui manca la base | uscita `2`, con `git fetch --unshallow origin` |
+
+**Con quali regole giudica: quelle della testa.** `CLAUDE.md`, `.claude/rules/` e le liste degli audit si leggono dal working tree, che sta sulla testa, come per
+un branch. Con le regole della base, una modifica che cambia una regola e ci adegua i file uscirebbe tutta sbagliata; con quelle di `main` di adesso, un intervallo
+vecchio risponderebbe a regole che allora non c'erano. **Il limite è lo stesso di un branch**: un intervallo che allenta una regola si giudica con la regola
+allentata. La modifica alla regola però è nel diff, e il reviewer la legge. La politica del gate (`triage.json`) si legge invece fuori dal repo, come sempre; i cifrati sono quelli che dichiarano la base, la testa o `main` di adesso; e gli hook si confrontano
+con quelli del kit **di adesso**: un hook copiato dal kit di allora può risultare diverso, e un rilievo lì vale come un rilievo sul tuo codice. Prima di correggerlo si guarda se la copia va solo aggiornata.
+
+**Un rilievo può essere già stato corretto** da un commit dopo la testa: la riga `-- al commit` dice quanti ce ne sono. Prima di correggere si guarda `main` di adesso.
+
+**Sul clone del kit** il gate si ferma, uscita `2`, se i suoi stessi file sono cambiati fra la testa e il commit aperto: si lancia da un worktree di quel clone fatto apposta, coi tre comandi che il messaggio stampa. Non da un altro clone: lì il gate non
+riconosce che il repo in review è il kit, e un difetto in un hook esce `[UPSTREAM]`, che non decide il verdetto.
+
+### Contro chi vale
+
+Vale contro gli **errori di contenuto** che i controlli senza modello non vedono: una pagina che contraddice una decisione, un dato cambiato senza fonte, un
+riferimento che si apre e sbaglia nel merito. Restano su `main` finché il giro non passa e qualcuno non unisce la correzione. Non vale contro un **segreto incollato in chiaro**, che
+al merge è già sul forge e che una correzione non ritira; né contro **ciò che il reviewer non legge**; né contro **ciò che entra fra un giro e
+l'altro**. È quindi un presidio che trova, non uno che impedisce, e non sostituisce né gli hook né i controlli sul forge.
+
+### Quanto costa un giro
+
+Misurato il 2026-12-31 su tre merge veri della storia di questo kit, un giro per provider:
+
+| Diff | File | `codex`, `gpt-6.1-terra` | `claude`, `claude-sonnet-5-6` |
+|---|---|---|---|
+| 14 KB | 6 | 59.000 token, 38 secondi | $0,71 equivalenti API, 114 secondi |
+| 50 KB | 13 | 66.000 token, 51 secondi | $0,81, 132 secondi |
+| 97 KB | 21 | 94.000 token, 68 secondi | $1,15, 183 secondi |
+
+Il costo cresce molto meno del diff, perché una parte è fissa: il prompt, le regole del repo, i file che il reviewer apre per controllare. Quindi **un giro su un intervallo lungo costa meno di
+tanti giri su intervalli corti**. In quella misura il difetto vero stava nel più grande, e lo ha trovato un provider solo. Si rimisura con un merge del repo che interessa, e
+il costo è nella riga che comincia per `reviewer (misurato):`:
+
+```sh
+review-gate --range '<merge>^1..<merge>' <repo> | grep '^reviewer (misurato):'
+```
 
 ## `[UPSTREAM]`: i rilievi su ciò che il repo in review non possiede
 

@@ -349,6 +349,22 @@ with!` finché il blob è sotto la chiave di prima. Misurato su git-crypt 0.7.0.
 prima resta nella history sotto la chiave di prima: una credenziale spostata si ruota lo stesso.
 Quale chiave dare a chi lo decide l'access matrix, nel blocco «Dove va una credenziale».
 
+**Ricifrare un file non è rivederlo**, e vale per ogni `git add --renormalize` di questa pagina e per `crypt-access revoke`. Se una
+regola `fresh` di `.frontmatter-rules` prende quel file, la sua data di revisione resta vera anche dopo
+quel commit. Che cosa risponde `frontmatter-audit` dipende dalle chiavi del clone:
+
+- **apre la versione di prima e quella di dopo**: vede che il testo è lo stesso, non segnala niente, e una
+  `NOTA` dice perché;
+- **ne apre una sola**: esce un `RILIEVO` che dice di non poterlo sapere. Se le due chiavi hanno nomi diversi e
+  un altro clone le ha tutte e due, si lancia lì: dopo una revoca è quello di chi resta, rifatto `git-crypt unlock`. Dopo
+  la rotazione della chiave di default nessun clone le ha, perché la nuova prende il posto della vecchia: si aggiorna la
+  data nel file;
+- **è bloccato**: un file cifrato non lo legge, e lo conta fra i non leggibili. Uno che era cifrato e che un
+  commit ha rimesso in chiaro lo legge, e lì vale il punto qui sopra.
+
+Una rinomina che cambia livello (`git mv` e `--renormalize` insieme) per git è un file nuovo: lì la data si
+aggiorna nello stesso commit, o esce il rilievo.
+
 **Registra il key holder subito** (passo 7), nella tabella dell'access matrix: fingerprint,
 persona, UID, repo e chiave, data. Lo UID della chiave porta un indirizzo del dominio dell'org, e con gli
 hook attivi il commit passa o no secondo il `tier:` del repo. Su un repo `tier: private`, il

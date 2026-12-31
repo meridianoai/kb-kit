@@ -19,7 +19,9 @@
 # di riferimento la chiede a git — OGGI se il file ha modifiche non committate, la data
 # dell'ultimo commit che lo ha toccato ESCLUSI I RENAME PURI se è pulito — quindi il rilievo
 # arriva **prima** del commit, dove correggerlo costa una riga. Un rename puro non è una
-# modifica e non sposta quella data: il documento è stato spostato, non rivisto.
+# modifica e non sposta quella data: il documento è stato spostato, non rivisto. Nemmeno cifrarlo,
+# decifrarlo o ricifrarlo lo è: la data resta quella, se il clone ha le chiavi per aprire le due
+# versioni. Se non le ha il rilievo esce, e dice che cosa fare.
 #
 # SI ESEGUE DOPO IL PRIMO COMMIT, come `refs-audit`: lo strumento chiede a git quali file
 # esistono, quindi su un repo senza commit `git ls-files` è vuoto e ogni regola qui dentro esce

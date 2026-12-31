@@ -73,9 +73,13 @@ piu' vecchia del commit che li portava**, in 78 commit distinti e 29 file.
 La data di riferimento di un file e' una sola cosa, e dipende da uno stato che si chiede a
 git invece di dedurlo dal diff:
 
-    il file ha modifiche non committate  ->  OGGI
+    il file ha modifiche non committate  ->  OGGI, salvo che lo abbiano solo cifrato,
+                                             decifrato o ricifrato
     il file e' pulito                    ->  la data dell'ultimo commit che lo ha toccato,
-                                             ESCLUSI i rename puri
+                                             ESCLUSI i rename puri e i commit che lo hanno
+                                             solo cifrato, decifrato o ricifrato, anche in due
+                                             tempi: `crypt-access revoke` toglie il file in un
+                                             commit e lo rimette, sotto l'altra chiave, in quello dopo
 
 La prima meta' e' quella che serve nella lista di chiusura, dove il controllo gira **prima**
 del commit: li' il file e' modificato e la sua data deve essere di oggi. La seconda prende
@@ -88,13 +92,39 @@ scrivere che e' stato rivisto il giorno in cui e' stato mosso (#507). Il file si
 il nome vecchio. Un rename CON modifiche invece la sposta, ed e' per questo che il filtro e'
 `R100` e non `R`.
 
+Il path di oggi puo' essere stato, prima di quel rename, di un ALTRO documento, tolto o
+spostato: la sua storia non conta (#514). Le voci di quel path si scartano solo se vengono da
+un antenato del rename; su un ramo parallelo possono essere gia' di questo documento, e restano.
+
+Un file sotto git-crypt cambia blob anche quando cambia la sola chiave (`git add --renormalize`),
+e il documento e' lo stesso (#997). Se le due versioni sono lunghe uguali - git-crypt aggiunge
+sempre 22 byte, quindi una lunghezza diversa e' una modifica senza bisogno di chiavi - si aprono
+con le chiavi di questo clone e si confronta il testo, che non si stampa mai:
+
+    il testo e' uguale                   ->  quel commit non conta, e se la data sarebbe uscita
+                                             vecchia una NOTA lo dice
+    il testo e' cambiato                 ->  e' una modifica
+    una delle due da qui non si apre     ->  RILIEVO, che dice di non saperlo: la data puo'
+                                             essere vera, e lo dice un clone che le apre tutte e
+                                             due. Dopo una rotazione non ce n'e' uno: la chiave
+                                             nuova prende il posto di quella di prima, col suo
+                                             stesso nome, e resta da aggiornare la data
+
+Quindi due cloni possono rispondere diverso, e tutti e due lo dicono. Un clone bloccato un file
+cifrato non lo legge, e lo conta fra i non leggibili; uno che era cifrato e adesso e' in chiaro
+lo legge, e li' vale la terza riga.
+
 CONTRO CHE COSA VALE, perche' non e' «l'ultimo commit che ne ha cambiato il contenuto»: vale
-contro cio' che git classifica come rename puro, e ci sono due spostamenti che non lo sono.
+contro cio' che git classifica come rename puro, e ci sono cambiamenti che non lo sono.
 Uno SCAMBIO di due nomi (`a`->`tmp`, `b`->`a`, `tmp`->`b`) git lo rende come due `M`, senza
-nessun `R`; e un cambio di MODO - un `chmod +x` - e' un `M` con lo stesso blob. Tutti e due
-spostano ancora la data. Misurati; non sono correggibili a questo strato, perche' la lettera
-di stato e' l'unica cosa che questa passata ha in mano, e la direzione dell'errore resta il
-rumore. Restano quindi delimitazioni della promessa, non difetti nascosti.
+nessun `R`; e un cambio di MODO - un `chmod +x` - e' un `M` anche con lo stesso blob. Tutti e due
+spostano ancora la data, e cosi' un file spostato SOPRA un altro nello stesso commit, che e' un
+`M` anche lui, e uno rinominato E ricifrato insieme (un cambio di livello), che esce come un file
+tolto e uno nuovo. Un rename fatto dentro un commit di MERGE non dice che il path era libero: li' la
+storia di chi ci stava prima conta ancora. Misurati. La direzione dell'errore resta il rumore: sono delimitazioni della
+promessa, non difetti nascosti. Un caso solo va dall'altra parte: un documento che lascia il suo path cambiato e
+ricifrato, e ci torna col testo di prima sotto un'altra chiave, esce come solo ricifrato. Il testo di oggi e' quello di
+quella data, ma in mezzo e' cambiato.
 
 Il rilievo e' su `<`, non su `!=`: una data **piu' recente** dell'ultima modifica non e' la
 classe di difetto che questa direttiva prende - un documento puo' essere stato riletto senza
@@ -1051,16 +1081,85 @@ def oggi():
     return v.strip()
 
 
-def date_riferimento(repo, versionati):
-    """{path: data} - a che data il frontmatter datato di quel file deve essere allineato.
+INTESTAZIONE = b"\0GITCRYPT\0"
+IN_PIU = 22     # i byte che git-crypt aggiunge: l'intestazione e 12 di nonce. Il testo cifrato e' lungo quanto quello in chiaro
+
+
+class Contenuti:
+    """Che cosa c'e' dentro due versioni di un file, cifrate da git-crypt o no: un commit che cambia la sola chiave cambia il blob
+    e non il documento (#997). Il testo si confronta e non si stampa mai."""
+
+    def __init__(self, repo):
+        self.repo, self.letti, self.processo, self.chiavi = repo, {}, None, None
+
+    def blob(self, sha):
+        """Il contenuto, o None se in questo clone non c'e': il commit di un submodule, o un clone parziale col remoto spento."""
+        if sha not in self.letti:
+            if self.processo is None:
+                self.processo = subprocess.Popen(["git", "-C", self.repo, "cat-file", "--batch"], stdin=subprocess.PIPE,
+                                                 stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+            self.processo.stdin.write(sha.encode() + b"\n")
+            self.processo.stdin.flush()
+            riga = self.processo.stdout.readline()
+            campi = riga.split()
+            if len(campi) == 3:
+                self.letti[sha] = self.processo.stdout.read(int(campi[2]))
+                self.processo.stdout.read(1)
+            else:
+                self.letti[sha] = None
+                if not riga:        # il processo si e' fermato: il prossimo blob ne vuole un altro
+                    self.chiudi()
+                    self.processo = None
+        return self.letti[sha]
+
+    def chiudi(self):
+        if self.processo:
+            self.processo.communicate()
+
+    def chiaro(self, dati):
+        """Il testo in chiaro, o None se nessuna chiave di questo clone lo apre."""
+        if not dati.startswith(INTESTAZIONE):
+            return dati
+        if self.chiavi is None:
+            p = subprocess.run(["git", "-C", self.repo, "rev-parse", "--absolute-git-dir"], capture_output=True)
+            cartella = os.path.join(os.fsdecode(p.stdout.rstrip(b"\n")), "git-crypt", "keys")
+            self.chiavi = sorted(os.listdir(cartella)) if os.path.isdir(cartella) else []
+        for chiave in self.chiavi:
+            nome = [] if chiave == "default" else ["--key-name=" + chiave]
+            try:
+                p = subprocess.run(["git-crypt", "smudge"] + nome, cwd=self.repo, input=dati, capture_output=True)
+            except OSError:     # git-crypt non e' installato
+                return None
+            if p.returncode == 0:
+                return p.stdout
+        return None
+
+    def uguali(self, prima, dopo):
+        """True se il testo in chiaro e' lo stesso, False se e' cambiato, None se una versione cifrata da questo clone non si apre.
+        Una versione che manca conta come cambiata: e' cio' che git dice di quel commit, e sbaglia verso il rumore."""
+        if prima is None or dopo is None:
+            return False
+        lunghi = {len(x) - IN_PIU if x.startswith(INTESTAZIONE) else len(x) for x in (prima, dopo)}
+        if len(lunghi) > 1:
+            return False
+        a, b = self.chiaro(prima), self.chiaro(dopo)
+        return None if a is None or b is None else a == b
+
+
+def date_riferimento(repo, versionati, datati):
+    """{path: (data, dubbia, ricifrata)} dei file `datati`, quelli che una regola `fresh` prende. La storia si segue per tutti i
+    `versionati`, perche' un path di oggi puo' essere stato di un documento che oggi sta altrove. La prima e' la data a cui il
+    loro frontmatter deve essere allineato. `dubbia`, se c'e', e' quella di un cambiamento piu' recente che puo' aver solo
+    ricifrato il file, e da questo clone non si sa; `ricifrata` quella di uno che lo ha solo ricifrato di sicuro.
 
     Due stati e non uno, e la distinzione la fa git, non il diff:
 
-      - file con modifiche non committate (staged o no) -> OGGI. E' lo stato in cui il
+      - file con modifiche non committate (staged o no) -> OGGI, salvo che lo abbiano solo
+        ricifrato (#997). E' lo stato in cui il
         controllo gira nella lista di chiusura, prima del commit;
-      - file pulito -> la data dell'ultimo commit che lo ha toccato, esclusi i rename puri:
-        quelli spostano il path e non il documento, e il file si segue sotto il nome che
-        aveva prima (#507). «Rename puro» e' cio' che git classifica `R100`, e l'intestazione
+      - file pulito -> la data dell'ultimo commit che lo ha toccato, esclusi i rename puri
+        e i commit che lo hanno solo ricifrato (#997): non toccano il documento, e il file si
+        segue sotto il nome che aveva prima (#507). «Rename puro» e' cio' che git classifica `R100`, e l'intestazione
         dice contro quali spostamenti la promessa non vale.
 
     Un repo senza `HEAD` non ha commit: li' ogni file versionato e' nello stato «modificato»,
@@ -1068,7 +1167,7 @@ def date_riferimento(repo, versionati):
     vuota e ogni `fresh` tacerebbe su un repo appena inizializzato, che e' un controllo che
     evapora invece di dire NON HO GUARDATO.
 
-    La storia si interroga in UNA passata: `git log --name-status` stampa dal piu' recente,
+    La storia si interroga in UNA passata: `git log --raw` stampa dal piu' recente,
     quindi la prima occorrenza utile di un path e' la sua ultima modifica. Un `git log -1` per
     file darebbe la stessa risposta al prezzo di un processo per file, e `--follow` - che
     risponde alla domanda giusta sui rename - vale per un path alla volta."""
@@ -1076,7 +1175,7 @@ def date_riferimento(repo, versionati):
     ha_head = subprocess.run(["git", "-C", repo, "rev-parse", "--verify", "--quiet", "HEAD"],
                              capture_output=True).returncode == 0
     if not ha_head:
-        return {rel: ora for rel in versionati}
+        return {rel: (ora, None, None) for rel in datati}
     # Le due interrogazioni si controllano, e un fallimento esce 2 invece di proseguire. Senza,
     # sbagliavano in due direzioni opposte e tutte e due mute: un `git diff` che fallisce
     # lasciava `sporchi` vuoto, cioe' spegneva la direttiva su un albero modificato e faceva
@@ -1084,13 +1183,45 @@ def date_riferimento(repo, versionati):
     # file sul fallback «oggi» e fabbricava un rilievo per file. Una misura che non e' stata
     # presa non diventa un verdetto, in nessuna delle due direzioni.
     p = subprocess.run(["git", "-C", repo, "-c", "core.quotepath=false",
-                        "diff", "--name-only", "-z", "HEAD", "--"],
+                        "diff", "--raw", "--no-abbrev", "--no-renames", "-z", "HEAD", "--"],
                        capture_output=True)
     if p.returncode != 0:
         esci_uso("frontmatter-audit: `git diff` non ha risposto (uscita %d), quindi `fresh` "
                  "non sa quali file sono modificati: %s"
                  % (p.returncode, una_riga(p.stderr.decode("utf-8", "replace").strip())))
-    sporchi = {os.fsdecode(x) for x in p.stdout.split(b"\0") if x}
+    campi = [os.fsdecode(x) for x in p.stdout.split(b"\0") if x]
+    sporchi = dict(zip(campi[1::2], campi[::2]))
+    contenuti = Contenuti(repo)
+    dubbie, ricifrate = {}, {}      # path -> la data piu' recente di ciascuna specie
+
+    def solo_ricifrato(rel, quando, esito):
+        """Annota l'esito di `uguali`. True se quel cambiamento non e', o non si sa se sia, una modifica del documento."""
+        if esito is not False:
+            (ricifrate if esito else dubbie).setdefault(rel, quando)
+        return esito is not False
+
+    # Un file che la regola nuova di `.gitattributes` mette sotto un'altra chiave risulta modificato prima ancora di
+    # `git add --renormalize`, e sul disco e' uguale: anche qui si guarda il testo e non il blob (#997).
+    for rel in sorted(datati & set(sporchi)):
+        modo, modo_ora, sha, _, _ = sporchi[rel][1:].split(" ")
+        if modo != modo_ora:
+            continue
+        prima = contenuti.blob(sha) or b""
+        filtro = subprocess.run(["git", "-C", repo, "check-attr", "-z", "filter", "--", rel],
+                                capture_output=True).stdout.split(b"\0")[2:3]
+        if not prima.startswith(INTESTAZIONE) and not (filtro and re.match(rb"git-crypt(-|\Z)", filtro[0])):
+            continue        # nessuna cifratura di mezzo: a cambiare sono, per esempio, gli a capo
+        try:
+            with open(os.path.join(repo, rel), "rb") as fh:
+                sul_disco = fh.read()
+        except OSError:
+            continue
+        # Il commit prende cio' che sta nell'indice, e il disco puo' essere gia' tornato indietro: si guardano tutti e due.
+        indice = subprocess.run(["git", "-C", repo, "rev-parse", "--verify", "--quiet", ":0:" + rel],
+                                capture_output=True, text=True).stdout.strip()
+        esiti = {contenuti.uguali(prima, sul_disco), contenuti.uguali(prima, contenuti.blob(indice) if indice else None)}
+        if solo_ricifrato(rel, ora, False if False in esiti else None if None in esiti else True):
+            del sporchi[rel]
     # `-m` e non `git log` nudo: senza, un commit di MERGE non stampa nessun nome di file, e
     # ne seguono due difetti opposti. Un file introdotto solo dentro un merge non compare mai
     # nella mappa, cade sul fallback «oggi» e prende un rilievo che nomina come «ultima
@@ -1132,7 +1263,7 @@ def date_riferimento(repo, versionati):
     # un'incoerenza fra due orologi, adesso e' la risposta - coerente - alla domanda «in che
     # giorno, qui, quel file e' stato toccato l'ultima volta».
     #
-    # `--name-status` e non `--name-only`, e `-M` sulla riga di comando. Senza la lettera di
+    # `--raw` e non `--name-only`, e `-M` sulla riga di comando. Senza la lettera di
     # stato un RENAME PURO e' indistinguibile da una modifica, quindi il commit che ha solo
     # spostato un path diventa «l'ultima modifica del file» e il documento prende un rilievo
     # vero rispetto alla regola e falso rispetto a cio' che la data afferma - cioe' proprio la
@@ -1148,8 +1279,14 @@ def date_riferimento(repo, versionati):
     # cui il filtro e' `R100` e non `R`: escludere i rename in blocco toglierebbe anche quelli
     # con modifiche. Misurato sui repo che usano il kit, sui `.md`: 25 rename puri contro 13
     # con modifiche, e sul banco un byte cambiato in ventimila righe esce gia' `R099`.
-    p = subprocess.run(["git", "-C", repo, "-c", "core.quotepath=false", "log", "-m", "-M",
-                        "--date=short-local", "--format=%x01%ad", "--name-status", "-z"],
+    # Le tre opzioni di `log` si fissano: nella configurazione di chi lancia `log.diffMerges` cambia la forma di una riga di
+    # merge, o la toglie, `log.showRoot` toglie il primo commit e `log.showSignature` mette le firme davanti al formato.
+    # `--date-order`: dopo un rebase piu' commit hanno lo stesso secondo, e senza git puo' stampare un genitore prima di un
+    # figlio. Allora `nati` toglierebbe a un documento la sua modifica.
+    p = subprocess.run(["git", "-C", repo, "-c", "core.quotepath=false",
+                        "-c", "log.diffMerges=separate", "-c", "log.showRoot=true",
+                        "-c", "log.showSignature=false", "log", "--date-order", "-m", "-M",
+                        "--date=short-local", "--format=%x01%ad%x02%H %P", "--raw", "--no-abbrev", "-z"],
                        capture_output=True)
     if p.returncode != 0:
         esci_uso("frontmatter-audit: `git log` non ha risposto (uscita %d), quindi `fresh` "
@@ -1161,7 +1298,7 @@ def date_riferimento(repo, versionati):
     # cadeva sul fallback: un muro di rilievi sicuri di se' su un albero a posto.
     pref = subprocess.run(["git", "-C", repo, "rev-parse", "--show-prefix"],
                           capture_output=True, text=True).stdout.strip()
-    # Con `-z` e `--name-status` il flusso e' `\x01<data>\0\n<STATO>\0<path>\0...`: si spezza
+    # Con `-z` e `--raw` il flusso e' `\x01<data>\x02<commit> <genitori>\0\n:<modi e blob> <STATO>\0<path>\0...`: si spezza
     # sui NUL, si toglie l'a-capo che il primo stato porta in testa, e un pezzo che comincia
     # con `\x01` e' una data. `splitlines()` qui non si puo' usare: spezzerebbe su un a-capo
     # DENTRO un nome. `R` e `C` portano DUE path - vecchio e nuovo - e ogni altro stato uno.
@@ -1176,20 +1313,38 @@ def date_riferimento(repo, versionati):
     # La mappa `traccia` sta in coordinate RADICE del repo e non in quelle della directory
     # interrogata: un rename che porta un file DENTRO il prefisso ha il nome vecchio fuori, e
     # tagliando prima di tracciare quella meta' di storia sparirebbe.
+    #
+    # `nati` e' il verso opposto (#514): il path nuovo di un rename puro, prima di quel commit, era libero, e le voci piu'
+    # vecchie che lo nominano parlano di un ALTRO file, che stava li' ed e' stato tolto o spostato. Solo quelle di un commit
+    # che il rename ha fra i propri antenati, pero': su un ramo parallelo quel path puo' essere gia' di questo documento, e
+    # saltare la sua modifica sarebbe un silenzio. E solo da un commit con un genitore: di un merge `-m` stampa un confronto
+    # per genitore, e il path che da un lato era libero dall'altro puo' avere la storia del documento.
     vers = set(versionati)
 
     def rel_di(praw):
-        """Il path di `praw` relativo alla directory interrogata, o None se non e' un file
-        versionato del perimetro."""
+        """Il path di `praw` relativo alla directory interrogata, o None se non e' fra i versionati."""
         if pref:
             if not praw.startswith(pref):
                 return None
             praw = praw[len(pref):]
         return praw if praw in vers else None
 
+    @functools.lru_cache(maxsize=None)
+    def antenati(commit):
+        p = subprocess.run(["git", "-C", repo, "rev-list", commit], capture_output=True, text=True)
+        if p.returncode != 0:
+            esci_uso("frontmatter-audit: `git rev-list` non ha risposto (uscita %d), quindi `fresh` non sa a quale file "
+                     "appartiene la storia di un path: %s" % (p.returncode, una_riga(p.stderr.strip())))
+        return set(p.stdout.split())
+
     ultima = {}
     traccia = {}   # path che il file aveva allora -> path che ha oggi, entrambi dalla radice
-    data = None
+    nati = {}      # path -> il commit che ce lo ha portato con un rename puro
+    # `crypt-access revoke` ricifra in due commit: uno toglie il file, quello dopo lo rimette. Dal piu' recente si incontra
+    # prima l'`A`, e la versione tolta sta nel `D` che segue: si confrontano come in un `M` (#997).
+    # Se segue altro, il file e' sparito in un altro modo (una rinomina con modifica), e l'`A` resta una modifica.
+    rimessi = {}   # path -> (data, modo, blob) di un `A` che aspetta la voce che lo precede
+    data = commit = genitori = None
     pezzi = [z.lstrip("\n") for z in os.fsdecode(p.stdout).split("\0")]
     i = 0
     while i < len(pezzi):
@@ -1198,7 +1353,8 @@ def date_riferimento(repo, versionati):
         if not z:
             continue
         if z.startswith("\x01"):
-            data = z[1:]
+            data, _, chi = z[1:].partition("\x02")
+            commit, *genitori = chi.split()
             continue
         if data is None:
             continue
@@ -1207,20 +1363,39 @@ def date_riferimento(repo, versionati):
         # `M`+`A` e non `C100` - ma il campo si legge lo stesso, perche' costa un carattere e
         # una riga di comando che cambiasse smetterebbe di desincronizzare il parser invece di
         # farlo in silenzio.
-        n = 2 if z[0] in "RC" else 1
+        modo, modo_dopo, prima, dopo, stato = z.lstrip(":").split(" ")
+        n = 2 if stato[0] in "RC" else 1
         paths = pezzi[i:i + n]
         i += n
         if len(paths) != n or not all(paths):
+            continue
+        nato = nati.get(paths[-1])
+        if nato and commit in antenati(nato):
             continue
         praw = traccia.get(paths[-1], paths[-1])
         rel = rel_di(praw)
         if rel is None or rel in ultima:
             continue
-        if z == "R100":
+        rimesso = rimessi.pop(rel, None)
+        if rimesso:
+            quando, modo_dopo, dopo = rimesso
+            if not (stato == "D" and modo == modo_dopo and prima != dopo and solo_ricifrato(
+                    rel, quando, contenuti.uguali(contenuti.blob(prima), contenuti.blob(dopo)))):
+                ultima[rel] = quando
+        elif stato == "A" and rel in datati:
+            rimessi[rel] = (data, modo_dopo, dopo)
+        elif stato == "R100":
+            if len(genitori) == 1:
+                nati[paths[-1]] = commit
+            nati.pop(paths[0], None)
             traccia[paths[0]] = praw
-        else:
+        elif stato != "M" or modo != modo_dopo or rel not in datati or not solo_ricifrato(
+                rel, data, contenuti.uguali(contenuti.blob(prima), contenuti.blob(dopo))):
             ultima[rel] = data
-    return {rel: (ora if rel in sporchi else ultima.get(rel, ora)) for rel in versionati}
+    for rel, (quando, _, _) in rimessi.items():
+        ultima[rel] = quando
+    contenuti.chiudi()
+    return {rel: (ora if rel in sporchi else ultima.get(rel, ora), dubbie.get(rel), ricifrate.get(rel)) for rel in datati}
 
 
 @functools.lru_cache(maxsize=None)
@@ -1445,11 +1620,11 @@ def main():
     # di spegnere la direttiva in silenzio». Senza questa riga la promessa valeva solo dove una
     # regola `fresh` esisteva gia', cioe' proprio dove non serviva.
     oggi()
-    riferimenti = (date_riferimento(repo, versionati)
-                   if any(d == "fresh" for _, d, _, _ in regole) else {})
+    datati = {rel for rel, quali in per_file.items() if any(regole[i][1] == "fresh" for i in quali)}
+    riferimenti = date_riferimento(repo, versionati, datati) if datati else {}
 
     rilievi = illeggibili = 0
-    non_letti, rotti = [], []
+    non_letti, rotti, solo_cifrati = [], [], []
     file_versionati = set(versionati)
     moduli = sottomoduli(repo)
     for rel in sorted(per_file):
@@ -1497,7 +1672,7 @@ def main():
                                      una_riga(v) or "(vuoto)"))
                             rilievi += 1
             elif direttiva == "fresh":
-                atteso = riferimenti.get(rel)
+                atteso, dubbia, ricifrata = riferimenti[rel]
                 for chiave in argomenti:
                     for v in valori.get(chiave, []):
                         m = DATA.match(v.strip())
@@ -1515,11 +1690,20 @@ def main():
                                   % (una_riga(rel), una_riga(chiave),
                                      una_riga(v) or "(vuoto)"))
                             rilievi += 1
-                        elif atteso and m.group(1) < atteso:
+                        elif m.group(1) < atteso:
                             print("RILIEVO %s  `%s`: %s e' piu' vecchia dell'ultima modifica "
                                   "del file (%s)"
                                   % (una_riga(rel), una_riga(chiave), m.group(1), atteso))
                             rilievi += 1
+                        elif dubbia and m.group(1) < dubbia:
+                            print("RILIEVO %s  `%s`: %s e' piu' vecchia dell'ultimo cambiamento del file (%s), che pero' "
+                                  "puo' averlo solo ricifrato: le due versioni sono lunghe uguali, e questo clone non le apre tutte "
+                                  "e due (manca una chiave, o git-crypt). Se il testo non e' cambiato la data e' vera, e lo dice questo stesso "
+                                  "controllo da un clone che le apre. Se non ce n'e' uno, com'e' normale dopo una rotazione, si aggiorna `%s`"
+                                  % (una_riga(rel), una_riga(chiave), m.group(1), dubbia, una_riga(chiave)))
+                            rilievi += 1
+                        elif ricifrata and m.group(1) < ricifrata:
+                            solo_cifrati.append((rel, ricifrata))
             else:
                 chiave, leciti = argomenti[0], argomenti[1:]
                 for v in valori.get(chiave, []):
@@ -1559,6 +1743,14 @@ def main():
         print("  pagina serve si rimette e si versiona il file a cui il link porta, altrimenti si toglie il link:")
         for rel, motivo in rotti:
             print("        %s: %s" % (una_riga(rel), motivo))
+    if solo_cifrati:
+        # Si dice, perche' lo stesso repo da un altro clone puo' uscire diverso: senza la chiave di prima e' un rilievo.
+        print("NOTA    %d file con una data piu' vecchia dell'ultimo cambiamento, che pero' li ha solo cifrati, decifrati o"
+              % len(set(solo_cifrati)))
+        print("  ricifrati: il testo e' uguale, provato aprendo le due versioni, e la data resta vera. Un clone che non ha")
+        print("  tutte e due le chiavi non lo puo' sapere: li segnala, o non li legge:")
+        for rel, quando in sorted(set(solo_cifrati)):
+            print("        %s: %s" % (una_riga(rel), quando))
     if illeggibili:
         # La causa NON si nomina: si nomina l'errore che il sistema ha dato. La prima
         # stesura diceva "cifrati senza chiave, o binari", cioe' due cause fra le tante che

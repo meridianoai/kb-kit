@@ -84,7 +84,9 @@ dell'ultimo commit che lo ha toccato **esclusi i rename puri** se il file è pul
 spostamento di cartelle non ti chiede di dichiarare riviste le pagine che ha mosso. «Rename puro»
 è quello che git classifica come tale, e due spostamenti che non lo sono — uno **scambio** di due
 nomi, un `chmod +x` — muovono ancora la data. Sono i bordi della promessa, e sbagliano verso il
-rumore.
+rumore. **Nemmeno cifrare, decifrare o ricifrare un file è rivederlo**, committato o no: la data non si
+aggiorna, e lo strumento non segnala niente se il clone ha le chiavi per aprire le due versioni. Se non le
+ha il rilievo esce, e dice che cosa fare.
 
 **Il kit la spedisce COMMENTATA, e va tolto il cancelletto.** Questa è l'unica riga del kit che
 nessuno strumento ti ricorda, e la ragione è che sta dietro un `#`: una riga commentata non è una

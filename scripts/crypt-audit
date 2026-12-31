@@ -230,6 +230,7 @@ import hashlib
 import os
 import posixpath
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -275,6 +276,15 @@ def citato(p):
         else:
             out.append(ch)
     return '"%s"' % "".join(out)
+
+
+def per_la_shell(p):
+    """Il path come argomento da incollare in bash o in zsh: `citato` e' per chi legge, e la shell ne farebbe un altro nome."""
+    s = os.fsdecode(p)
+    if s.isprintable():
+        return shlex.quote(s)
+    return "$'%s'" % "".join(ch if ch.isprintable() and ch not in "'\\" else "".join("\\x%02x" % b for b in os.fsencode(ch))
+                             for ch in s)
 
 
 class Git:
@@ -957,19 +967,39 @@ def main(argv):
             print("    `encrypted file has been tampered with` il file non e' intero, e valgono i punti qui sotto. Se")
             print("    non stampa niente ed esce 0 il file e' intero e in chiaro non c'e' niente: NON si rimette la versione di prima, che")
             print("    e' quella rovinata. Chi unisce puo' unire la PR anche rossa, e l'avviso sparisce alla prima modifica del file da un")
-            print("    clone sbloccato, anche solo una riga vuota in fondo. Se il rosso impedisce di unire: una PR toglie il file rovinato da main (`git rm`, da un clone nuovo senza `git-crypt unlock`), e una dopo")
+            print("    clone sbloccato, anche solo una riga vuota in fondo. Se il rosso impedisce di unire: una PR toglie il file rovinato da main (`git --literal-pathspecs rm -- <path>`, da un clone nuovo senza `git-crypt unlock`), e una dopo")
             print("    rimette quello buono da un clone sbloccato, con almeno un carattere cambiato.")
         print("  - Il testo aggiunto sta in fondo al blob: se era riservato va considerato esposto, e lo resta anche dopo la")
         print("    correzione, perche' il blob resta nella storia.")
         print("  - Se main non ha quel file cosi': da un clone sbloccato si rifa' la modifica su un branch nuovo da main, e la")
         print("    PR vecchia si chiude senza unirla. Se git si ferma con «smudge filter git-crypt failed», anche main ha un file")
-        print("    cosi', e viene prima il punto dopo.")
-        print("  - Se main lo ha gia' cosi': prima si rimette la versione di prima, ancora cifrata, da un clone nuovo dove NON si e'")
-        print("    dato `git-crypt unlock`: su un branch nuovo da main `git cat-file blob <blob di prima> > <path>`, poi commit e")
-        print("    PR. Il blob e' il primo, fra quelli che la riga nomina fra parentesi, che da un clone sbloccato si apre:")
-        print("    `git cat-file blob <blob di prima> | git-crypt smudge > /dev/null` esce 0 (con `--key-name=<nome>` se il pattern ne")
-        print("    nomina uno). Se non se ne apre nessuno, o la riga non ne nomina, `git rm <path>`. Unita quella, in un clone")
-        print("    sbloccato `git pull`, poi `git restore <path>` se un pull fermato lo aveva tolto dal disco, e si rifa' la modifica.")
+        print("    cosi', e viene prima il punto dopo. Il file e' quello che git scrive li' davanti: puo' avere un altro nome.")
+        print("  - Se main lo ha gia' cosi': prima si rimette una versione buona, ancora cifrata. Si cerca da un clone sbloccato, dalla")
+        print("    radice del repo e dopo `git fetch`: e' il primo blob con cui")
+        print("    `git cat-file blob <blob> | git-crypt smudge > /dev/null` non stampa niente ed esce 0 (con `--key-name=<nome>` dopo")
+        print("    `smudge` se il pattern ne nomina uno). Si provano, in quest'ordine:")
+        print("    1. quelli che la riga nomina fra parentesi, se ne nomina;")
+        print("    2. quelli nella storia di main, che ci possono essere anche dove la riga non ne nomina. Li elenca, dal piu' recente,")
+        print("       il comando qui sotto: il blob e' l'ultimo codice prima della lettera (`A`, `M`, o `R` e un numero). Se sono zeri quel")
+        print("       commit ha tolto il file, e si salta, come un commit senza righe sotto.")
+        for p in sorted({p for p, _ in in_coda + code_di_main}):
+            print("         git --literal-pathspecs -c core.quotePath=false log --root --follow --cc --raw --abbrev=12 --oneline "
+                  "refs/remotes/origin/main -- %s" % per_la_shell(p))
+        print("    Se non si apre nessuno ci si ferma, e il file NON si toglie: una versione buona puo' stare sotto un'altra chiave, un altro")
+        print("    nome o un altro branch. Si chiede a chi custodisce le chiavi, come dice `docs/troubleshooting.md` del kit alla voce")
+        print("    «crypt-audit: uscita 1», passo 3.")
+        print("    Il blob che si apre si rimette da un clone nuovo dove NON si e' dato `git-crypt unlock`, su un branch nuovo da main.")
+        print("    `<path>` e' il nome che il file ha su main, e `ls -- <path>` deve trovarlo. Se la PR lo ha rinominato non e' quello della")
+        print("    riga: e' quello che git scrive prima di «smudge filter git-crypt failed». Si scrive fra apici singoli, come in fondo al")
+        print("    comando qui sopra; un apostrofo al suo interno diventa `'\\''`.")
+        print("    Prima si da' `git check-attr filter -- <path>`: `git-crypt` vuole un blob che si e' aperto senza `--key-name`,")
+        print("    `git-crypt-<nome>` uno che si e' aperto con quel nome. Se non e' cosi' NON lo si rimette, perche' nessun clone sbloccato")
+        print("    lo aprirebbe: si cerca di nuovo con la chiave giusta, e se non apre niente vale la guida, come sopra. Se e' cosi',")
+        print("    `git -C <clone sbloccato> cat-file blob <blob> > <path>`: il blob si legge dal clone dove lo si e'")
+        print("    trovato, perche' in quello nuovo puo' mancare. Se risponde `fatal` ci si ferma e non si committa: il file e' rimasto")
+        print("    vuoto. Altrimenti")
+        print("    `git --literal-pathspecs add -- <path>`, commit e PR. Unita quella, in un clone sbloccato `git pull`, poi")
+        print("    `git --literal-pathspecs restore -- <path>` se un pull fermato lo aveva tolto dal disco, e si rifa' la modifica.")
     if any(x in link for x in list(sotto) + list(gia_su_main)):
         print("  Un link simbolico git-crypt non lo cifra mai, nemmeno da un clone sbloccato: il suo testo e' il")
         print("  bersaglio, e su un link `git add --renormalize` non cambia niente. Va tolto dai path che il pattern")

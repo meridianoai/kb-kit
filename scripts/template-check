@@ -2079,6 +2079,15 @@ def _combacia(pezzi, riga):
     return pos <= fine
 
 
+def citato_in_un_commento(rel, ph, riga):
+    """#967, #989: la riga e' un commento che nomina `ph` e non un posto da riempire: comincia con `#` in un file dove `#` apre
+    un commento, e ogni `ph` che porta sta fra backtick. Vale per una riga uguale a quella del template, e lo guarda chi
+    chiama: li' il testo e' del kit, che spiega un segnaposto senza chiedere di sostituirlo. In un markdown `#` e' un titolo, e
+    un segnaposto li' si riempie; uno senza backtick in un commento puo' essere un campo («# Referente: <owner>»): restano"""
+    return (not rel.endswith(".md") and riga.lstrip().startswith("#")
+            and all(ph not in fuori for fuori in riga.split("`")[::2]) and riga.count("`") % 2 == 0)
+
+
 def sostituito_altrove(ph, righe_tpl, righe):
     """In questo file si vede `ph` sostituito? Si', se una riga del template che lo porta combacia
     con una riga dell'istanza che ne porta meno.
@@ -10457,6 +10466,7 @@ def controlla(repo, tpl, tpl_name, passo):
         #    comparire a decine accanto a un residuo vero (#408): le righe uguali a quelle del
         #    template, se quel segnaposto non si vede sostituito nel file, escono come una riga sola
         #    con tutti i numeri. Una riga scritta dall'istanza e un residuo vero restano da soli.
+        #    Un commento del kit che un segnaposto lo nomina soltanto non esce (`citato_in_un_commento`).
         residui = 0
         # La domanda a `git ls-files` sta in testa alla sezione 1, che la usa anche lei (#668), con la
         # ragione del suo `-z`.
@@ -10531,6 +10541,8 @@ def controlla(repo, tpl, tpl_name, passo):
                 if quante > in_comune:
                     righe_tpl, in_comune = candidate, quante
             uguali = {r.strip() for r in righe_tpl}
+            trovati = [(n, ph) for n, ph in trovati
+                       if not (lines[n - 1].strip() in uguali and citato_in_un_commento(rel, ph, lines[n - 1]))]
             gruppi = {}
             for n, ph in trovati:
                 if lines[n - 1].strip() in uguali:
