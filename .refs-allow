@@ -8,16 +8,19 @@
 .claude/worktrees/                             # convenzione di layout di un'istanza, descritta nel kit di sviluppo
 .codex/config.toml                             # riferimento che il kit di sviluppo dichiara accettato: non e' un file di questo repository
 .git-crypt/.gitattributes                      # riferimento che il kit di sviluppo dichiara accettato: non e' un file di questo repository
-.git-crypt/keys/                               # riferimento che il kit di sviluppo dichiara accettato: non e' un file di questo repository
+.git-crypt/keys                                # riferimento che il kit di sviluppo dichiara accettato: non e' un file di questo repository
 .git/config                                    # riferimento che il kit di sviluppo dichiara accettato: non e' un file di questo repository
 .git/git-crypt/                                # riferimento che il kit di sviluppo dichiara accettato: non e' un file di questo repository
 .git/hooks                                     # riferimento che il kit di sviluppo dichiara accettato: non e' un file di questo repository
 .git/index.lock                                # riferimento che il kit di sviluppo dichiara accettato: non e' un file di questo repository
+.git/info/attributes                           # riferimento che il kit di sviluppo dichiara accettato: non e' un file di questo repository
 .git/info/exclude                              # riferimento che il kit di sviluppo dichiara accettato: non e' un file di questo repository
 .git/modules/hooks                             # riferimento che il kit di sviluppo dichiara accettato: non e' un file di questo repository
 .github/CODEOWNERS                             # riferimento che il kit di sviluppo dichiara accettato: non e' un file di questo repository
 .github/workflows/                             # riferimento che il kit di sviluppo dichiara accettato: non e' un file di questo repository
 .local/privacy-denylist.txt                    # prerequisito per-clone del guard (gitignored): non e' mai un file tracciato
+_raw/CLAUDE.md                                 # riferimento che il kit di sviluppo dichiara accettato: non e' un file di questo repository
+_raw/claude.md                                 # riferimento che il kit di sviluppo dichiara accettato: non e' un file di questo repository
 adr/0001-architettura-llm-wiki.md              # esiste nel kit di sviluppo, fuori dal perimetro distribuito
 adr/0002-multi-person-distribution.md          # esiste nel kit di sviluppo, fuori dal perimetro distribuito
 adr/0003-ingestion-engine-e-profili.md         # esiste nel kit di sviluppo, fuori dal perimetro distribuito

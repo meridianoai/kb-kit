@@ -14,6 +14,1232 @@ come si verifica di essere arrivati.
 **Questo file parte dal primo rilascio di questo repository**, e non è una perdita: quello che è
 successo prima è già dentro i file che hai in mano. Le versioni sono quelle di `.kb-kit-source`,
 non le date di lavorazione del kit.
+## 2026-12-31 (trecentoventisettesimo giro: il controllo «leggi prima di scrivere» consiglia sempre lo stesso passo per spostarsi in un altro repository, e dice che cosa fare se il suo script manca; il tier personale non versiona più le impostazioni locali di Claude Code)
+### Il controllo «leggi prima di scrivere» e `/cd`
+
+**ISTANZE.** Riguarda chi lavora con Claude Code in un'istanza di organizzazione o nella radice di una kb personale. Il controllo ferma una scrittura in un repository di cui la sessione non ha letto le regole. **Ciò che era fermato resta fermato**: cambiano il consiglio e un messaggio d'errore.
+
+- **`/cd` adesso funziona, se Claude Code è abbastanza recente.** Prima della 2.1.345, dopo `/cd` in un repository col controllo la prima scrittura era negata a torto. La correzione è di Claude Code, non del kit: provato, con la 2.1.341 succede e con la 2.1.355 no. I testi chiedono la 2.1.348, la prima in cui, dicono le sue note di rilascio, le regole della cartella nuova arrivano anche ai subagent.
+- **Un consiglio solo, che dipende da dove sta il repository.** Se sta dentro la cartella della sessione (dalla radice a un function repo, dalla radice personale a un tier o a un'organizzazione) la sessione si sposta con `/cd`, se non ha letto le regole di un altro repository, o se ne apre una nuova là. Se sta altrove (da un function repo a un altro, da un tier a un'organizzazione) se ne apre sempre una nuova: dopo `/cd` le regole del primo restano in contesto insieme a quelle del secondo, e dove divergono la sessione può seguire quelle sbagliate. Prima il rifiuto, l'hook di avvio della radice personale e il `CLAUDE.md` davano consigli diversi, e uno raccomandava `/cd` anche fra due function repo.
+- **Se lo script del controllo manca, il rifiuto dice perché e che cosa fare.** Prima ogni scrittura era negata da un errore di Python (`can't open file`). Resta negata: un controllo che non può guardare non lascia passare. Con Claude Code precedente alla 2.1.345 succede anche dopo `/cd` da una cartella che non ha lo script.
+- **Che cosa il controllo non vede, detto meglio**: le regole di una cartella sopra la sessione, se le hai escluse con `claudeMdExcludes`, non sono in contesto, e una scrittura lì passa lo stesso. Il comportamento è quello di prima: lo script però le dichiarava caricate.
+
+**Che cosa rifare.**
+
+1. Aggiorna Claude Code alla 2.1.348 o a una versione successiva (`claude --version` dice quale hai). Senza, `/cd` verso un repository col controllo resta da evitare: si apre una sessione nuova là.
+2. Con `kb:update`, o in un'organizzazione con `update-instance`, i file arrivano da soli. Se li riporti a mano, in `.claude/settings.json` **sostituisci** il comando della voce `PreToolUse`, non aggiungerne una seconda accanto: con tutte e due la vecchia continuerebbe a dare l'errore di prima, e `template-check` non segnala il doppione. Il suo suggerimento adesso nomina tutte e due le strade.
+3. Un tier personale che ospita altri repository può avere una copia dello script e delle sue voci, presa a mano dalla radice. `template-check` non la confronta: ricopia lo script e il comando della voce `PreToolUse`.
+
+**I file che cambiano.** `.claude/hooks/read-before-write.py` e `.claude/settings.json`, in ogni repository di un'organizzazione e nella radice di una kb personale. Nell'umbrella del profilo rigoroso, anche `.claude/rules/nested-repo-writes.md` e il `CLAUDE.md`, sezione «Da dove si lavora». Nella radice personale, anche `.claude/hooks/session-routing.py` e il `CLAUDE.md`, sezione «Da dove si lavora». `docs/model.md` e `templates/personal-umbrella/README.md` arrivano col kit.
+
+### Il `.gitignore` di un tier personale
+
+**ISTANZE.** In un tier personale `git add -A` metteva in git `.claude/settings.local.json`, cioè i permessi e le preferenze di un solo computer, che un `git pull` portava agli altri. Lo stesso valeva per i worktree che Claude Code apre in `.claude/worktrees/`. Il file riammette tutto ciò che sta sotto `.claude/`, e queste due righe mancavano.
+
+**Che cosa rifare.** In fondo al `.gitignore` di ogni tier, sotto `.local/`, aggiungi `**/.claude/settings.local.json` e `.claude/worktrees/`. Poi guarda che cosa è già in git:
+
+```sh
+git ls-files .claude/settings.local.json .claude/worktrees
+```
+
+- Se non stampa niente, hai finito.
+- Se stampa `.claude/settings.local.json`, il commit che lo toglie da git **lo cancella dagli altri computer** al loro prossimo `git pull`, o fa rifiutare il pull a chi l'ha modificato. Quindi prima, su ogni altro computer, spostalo in `.local/`, che git ignora. Una copia lasciata dentro `.claude/` tornerebbe in git. Poi, su questo, `git rm --cached .claude/settings.local.json`, un commit e il push. Infine, sugli altri, `git pull --no-rebase` e rimetti il file al suo posto.
+- Se stampa un percorso sotto `.claude/worktrees/`, `git rm -r --cached .claude/worktrees` e un commit: la cartella resta sul disco. Qui sugli altri computer non c'è niente da salvare: di un worktree git registra solo un riferimento, senza i file, e là c'è una cartella vuota. Un worktree vero con lo stesso nome il pull lo lascia dov'è (provato).
+
+## 2026-12-31 (trecentoventiseiesimo giro: il manifest `triage.json` dice chi vince quando un percorso sta sia fra i curati sia fra quelli degli agenti, `curate-page` non mette più una pagina fra gli originali, e la guida sui file cifrati rovinati parte dalla prova)
+### `triage.json`: chi vince, dove valgono i caratteri jolly, come si chiama il branch
+
+**ISTANZE (manuale).** Riguarda chi ha un `triage.json`, cioè chi usa `kb:triage` o `kb:curate`. Un manifest valido resta valido, e sui 15 repository veri che abbiamo guardato non c'è niente da cambiare. Le regole stanno in `triage/references/manifest.md`.
+
+- **Quando un file sta in `curated` e in `agent_writable`**, per esempio un originale in `<area>/_raw/` dentro un'area curata, prima ogni sessione decideva a modo suo. Adesso la regola è una: dal file si risale una cartella alla volta, decide la prima voce che si incontra, e se è la stessa in tutte e due le liste vince `curated`. La voce `_raw/` vale per ogni cartella con quel nome, e una cartella `_raw/` non è mai curata.
+- **`curate-page` accettava una pagina curata dentro `<area>/_raw/`**, in mezzo agli originali. Adesso la rifiuta, e rifiuta anche una pagina dove la voce che decide è di `agent_writable`. Al contrario, un file nominato per intero in `curated` (`"strategy/icp.md"`) prima era rifiutato e adesso si può scrivere.
+- **I caratteri jolly (`*`, `?`, `[...]`) non valgono in nessuna delle chiavi che il contratto descrive.** Una voce che ne porta uno si legge alla lettera: se nessuna cartella si chiama davvero così non prende niente, e `curate-page` lo dice in una riga `NOTA` che non cambia l'uscita. Lo stesso avviso esce per una voce che non è un percorso dalla radice. Un `curated` scritto come testo invece che come elenco esce 2 e lo dice: prima era letto una lettera alla volta, e quasi ogni pagina usciva 1 con un messaggio incomprensibile.
+- **`agent_writable` non decide che cosa il review gate unisce da solo.** Il gate non la legge: un percorso che il gate non conosce (`BACKLOG.md`, per esempio) chiede il merge di una persona anche se sta lì, e uno che il gate conosce (`people/`) può passare anche se lì non c'è.
+- **`branch` è un prefisso: finisce con `/` e non ha caratteri jolly.** Il contratto dice come si compone il nome in un'organizzazione, nel profilo semplice, dove la chiave non si legge, e in una kb personale. È facoltativo. Senza, triage e cura propongono un nome e lo chiedono prima di scrivere; `docs/adoption.md` prometteva un default che nessuno applicava.
+
+**Che cosa rifare.**
+
+1. Aggiorna il plugin, o fai `git pull` nel clone del kit.
+2. Nel tuo `triage.json`, se una voce di `curated` o di `agent_writable` ha un `*`, scrivi al suo posto la cartella; `*/_raw/` diventa `_raw/`. Se `branch` non è un prefisso che finisce con `/`, per esempio `u/<username>` o `u/**`, scrivi il solo prefisso, `u/`, o togli la chiave.
+3. Se avevi scritto nel `CLAUDE.md` di un repo una regola tua su chi vince fra le due liste, confrontala con questa e toglila se dice la stessa cosa.
+
+**I file che cambiano.** Nessuno che un'istanza ha copiato. Arrivano col kit il contratto, le skill di triage, di cura e di istanziazione, `scripts/curate-page`, `scripts/setup-instance`, `docs/adoption.md`, `docs/curation.md`, `docs/troubleshooting.md` e le due guide `templates/personal-umbrella/README.md` e `templates/org-annex/README.md`.
+
+### La guida su un file cifrato con del testo in fondo
+
+**ISTANZE (manuale).** In `docs/troubleshooting.md`, «`crypt-audit: uscita 1`», la prova che distingue un file sano da uno rovinato stava dopo i comandi: chi leggeva in ordine poteva togliere da `main` un file sano. Adesso i passi sono numerati e la prova è il primo. C'è anche il caso che mancava, quando la riga non nomina nessuna versione di prima: se ne cerca una buona nella storia del file, e solo se non c'è si toglie il file. Niente da rifare. Il log del controllo aveva già la prova per prima; quando la riga non nomina nessuna versione manda ancora subito a `git rm`, e lì vale la guida.
+
+## 2026-12-31 (trecentoventicinquesimo giro: il controllo dei file riservati riconosce più forme di testo in chiaro aggiunto in fondo a un file cifrato, e avvisa se `main` ne porta già uno)
+### `crypt-audit`: il testo aggiunto in fondo a un file già cifrato
+
+**ISTANZE (manuale).** Riguarda chi ha dei file cifrati e i controlli su GitHub, o lancia `scripts/crypt-audit` a mano. Chi scrive dalla chat, dall'API o da un clone senza la chiave può aggiungere del testo in fondo a un file cifrato: quel testo entra in chiaro, e lì resta per
+sempre. Il controllo se ne accorgeva solo se il file di partenza era proprio quello del commit prima, con lo stesso nome. Su 29 repository veri nessun esito cambia.
+
+- **Due casi che uscivano puliti adesso escono `IN CHIARO`, uscita 1**: il testo aggiunto a una versione più vecchia del file, e quello aggiunto mentre il file si rinomina, si sposta o si copia. Il confronto ora è con tutti i file cifrati della storia. E se il file finisce con almeno
+  32 byte di testo leggibile il controllo lo vede anche quando la versione di partenza nella storia non c'è.
+- **Se `main` ha già un file così, esce `GIA' SU MAIN`, uscita 4**, che su GitHub è un avviso e non un rosso. Prima lo vedeva, al più, il controllo della spinta che lo aveva portato. Va riparato presto: finché il testo aggiunto resta, chi ha un clone sbloccato non riesce ad aggiornarlo, e `git pull` si ferma su quel file.
+- **Un rosso sbagliato in meno**: rimettere intero un file cifrato che un commit aveva rovinato tagliandolo non è più un'aggiunta, se la versione intera la storia ce l'aveva già. Se non c'era mai stata, o se il pezzo che mancava si legge come testo, senza la chiave i due casi non si distinguono: esce ancora rosso, la riga
+  finisce con «oppure il blob di prima era troncato e questo e' intero», e il log dice con quale comando si controlla e che cosa si fa se il file è sano.
+- **I passi stampati sono cambiati.** Per un file di `main` la versione di prima si rimette da un clone nuovo in cui non si è dato `git-crypt unlock`.
+- **Un clone con un `.git/info/attributes`**, il file di regole che git non versiona: le righe che nominavano il `.gitattributes` nominano anche quello, come possibile origine della regola, e una Nota dice che su GitHub la risposta può essere un'altra. Prima mandavano a cercarla in un file dove poteva non esserci. L'uscita non cambia.
+- **Che cosa ancora non vede** è scritto in testa allo strumento: per esempio un'aggiunta corta a una versione che la storia non ha, o del testo messo in mezzo ai byte cifrati. Un caso raro usciva rosso e adesso no: un'aggiunta che non è testo, entrata prima della versione pulita, tolta e poi rimessa. Ha la stessa forma di un file tagliato e riparato.
+
+**Che cosa rifare.**
+
+1. Aggiorna il plugin, o fai `git pull` nel clone del kit. I controlli su GitHub prendono lo strumento da soli, salvo che la variabile `KB_KIT_REF` fissi una versione: allora portala a questa.
+2. In ogni repository con dei file cifrati dai `git fetch`, poi `python3 <kit>/scripts/crypt-audit . --head origin/main --base origin/main~1` (senza `--base` se `main` ha un commit solo). Se una riga, `GIA' SU MAIN` o `IN CHIARO`, dice «quei byte non li ha cifrati nessuno», segui i passi che stampa sotto,
+   nell'ordine in cui li stampa: se la riga dice anche «oppure», si comincia dalla prova. Le stesse cose stanno in `docs/troubleshooting.md`, «`crypt-audit: uscita 1`». Se quel testo era riservato va considerato esposto: resta nella storia anche dopo la correzione, e una credenziale si cambia.
+
+**I file che cambiano.** Nessuno dell'istanza: lo strumento e le guide arrivano col kit.
+
+## 2026-12-31 (trecentoventiquattresimo giro: `refs-audit` controlla i rimandi da un repository a un altro della stessa istanza)
+### `refs-audit`: un rimando a un file che sta in un altro repository
+
+**ISTANZE.** Riguarda chi lancia `scripts/refs-audit`, a mano, dal review gate o dai controlli su GitHub. **Nessun repository che oggi esce 0 esce 1 per questo.** Cambiano gli avvisi: su 29 repository veri ne spariscono 190, che erano rimandi giusti, e ne escono cinque nuovi, in due repository che dichiaravano con una voce sola tutta la cartella di un altro repository. Quei cinque file davvero non ci sono: sono cartelle ancora da fare, un esempio e una nota su un file tolto.
+
+- **Un rimando rotto fra due repository usciva uguale a uno buono.** Se in un repository rinominavi un file, i rimandi scritti negli altri restavano rotti, e lo strumento diceva le stesse righe di prima, o «0 avvisi» se una voce di `.refs-allow` li copriva. Adesso, se l'altro repository è clonato accanto, guarda se quel file c'è. Se non c'è esce `AVVISO`, con scritto quale repository e quale commit ha guardato. La riga nuova `ALTRI REPO` conta quanti ne ha trovati e quanti no.
+- **La forma è una sola, ed è quella che le istanze scrivono già**: fra backtick, la cartella in cui l'altro repository è clonato dentro l'umbrella, una barra, il percorso. Non c'è niente da riscrivere. In prosa senza backtick, con uno spazio, o con un'ancora o un numero di riga in fondo, un rimando non si controlla, come prima. Nemmeno uno a un file dell'umbrella, che una cartella sua non ce l'ha: resta un path fuori perimetro.
+- **Quali sono gli altri repository** lo dice `triage.json` nell'umbrella, il campo `path` di ogni voce. Se quel file manca, non si legge o non elenca il repository controllato, gli avvisi sono quelli di prima. Dove ce n'è almeno uno che può essere un rimando così, una `NOTA` dice perché non si è controllato, e quanti possono essere.
+- **Si guarda il branch principale dell'altro repository com'era all'ultimo `git fetch`**, non i file che ha aperti sul disco. Se quel clone è indietro, l'avviso può essere sbagliato: si aggiorna e si rilancia.
+- **Dove l'altro repository non c'è**, per esempio nei controlli su GitHub, niente diventa rosso.
+- **Una voce di `.refs-allow` che nomina solo la cartella dell'altro repository** (`admin/`) non nasconde un rimando che non si trova. Per dichiararne uno voluto si aggiunge una voce che scriva anche il nome di ciò che manca. Nessuna delle due esce `INUTILE` finché un rimando così c'è: quale serva dipende da quali cloni ci sono.
+- **Lo strumento guarda se il file c'è, non chi può leggerlo.** Che il lettore di un repository abbia anche l'altro resta un giudizio di chi scrive.
+- `scripts/curate-page` si fermava con un errore di Python su un `triage.json` che non è un oggetto, o con una voce che non lo è. Nel primo caso adesso esce 2 e dice perché; nel secondo salta quella voce e legge le altre.
+
+**Che cosa rifare.**
+
+1. Aggiorna il plugin, o fai `git pull` nel clone del kit.
+2. Lancia `python3 <kit>/scripts/refs-audit .` in ogni repository, dai cloni che stanno dentro l'umbrella. Di ogni avviso «nell'altro repo non c'è», fai `git fetch` in quel clone e rilancia: se resta, o il file ha cambiato posto e si corregge il rimando, o manca di proposito e si dichiara in `.refs-allow` col suo nome.
+3. Se una `NOTA` dice che `triage.json` manca, o nomina quello di un'altra kb che sta più in alto, l'istanza il suo non ce l'ha. Se ha più repository, scrivilo nell'umbrella e committalo: come, lo dicono il passo 3 di `templates/org-annex/README.md` e `triage/references/manifest.md`. Compila anche `curated`, perché lo stesso file dice al triage dove non deve scrivere. Se non lo scrivi adesso, la `NOTA` resta e non cambia l'uscita.
+
+**I file che cambiano.** Il `CLAUDE.md` di ogni function repo, nei due profili (`templates/org-annex/function-repo/CLAUDE.md` e `CLAUDE-strict.md`): nel blocco del kit sul repository giusto per un materiale, «seam che nessuno strumento risolve» diventa «seam che si seguono a mano», e `update-instance` lo porta. Fuori dal blocco, quel file e il `CLAUDE.md` dell'umbrella dicono come si scrive un rimando a un altro repository, e il commento in testa al `.refs-allow` dell'umbrella che cosa copre una voce. `update-instance` porta anche questi; se li riporti a mano, `template-check` non li confronta e saltarli non lascia divergenze. Le stesse cose le dicono le guide in `docs/`, `triage/references/manifest.md` e i `README.md` dei template, che arrivano col kit.
+
+## 2026-12-30 (trecentoventitreesimo giro: `refs-audit` fa uscire un link rotto che una voce di `.refs-allow` nascondeva senza volerlo, e dice la ragione vera delle voci che non servono)
+### `refs-audit`: che cosa copre una voce, e che cosa ne dice
+
+**ISTANZE.** Riguarda chi lancia `scripts/refs-audit`, a mano, dal review gate o dai controlli su GitHub. **Un repository che oggi esce 0 può uscire 1**, se una voce troppo larga nascondeva un link rotto (primo punto), o se a una voce era attaccato un commento senza lo spazio (quarto punto). Su 29 repository veri non è successo a nessuno; è uscito un solo avviso nuovo, ed era vero.
+
+- **Una voce di `.refs-allow` poteva nascondere un link rotto del tuo repository.** Le voci si confrontano con un pezzo del percorso: `ops/`, scritta per gli script di un altro repository, copriva anche un link a un file cancellato nella tua cartella `team-ops`. Adesso una voce che nomina solo una cartella che nel repository c'è non copre il file che lì manca: il link esce `ERRORE`, e lo strumento esce 1. Una voce che scrive anche il nome del file, o il suo inizio, continua a valere; e continua a valere per un file che sta sotto un sottomodulo, o sotto una cartella che è un link simbolico, perché che cosa ci sia sotto lo strumento non lo sa.
+- **Per i percorsi fra backtick non cambia l'esito, ma si vede.** Restano dichiarati, e una riga nuova, `LARGHE`, dice quali voci li coprono solo così e quanti sono. Non è un errore e nessuna cifra la conta. Per vedere quali sono si mette `# ` davanti a tutte le voci di quella riga e si rilancia: escono uno per uno, poi le voci si rimettono. Se il file dovrebbe esserci, il rimando è rotto e si corregge; se sta altrove, si aggiunge una voce che ne scriva anche il nome.
+- **Con `.refs-external`, una voce dichiarava tutta la riga.** Su «vedi progetto-a e progetto-b» la voce `progetto-a` spegneva anche l'avviso per `progetto-b`, che nessuno aveva dichiarato. Adesso vale solo sul punto che nomina: può uscire un `AVVISO` in più, che si dichiara o si riscrive.
+- **Un `#` dentro una voce la tagliava**, e il pezzo rimasto prendeva più righe. Adesso il commento comincia da un `#` in testa alla riga o dopo uno spazio, la forma `voce  # motivo` di sempre. Se il motivo è attaccato (`voce#motivo`), fa parte della voce, che di solito non copre più niente: lo dice una `NOTA` o la riga `INUTILE`, e se era un commento il rimedio è lo spazio prima del `#`, non togliere la voce.
+- **Una lista salvata con il BOM** (la marca invisibile che alcuni editor di Windows mettono in testa) perdeva la prima voce senza dirlo. Adesso si legge.
+- **Un percorso fra backtick con una lettera accentata, uno spazio o un trattino lungo non si controllava**, rotto o no. Adesso sì. Con uno spazio o un trattino lungo solo se comincia da una cartella del repository e finisce con un'estensione o una barra, e se il pezzo prima dello spazio non è già un percorso intero: altrimenti di solito è un comando o un elenco.
+- **`INUTILE` diceva sempre «non copre nessun riferimento».** Adesso dice se quei riferimenti li copre già un'altra voce, e quale, o se nel repository ci sono. Una voce che nomina un percorso che nel repository adesso c'è, come `.git-crypt/keys` dopo il primo key holder, non è più contata fra le inutili: esce su una riga sua, `RIDONDANTI`, e toglierla è facoltativo. Se ci sono pagine non lette, per esempio cifrate in un clone bloccato, la riga dice di non toglierla da lì.
+- **Senza nessun file versionato** `refs-audit` diceva «0 errori» e usciva 0. Adesso esce 2 e dice di aggiungere i file e committare. Su un repository senza commit l'intestazione dei controlli diceva «HEAD staccato», che è un'altra cosa: adesso dice il nome del branch e `nessun commit leggibile`.
+- In `DICHIARATE`, accanto al numero di riferimenti, c'è quanti di quelli sono link, se ce n'è.
+
+**Che cosa rifare.**
+
+1. Aggiorna il plugin, o fai `git pull` nel clone del kit.
+2. Lancia `python3 <kit>/scripts/refs-audit .` su ogni repository, prima che lo facciano i controlli su GitHub. Un `ERRORE` nuovo è un link rotto che non si vedeva: correggilo. Se quel file sta davvero altrove, aggiungi a `.refs-allow` una voce con il suo nome.
+3. Una voce `INUTILE` con un `#` attaccato: se dopo il `#` c'era un commento, metti lo spazio; se no, toglila.
+4. Leggi la riga `LARGHE`, se esce: fra quei riferimenti può esserci un rimando rotto.
+5. Se un tuo script confronta per intero le righe `INUTILE` o `DICHIARATE`, il loro testo è cambiato. La riga di riepilogo no.
+
+**I file che cambiano.** Nel profilo rigoroso la skill `org-block` dell'umbrella (`.claude/skills/org-block/SKILL.md`) dice del `#` attaccato: si riporta come sempre, con `update-instance` o ricopiandola. Il commento in testa a `.refs-allow` e a `.refs-allow-strict` spiega queste regole, e nella tua copia non lo confronta nessuno strumento: riportarlo è facoltativo. Le stesse cose le dicono `docs/updating.md`, la skill `kb:update` (`update/SKILL.md` e `update/AGENTS.md`) e `templates/org-annex/README.md`, che arrivano col kit.
+
+## 2026-12-30 (trecentoventiduesimo giro: le istruzioni del review gate chiedono di bocciare un ingest senza la sua voce di journal, dove il repository la vuole, e un branch che spegne `refs-audit`)
+### Il review gate: due mancanze che un revisore bocciava e l'altro no
+
+**ISTANZE (manuale).** Riguarda chi lancia `scripts/review-gate`. Non c'è nessun file da copiare. **Un branch che prima passava può essere bocciato**, nei due casi qui sotto. Sono istruzioni date a un modello: valgono quanto il revisore le segue, e il numero di prove è piccolo.
+
+- **Un ingest senza la voce di journal, o con la voce ma senza la riga `coverage:`, poteva passare.** Le istruzioni date al revisore dicevano in un punto di bocciarlo e in un altro di declassarlo: nelle nostre prove codex scriveva un `[WARN]` e dava `PASS`, claude bocciava. Senza quella riga, chi cerca le fonti cambiate riparte da un punto più vecchio, o da nessuno. Adesso le istruzioni chiedono un `[FAIL]`, e nelle prove i due revisori lo scrivono, **solo dove il `CLAUDE.md` del repository chiede `coverage:`**, cioè nel profilo rigoroso e nelle istanze nate prima che i profili ci fossero. Non vale per un deposito in `_raw/`, per una pagina che c'era e viene corretta, spostata o divisa, per una pagina che nasce da una decisione o da una scoperta con la sua voce, per un documento curato nuovo, per un repository senza overlay. Nel profilo semplice la voce che manca resta un `[WARN]`.
+- **Un branch che rendeva illeggibile una lista di `refs-audit`, per esempio `.refs-allow` salvato in un'altra codifica, spegneva il controllo dei link e poteva passare lo stesso.** Per `frontmatter-audit` la regola c'era già. Adesso è una sola per i due strumenti: se la misura manca per un file che il branch ha toccato è un `[FAIL]`, che nomina il file; se il branch non c'entra (la lista era già rotta o già cifrata su `main`, manca `python3`) resta un `[WARN]`, che non boccia. Chi tocca una lista già rotta e la lascia rotta prende il `[FAIL]`: la correzione è salvarla in UTF-8, una voce per riga.
+- **Il `-- WARN` su `refs-audit` stava su più righe, e solo la prima cominciava per `-- WARN`.** Chi filtra l'uscita del gate con quel marcatore, come fa la skill di blocco del profilo rigoroso, leggeva che la misura mancava e non che cosa correggere. Adesso causa e rimedio stanno sulla stessa riga.
+
+**Che cosa rifare.**
+
+1. Aggiorna il plugin, o fai `git pull` nel clone del kit da cui lanci il gate.
+2. Se un tuo script legge le righe rientrate sotto `-- WARN: refs-audit`, adesso quel testo è in coda alla riga del `WARN`.
+
+Cambiano anche `docs/gate.md`, che dice quali rilievi bocciano sempre, e una frase di `docs/organization.md` sui submodule: arrivano con l'aggiornamento.
+
+## 2026-12-30 (trecentoventunesimo giro: il review gate non perde più per strada un link rotto quando `refs-audit` ha molto da dire, e quando una misura manca lo dice; nel profilo rigoroso cambiano due testi)
+### Il review gate e `refs-audit`: le misure che arrivano al revisore
+
+**ISTANZE (manuale).** Riguarda chi lancia `scripts/review-gate`, e chi lancia `scripts/refs-audit` a mano o dai controlli su GitHub. Uscite, livelli e diff mandato al revisore non cambiano.
+
+- **Un link rotto del branch poteva non arrivare al revisore, e niente lo diceva.** Il gate gli passava le ultime venti righe di `refs-audit`, e gli errori stanno in testa: bastavano quattordici voci superflue in `.refs-allow`. Adesso il taglio è per specie di riga (100 errori, 20 avvisi, 20 voci inutili), passano prima gli errori e gli avvisi in cui si riconosce un file del branch, e la sezione dice quante righe ne riporta e quante sono.
+- **Se `refs-audit` non gira, muore a metà o si rifiuta di leggere una delle sue liste, adesso si sa.** Prima il revisore riceveva una sezione intitolata «eseguita dal gate» anche quando non lo era stata. Adesso la sezione dice che la misura non c'è e perché, e a chi lancia esce una riga nuova: `-- WARN: refs-audit, il controllo dei riferimenti, non ha dato una misura`. Lo stesso `-- WARN` esce per `frontmatter-audit`, tranne quando il repository non dichiara nessuna regola e il branch non c'entra, che è uno stato normale.
+- **La riga di riepilogo di `refs-audit` contava anche i file che non aveva letto.** Se ce n'è, adesso finisce con `(N file), di cui M non letti --`. Se non ce n'è, la riga è identica a prima.
+- **Da un clone senza le chiavi, `refs-audit` diceva di togliere da `.refs-allow` una voce che serviva a una pagina cifrata.** Se non ha potuto leggere dei file del repository (le pagine di un submodule non contano), adesso la riga `INUTILE` dice che la voce si toglie solo se esce `INUTILE` anche quando si leggono. Il numero delle voci inutili non cambia.
+- Il confronto delle cifre (la sezione che cerca nel diff frasi come «3 avvisi» e le confronta col valore vero) elencava quasi solo righe che non c'entravano, e un unico tetto di 30 righe toglieva per intero gli ultimi termini. Adesso prende solo le righe con la cifra accanto al termine, e il tetto vale per ciascun termine.
+
+**Che cosa rifare.**
+
+1. Aggiorna il plugin, o fai `git pull` nel clone del kit da cui lanci il gate.
+2. Se un tuo script legge la riga di riepilogo di `refs-audit` fino in fondo, tieni conto della coda nuova: le quattro cifre stanno dove stavano.
+3. Se in passato hai tolto una voce da `.refs-allow` o da `.refs-ignore` perché un clone senza chiavi la dava per inutile, lancia `refs-audit` dal clone sbloccato: se escono errori o avvisi su quel riferimento, rimettila.
+
+Cambia anche `docs/gate.md`, che arriva con l'aggiornamento: dice perché il gate non esegue `index-audit`, e che il `WARN` su un submodule esce solo se il branch lo porta.
+
+### Nel profilo rigoroso, come si leggono i `[WARN]` e una voce `INUTILE`
+
+**ISTANZE.** Riguarda le istanze nel profilo rigoroso. Cambiano due testi dell'umbrella:
+
+- un blocco di `.claude/rules/review-gate.md`: i `[WARN]` si leggono allo stesso modo anche sotto un `FAIL`, e un link messo al posto di uno script del kit è un file tuo, anche se porta gli stessi byte;
+- la skill `org-block` (`.claude/skills/org-block/SKILL.md`), dove dice di togliere una voce `INUTILE`: non se quel clone non ha letto dei file.
+
+**Che cosa rifare.** Ricopia il blocco, o lancia `kb:update`: finché non c'è, `template-check` risponde `MANCA BLOCCO`. La frase della skill non la segnala nessuno strumento: nella tua copia (`.claude/skills/<slug>-block/SKILL.md`), dopo «esce `INUTILE` e va tolta.», aggiungi «Se quella riga dice che dei file non si sono letti, per esempio perché questo clone non ha le chiavi, si toglie solo se esce `INUTILE` anche quando si leggono.» Nel profilo semplice non c'è niente da ricopiare.
+
+## 2026-12-30 (trecentoventesimo giro: il review gate non unisce più da solo un submodule, trova il prompt del suo kit anche lanciato da un link, e quando non può partire dice che cosa correggere)
+### Il review gate: che cosa unisce da sé, e da dove si lancia
+
+**ISTANZE (manuale).** Riguarda chi lancia `scripts/review-gate`. Non c'è nessun file da copiare. **Un diff che il gate univa da sé può chiedere una persona**, in un caso solo, il primo.
+
+- **Un submodule in un dominio di scrittura il gate lo univa da solo.** Un submodule è il puntatore a un commit di un altro repository: il revisore ne vedeva solo l'identificativo, e con `--merge` finiva su `main` senza che nessuno avesse guardato che cosa contiene. Adesso serve sempre una persona: il `PASS` esce `3`, la riga `deciso da:` dice `submodule`, e un `WARN` lo nomina e dice che cosa farne. Nei repository che abbiamo guardato non ce n'era nessuno. Per sapere se ne hai uno, dalla radice di ogni repository: `git ls-files -s | grep '^160000'`. Un file binario in un dominio, per esempio un PDF in `_raw/`, resta com'era: il gate lo nomina e lo unisce, senza che il revisore ne abbia visto il contenuto.
+- **Lanciato da un link messo altrove, il gate cercava prompt e strumenti accanto al link.** Di solito si fermava; se lì c'era un altro albero con la stessa forma usava il prompt di quello, senza dirlo. Adesso segue il link fino al proprio file. Vale anche per `template-check` e `curate-page`.
+- Con una cartella temporanea che non esiste o in cui non si può scrivere, il gate usciva `1`, come una bocciatura, con la sola riga di `mktemp`. Adesso esce `2` e dice che cosa correggere.
+- Se manca il prompt, il messaggio dice quale file del kit rimettere, e non stampa più il percorso completo sul tuo computer.
+- Sotto un `FAIL` che porta anche dei `[WARN]` adesso c'è la nota che dice che cosa farne, quattro righe in più: prima usciva solo sotto un `PASS`, e chi correggeva i `[FAIL]` correggeva tutto.
+- Un link in `.claude/hooks/` o in `.github/workflows/` che ha per testo gli stessi byte di uno script del kit passava per la sua copia, e i rilievi su quel file non contavano nel verdetto. Adesso contano.
+- Un clone del kit sotto `/dev/shm` veniva rifiutato come se il gate arrivasse da una pipe. Adesso funziona.
+
+**Che cosa rifare.** Aggiorna il plugin, o fai `git pull` nel clone del kit da cui lanci il gate. Se un tuo script legge la riga `deciso da:`, un submodule adesso ha sempre la ragione `submodule`. E la riga `NON letti dall'albero del branch` non lo nomina più.
+
+I testi che cambiano e che arrivano con l'aggiornamento sono `docs/gate.md` e la skill `kb:triage` (quanto costa un submodule).
+
+## 2026-12-30 (trecentodiciannovesimo giro: il revisore del review gate ha meno strumenti, non riceve più le memorie del computer di chi lo lancia, e un errore del gate su macOS non vale più «approvato»)
+### Il review gate: che cosa può fare il revisore, e che cosa vuol dire un'uscita
+
+**ISTANZE.** Riguarda chi lancia `scripts/review-gate`. I codici di uscita di un giro che arriva al verdetto restano gli stessi.
+
+- **Su macOS un errore del gate poteva valere «approvato».** Con la bash 3.2 di sistema, se lo script si fermava per un difetto suo mentre preparava la review o dopo, usciva 0, e chi guarda l'uscita leggeva un sì; con una bash più recente usciva 1, cioè bocciato. Adesso esce 2, e l'ultima riga comincia con `review-gate: mi sono fermato prima della fine, per un errore mio`. Fa eccezione un errore nella prima parte, mentre il gate classifica i file: lì esce ancora col codice dell'errore, di solito 1, senza quella riga, e non approva niente. **Un 1 senza la riga `== ESITO: FAIL` non è una bocciatura.** Non sappiamo di giri veri finiti così: se hai lanciato il gate da un Mac, un'approvazione vera ha nell'output la riga `== ESITO: PASS`. Esce 2 anche un file del gate rimasto a metà per un aggiornamento interrotto, che prima usciva 0; se è vuoto, o tagliato nelle prime righe, esce ancora 0 senza stampare niente.
+- **Con `claude` il revisore poteva scrivere, cercare sul web e far lavorare altri agenti**, se le impostazioni di chi lancia lo permettevano; delegare, sempre. Provato: ha scritto un file nella cartella che stava rileggendo. Adesso ha tre strumenti, e servono a leggere.
+- **Con `codex` la ricerca sul web era vietata solo a parole.** Adesso è spenta, e lo sono la delega, la generazione di immagini e i connettori dell'account, che potevano agire fuori dal computer. Restano i server MCP della configurazione di chi lancia: `docs/gate.md` dice quali chiamate passano e come si spengono.
+- **Due computer potevano dare due verdetti sulla stessa modifica**, perché il revisore riceveva le memorie di progetto della macchina su cui girava, che nessun commit contiene. Adesso no. Con `codex` riceve ancora l'`AGENTS.md` personale e l'elenco delle skill di chi lancia. Con `claude` non riceve più nemmeno il `CLAUDE.md` personale, gli hook, le skill e i plugin di chi lancia: **se una regola che deve applicare stava lì, va nel `CLAUDE.md` o nelle regole del repo in review**. Le impostazioni utente (autenticazione, modello, `permissions.deny`) valgono come prima.
+- **`claude` deve essere almeno la 2.1.169**: con una più vecchia il gate esce 2 prima della review, e dice di aggiornarla. **`codex` almeno la 0.149.0**: una più vecchia di solito parte lo stesso e il gate non se ne accorge, quindi controllala tu.
+- La riga `deciso da:` diceva `blocco normativo` anche di un file che non ne porta. Adesso distingue `blocco normativo alla base`, `marcatori sbilanciati` e `marcatori sbilanciati alla base`. Il livello è lo stesso. Se un tuo script cerca `blocco normativo)`, con la parentesi, va aggiornato.
+- `setup-instance --add-function` suggerisce la voce di `triage.json` del repo nuovo. Se alla prima voce mancava una chiave non lo diceva, se ne mancavano tre diceva che la voce non c'era, e copiava anche una politica `gate` che il gate rifiuta. Adesso dice da quale voce vengono le chiavi e quali mancano, e quella politica non la copia.
+
+**Che cosa rifare.**
+
+1. Aggiorna il plugin, o fai `git pull` nel clone del kit da cui lanci il gate.
+2. Controlla la versione della CLI che usi: `claude --version`, `codex --version`.
+3. Nell'umbrella di un'istanza rigorosa riporta il blocco cambiato di `.claude/skills/org-block/SKILL.md`: che cosa fare quando il gate si ferma per un errore suo, e una riga su quello che il filtro mostra di un merge non riuscito.
+4. Il filtro `grep` di quella skill prende gli avvisi del gate, `-- WARN`, dal giro qui sotto: se l'hai già riportato non c'è altro da fare.
+
+I testi che cambiano e che arrivano con l'aggiornamento sono `docs/gate.md` (anche le versioni minime delle CLI) e la skill `kb:update` (da quale copia di una skill legge il revisore).
+
+## 2026-12-30 (trecentodiciottesimo giro: il review gate non prende più per un sì una frase citata o un sì accanto a una bocciatura, accetta il verdetto in grassetto, e nella riga d'esito dice quale revisore e quale modello lo hanno dato)
+### Il review gate: il verdetto, e chi lo ha dato
+
+**ISTANZE.** Riguarda chi lancia `scripts/review-gate`. **Un giro che passava può uscire 2**, nei due casi in grassetto, e nel primo anche uno che usciva 1. Contati sui 765 giri veri coi due revisori che abbiamo conservato: nessuno dei 347 `PASS` e dei 418 `FAIL` cambia.
+
+- **`VERDICT: PASS` valeva ovunque fosse scritto.** Un revisore che citava il formato, o che scriveva il sì e nella riga dopo cambiava idea, faceva passare la modifica, e con `--merge` il gate la univa. Adesso il verdetto dev'essere l'ultima riga del testo: se dopo c'è altro il gate esce 2 e dice che cosa, anche per un `VERDICT: FAIL`.
+- **Un `VERDICT: PASS` accanto a una riga che comincia per `[FAIL]`** valeva un sì. Adesso esce 2 e mostra la riga: correggilo se è giusto, e rilancia.
+- `**VERDICT: PASS**`, fra backtick o scritto come titolo, si perdeva: il giro si pagava e usciva 2. Adesso vale, e vale anche per il `FAIL`.
+- La riga `== ESITO` dice in coda quale revisore e quale modello hanno risposto, e se vengono da `REVIEW_GATE_PROVIDER` e `REVIEW_GATE_MODEL` o dal default. Con una variabile rimasta nell'ambiente si poteva dichiarare un blocco rivisto da due revisori quando era sempre lo stesso. **Se un tuo script confronta la riga intera va aggiornato**; se cerca `== ESITO: PASS`, no.
+- Se la CLI risponde con un modello diverso da quello chiesto, una riga `review-gate: ATTENZIONE` lo dice. Il verdetto vale lo stesso. Tace in qualche caso, scritto in `docs/gate.md`: la riga che dice quale modello ha risposto resta `reviewer (misurato):`.
+- Con `claude` il revisore a volte consegnava i rilievi con uno strumento della CLI invece di scriverli, e il giro finiva senza verdetto. Quello strumento, e altri due che portano testo altrove, adesso non li ha.
+- Con `codex`, un file di testo che non è in UTF-8, o col nome che non lo è, faceva uscire 2 a ogni rilancio senza dire quale. Adesso il giro si fa. Un file con righe così nel diff resta fuori, un `WARN` lo nomina, e un `PASS` esce 3 senza unire: lo legge una persona, o un giro con `claude`. Fa eccezione un diff oltre i 60.000 byte in cui quelle righe non cadono nella parte incollata nel prompt: non si toglie niente, e il giro va come prima. Se è solo il nome, il testo arriva lo stesso.
+
+**Che cosa rifare.**
+
+1. Aggiorna il plugin, o fai `git pull` nel clone del kit da cui lanci il gate.
+2. Nell'umbrella di un'istanza rigorosa riporta i blocchi cambiati di `.claude/rules/review-gate.md` (la forma del messaggio di un merge fatto a mano, che adesso nomina i revisori; quello che scrive il gate con `--merge` resta `merge <branch>: review-gate PASS (<data>)`, senza) e di `.claude/skills/org-block/SKILL.md` (il filtro sull'output, e i casi dell'uscita 2). I messaggi dei merge già fatti restano come sono.
+3. Se hai copiato altrove il filtro `grep` di `org-block`, aggiungi `-e '^== ESITO' -e '^-- WARN'`: senza, non si vedono chi ha dato il verdetto e i file di testo che il revisore non ha letto.
+
+Il testo che cambia e che arriva con l'aggiornamento è `docs/gate.md`, con la skill `kb:update`.
+
+## 2026-12-30 (trecentodiciassettesimo giro: il review gate dà il verdetto sulle righe vere del branch, qualunque configurazione di git abbia chi lo lancia, e dice contro che cosa le confronta; i comandi della rotazione non prendono più un tag per il `main` del remote)
+### Il review gate: il diff che arriva al revisore
+
+**ISTANZE (manuale).** Riguarda chi lancia `scripts/review-gate`. Non c'è nessun file da copiare. Le uscite e i livelli restano gli stessi, tranne nei casi in grassetto.
+
+- **Con certe impostazioni di git il revisore dava un verdetto su righe che non erano quelle del branch.** Succedeva con uno strumento di confronto esterno (`diff.external`, `GIT_EXTERNAL_DIFF`), con un driver che converte i file prima di confrontarli (`textconv`, `command`) e con `core.bigFileThreshold` basso. Con `color.ui` o `color.diff` a `always` le righe c'erano, coi codici dei colori in mezzo, e l'elenco dei numeri scritti in lettere usciva vuoto. Adesso il gate chiede il diff sempre allo stesso modo. **Se hai una delle prime, un `PASS` di prima può non aver visto il testo**: `git config --get-regexp '^(diff\.external|diff\..*\.(textconv|command)|core\.bigfilethreshold)$'` elenca quelle scritte nella configurazione, e `echo "$GIT_EXTERNAL_DIFF"` dice la variabile. `diff.git-crypt.textconv` lo scrive git-crypt e non conta: quei file dal diff erano già fuori.
+- **Un file di testo che un `.gitattributes` segna `-diff` o `binary` adesso il revisore lo legge.** Prima riceveva «Binary files differ» e basta, e il gate non lo diceva. Una riga nomina quei file. Se fra questi c'è un lockfile, il diff si allunga. Un file che non è in UTF-8 non parte, e un `WARN` lo nomina: lo legge una persona. Una riga nuova nomina anche i file binari del diff, di cui il revisore sa solo che sono cambiati.
+- Con la variabile `GIT_LITERAL_PATHSPECS` impostata, l'esclusione dei file cifrati o col nome da segreto non funzionava, e il testo di uno col nome da segreto rimasto in chiaro arrivava al revisore. Adesso la variabile non conta. Se la usi e hai file con quei nomi che non sono cifrati, valuta se il loro contenuto è da considerare uscito.
+- **Un file con le virgolette, un `\`, un tab o un a capo nel nome** si perdeva in più punti: lo strato e il livello potevano essere quelli sbagliati, una copia identica di un file del kit risultava diversa, e le righe degli audit che lo riguardavano sparivano. Adesso vale come ogni altro file. Il livello può quindi scendere, dove saliva solo perché il gate non riusciva a leggerlo.
+- Accanto a un file che chiede una persona, `(harness/meta/cifrato)` è diventato tre ragioni: `(cifrato)`, `(nome da segreto)` e `(harness/meta)`. Con quella unica il revisore poteva credere cifrato un file di regole in chiaro, e non aprirlo. Se uno script tuo cerca la vecchia scritta nell'output, va aggiornato.
+- **Se il tuo `main` è indietro, il gate non fa più rileggere il lavoro già unito.** Quando il branch contiene lavoro che su `origin/main` c'è già, e nessun commit che ha solo il tuo `main`, il confronto è con `origin/main`, e un branch già unito sul remote risponde «niente da rivedere», uscita 4. Una riga nuova, `-- base del confronto`, dice sempre contro quale commit. Con `--merge` il confronto resta col tuo `main`, dove il gate unisce, e un `WARN` lo dice, con il comando per aggiornarlo quando si può fare senza perdere niente.
+- Un branch partito da commit del tuo `main` mai spinti: quei commit non sono mai stati nel diff, e adesso un `WARN` lo dice, con il comando per leggerli.
+
+**Che cosa rifare.** Aggiorna il plugin, o fai `git pull` nel clone del kit da cui lanci il gate. Il testo che cambia, e che arriva con l'aggiornamento, è `docs/gate.md`.
+
+### I comandi della rotazione, e quelli che leggono il `main` del remote
+
+**ISTANZE.** Se nel clone c'è un tag chiamato `origin/main`, git prende il tag al posto del `main` del remote, avvisa in una riga e va avanti. In un clone così il controllo dopo la rotazione della chiave di cifratura poteva dire che era tutto a posto senza aver visto una chiave vecchia tornata su `main`. Lo stesso con un tag chiamato `main`, o come il branch personale, `u/<nome>` o `origin/u/<nome>`: il controllo che cerca lavoro non unito non ne trovava. Col primo di questi due, il comando che chiude quel branch lo cancellava in locale. I comandi adesso scrivono il nome intero, per esempio `refs/remotes/origin/main`.
+
+- Nell'umbrella si riportano `clone-update.md` (il passo 7), `onboarding.md` (il passo 8) e `.claude/skills/org-block/SKILL.md` (la lista di chiusura).
+- Cambiano allo stesso modo `docs/encryption.md`, `docs/updating.md`, `docs/hosting.md`, `docs/troubleshooting.md`, `docs/gate.md` e la skill `kb:update`: arrivano con l'aggiornamento. Se hai copiato in un tuo script il giro del job di `docs/hosting.md`, la riga da cambiare è quella con `git merge`.
+- `git tag -l main 'origin/*' 'u/*'` dice se hai un tag così. Se non stampa niente, ciò che hai già controllato vale.
+
+## 2026-12-30 (trecentosedicesimo giro: il review gate non risponde più «niente da rivedere» quando un tag ha il nome del branch, non scambia un file cifrato per uno senza righe del kit, e rifiuta una politica con una chiave scritta due volte)
+### Il review gate: il branch che non trovava, e ciò che leggeva a metà
+
+**ISTANZE (manuale).** Riguarda chi lancia `scripts/review-gate`, e chi ha un `triage.json`. Non c'è nessun file da copiare. **Un gate che girava può fermarsi con uscita 2**, e un diff può costare di più, nei casi in grassetto.
+
+- **Una chiave scritta due volte nella politica adesso ferma il gate.** Con `"gate": {"curato": 3, "curato": 2}` valeva l'ultima, in silenzio, e un livello più severo o non valido scritto prima spariva. Adesso il gate esce 2 prima della review e nomina il file e la chiave: se ne tiene una sola, con il valore che si vuole. Vale per `repos`, per `gate` nella voce del repo, per ciascuna classe dentro `gate`, e per `path` in ogni voce che dichiara `gate`. Le altre chiavi doppie il gate non le guarda.
+- **Un file con i byte di git-crypt, che nessun `.gitattributes` dichiara cifrato**, valeva come un file qualunque: uno curato come uno senza righe del kit, perché le cercava nel testo cifrato, e uno aggiunto in una cartella che il gate unisce da sé lo univa senza che nessuno ne avesse visto il contenuto. Adesso costa quanto un file di regole, e lo unisce una persona: di solito manca la sua riga in `.gitattributes`. Dei file cifrati che il branch porta, dichiarati o no, il gate dice in una riga che non ci ha cercato le righe del kit.
+- **Un tag con lo stesso nome di un branch mai spinto** faceva sparire quel branch dalla ricerca: senza `--branch` il gate usciva 4, «nessun branch avanti a `main`», col lavoro lì. Lo stesso per un branch che sta solo sul remote, con un tag o un branch locale chiamato `origin/<branch>`. Adesso li trova, quindi se ce n'è già un altro da rivedere chiede quale con `--branch`.
+- **Un branch che git non riesce a leggere**, perché il ref è rovinato o manca un oggetto, valeva zero commit, quindi di nuovo uscita 4; se una sua versione era sul remote il gate rivedeva quella, e con `--merge` la univa, senza i commit che stavano solo in locale. Adesso esce 2, nomina il branch e stampa il comando che fa vedere l'errore di git. Se c'è un altro branch da rivedere rivede quello, e un `WARN` nomina l'altro.
+- Se lo lanci da un commit che non sta in nessuno dei branch che trova, il gate chiede al remote le versioni più nuove di quei branch, per dirti in quale sta. Se una non si riusciva a scaricare perdeva anche le altre, e proponeva il branch sbagliato. Adesso le riprova una alla volta, finché il remote risponde, e nomina quelle che non sono arrivate.
+- Su macOS un byte che non è UTF-8, come una vocale accentata in Latin-1, fermava a metà la ricerca delle righe del kit in quel file, e il gate leggeva «nessuna». Adesso il file si legge fino in fondo. Su ogni sistema, lo stesso byte faceva sparire le righe con un numero scritto in lettere dall'elenco che il gate passa al revisore, e adesso ci sono.
+- Un file con un byte nullo nel diff faceva stampare un avviso con il percorso del kit sul tuo computer, e l'output del gate finisce nei commenti. Adesso non esce più. Se quell'avviso compare in un commento già pubblicato, contiene il nome della tua cartella personale: valuta se correggerlo.
+- `REVIEW_GATE_MANIFEST` con una barra in fondo non è più «un file che non esiste», e il lettore della politica non muore più dove python legge i file come ASCII.
+
+**Che cosa rifare.**
+
+1. Aggiorna il plugin, o fai `git pull` nel clone del kit da cui lanci il gate.
+2. Apri il `triage.json` della tua istanza e guarda che `repos` compaia una volta sola, e che in ogni voce che nomina `gate` nessuna delle chiavi qui sopra compaia due volte.
+
+Il testo che cambia, e che arriva con l'aggiornamento, è `docs/gate.md` e `triage/references/manifest.md`.
+
+### Chi dà e toglie l'accesso ai file cifrati
+
+**ISTANZE (manuale).** Riguarda chi usa `scripts/crypt-access`, o la skill `kb:access`. Con un tag chiamato `main` nel clone, il controllo che impedisce di dare o togliere un accesso scrivendo direttamente su `main` non scattava. Adesso scatta, e lo stesso vale per il branch principale con un altro nome. Se hai un tag con quel nome e hai usato lo strumento stando su `main`, guarda se quel commit è arrivato sul remote senza che nessuno lo abbia visto: il suo contenuto è lo stesso che avrebbe avuto su un branch.
+
+### L'elenco dei branch da guardare prima di cambiare la chiave
+
+**ISTANZE (manuale).** Riguarda chi ruota la chiave di cifratura. Il comando di `docs/encryption.md` che elenca i branch da unire o chiudere prima della rotazione saltava un branch se nel clone c'era un tag chiamato `origin/main` che puntava lì, e lo contava fra i confrontati. Adesso confronta i branch del remote qualunque tag ci sia. Non c'è niente da rifare: la prossima volta si copia il comando nuovo.
+
+## 2026-12-30 (trecentoquindicesimo giro: gli audit non accusano più un valore YAML scritto bene su più righe, leggono la pagina anche dopo un blocco di codice che prima li fermava, e danno lo stesso esito in ogni clone)
+### Gli audit che accusavano una pagina giusta, o smettevano di leggerla
+
+**ISTANZE (manuale).** Riguarda chi lancia `frontmatter-audit`, `refs-audit`, `deixis-audit` o `rules-audit`, e chi ha i controlli sul forge. Non c'è nessun file da copiare, ma **un repo che era verde può diventare rosso** nei casi in grassetto.
+
+- **Un valore lungo mandato a capo dentro una lista** (`- "prima parte` e sotto, più rientrato, `seconda parte"`) era un rilievo di `frontmatter-audit`, «valore quotato che non si chiude» o «forma non modellata», mentre lo stesso valore dopo una chiave passava. È YAML valido, ed è la forma in cui molti strumenti riscrivono un titolo lungo. Adesso si legge nelle due posizioni, con le stesse regole. Un valore che non si chiude davvero resta un rilievo, e la riga dice come si scrive.
+- Anche **un apostrofo dentro un valore senza virgolette** valeva come una virgoletta: `[l'uno, b]` era un rilievo, `[l'uno, l'altro]` una voce sola, e in `l'anno # nota` la nota finiva nel valore.
+- **Un commento in mezzo a un valore senza virgolette.** Per YAML il commento chiude il valore, quindi la riga rientrata che lo segue è un errore, e `frontmatter-audit` la univa al valore, o la scartava, senza dirlo. **Adesso è un rilievo**, che dice la riga: si toglie il commento, o si mette il valore intero fra virgolette.
+- **Una pagina con un blocco di codice che ne contiene un altro**, o con tre backtick usati dentro una frase. `refs-audit` contava le righe di backtick a due a due, e in quei casi leggeva a rovescio il resto della pagina: saltava il testo e controllava gli esempi. `deixis-audit` sbagliava sui tre backtick dentro una frase e sui blocchi in un elenco o in una citazione. Adesso un blocco comincia e finisce dove lo dice CommonMark, cioè dove lo mostra un forge, con due eccezioni: i tre backtick dentro un tag HTML e quelli rientrati di quattro o più spazi aprono un blocco anche se per il forge non lo aprono. **Possono quindi uscire rilievi veri su testo che nessuno guardava**: si correggono come gli altri. **E può uscire rosso un esempio** scritto dentro un altro con lo stesso numero di backtick, perché sul forge quella pagina si vede già spezzata lì: il blocco esterno si apre e si chiude con un backtick in più di quelli interni.
+- **Un blocco di codice mai chiuso** arriva in fondo alla pagina, o all'elenco o alla citazione che lo contiene, e quello che segue non è controllato. Adesso `refs-audit` e `deixis-audit` lo dicono in una `NOTA`, con la pagina, la riga e come si chiude. Non cambia l'uscita.
+- **Una pagina che è un link simbolico a un file di un sottomodulo** era un errore in un clone che aveva scaricato il sottomodulo, e non lo era in uno nuovo e sul forge. Adesso è una `NOTA` in tutti e due: è contenuto di un altro repo, e si controlla là. In `frontmatter-audit` e `deixis-audit` conta fra i «non leggibili».
+- **Un file di regole che è un link simbolico rotto** (`.frontmatter-rules`, `.deixis-rules`, `.index-rules`, `.refs-allow`, `.refs-ignore`, `.refs-external`) si leggeva come un file che non c'è: il controllo diceva di non avere regole, o ignorava le tue dichiarazioni, e il forge restava verde se il ramo principale era già così. **Adesso esce 2**, come faceva già `index-audit`, e il messaggio nomina il file che manca: si rimette e si versiona, o al posto del link si mette un file vero con quelle dichiarazioni. Togliere e basta `.frontmatter-rules`, `.deixis-rules` o `.index-rules` non risolve: un controllo che guardava e smette di guardare è rosso sul forge. Esce 2 anche se il link porta in un sottomodulo.
+
+**Che cosa rifare.**
+
+1. Aggiorna il plugin, o fai `git pull` nel clone del kit da cui lanci gli audit.
+2. Lancia gli audit su ogni repo, dalla radice: se uno che era verde diventa rosso, è uno dei casi in grassetto, e il rimedio è scritto accanto.
+3. Se una `NOTA` nomina un blocco di codice che nessuna riga chiude, apri la pagina a quella riga e chiudilo.
+
+Il testo che cambia, e che arriva con l'aggiornamento, è `docs/curation.md`.
+
+## 2026-12-30 (trecentoquattordicesimo giro: il review gate finisce il suo lavoro anche se chi legge l'output smette prima, i comandi che stampa non tolgono più dal branch un commit arrivato dopo, e un valore con un a capo non può più scrivere una riga d'esito finta)
+### Il review gate: chi legge e se ne va, e i comandi da incollare
+
+**ISTANZE (manuale).** Riguarda chi lancia `scripts/review-gate`, e chi ne legge l'uscita da uno script. Non c'è nessun file da copiare, e i codici di uscita vogliono dire quello che volevano dire prima.
+
+- **Chi smette di leggere non ferma più il gate.** Con `review-gate --merge … | grep -m1 '^VERDICT'` il gate moriva alla prima riga stampata dopo: l'unione si faceva o no a seconda di chi arrivava primo, il codice di uscita era quello di un processo ucciso anche a unione riuscita, e su macOS potevano restare il lock e il working tree su HEAD staccato. Adesso va fino in fondo ed esce col codice vero. **Quindi con `--merge` un `PASS` unisce sempre**, dove il diff è uno che il gate unisce da sé: se contavi sul fatto che chiudere la pipe lo fermasse, usa Ctrl-C o `kill`. Se stderr è ancora letto, ci trovi la riga d'esito. Se invece l'output non si può scrivere per un'altra ragione, come un disco pieno, il gate si ferma ed esce 2, dove prima usciva 1 come una review bocciata, salvo tre casi: se l'esito era già deciso resta il suo codice, se chi lancia il gate ignora `SIGPIPE` (un servizio systemd lo fa di default) un errore su una pipe vale come chi ha smesso di leggere, e se lo stdout è già chiuso all'avvio il gate esce ancora 1. L'output del push e del suo hook esce su stderr, e fuori da un terminale solo a push finito.
+- **I comandi per riprendere i commit salvati su `gate-rescue-*`** (`git branch -f`, `git reset --keep`), e quello per prendere la versione del remote di un branch riscritto, potevano togliere dal branch un commit arrivato fra la stampa e il momento in cui li incollavi. Adesso, se quel commit è arrivato prima che tu lanciassi il comando, il branch resta dov'è, e si rilancia il gate.
+- **Un a capo dentro un valore che il gate stampa** (il modello, l'effort, il nome di un branch o di una cartella, una classe scritta nel manifest) poteva scrivere una riga uguale a quella d'esito, e uno script che la cerca la prendeva per vera. Adesso questi valori stanno su una riga sola. E un `REVIEW_GATE_MODEL` o `REVIEW_GATE_EFFORT` di soli spazi vale come non dichiarato: prima arrivava così al revisore, e nell'output non si vedeva.
+- **L'avviso sui commit senza trailer di provenance** elencava anche nomi di modelli e pezzi di indirizzo, quando un commit aveva due trailer. Adesso elenca solo i commit che non ne hanno.
+- **Messaggi corretti.** Senza spazio in `TMPDIR` a fine giro diceva che il remote non aveva risposto; da un worktree dentro il clone diceva che non c'era nessun `triage.json` anche quando ce n'era uno che lì non conta; il gate di un altro utente, ancora vivo, risultava un lock abbandonato; `git worktree prune` era consigliato senza dire, in tre casi, che toglie anche un worktree su un disco smontato; un comando su `main` falliva se c'è un tag `main`; un gate interrotto mentre stava già uscendo, su macOS, usciva 1 come una review bocciata.
+
+**Che cosa rifare.**
+
+1. Aggiorna il plugin, o fai `git pull` nel clone del kit da cui lanci il gate.
+2. Se uno script tuo chiude l'output del gate prima della fine, legga il codice di uscita del gate, non quello della pipe: in bash `${PIPESTATUS[0]}`.
+
+Il testo che cambia, e che arriva con l'aggiornamento, è `docs/gate.md`.
+
+## 2026-12-30 (trecentotredicesimo giro: gli audit non dicono più «a posto» di una pagina che non hanno guardato: un prefisso scritto male, un link dell'indice che da lì è rotto, un'estensione `.MD`, un file illeggibile)
+### Gli audit e le pagine che nessuno guardava
+
+**ISTANZE (manuale).** Riguarda chi lancia `index-audit`, `refs-audit`, `rules-audit`, `frontmatter-audit` o `deixis-audit`, e chi ha i controlli sul forge. Non c'è nessun file da copiare e il significato dei codici di uscita è quello di prima, ma **un repo che era verde può diventare rosso** nei casi in grassetto.
+
+- **Un prefisso di `.index-rules` scritto con `./` davanti o con una barra doppia.** Su una riga `pages` non selezionava niente: `index-audit` diceva `VUOTO` e usciva 0, con le pagine fuori dall'indice, e `rules-audit` non le contava. **Adesso escono 2** tutti e due, e il messaggio dice la riga e la forma giusta, `concepts/`. Sulle righe `catalog` era già così. Esce 2 anche `./`: la radice del repo non si dichiara.
+- **Un indice in una sottocartella che linka una pagina dalla radice.** In `<area>/index.md`, un link a `<area>/x.md` è rotto, perché un link parte dalla cartella del file che lo contiene: `refs-audit` lo diceva, `index-audit` contava la pagina come presente. **Adesso la pagina esce `NON IN INDICE`**, e la riga dice come si scrive il link. Un percorso fra backtick non è un link, e vale ancora letto dalla radice o dalla cartella dell'indice, salvo che l'indice lo scriva anche come link: allora conta il link. E un link giusto non copre più, per sbaglio, una pagina omonima di un'altra cartella.
+- **Una pagina con l'estensione in maiuscolo**, `NOTA.MD`: `deixis-audit` la guardava, `index-audit`, `rules-audit` e `refs-audit` no, e nessuna cifra lo diceva. **Adesso la guardano anche loro**, quindi possono uscire i suoi rilievi: fuori dall'indice, un link rotto al suo interno.
+- **Un link simbolico versionato che non porta a niente.** Restava fra i file «non leggibili» su ogni clone e per sempre. Adesso `frontmatter-audit`, `deixis-audit` e `refs-audit` lo dicono a parte, in una `NOTA` che nomina il file che manca; i primi due aggiungono il conto in fondo al riepilogo, `, 1 link rotti`. **La cifra «non leggibili» quindi non lo conta più**: chi la pretende a zero guardi anche quella. Non è un rilievo e non cambia l'uscita, ma è una pagina che nessuno controlla: si rimette e si versiona il file, o si toglie il link. Se il file a cui porta è versionato e manca solo da quel clone, resta fra i non leggibili.
+- **La causa di un file non letto.** `refs-audit` diceva di tutti «cifrati senza chiave, o binari»: adesso li divide fra cifrati, non UTF-8 ed errori del sistema, e nomina quelli che non sono cifrati. `rules-audit` una pagina che non si apriva la saltava senza dirlo: adesso la nomina. E nessuno dei cinque stampa più il percorso assoluto del clone accanto all'errore.
+- **`.refs-external`, `.refs-allow` e `.refs-ignore` che non si leggono**, perché al loro posto c'è una cartella o perché il testo non è UTF-8: `refs-audit` cadeva con un errore di Python e uscita 1, quella dei riferimenti rotti. **Adesso esce 2** e dice che cosa sistemare. Esce 2, come era già scritto, anche quando il path non è un repo git o c'è un argomento di troppo. Un link rotto al posto di uno dei tre vale ancora come un file che non c'è, ma lo dice una `NOTA`.
+
+**Che cosa rifare.**
+
+1. Aggiorna il plugin, o fai `git pull` nel clone del kit.
+2. Lancia i cinque audit su ogni repo e correggi quello che esce nuovo, con la forma che il messaggio indica: di solito è un prefisso di `.index-rules`, o un link di un indice in una sottocartella.
+3. Se uno script tuo legge l'uscita di `refs-audit`, un `2` vuol dire che il repo non è stato controllato. Prima quei casi uscivano `1`.
+
+I testi che cambiano, e che arrivano con l'aggiornamento: `docs/curation.md`, `docs/gate.md`, e le istruzioni di `kb:setup` e di `kb:update`, che adesso chiedono anche nessun `link rotti`.
+
+## 2026-12-30 (trecentododicesimo giro: `curate-page` accetta il link giusto quando l'indice sta in una sottocartella, esegue anche `rules-audit` e rifiuta un journal che non sia `log/` o `log.md`; e una voce di `log/` può portare lo username di un account gestito)
+### La cura di una pagina nuova
+
+**ISTANZE (manuale).** Riguarda chi usa `kb:curate` o lancia `scripts/curate-page`, e chi scrive le voci di journal in `log/`. Non c'è nessun file da copiare, e il significato dei codici di uscita è quello di prima, ma **un giro di cura che passava può fermarsi**: i casi sono in grassetto qui sotto.
+
+- **Un indice in una sottocartella.** Con l'indice in `<area>/index.md`, per la pagina `<area>/x.md` lo strumento rifiutava il link giusto, che porta a `x.md`, e accettava quello a `<area>/x.md`, che da lì è rotto: scriveva i file e poi usciva 1 per il link che aveva appena accettato. Usciva 0 solo con quel link dichiarato in `.refs-allow`: **se l'avevi fatto, adesso la forma dalla radice è rifiutata**: correggi le voci già scritte così, e poi togli quella riga. Adesso il link parte dalla cartella dell'indice, come in ogni markdown, e il rifiuto scrive la forma giusta da ricopiare. Con l'indice alla radice non cambia niente.
+- **I controlli dopo la scrittura sono cinque: si aggiunge `rules-audit`**, che dice se una pagina è dichiarata in un file di regole e dimenticata in un altro. Prima andava lanciato a mano. **Può fermare un giro che passava**: se il repo ha una pagina con un frontmatter che nessuna regola di `.frontmatter-rules` guarda, anche in un'altra area, `curate-page --apply` scrive i file e poi esce 1, e dice se il rilievo c'era già prima. Una pagina che manca solo in `.deixis-rules` non lo ferma, se l'area è rinviata dal piano o se era già così prima del giro: lì la riga si aggiunge dopo aver riletto l'area. I controlli sul forge invece restano rossi finché l'area non è dichiarata, e lo erano già.
+- **Un journal in un file che non è `log.md` è rifiutato.** Con `"journal": "diario.md"` in `triage.json` la voce veniva scritta lì, dove `ingest-audit` non la legge e il review gate la tratta come contenuto curato. **Adesso il giro si ferma prima di scrivere, con uscita 2**, e dice che cosa cambiare.
+- **Lo username di un account gestito** (GitHub Enterprise, Enterprise Managed Users) finisce con un trattino basso e la sigla dell'azienda, come `mona-lisa_octo`. Una voce col nome `2026-12-30-mona-lisa_octo--fornitori.md` era rifiutata da `curate-page`, ignorata da `ingest-audit` e trattata dal review gate come contenuto curato. Adesso è una voce di journal per tutti e tre. Vale un trattino basso solo, seguito da lettere e cifre.
+- **Da un worktree, o da un clone in una cartella con un altro nome**, `kb:curate` si fermava senza dire come proseguire. Adesso lo dice, e le guide dicono anche il prezzo del secondo file: la voce del repo vive in due posti, e chi ne cambia uno cambia l'altro.
+
+**Che cosa rifare.**
+
+1. Aggiorna il plugin, o fai `git pull` nel clone del kit.
+2. Lancia `rules-audit` su ogni repo in cui curi delle pagine. Un `SENZA FRONTMATTER-RULES` ferma il prossimo giro di cura: aggiungi a `.frontmatter-rules` una regola che prenda quel file, o togli l'esclusione che la riga nomina. Un `SENZA DEIXIS-RULES` non lo ferma: rileggi le pagine di quell'area, e poi dichiarala in `.deixis-rules`.
+3. Guarda la chiave `journal` di ogni repo in `triage.json`. Se nomina un file diverso da `log.md`, scrivi il valore che stampa `curate-page`, cioè `"log/"` se il repo ha la cartella `log/` del template e `"log.md"` altrimenti, e porta le voci già scritte in `log.md`, in ordine di data; se `log.md` non c'è, basta rinominare il file. Se la chiave manca, va già bene.
+
+## 2026-12-30 (trecentoundicesimo giro: `refs-audit` controlla anche i link con un titolo e non segnala più gli indirizzi che non sono file, e `index-audit` e `curate-page` leggono i link come lui)
+### I link: che cosa si controlla e che cosa no
+
+**ISTANZE (manuale).** Riguarda chi lancia `refs-audit`, `index-audit` o `curate-page`, e chi ha i controlli sul forge. Non c'è nessun file da copiare e i codici di uscita sono quelli di prima, ma **un repo che era verde può diventare rosso**, perché ci sono link che nessuno guardava.
+
+Prima ognuno dei tre strumenti leggeva i link a modo suo. Adesso li legge uno solo per tutti, e segue le regole del markdown (CommonMark).
+
+**Errori nuovi di `refs-audit`, quasi sempre veri.** Un link rotto che prima passava per buono adesso esce `ERRORE ... link non risolvibile`:
+
+- quello con un titolo, cioè un testo fra virgolette, apici o parentesi dopo il percorso, anche se il titolo comincia su quella riga e finisce su quella dopo;
+- quello con uno spazio fra le parentesi tonde e il percorso;
+- quello scritto fra `<` e `>` con uno spazio nel percorso;
+- quello messo attorno a un'immagine, o con parentesi quadre dentro il testo.
+
+**Errori che spariscono.** Uscivano rotti, o morti nell'indice, anche col file al suo posto:
+
+- un percorso con le parentesi nel nome, come `a(2).png`, uno fra `<` e `>`, uno con una query, come `a.md?v=1`, e uno con un `\_` o un `&amp;`;
+- un indirizzo che non è un file: `HTTPS://` maiuscolo, `tel:`, e una destinazione che comincia con uno schema, cioè un nome da 2 a 32 caratteri seguito dai due punti, come `nota:1234`, salvo i casi qui sotto;
+- in `index-audit`, una voce col nome codificato, come `a%282%29.md` per la pagina `a(2).md`: usciva `VOCE MORTA`, e la pagina `NON IN INDICE`;
+- in `curate-page`, la voce di una pagina con le parentesi nel nome, che era rifiutata comunque la si scrivesse, e quella con un'immagine davanti al titolo. Una voce scritta tutta fra backtick invece adesso è rifiutata: `index-audit` non la contava, e la pagina restava fuori dall'indice.
+
+**Un nome di file coi due punti dentro si controlla ancora** se il percorso finisce per `.md`, se dopo i due punti c'è uno spazio, se prima c'è un punto (`foglio.py:12`), o se comincia con una lettera sola (`C:`). Un indirizzo `file:` esce ancora rotto, perché porta su un computer solo. Non si controllano più `foto:mare.png` e `Makefile:12`, che hanno la forma di uno schema: se intendi un file, scrivi `./foto:mare.png`.
+
+**Tre link che prima passavano e adesso escono rotti, come in un browser.** Un `%` seguito da due cifre esadecimali, se fa davvero parte del nome, si scrive `%25` anche nell'indice: era già così per `refs-audit`, adesso vale per `index-audit` e `curate-page`. Un `?` nel nome del file si scrive `%3F`: `a?.md` adesso cerca `a`. E un `..` scritto dopo una barra doppia toglie il vuoto fra le due barre, non la cartella che le precede, quindi il link resta dentro quella cartella. Basta togliere la barra in più. E `index-audit` non conta più come voce un link scritto male, con una `]` di troppo nel testo o con un altro link dentro il testo: la pagina nominata solo così esce `NON IN INDICE`, e basta riscrivere la voce.
+
+**Resta com'era** un link che comincia con la barra, come `/a.md`: esce rotto anche se il file è alla radice del repo, perché dove porti dipende da chi mostra il markdown. Si scrive relativo al documento. Non si leggono ancora un link spezzato su due righe, salvo dentro il titolo, né uno che ha nel testo una `]` spaiata fra backtick, né in `refs-audit` la definizione di un link per riferimento. E per `index-audit` una voce sta su una riga sola: se il titolo del link va a capo non la conta, come prima, e la pagina esce `NON IN INDICE`. Lì il link è giusto, e basta riportare il titolo sulla stessa riga.
+
+**Che cosa rifare.**
+
+1. Aggiorna il plugin, o fai `git pull` nel clone del kit, poi lancia `refs-audit` e `index-audit` su ogni repo.
+2. **Per ogni errore nuovo, correggi il link**: il file non c'è, o si chiama in un altro modo. Fallo prima della prossima PR, se il repo ha i controlli sul forge: prendono da soli l'ultima versione del kit, salvo che `KB_KIT_REF` ne fissi una, e un errore li fa diventare rossi anche se la PR non tocca quel file. Un link con un titolo citato come esempio fra backtick esce anche lui, come già quello senza titolo: mettilo in un blocco di codice.
+3. **Togli da `.refs-allow` le righe `INUTILE`**: quelle scritte per far tacere una delle forme che adesso si leggono bene non coprono più niente. Da sole non fanno fallire lo strumento.
+
+## 2026-12-29 (trecentodecimo giro: due review gate lanciati insieme non si mescolano più, un gate interrotto ferma il revisore, con `--merge` un `main` indietro si scopre prima della review, e un tag col nome di `main` non nasconde più dei file; nel profilo rigoroso cambia un blocco)
+### Il review gate: due insieme, o uno interrotto
+
+**ISTANZE (manuale).** Riguarda chi lancia `scripts/review-gate`. I codici di uscita sono quelli di prima.
+
+- **Due gate lanciati nello stesso momento sullo stesso working tree** partivano tutti e due, e un revisore poteva dare il suo verdetto a un branch guardando i file dell'altro. Adesso uno dei due esce 2 con «lock di un altro gate», come faceva già se partiva qualche secondo dopo. E un lock che non si riesce a creare esce 2, non più 1, che è il codice di una review fallita.
+- **Un gate interrotto** (un `kill`, il terminale chiuso) lasciava il revisore al lavoro, e con `--merge` poteva lasciare il merge su `main` solo in locale senza dirlo: rilanciandolo rispondeva «diff vuoto». Adesso ferma il revisore e il push prima di uscire, e se era già passato all'unione scrive la riga d'esito, `MERGE NON FATTO` o `MERGE INCERTO`, e con la seconda il comando che riporta `main` dov'era (non se intanto qualcuno ha mosso `main`: lì dice di guardare chi). Dopo un `kill -9`, se il giro dopo con `--branch` su quel branch risponde «diff vuoto», guarda sul remote se il merge c'è: di solito lo ricorda una riga `review-gate: ATTENZIONE, <branch> e' gia' in main, ma solo qui`. E un `--merge` letto con `| grep -m1 '^VERDICT'` non lascia più il merge solo in locale: il riepilogo di `git merge` adesso esce solo se il merge fallisce.
+- **Un rifiuto nuovo, solo con `--merge` e solo su un diff che il gate unirebbe da sé**: se il tuo `main` locale è indietro rispetto al remote, e il branch non porta già ciò che gli manca, il gate **esce 2 prima della review** e stampa il comando che aggiorna `main`. Prima pagavi la review, il push veniva respinto e uscivi 2 lo stesso. Uno script che chiama il gate con `--merge` faccia prima `git fetch` e aggiorni `main`.
+- **Un tag che si chiama `main`** faceva partire il diff dal tag e non dal branch: i commit del branch che stavano già nel tag non li rivedeva nessuno, e il `PASS` non lo diceva a chi poi univa. Con `--merge` il gate si fermava prima della review. Adesso conta il branch. Vale anche per un tag `main` nel clone del kit: se lì lo strumento non è quello di `main`, il gate adesso esce 2 e dice come allinearlo.
+- **Un `git replace` fatto durante la review** faceva entrare in `main` il contenuto sostituito. Adesso il gate ignora le sostituzioni: se il tuo repo le usa per unire due storie, il gate vede quella vera, e se lì il branch e `main` non hanno un commit in comune esce 2; se una cambia i file del commit aperto si ferma con «working tree sporco».
+- **Dopo un push respinto** il gate chiedeva di portare `main` anche nel branch. Basta aggiornarlo: nel branch serve solo se il merge va in conflitto.
+- **Sulla copertura dei diff grandi** una critica scritta come voce di elenco (`- COPERTURA: aperti 8/8 dichiarati ma ne ha letti 3`) passava per la dichiarazione del revisore. Adesso, se la dichiarazione vera manca, il gate lo dice.
+- **Messaggi corretti**: «reflog di HEAD spento» usciva anche a reflog acceso, se il working tree era già staccato sul commit da rivedere; un `main` mosso da un altro gate durante il merge veniva dato per «com'era»; con `REVIEW_GATE_MANIFEST` il consiglio sulla voce di un altro repo dal nome simile portava a scriverne due uguali; i nomi di branch nei comandi da incollare adesso valgono anche in zsh.
+
+**Che cosa rifare.**
+
+1. Aggiorna il plugin, o fai `git pull` nel clone del kit da cui lanci il gate.
+2. Se in un repo c'è un tag col nome del branch principale (`git tag -l main`), controlla che cosa contiene: i branch rivisti da quando esiste possono essere passati senza una parte dei loro commit.
+
+### Nel profilo rigoroso, come si riparte dopo un push respinto
+
+**ISTANZE.** Riguarda le istanze nel profilo rigoroso. Cambia un blocco dell'umbrella, la lettura dell'esito del gate nella skill `org-block` (`.claude/skills/org-block/SKILL.md`): dopo un push respinto `main` si aggiorna, e si porta nel branch solo se il merge va in conflitto; e un'uscita 4 può avere sotto l'avviso di un merge rimasto solo qui.
+
+**Che cosa rifare.** Ricopia il blocco, o lancia `kb:update`: finché non c'è, `template-check` risponde `MANCA BLOCCO`. Nel profilo semplice non c'è niente da ricopiare.
+
+## 2026-12-29 (trecentonovesimo giro: il review gate non dà più PASS a un verdetto scritto male né usa il default quando `path` è scritto in un'altra forma, tiene fuori dalla review i nomi riservati anche con le maiuscole, e dice se il branch spinto è cambiato mentre rivedeva; nel profilo rigoroso due blocchi lo spiegano, e nella kb personale l'hook di avvio non dice più che il gate non trova un tier)
+### Il review gate: ciò che non riconosce non passa più
+
+**ISTANZE (manuale).** Riguarda chi lancia `scripts/review-gate`, e chi lo chiama da uno script. I codici di uscita sono quelli di prima.
+
+- **Un verdetto che non era esattamente `FAIL` valeva `PASS`.** Bastava `VERDICT: FAILED`, `VERDICT: FAIL.` o un `FAIL` con un a capo di Windows: il gate usciva 0, e con `--merge` portava su `main` una modifica che il revisore aveva bocciato. Adesso contano solo le righe esatte `VERDICT: PASS` e `VERDICT: FAIL`. Se una riga che comincia per `VERDICT`, seguito dai due punti o con `PASS` o `FAIL` più avanti, dice altro, o è decorata col markdown, o due si contraddicono, il gate **esce 2**, stampa che cosa ha letto e non unisce. In più di 680 giri veri dei due provider il verdetto è sempre arrivato in quella forma, quindi non te lo aspettare spesso. Se capita, leggi i rilievi, correggi i `[FAIL]` e rilancia. Cambia anche `VERDICT: FAIL (due rilievi)`: usciva 1 e adesso esce 2.
+- **Un `path` di `triage.json` scritto in un'altra forma faceva perdere la politica.** Con `kb/` o `./kb` il gate non trovava la voce e usava il default: se avevi alzato `dominio` a 2 o a 3, tornava a 1, e con `--merge` univa senza una persona. Adesso quelle forme valgono, e vale anche un repo a due livelli (`area/kb`), per il quale il gate cerca `triage.json` più in alto. **Se il `path` indica il repo solo cambiando maiuscole, spazi alle estremità o la forma di un accento, la voce dichiara `gate` e nessuna voce giusta lo fa, il gate esce 2** e stampa come scriverlo. Esce 2 anche se due voci indicano lo stesso repo in due forme (`kb` e `kb/`), o se con `REVIEW_GATE_MANIFEST`, da un clone fuori dal suo posto, due voci finiscono col nome della cartella (`kb` e `area/kb`), e una delle due dichiara `gate`; se una voce dichiara `gate` senza `path`, e se il `triage.json` trovato più in alto non ha l'elenco `repos`: se è di un altro strumento, metti accanto al repo un `triage.json` con `{"repos": []}`. **Il livello può quindi cambiare**: un diff che usciva col default adesso prende quello che la tua politica dice, più alto o più basso. Con `REVIEW_GATE_MANIFEST` vale anche la voce di un altro repo il cui `path` finisce con lo stesso nome: se tieni la variabile sempre impostata, guarda che il repo da rivedere abbia una voce sua. E un `triage.json` che non si legge ferma il gate anche se sta più in alto della cartella sopra il repo.
+- **Da un worktree il branch in revisione poteva scegliersi il livello**, se il `triage.json` che il gate leggeva era quello del clone dello stesso repo, passato con la variabile o attraverso un link. Adesso esce 2, come faceva già dal clone: il manifest va tenuto in un file fuori da quel repo.
+- **Da un clone fuori dall'umbrella o da un worktree la politica resta il default**, come prima, salvo che una voce indichi il `path` di quel worktree. Adesso la riga `-- politica del gate: default del kit: …` dice che un `dominio` alzato lì non vale.
+- **Un file in chiaro col nome riservato ai segreti ma con le maiuscole**, come `cassa.SECRET.md` o `Secrets.md`, arrivava al servizio che fa la review. Adesso è escluso come `cassa.secret.md`. Il suo livello non cambia: era già quello di `harness`.
+- **Un commit spinto sul branch mentre la review girava** non lo diceva nessuno, e l'intestazione parlava ancora di un branch «uguale a origin». Adesso il gate richiede la punta al remote a review finita, e se porta commit che non ha rivisto lo scrive sotto l'esito: `review-gate: ATTENZIONE, origin/<branch> adesso e' <sha>, con commit che questo giro non ha rivisto`. Se il branch non c'è più, dice quello. Se il remote non risponde dice che non lo sa. È una nota: **il codice di uscita non cambia, quindi uno script che legge solo quello non la vede**.
+- **`--branch` senza un nome esce 2** invece di 1, cioè del codice di «review fallita». Esce 2 anche se dopo c'è una flag (`--branch --merge`), se il nome è vuoto, come da una variabile non impostata, dove prima il gate sceglieva un branch da sé, e se `--branch` è data due volte, dove prima teneva la seconda.
+- **`REVIEW_GATE_TOOL_OK` vale solo se è `1`.** Prima lo accendeva qualunque valore, anche `0`. E il gate si ferma, con uscita 2, anche quando non riesce a confrontare il clone del kit col suo `main`: prima lo leggeva come allineato.
+
+**Chi chiama il gate da uno script e guarda solo il codice di uscita**: 0 vuol dire ancora che è passato, 1 che il revisore ha bocciato. Il 2 può arrivare in più casi di prima, e vuol dire che il gate non ha deciso: non è un passaggio, e non dice che la modifica è sbagliata.
+
+**Che cosa rifare.**
+
+1. Aggiorna il plugin, o fai `git pull` nel clone del kit da cui lanci il gate. Per lo script nei repo non c'è niente da ricopiare; per le regole del profilo rigoroso vedi la sezione qui sotto.
+2. **Se in `triage.json` una voce dichiara `gate`**, lancia il gate su un branch di quel repo e leggi la riga `-- politica del gate:`: deve dire `manifest:` e il nome del repo. Se prima diceva `default del kit`, i branch di quel repo uniti finora sono passati col livello di default. Per un repo accanto a `triage.json` la forma che va bene a tutti gli strumenti è il solo nome della cartella, senza barra; per uno più in basso serve il percorso (`area/kb`): col solo nome il gate usa il default.
+3. Se uno script passa `--branch "$VARIABILE"` o `REVIEW_GATE_TOOL_OK` con un valore diverso da `1`, correggilo.
+4. **Cerca un segreto uscito**: un file in chiaro con un nome riservato scritto con le maiuscole, in ogni repo e dalla sua radice.
+
+   ```sh
+   git -c core.quotepath=false ls-files | grep -iE '\.(secret|confidential)\.|(^|/)(secrets\.md|\.mcp\.json)"?$' | grep -vE '\.(secret|confidential)\.|(^|/)(secrets\.md|\.mcp\.json)"?$'
+   ```
+
+   Nessuna riga: di quei nomi in questo commit non ce n'è. Un file cancellato, rinominato o che sta solo su un altro branch non compare: la storia si guarda a parte. Ogni riga è un file che il gate può aver mandato al revisore, se un branch lo toccava ed è in chiaro: se conteneva una credenziale, cambiala.
+
+### Nel profilo rigoroso, le due regole che spiegano come si legge il gate
+
+**ISTANZE.** Riguarda le istanze nel profilo rigoroso. Cambiano due blocchi dell'umbrella: «Quando il gate ha finito» in `.claude/rules/review-gate.md`, che dice dove il gate cerca la politica, e la lettura dell'esito nella skill `org-block` (`.claude/skills/org-block/SKILL.md`), che adesso copre il verdetto che non si capisce e il branch spinto che cambia durante la review.
+
+**Che cosa rifare.** Ricopia i due blocchi, o lancia `kb:update`: finché non ci sono, `template-check` risponde `MANCA BLOCCO`. Nel profilo semplice non c'è niente da ricopiare.
+
+### Nella kb personale, la nota dell'hook di avvio
+
+**ISTANZE.** Riguarda le kb personali con la radice comune. `.claude/hooks/session-routing.py` diceva, accanto a un tier il cui `path` in `triage.json` non è il solo nome della cartella, che la cura **e il gate** non trovano la voce. Adesso il gate la trova, e la nota nomina solo la cura.
+
+**Che cosa rifare.** Lancia `kb:update`, o ricopia quel file dal template.
+
+## 2026-12-29 (trecentottesimo giro: un `CLAUDE.md` o una `.claude/` dentro `_raw/` chiede una persona, nel review gate e nel `CODEOWNERS` del profilo semplice)
+### I file che un agente carica da una sottocartella
+
+**ISTANZE.** Cambiano il review gate, il blocco «Come si porta una modifica a main» nel `CLAUDE.md` del profilo semplice (umbrella e function repo) e il `.github/CODEOWNERS` che lo strumento genera.
+
+Un branch poteva portare su `main` un `_raw/CLAUDE.md` senza che nessuna persona lo vedesse. Da quel momento chi leggeva un originale di `_raw/` con Claude Code riceveva le istruzioni di quel file, e `_raw/` è il posto in cui entra materiale scritto da altri. Lo stesso per `people/`, `orgs/` e `concepts/`. Misurato con Claude Code 2.1.355: a una sessione aperta alla radice, appena legge un file della sottocartella, arrivano `CLAUDE.md`, `CLAUDE.local.md`, le regole e le skill della sua `.claude/`, e `AGENTS.md` se in radice non c'è un `CLAUDE.md`; una sessione aperta dentro la sottocartella esegue anche gli hook delle sue impostazioni e avvia i server di `.mcp.json`, senza chiedere se è lanciata con `claude -p`. Codex, aperto lì dentro, carica `AGENTS.md`, `AGENTS.override.md` e `.codex/config.toml`.
+
+- **Il review gate** dà il livello di `harness` a quei file in ogni cartella. **Cambia anche col default**: sotto `_raw/`, `people/`, `orgs/` e `concepts/` uscivano a livello 1 (tutti tranne `.mcp.json`), e con `--merge` il gate li univa da sé; adesso escono a 3 e li unisce una persona. Altrove passano da `curato` a `harness`: col default il livello è lo stesso, e con una politica in `triage.json` prendono quello che la tua dà a `harness`, anche se è più basso. Lo stesso passaggio lo fanno `.git-crypt/` in radice e un link o un file che si chiama `tools`, `credentials` o `.github`. Per dare il livello, maiuscole e minuscole non contano più, in nessuno dei nomi che il gate mette in `harness`, perché su un Mac `claude.md` si apre come `CLAUDE.md`. **Il prezzo**: anche un originale depositato che si chiama davvero `CLAUDE.md` chiede una persona. **Non copre** i nomi che caricano altri agenti, né un file di `_raw/` che un file già su `main` importa con `@` o raggiunge con un link.
+- **Nel profilo semplice** la classe protetta prende quei nomi in ogni cartella: prima `.claude/`, `.agents/` e `.mcp.json` valevano solo in radice, e `CLAUDE.local.md`, `AGENTS.md`, `AGENTS.override.md` e `.codex/` non c'erano. Se hai aggiunto un passo che unisce da solo il branch del job di ingestion, deve escludere anche questi file: `docs/hosting.md` adesso lo dice. **`CODEOWNERS` distingue le maiuscole**, quindi un `_raw/claude.md` sul forge non lo ferma. I pattern nuovi seguono la documentazione di GitHub, e non sono stati provati su un forge.
+
+**Che cosa rifare.**
+
+1. Aggiorna il plugin, o fai `git pull` nel clone del kit da cui lanci il gate.
+2. **In un'istanza semplice**, ricopia il blocco nel `CLAUDE.md` dell'umbrella e di ogni function repo, o lancia `kb:update`: finché non c'è, `template-check` risponde `MANCA BLOCCO`. Poi il `CODEOWNERS`, in ogni repo che ce l'ha: `template-check` non lo confronta. Con `maintainers` nel manifest, `kb:update` sostituisce il blocco se il file è quello che lo strumento aveva scritto, o se le tue righe stanno in testa. Se stanno in fondo può lasciare un conflitto da risolvere: tieni tutte le righe nuove, e metti le tue sopra il blocco. Se il file l'hai scritto tu, aggiunge il blocco in coda; uno vecchio che resta sopra non dà fastidio, perché vince l'ultima riga che combacia. Senza `maintainers` ti dice che il blocco manca, e lo aggiungi tu in coda.
+3. **In un'istanza rigorosa** nei repo non c'è niente da ricopiare.
+4. **Guarda se un file così è già entrato**, in ogni repo e dalla sua radice:
+
+   ```sh
+   git -c core.quotepath=false ls-files | grep -iE '/(CLAUDE|AGENTS)(\.local|\.override)?\.md|/\.mcp\.json|/\.(claude|agents|codex)(/|$)'
+   ```
+
+   Nessuna riga: di quei nomi non ce n'è. Ogni riga è un file che un agente può caricare da una sottocartella, o uno con un nome simile: aprilo, e se non l'ha voluto nessuno toglilo.
+
+## 2026-12-29 (trecentosettesimo giro: il review gate non manda più al reviewer il testo di un file che dichiara escluso, togliere una riga di cifratura sotto `_raw/` chiede una persona, e su macOS il gate non muore più senza un messaggio)
+### Il review gate e i file cifrati
+
+**ISTANZE (manuale).** Riguarda chi lancia `scripts/review-gate`.
+
+- **Un file dichiarato cifrato, ma committato in chiaro per errore, poteva arrivare al servizio che fa la review, e così un file in chiaro col nome riservato ai segreti** (`.secret.`, `.confidential.`, `secrets.md`, `.mcp.json`), anche in un repo che non cifra niente. Quelli cifrati davvero no: di loro usciva al più il testo cifrato. Succedeva in cinque casi, spesso mentre il gate diceva di averlo escluso:
+  - il nome contiene virgolette, `\`, un tab o un a capo;
+  - il branch sposta il file, anche con un nome qualunque: il gate escludeva il nome nuovo, e il testo usciva col nome vecchio, o viceversa;
+  - la riga che lo dichiara cifrato sta solo nel branch, o solo in `main`, e il gate era lanciato dall'altro;
+  - si chiama `secrets.md` o `.mcp.json`, sta in una sottocartella, e nessuna riga di `.gitattributes` lo dichiara: il gate riconosceva quei due nomi solo in radice. Adesso li riconosce in ogni cartella, e un file così prende il livello di `harness` anche sotto `_raw/`;
+  - `refs-audit` ci trovava un link rotto, e il gate passava al reviewer la riga col link. Lo stesso per un intervallo di rete in notazione CIDR scritto fra backtick, e per i valori che `frontmatter-audit` riporta da un file col solo nome riservato ai segreti, o spostato.
+
+  Adesso un file è cifrato se lo dichiara almeno uno fra `main`, il punto da cui il branch è partito e il branch, e di uno spostamento si escludono tutti e due i nomi. Il conto «N file cifrati esclusi» può quindi crescere. **Resta fuori dalla promessa** un testo che il branch copia in un file che nessuno dichiara cifrato, o che sposta e riscrive per più di metà: per git è un file nuovo, e il gate lo manda. Lo stesso per uno spostamento ritoccato, in un branch che ne porta più di mille.
+- **Con `diff.submodule=diff` nella tua configurazione di git**, il diff portava al reviewer anche il testo dei file di un submodule. Adesso porta solo il cambio di commit.
+- **Un `.gitattributes` in una sottocartella prende il livello di `harness`**, come quello di radice. **Cambia anche col default**: sotto `_raw/` usciva a livello 1, e con `--merge` il gate portava su `main` da sé un diff che toglieva la cifratura di quella cartella. Adesso esce a 3 e lo unisce una persona, **anche se il diff ne cambia i soli fine riga**. Lo stesso per uno sotto `people/`, `orgs/` o `concepts/`. Altrove passa da `curato` a `harness`, e col default non cambia niente.
+- **Il livello non dipende più dal branch aperto quando lanci il gate**: un file che il branch rende cifrato, o smette di dichiarare cifrato, prende il livello di `harness` da qualunque parte lo lanci.
+- **Sulla bash di serie di macOS, la 3.2, il gate moriva senza un messaggio**: senza un remote che risponde, senza `--branch`, o con `--merge` se il push falliva a merge già fatto. **E con un diff oltre 60.000 byte usciva 0 senza l'esito, anche se il verdetto era `FAIL`**: un lancio così, su un Mac, non vale come una review passata. Adesso si comporta come sulle altre. Provato con una bash 3.2 su Linux, non su un Mac.
+
+**Che cosa rifare.** Aggiorna il plugin, o fai `git pull` nel clone del kit da cui lanci il gate. Nei repo non c'è niente da ricopiare. `docs/gate.md` dice che cosa il gate esclude e che cosa no. Poi cerca i file che possono essere usciti, dalla radice del repo. Se il repo cifra dei file, quelli dichiarati cifrati e committati in chiaro li trova `python3 <kit>/scripts/crypt-audit . --head main`, che guarda la storia di `main`, e con `--head <branch> --base main` per ogni branch rivisto e non unito, o unito con uno squash: senza `--base` una riga che sta solo in `main` non conta. **Un esito pulito non copre un branch che non c'è più.** In ogni repo, quelli in chiaro col solo nome riservato ai segreti li elenca `python3 <kit>/scripts/crypt-audit . --index`, per i file che ci sono adesso; `.mcp.json` no, e si cerca con `git log --all --format= --name-only -- .mcp.json '*/.mcp.json'`. Se ne trovi uno che un gate ha già rivisto in uno dei casi qui sopra, il suo testo può essere arrivato al servizio che fa la review.
+
+## 2026-12-29 (trecentoseiesimo giro: nel review gate cancellare una regola non costa più meno revisione che cambiarla, il livello non dipende da `diff.renames` di chi lancia, e un gate che si ferma presto non cancella un file di chi lo lancia)
+### Il review gate: quando togliere costa quanto cambiare
+
+**ISTANZE (manuale).** Riguarda chi lancia `scripts/review-gate`. Con la politica di default i livelli restano quelli di prima, salvo i casi segnati qui sotto con «anche col default». Cambiano per chi nella chiave `gate` di `triage.json` tiene `cancellazione` o `curato` sotto `harness`: **questi diff adesso prendono il livello di `harness`**, cioè con `harness` a 3 un revisore in più.
+
+- **Cancellare un file di harness, di configurazione o cifrato.** Cancellare `CLAUDE.md` costava il livello di `cancellazione`, modificarlo quello di `harness`. Vale anche per una regola spostata fuori dalla sua cartella e riscritta, che git vede come una cancellazione e un file nuovo.
+- **Un file che prima del diff era cifrato**, tolto o riscritto in chiaro, anche se il branch toglie insieme la riga che lo dichiarava cifrato in un `.gitattributes` di sottocartella. **Anche col default**: in `_raw/` o nell'overlay, col gate lanciato dal branch, usciva a livello 1 e `--merge` portava il chiaro su `main`.
+- **Un file cancellato, modificato o rinominato il cui nome di prima contiene virgolette, `\`, un tab o un a capo.** Il gate non riusciva a rileggerlo com'era prima, e concludeva che non portasse blocchi normativi. Adesso prende il livello di `harness` anche se blocchi non ne portava, e la riga `deciso da` dice `non letto alla base`. Vale anche per un submodule cancellato. **Anche col default**, in una `_raw/` di area: modificare o spostare un file con un nome così esce a livello 3 invece di 1, perché poteva essere cifrato. Aggiungerlo no.
+- **Un file con un nome così sotto una cartella di harness.** `.claude/rules/a"b.md` si leggeva come strato curato; se tieni `harness` sotto `curato`, qui il livello scende. **Anche col default**: sotto una `_raw/` dentro `tools/`, `.claude/` e simili passava per materiale degli agenti, e `--merge` lo portava su `main` senza una persona.
+- **Che cosa è uno spostamento non lo decidono più `diff.renames` e `diff.renameLimit` di chi lancia. Anche col default**: con i rename spenti o un limite basso, uno spostamento dentro `_raw/` usciva come cancellazione, livello 3, e adesso esce a 1. Con un limite alzato a mano succede il contrario oltre i 1000 file spostati e modificati: il limite adesso è fisso a 1000, il default di git.
+- **Un submodule con `ignore = all`**, o con `diff.ignoreSubmodules`, non compariva né nell'elenco dei file né nel diff che legge il reviewer. Adesso c'è in tutti e due, **anche col default**: un diff che lo portava insieme a file di `_raw/` usciva a livello 1, e adesso esce a 3.
+- **Un gate che si fermava presto poteva cancellare un file tuo**, se nell'ambiente c'era una variabile `PF`, `errfile`, `outfile` o `textfile` col path di un file. Adesso quei quattro nomi si azzerano prima.
+
+**Che cosa rifare.** Aggiorna il plugin, o fai `git pull` nel clone del kit da cui lanci il gate. Nei repo non c'è niente da ricopiare. Se tieni `cancellazione` a 2 per far costare meno la pulizia, resta così per la prosa: per harness, configurazione e cifrati no.
+
+## 2026-12-29 (trecentocinquesimo giro: dalla chat una modifica arriva a `main` anche se il connettore non può leggere i controlli, e la skill dice che cosa fare di un file da togliere e di un branch `u/<login>` rimasto)
+### Dalla chat, quando i controlli non si possono leggere, la skill li chiede a chi ha chiesto la modifica
+
+**ISTANZE (manuale).** Riguarda chi scrive dalla chat di claude.ai in un'istanza nel profilo semplice. L'app del connettore di GitHub non ha il permesso di leggere i controlli di una PR: risponde 403, quindi ogni modifica portata dalla chat si fermava prima di `main` ad aspettare che qualcuno intervenisse. La chat diceva anche che quel permesso lo aggiunge chi amministra l'org: non è vero, lo decide chi possiede l'app.
+
+- **La skill `kb:contribute` dà il link ai controlli e chiede com'è `kit: controlli`**, e quali altri controlli non sono verdi. Unisce solo se la risposta dice che lo sono tutti, salvo `kit: template-check (consultivo)`, che non ferma: un «sì, vai» non le basta. Se è rosso, chiede il log del passo rosso. Per un altro errore, come un 404 o la rete, non chiede: lascia la PR aperta.
+- **Quel verde è la parola di chi risponde**, e nessuno strumento lo verifica. Dove il ruleset della guida è acceso, il forge rifiuta un'unione con `kit: controlli` rosso, e non guarda gli altri; su un repo consultivo, niente.
+- **Togliere un file intero** adesso ha una strada: la skill lo toglie sul branch, e la PR resta aperta per il content owner, o per un maintainer se il file è della classe protetta. Vale anche fuori dallo strato curato, ed è una regola che segue il modello: fuori dalla classe protetta il forge non la impone. Sotto un pattern cifrato, in `_raw/` e fra le voci di journal dalla chat non si toglie niente.
+- **Se sul repo c'è ancora un branch `u/<login>`**, GitHub rifiuta il branch nuovo `u/<login>/<slug>`. La skill si ferma prima di scrivere e lo dice, invece di improvvisare un altro nome.
+
+**Che cosa rifare.** Aggiorna il plugin: in un'org claude.ai lo fa l'Owner con «Re-sync» sul catalogo, su un account individuale chi lo usa con «Check for updates». La strada nuova è provata dando le situazioni a un modello, non ancora in una chat vera: la prima volta, guarda che cosa ti chiede. Nei repo non c'è niente da ricopiare. Se la chat si ferma per un branch `u/<login>`, `docs/updating.md`, nella migrazione al semplice, dice come si chiude.
+
+## 2026-12-29 (trecentoquattresimo giro: nel profilo semplice lo scambio dei cloni dopo un cambio di chiave si ferma se manca una chiave che il repo usa, e sul forge un audit dice la causa giusta quando la base non si prepara)
+### Nel semplice, il rientro dopo un cambio di chiave: lo scambio chiede ogni chiave che il repo usa
+
+**ISTANZE.** Riguarda il `README.md` dell'umbrella semplice, sezione «Se cambia la chiave di un repo che cifra».
+
+- **Il comando del punto 3 rispondeva `fatto` anche senza la chiave riservata nuova.** Guardava la chiave di default e quelle del clone vecchio, che dopo una revoca ha `confidential` e non `confidential-2`: da quel clone un file `.confidential.` si committava in chiaro, se gli hook non erano attivi. Adesso chiede anche ogni chiave che i `.gitattributes` del clone nuovo nominano, e se ne manca una risponde `FERMO: al clone nuovo manca questa chiave: confidential-2`. **Si ferma anche per chi quella chiave non la deve avere**: scrive nella riga `for` i nomi delle sue, come il punto 3 diceva già. Se in quella riga non resta nessun nome, se il terminale la scarta perché è scritta male, o se i `.gitattributes` non si leggono, si ferma invece di rispondere `fatto`.
+- **Il punto 5 fa spostare anche la `.local/` dell'umbrella**, quando a cambiare chiave è l'umbrella. Un clone sostituito in un cambio precedente e non ancora ripreso sta lì, e si cancellava col vecchio umbrella.
+
+**Che cosa rifare.** Aggiorna il plugin e lancia `kb:update`, che porta il blocco nel `README.md` dell'umbrella: finché non lo fai, `template-check` lo segnala. Se hai già rifatto un clone con quel comando dopo una revoca, in quel clone `ls .git/git-crypt/keys` deve elencare le chiavi che l'access matrix dà al tuo ruolo; se ne manca una, da lì non committare e dillo a chi possiede l'istanza, coi file `.confidential.` che da lì hai già committato: possono essere entrati in chiaro. Nel profilo rigoroso non c'è niente da rifare per questa voce.
+
+### Sul forge, quando la base dell'intervallo non si prepara, lo dice ogni audit
+
+**ISTANZE.** In `.github/workflows/kit-checks.yml` un audit che esce 3 si rilancia sul commit da cui parte l'intervallo. Se quel commit non si riusciva a estrarre, lo diceva solo il primo audit: dal secondo in poi l'errore era «sulla base dell'intervallo usciva 1», cioè un rilievo che non c'è. Adesso dicono tutti che la base non si è potuta preparare. Lo step era rosso e resta rosso.
+
+**Che cosa rifare.** Ricopia il file in ogni repo dell'istanza, o lancia `kb:update`: finché non lo fai `template-check` risponde `DIVERGE`.
+
+## 2026-12-29 (trecentotreesimo giro: l'audit dell'albero del privacy guard dice che la denylist non l'ha letta, e quando rifiuta la dichiarazione dice che non ha guardato niente)
+### `privacy-precheck.sh tree` dice che cosa non ha guardato
+
+**ISTANZE.** `bash hooks/privacy-precheck.sh tree`, l'audit che il workflow dei controlli lancia sul forge, rispondeva `clean` anche con un termine della denylist del clone (`.local/privacy-denylist.txt`) già in un file versionato: quella lista la applica il solo commit, sulle righe che aggiunge. E davanti a una `.kit-tier` che non sa risolvere usciva 3 senza dire che non aveva letto nessun file.
+
+- **Ogni riga `OK:` di `tree` porta `(this audit does not read the per-clone denylist)`**, anche sul forge. Che cosa guarda e le uscite non cambiano: il workflow non diventa rosso per questo.
+- **Un rifiuto della dichiarazione, in `tree`, finisce con `Nothing has been scanned`.** L'avviso su una copia di `.kit-tier` diversa da quella dell'indice, e il rimedio di una `.kit-tier` non tracciata, lì non parlano più di un commit.
+
+**Che cosa rifare.** Ricopia `hooks/privacy-precheck.sh` in ogni repo dell'istanza, o lancia `kb:update`: finché non lo fai `template-check` risponde `DIVERGE`. Un tuo script che confronta per intero l'ultima riga di `tree` va aggiornato: dopo `clean`, dopo `nothing to scan` e in un tier privato che riporta, il testo adesso continua.
+
+## 2026-12-29 (trecentunesimo giro: `ingest-audit` non prende più per ultima la voce più vecchia fra quelle arrivate insieme)
+### Più voci `ingest` arrivate con lo stesso commit: vale l'ultima, quando si può sapere quale sia
+
+**ISTANZE.** Riguarda un function repo che tiene il journal in `log/`, una voce per file. `scripts/ingest-audit` cerca l'ultima riga `coverage:` del journal ed elenca i file cambiati da lì in poi. Quando più voci arrivavano su `main` con lo stesso commit (una PR che ne porta due, uno squash, un'importazione), prendeva la prima in ordine di nome, che di solito è la più vecchia: un file cambiato fra le due e poi tornato al testo di prima non compariva nell'elenco. Lo stesso succedeva dopo aver rinominato l'ultima voce.
+
+- **Adesso fra voci arrivate insieme vale il giorno che il nome porta**, e fra quelle dello stesso giorno il `coverage:` il cui commit contiene gli altri. Se nessuno li contiene tutti, quale sia l'ultima non si sa: lo strumento lo dice, ed elenca i file cambiati dopo ognuno di quelli che possono esserlo. Una voce rinominata tiene il suo posto, se git la riconosce come rinomina.
+- **Il codice 3 può uscire dove prima usciva un elenco**: se manca il commit di una delle voci che possono essere l'ultima, o se in un clone superficiale la storia non basta a dirlo (`git fetch --unshallow`, e si rilancia). Quell'elenco poteva essere misurato dalla voce sbagliata.
+
+**Che cosa rifare.** Aggiorna il plugin, o il clone del kit, e rilancia `ingest-audit` sui function repo che hanno voci in `log/`: un file che mancava può comparire, ma non se dopo quelle voci ne è arrivata un'altra di `ingest`. Cambiano anche due testi, che `template-check` non confronta e `kb:update` propone: in ogni function repo la testa di `log.md`, dopo il comando, e nel profilo rigoroso la skill `org-block` dell'umbrella (nella tua istanza `<org>-block`), alla voce «uscita 3» di `ingest-audit`.
+
+## 2026-12-29 (trecentesimo giro: la cura si ferma in un repo che un journal non ce l'ha)
+### La cura non crea più `log/` in un repo che un journal non ce l'ha
+
+**ISTANZE (manuale).** Con `"journal": "log/"` in `triage.json`, `scripts/curate-page` non controllava che il repo avesse un journal: creava la cartella e ci scriveva la voce, mentre `ingest-audit` diceva dello stesso repo che non è onboardato all'overlay. Adesso il piano si rifiuta, con uscita 1 e niente scritto, se il repo non versiona `log/.gitkeep`, né una voce di `log/`, né `log.md`. Ne basta uno: un repo col solo `log.md` che passa a `log/` continua a funzionare. Lo dice anche `curation/references/plan.md`.
+
+**Che cosa rifare.** Niente, se il repo ha già un journal. Se la cura si ferma perché non lo ha, si aggiunge `log/.gitkeep` dal template del function repo e si committa.
+
+## 2026-12-29 (duecentonovantanovesimo giro: nel profilo semplice chi ha la chiave di un repo ha i comandi per rimettere a posto il proprio clone dopo che la chiave è cambiata)
+### Nel semplice, dopo un cambio di chiave il clone si rifà, coi comandi nel `README.md` dell'umbrella
+
+**ISTANZE.** Riguarda un'istanza nel profilo semplice con almeno un repo che cifra. Quando la chiave di default di un repo cambia, per esempio perché una persona esce, chi resta deve portare il proprio clone sulla chiave nuova. La guida mandava a `clone-update.md`, che il semplice non riceve. Provando da soli si poteva sbloccare di nuovo con la chiave di prima, senza nessun errore, e da lì committare un file che chi è uscito sa ancora leggere; oppure restare con il `git pull` fermo a metà.
+
+- **Una sezione nuova nel `README.md` dell'umbrella semplice**, «Se cambia la chiave di un repo che cifra», dentro un blocco suo. Dice che cosa fare all'annuncio e a cambio fatto: si guarda che cosa sta solo nel clone vecchio, con un comando che aiuta e può non mostrare tutto, se ne fa uno nuovo accanto, lo si sblocca solo se contiene il cambio, si scambiano i due e si rifà ciò che serve. Il vecchio si butta quando si è ripreso ciò che serve e lo si è controllato, non prima, perché la cancellazione è definitiva; chi non è sicuro lo tiene, sapendo che ha i file in chiaro e la chiave di prima, e da lì non committa. La strada è la stessa da un clone pulito, da uno col pull fermato a metà e da uno con lavoro non spinto. Un branch nato prima del cambio non si porta avanti: la modifica si rifà da `main`.
+- **Contro chi vale**: un clone rifatto così cifra con la chiave che `main` consegna a chi sblocca, cioè quella nuova, se chi l'ha cambiata ha fatto i due controlli della guida; chi è uscito non ce l'ha. Non toglie la chiave vecchia a chi resta, che la può ancora ricavare dalla storia, e ciò che chi è uscito ha già letto resta letto.
+- **`docs/encryption.md`, `docs/hosting.md` e `docs/troubleshooting.md`** dicono, profilo per profilo, dove si legge il rientro. Per il clone di un job nel semplice: il suo branch si unisce prima del cambio e si cancella dal remoto prima di rifare il clone, o il giro dopo riparte da lì e può togliere righe al registry.
+
+**Che cosa rifare.** Aggiorna il plugin, o il clone del kit. In un'istanza semplice riporta il blocco nel `README.md` dell'umbrella, dopo «Il tracker delle issue», o lancia `kb:update`: finché non c'è, `template-check` risponde `MANCA BLOCCO`. In un'istanza rigorosa niente: lì la sequenza di `clone-update.md` resta com'è.
+
+## 2026-12-29 (duecentonovantottesimo giro: nel profilo semplice la cura e il triage seguono la strada del `CLAUDE.md` e non un review gate che lì non c'è, e la classe protetta nomina i tre file di `refs-audit`)
+### Cura, triage e guide dicono per quale strada si arriva a `main` in ciascun profilo
+
+**ISTANZE.** Riguarda chi lavora in un'istanza nel profilo semplice, che è il default. Le skill `kb:curate` e `kb:triage`, i loro README, le «Regole portanti» di `templates/org-annex/README.md` e quattro pagine della guida (`docs/curation.md`, `docs/flow.md`, `docs/guide.md`, `docs/glossary.md`) prescrivevano il review gate come se ci fosse in ogni istanza, o il branch personale di lunga durata, quello che l'aggiornamento al semplice chiede di chiudere.
+
+- **Le due skill leggono il `.kit-profile` del repo in cui scrivono**, quello di `main`. Con `profile: simple` aprono subito un branch nuovo da `main`, `u/<username>/<slug>`, e per il resto seguono la sezione «Come si porta una modifica a main» del `CLAUDE.md` del repo. Con ogni altro valore, o senza il file, lavorano come prima: branch di persona, e il gate in un'organizzazione. In una kb personale, dove di norma il gate non c'è, non lo danno più per dovuto.
+- **Un giro di cura che dichiara un'area nuova** scrive nei file di regole del repo (`.index-rules`, `.frontmatter-rules`, `.deixis-rules`), che nel semplice sono della classe protetta: quella PR resta aperta e la unisce un maintainer. La skill adesso lo dice quando apre la PR.
+- **Un commit di lavoro fatto su `main`**: per il guard rimasto su un clone passato al semplice, `docs/troubleshooting.md` dava solo le catene del branch di lunga durata. Adesso ha quella del semplice, e dice che cosa fare se il vecchio branch c'è ancora.
+- **Il `README.md` del function repo** diceva che nel semplice si unisce «quando il controllo del kit è verde», e taceva i casi in cui la PR resta aperta a un maintainer o al content owner. Adesso rimanda alla sezione del `CLAUDE.md` che li elenca.
+
+**Che cosa rifare.** Aggiorna il plugin, o il clone del kit: le skill e la guida arrivano da lì. Nel `README.md` di ogni function repo, dei due profili, riporta la riga cambiata sotto «Come si lavora qui»: `template-check` non la confronta, `kb:update` sì.
+
+### Nel semplice la classe protetta nomina i tre file di `refs-audit`
+
+**ISTANZE.** Il blocco «Come si porta una modifica a main» del `CLAUDE.md` metteva sotto il maintainer «i file di regole e `.refs-*`», cioè ogni file con quel prefisso, mentre il `.github/CODEOWNERS` che l'istanziazione scrive ne elenca tre: un `.refs-<altro>` era protetto nel testo e senza code owner sul forge. Adesso il blocco dice `.refs-allow`, `.refs-ignore` e `.refs-external`, che sono i soli che `refs-audit` legge. Quali file sono protetti sul forge non cambia, e **un `CODEOWNERS` che hai già resta giusto com'è**.
+
+**Che cosa rifare.** In un'istanza semplice, ricopia il blocco nel `CLAUDE.md` dell'umbrella e di ogni function repo, o lancia `kb:update`: finché non c'è, `template-check` risponde `MANCA BLOCCO`. In un'istanza rigorosa niente: quel blocco non ce l'ha.
+
+## 2026-12-29 (duecentonovantasettesimo giro: `update-instance` nomina ciò che lasciava fuori in silenzio e i fork, e `index-audit` conta gli indici e non le righe)
+### `update-instance`: un fork, un function repo fuori posto, un hook di git, un'opzione ripetuta
+
+**ISTANZE (manuale).** Riguarda chi aggiorna un'istanza di org con `scripts/update-instance`, cioè con `kb:update`. Il piano e i file scritti di un aggiornamento che non incontra questi casi restano quelli di prima.
+
+- **Se cloni da un fork**, cioè `origin` è il tuo fork e `upstream` il repo dell'istanza, senza manifest i comandi del forge uscivano per il fork senza una riga. Adesso una `Nota` nomina i due repo. Non decide da sé: un `upstream` può anche essere il template da cui il repo è nato. Col manifest davanti a `--forge` lo strumento si ferma come prima, ma se è `upstream` a nominare il repo del manifest non consiglia più di rilanciare senza, che dava i comandi per il fork: dice che cosa fare con un fork, e che cosa se il repo si è spostato.
+- **Un function repo un livello più sotto** (`repos/<nome>`), o tenuto come link che il `.gitignore` nomina senza la barra finale, restava fuori dall'aggiornamento senza una riga. Adesso `--status`, `--file-by-file` e `--forge` senza manifest lo nominano, e con `--apply` l'uscita è 1, come per ogni altro repo lasciato fuori. Non lo aggiornano: si clona nella radice dell'umbrella, e il suo `.gitignore` deve nominarlo. Non si nominano un worktree o la copia (stesso `origin` su GitHub) di un repo già visto, le cartelle nascoste, un altro umbrella, il kit. Resta in silenzio un repo che git non legge.
+- **Lanciato da un hook di git**, dove git mette nell'ambiente `GIT_DIR` e altre variabili, lo strumento leggeva lo stato di un altro repo; con una di loro (`GIT_LITERAL_PATHSPECS`) usciva 0 con un piano senza i function repo. Adesso le toglie prima di cominciare. La configurazione passata con `git -c` resta.
+- **Un umbrella senza nessun commit** ferma con parole sue, uscita 2, invece dell'errore di git o di «non è pulito», e così un function repo che il manifest nomina; con `--forge` e il manifest la coda prima usciva lo stesso. Senza manifest un function repo così resta fra quelli lasciati fuori, come prima. **Un nome di file che non è UTF-8** non interrompe più il piano a metà. **`--forge` col manifest**, se la cartella di un function repo non è un repo, dice quello invece di mandare a correggere il manifest.
+- **`--profile` e `--kit` ripetuti** si rifiutano, uscita 2: prima vinceva l'ultimo, senza dirlo.
+
+**Che cosa rifare**: niente nei repo. Se hai un function repo in una sottocartella o dietro un link, controlla che sia davvero aggiornato, perché finora nessuno lo diceva. Se hai lanciato i comandi del forge da un clone il cui `origin` è un fork, controlla su quale repo sono andati. Uno script che passa due volte `--profile` o `--kit` va corretto.
+
+### `index-audit`: gli indici cifrati contati una volta, e la chiave che sta in un altro worktree
+
+**ISTANZE (manuale).** Riguarda un repo con l'indice cifrato, guardato da un clone senza chiave.
+
+- La cifra `indici cifrati senza la chiave` contava le righe di `.index-rules`: lo stesso indice con una riga `pages` e una `catalog` valeva due. Adesso conta gli indici. L'uscita non cambia.
+- In un worktree collegato a un clone sbloccato la riga diceva «questo clone non ha la chiave», che lì è falso: adesso dice che la chiave sta in un altro worktree, e che l'indice di quel branch si controlla da un clone sbloccato che lo ha aperto.
+
+**Che cosa rifare**: niente, salvo uno script vostro che confronti quella cifra.
+
+## 2026-12-29 (duecentonovantaseiesimo giro: un `git merge` senza conflitti passa dai controlli del commit, e un `.kit-tier` che è un link non vale più come dichiarazione)
+### Unendo un ramo senza conflitti si saltavano tutti i controlli del commit
+
+**ISTANZE.** Riguarda ogni repo con gli hook del kit. Git non lancia il pre-commit per il commit che un `git merge` senza conflitti crea, quindi ciò che un ramo portava entrava in `main` con uscita 0 e senza una riga: una chiave privata, un file dichiarato cifrato e in chiaro, un termine della denylist, se nel ramo c'erano arrivati da un clone senza hook, da un'altra strada o prima che la regola esistesse. Adesso un file nuovo, `hooks/pre-merge-commit`, lancia lì il `pre-commit` del repo: gli stessi controlli e gli stessi messaggi, prima che il commit nasca.
+
+- **Che cosa non si ferma**: aggiornarsi. Un'unione che porta solo commit che `main` ha già (`git pull`, o `main` unito nel proprio ramo), o che stanno già nel ramo remoto del proprio, passa come prima e senza una riga: fermarla farebbe rispondere chi aggiorna di ciò che ha accettato un altro. `main` è `origin/main`, o `origin/HEAD` dove `origin/main` non c'è, o il `main` del clone. Con un remoto che si chiama in un altro modo, per esempio quello di un fork, i controlli girano anche quando ci si aggiorna.
+- **Se l'unione si ferma** resta a metà, coi file in staging, e il messaggio dice le uscite. Per un segreto, un termine della denylist o un file riservato in chiaro si annulla con `git merge --abort` e si rifà il ramo: correggerlo a metà unione lo lascerebbe nei commit del ramo, che entrano nella storia. Si annulla anche se a fermarla è qualcosa che `main` ha già e il proprio ramo no, come nel ramo di un collega più aggiornato del tuo: ci si aggiorna prima da `main`. Per il resto si corregge, `git add` e `git commit`; per un falso positivo confermato, `git commit --no-verify`. La voce è in `docs/troubleshooting.md`.
+- **Se il `pre-commit` del repo riscrive i file da sé** (un formatter che rifà `git add`), l'unione si ferma e chiede di concluderla con `git commit`: git a quel punto ha già preparato il commit, e la correzione ne resterebbe fuori.
+- **Che cosa resta scoperto**: ciò che un commit del ramo aggiunge e un altro toglie, perché si guarda il risultato dell'unione e non ogni commit; un file che `main` aveva già in chiaro e che il ramo dichiara riservato con un pattern nuovo, che `scripts/crypt-audit <repo> --index` trova; un fast-forward, che non crea nessun commit; `git merge --no-verify`; git prima della 2.24, che quello slot non lo lancia e non lo dice; un clone dove gli hook non sono attivi; un'unione fatta sul forge, che guarda solo il controllo di lì, dove c'è; il merge che `scripts/review-gate` fa da sé dopo un PASS.
+
+**Che cosa rifare**: si copia `hooks/pre-merge-commit`, eseguibile, in ogni repo che ha gli hook del kit, e si ricopia `hooks/kit-precommit.sh`, che senza conosce i commit uniti solo a merge fermo; in `hooks/gate-lock-precheck.sh` cambia un commento, e si ricopia anche lui. `template-check` lo dice, e se il repo ha già un `pre-merge-commit` suo stampa le righe da aggiungergli: non si sovrascrive, e `update-instance` lo lascia. In un tier di una kb personale il file nuovo si mette nell'indice con `git add -f`. Dove `core.hooksPath` non è impostato e gli hook stanno in `.git/hooks/`, il file va copiato anche lì, a mano, su ogni clone: **questo nessuno strumento lo segnala**. Dove ci sono `onboarding.md` e `clone-update.md`, si riportano il passo 8 del primo e il passo 4 del secondo, che adesso nominano i tre file, e si alza la versione nei due footer. Sono cambiate di conseguenza la guida di istanziazione `templates/org-annex/README.md`, `docs/hosting.md`, `docs/gate.md` e le skill `kb:setup` e `kb:update`.
+
+### Un `.kit-tier` che è un link valeva come dichiarazione
+
+**ISTANZE.** `.kit-tier` dice al privacy guard se il repo è pubblico o privato. Se era un link simbolico, il guard leggeva il **percorso** a cui punta come se fosse il testo: un link verso un percorso chiamato `tier: private` spegneva il rifiuto dei dati personali, senza che sul disco ci fosse una riga da leggere. Un link verso un file scritto bene era invece rifiutato per un errore che il file non ha, e un link rotto non versionato non veniva detto. Adesso un link, o un sottomodulo, con quel nome fa rifiutare il commit con il suo motivo e il rimedio. Un file normale vale come prima, anche se è eseguibile.
+Un file salvato con un BOM, tre byte in testa che un editor non mostra, era già rifiutato: adesso il messaggio lo dice.
+
+**Che cosa rifare**: ricopiare `hooks/privacy-precheck.sh`. Se poi un commit esce con `.kit-tier is a symbolic link`, si mette un file al suo posto.
+
+## 2026-12-28 (duecentonovantacinquesimo giro: l'audit dell'albero del privacy guard non dice più «clean» su ciò che non ha letto, e i controlli del commit presi con `source` lasciano com'è la shell di chi li prende)
+### `privacy-precheck.sh tree` legge i link, e rifiuta se un file non si apre
+
+**ISTANZE.** `bash hooks/privacy-precheck.sh tree`, l'audit che il workflow dei controlli lancia sul forge, rispondeva `clean` in tre casi in cui non aveva letto ciò che il repo versiona. Adesso:
+
+- **il bersaglio di un link simbolico** si legge, come al commit: un indirizzo, un IP o una chiave privata scritti lì escono, col nome del link in `[link: <nome>]` e senza il valore;
+- **un file versionato che è sul disco e non si apre** fa uscire **3**, col nome del file. Prima si saltava senza dirlo;
+- **una lettura che si ferma a metà** fa uscire **3**. Prima i file rimasti si perdevano senza una riga.
+
+Un file che sul disco non c'è (tolto, o fuori da una sparse checkout) non è un errore: l'uscita resta 0, e l'ultima riga lo dice: `clean, but <n> versioned file(s) are not on disk here and were not read`. La cartella `hooks/` resta fuori dall'audit, come prima.
+
+**Che cosa rifare**: si ricopiano `hooks/privacy-precheck.sh`, `hooks/kit-precommit.sh` e, in un'istanza rigorosa, `clone-update.md` dell'umbrella, il cui passo 5 dice che cosa fare davanti a questo 3 e, dove c'è un `.kit-tier`, mostra adesso il verdetto e non la sola riga sul tier. Un controllo del forge che diventa rosso su un link ha trovato qualcosa che c'era già: se è voluto si dichiara in `.kit-tier`, altrimenti si cambia il link, e una chiave si revoca.
+
+### Un `pre-commit` vostro che prende i controlli del kit con `source`
+
+**ISTANZE.** Riguarda solo chi ha un `pre-commit` suo che prende `hooks/kit-precommit.sh` con `source` invece di eseguirlo con `bash`, come il kit prescrive. Dal giro datato 2026-12-26 in questo file, quello delle righe che cominciano con `++`, quel file spegneva `set -e` anche per le righe dopo: un controllo vostro che falliva **non fermava più il commit**. Dove c'è una denylist per-clone, le copie di prima rifiutavano invece un commit pulito sotto la riga `clean`, e con `set -E` e una trap su `ERR` lo faceva ancora anche l'ultima. Anche senza `set -e` restavano accesi `pipefail` e `nounset`, e una vostra trap su `EXIT` non partiva più. Adesso le opzioni e le trap di chi chiama restano com'erano.
+
+**Che cosa rifare**: ricopiare `hooks/kit-precommit.sh`. Chi conta su `set -e` controlla anche i commit fatti nel frattempo, coi propri controlli: possono aver lasciato passare qualcosa.
+
+## 2026-12-28 (duecentonovantaquattresimo giro: `template-check` vede una riga che toglie l'effetto a quelle del kit nei dotfile, e l'elenco dei branch prima di una rotazione non dipende più dalla cartella)
+### Una riga vostra che annulla una riga del kit non esce più allineata
+
+**ISTANZE (manuale).** `template-check` guardava se le righe del kit in `.gitignore` e `.gitattributes` ci sono, non se hanno ancora effetto. In quei file vince l'ultima riga che prende un path, quindi con `!.local/` in coda i file privati di un clone entravano nei commit, e con `*.secret.* -filter`
+un file riservato entrava in chiaro, senza che nessun controllo lo dicesse: quello del commit e quello sul forge leggono `-filter` come una scelta dichiarata. Adesso lo strumento chiede a git l'effetto, ed esce `DIVERGE` con il numero e il testo della riga che annulla, e un path di esempio.
+
+**Che cosa non è un annullamento**: un file solo dichiarato in chiaro col suo path (`/<path> -filter`), una chiave con nome, una cartella cifrata, `text=auto` su file che non sono originali né binari, una cartella riammessa in un tier (`!cv/`) o un tipo di file (`!cv/*.pdf`). Lo sono invece `!cv/**`, perché dentro quella cartella riammette anche `CLAUDE.local.md` e `.local/`, e `*.md text`, perché riscrive gli a capo di un file cifrato e lo rovina.
+
+**Che cosa rifare**: niente, se la riga nuova non esce. Su un clone senza la chiave un `.gitattributes` o un `.gitignore` cifrato di una sottocartella non si legge, e una `Nota` lo dice: lì il controllo si ripete da un clone che ha la chiave. Se esce, si guarda quella che lo strumento nomina.
+
+- Se la riga serve, le si ripetono **sotto**, nello stesso file, le righe del kit che lo strumento elenca, scritte come lui le scrive: in una sottocartella un path cambia. Se non serve si toglie. In un repo con una chiave con nome o con file dichiarati in chiaro lo strumento non dice di ripeterle, perché cambierebbero la chiave anche a quei file: lì la riga si restringe, e `git check-attr filter -- <file>` dice che cosa prende ciascuno. Se annulla `*`, si restringe o si toglie, perché `*` ripetuta in fondo spegnerebbe ogni eccezione. Un file solo da versionare si aggiunge con `git add -f`, e non serve una riga.
+- **Non si sposta sopra le righe del kit**: in un tier la prima è `*`, e un'eccezione messa sopra di lei non vale più, senza che niente lo dica.
+- Poi si guarda se ha già lasciato entrare qualcosa. Col `.gitattributes` corretto e in staging, `scripts/crypt-audit <repo> --index` dice i file riservati in chiaro, e `git ls-files -ci --exclude-standard`, dalla radice del repo, quelli privati già versionati. Ciò che un commit porta già resta nella storia: un segreto si cambia presso il servizio che lo usa.
+
+### L'elenco dei branch prima di ruotare la chiave ne taceva uno
+
+**ISTANZE (manuale).** Riguarda chi ruota la chiave di default di un repo cifrato. Il comando di `docs/encryption.md`, «Revocare», che elenca i branch con file cifrati ancora da unire, dava l'elenco giusto solo dalla radice del repo. Da una sottocartella poteva tacere un branch che cambia un file cifrato, con lo stesso conteggio in fondo, e nominarne uno che non ne cambia. Adesso si sposta da sé alla radice.
+
+**Che cosa rifare**: chi sta preparando una rotazione e ha lanciato quel comando da una sottocartella lo rilancia com'è adesso, prima di ruotare. Un branch taciuto porta file cifrati con la chiave vecchia, e dopo la rotazione l'unione va in conflitto su di loro o li lascia illeggibili a chi ha solo la chiave nuova.
+
+## 2026-12-28 (duecentonovantatreesimo giro: l'aggiornamento di un'istanza dice quanti giri di gate stimare, come si chiude il branch personale e quando si sblocca un clone)
+### Cinque scelte che `kb:update` lasciava a chi aggiorna
+
+**ISTANZE (manuale).** Le scrivono adesso la skill `kb:update` e, dove serve anche a chi aggiorna a mano, `docs/updating.md`:
+
+- **quanti giri di gate stimare** (profilo rigoroso, o una kb personale che ha un gate): uno solo di merito, cioè un tetto di 4 a livello 3 e di 2 a livello 1 o 2;
+- **un `[WARN]` fondato arrivato con un `PASS`** (gli stessi): un errore di fatto in una frase scritta dall'aggiornamento si corregge prima del merge senza rilanciare il gate, e il messaggio del merge lo dice. Se manca ancora il secondo revisore, si aspetta il suo giro. Ogni altro rilievo si mostra a chi possiede l'istanza prima del merge;
+- **come si chiude il branch personale di lunga durata** `u/<username>` (un'istanza semplice, o che lo diventa): dopo il merge dell'aggiornamento, coi comandi che cancellano solo un branch che `main` contiene già, dal forge e dal clone, e con quelli per un branch unito con `squash`;
+- **quando si sblocca un clone che cifra**, se lo si è bloccato per il gate: appena il gate ha finito, prima di correggere un file e prima del merge. Da bloccato, `git add` mette in staging in chiaro un file scritto sotto un path cifrato;
+- **che nome usa il branch senza GitHub**: lo username del forge che c'è, e senza un forge il nome che chi aggiorna usa già, senza accenti né segni che il nome di una voce di journal non ammette.
+
+**Che cosa rifare**: solo un'istanza semplice che ha ancora un branch `u/<username>`, sul forge o in un clone. Finché c'è, quella persona non può creare `u/<username>/<slug>`. Lo si chiude coi comandi del punto 3 di «Passando al semplice», in `docs/updating.md`.
+
+### `update-instance --status` dava per nata a mano un'istanza di cui non aveva la storia
+
+**ISTANZE (manuale).** Su un clone superficiale lo strumento avvertiva che il commit di nascita può mancare, e poi concludeva «non sono nati da setup-instance». Lo stesso faceva con l'ancora, «nessuna». Adesso dice che non lo sa, stampa il comando che scarica la storia, e non indica nessuna delle due strade. Non c'è niente da rifare: con un clone superficiale l'aggiornamento si fermava già prima di scrivere.
+
+Corretti anche tre testi: «zero divergenze» ha un'eccezione, la riga attesa di un function repo che cifra `log.md`; un function repo tenuto come link lo strumento lo nomina, se il `.gitignore` dell'umbrella lo scrive con la barra finale; e in un repo che cifra il solo `index.md` la voce di journal va in `log/` senza aspettare la riga che cifra le voci.
+
+## 2026-12-28 (duecentonovantaduesimo giro: `template-check` vede un conflitto non risolto e un'operazione di git lasciata a metà, e un aggiornamento interrotto si sa riprendere)
+### Un file con dentro i marcatori di un conflitto usciva «0 divergenze»
+
+**ISTANZE (manuale).** Riguarda ogni istanza. Quando un aggiornamento non sa scegliere fra il testo del kit e il vostro, lascia nel file i due testi, separati dalle righe `<<<<<<<`, `=======` e `>>>>>>>`. Se nessuno le toglieva, `scripts/template-check` usciva 0,
+e il file arrivava su `main` con tutti e due i testi. Da oggi esce 1, con una riga `DIVERGE` che dice il file e i numeri delle righe.
+
+- **Dove guarda**: i file che il template spedisce, i markdown delle skill, il profilo dell'azienda, il `CODEOWNERS` e i due file di `hooks/` che l'istanza può cambiare. **Nelle altre pagine dell'istanza non guarda**, e nemmeno in un file cifrato su un clone senza la chiave.
+- **Un esempio scritto apposta** in uno di quei file esce anche lui, pure dentro un blocco di codice: basta uno spazio davanti a ciascuna riga.
+- **Una riga di sette `=` o di sette `|` da sola** può essere un titolo o una tabella: esce `FORMA?`, che non cambia l'uscita.
+
+**Che cosa rifare**: si rilancia `template-check` su ogni repo già aggiornato. Se la riga esce, si apre il file, si tiene il testo giusto e si tolgono i marcatori. Per cercarli anche nelle pagine che lo strumento non guarda, in ogni repo:
+
+```sh
+git -C <repo> grep -nE '^(<<<<<<<|>>>>>>>)( |$)'
+```
+
+### Con un merge lasciato a metà `template-check` usciva 0
+
+**ISTANZE (manuale).** Un merge, un rebase, un cherry-pick o un revert iniziato e non concluso lascia i file giusti sul disco, ma nessun altro clone li riceve finché non si conclude. Lo strumento non lo diceva. Da oggi una `Nota` nomina l'operazione, e senza divergenze l'uscita è 3 invece di 0.
+Vale anche per un conflitto rimasto nell'indice, per esempio dopo `git stash pop`. Non c'è niente da rifare: si conclude o si annulla, come dice `git status`, e si rilancia. Chi lancia `template-check` da un hook suo, che gira mentre un merge si conclude, vede 3 dove vedeva 0.
+
+### Un aggiornamento interrotto dopo `--apply` non si sapeva riprendere
+
+**ISTANZE (manuale).** Se `update-instance` si interrompe mentre scrive, i repo restano con file cambiati e non committati, e rilanciato si ferma su «non e' pulito». Come si riprende lo dicono adesso `docs/updating.md` e la skill `kb:update`, «Un giro interrotto dopo `--apply`»: si mette da parte tutto
+con `git stash`, si rilancia, e si riporta il lavoro fatto a mano. Il messaggio «FERMO A META'» diceva di annullare se `git status` non mostrava altro, ma un file di un collega dentro una cartella nuova `git status` non lo mostra, e andava perso.
+
+**Che cosa rifare**: solo chi ha committato un repo scritto a metà, per far ripartire lo strumento. Quel commit lo dichiara allineato, e i file rimasti vecchi passano per testo vostro, senza che il piano o `template-check` li nominino tutti. Come si recuperano lo dice la fine di quella sezione.
+
+La skill diceva anche di scrivere il manifest dell'istanza a chi non lo ha più. Serve solo se `update-instance --status` risponde «Col manifest»: per un'istanza nata a mano non si scrive, e adesso il testo lo dice lì.
+
+## 2026-12-28 (duecentonovantunesimo giro: l'aggiornamento di un'istanza non riscrive il journal, dice da dove leggere il changelog, e dice prima ciò che lo fermerebbe)
+### `update-instance` cambiava una voce di journal già scritta
+
+**ISTANZE (manuale).** Riguarda ogni istanza di org aggiornata con `scripts/update-instance`, sia nata da `setup-instance` sia a mano. Il template di `log.md` porta una voce d'esempio, da cui nasce la prima voce di ogni
+function repo. Quando il kit ha cambiato quell'esempio, lo strumento ha portato il cambio dentro la voce già scritta, e il piano diceva solo `scrivi log.md`. Da oggi di `log.md` cambia la sola
+testa, cioè il testo fino alla prima voce, il primo titolo `##` che non è del template: da lì in poi il journal resta com'è, e il piano nomina quella riga. Dove non ne trova nessuna, il piano dice anche questo.
+
+**Che cosa rifare**: in ogni function repo già aggiornato con lo strumento si confronta la voce di nascita di oggi, la `init` di `log.md`, con quella del primo commit che ha portato il file. Il primo comando elenca i commit dal più
+vecchio, e il secondo vuole il primo dell'elenco.
+
+```sh
+git -C <repo> log --reverse --format='%h %s' -- log.md
+git -C <repo> show <commit>:log.md
+```
+
+Se la voce di oggi ha in più «(nel profilo rigoroso)», o un'altra differenza che non avete scritto voi, la si riporta com'era. In un repo che cifra `log.md` lo strumento il file non lo scrive, ma chi aveva la chiave può averci portato la
+differenza a mano: lì il confronto lo fa lui, da un clone sbloccato, con `git -C <repo> show --textconv <commit>:log.md` al posto del secondo comando.
+
+### Che cosa stampa da oggi `update-instance`, e quando si ferma
+
+**ISTANZE (manuale).** Cambia ciò che lo strumento risponde: non c'è niente da rifare, e chi usa `kb:update` trova la skill già aggiornata.
+
+- **Da dove leggere il changelog.** In un repo che si aggiorna file per file, senza manifest, e i cui commit non dicono da quale kit viene, una riga `changelog:` dice da quale versione in poi leggere le voci entrate dopo; prima la skill le chiedeva tutte. Le voci manuali
+  le elenca sempre `template-check`, e lì non cambia niente. È un limite inferiore, ricavato dai file uguali a una versione del template, hook e workflow dei controlli esclusi, e fermato al primo cambio che nel repo manca. **Dice fin dove arrivano i file, non che le voci di prima siano state lette**: se qualcuno ha portato
+  a mano file da un kit più nuovo, si parte più indietro. La riga dice anche quanti file ha solo stimato, perché portano testo vostro, e quanti non ne ha confrontati, per esempio perché cifrati.
+- **Un file che `--apply` non potrebbe scrivere esce nel piano**, con una riga `ostacolo`: prima il fermo arrivava dopo aver confermato. Fra gli ostacoli c'è adesso una cartella senza il permesso di scrittura, che lasciava
+  l'aggiornamento a metà. Se il sistema rifiuta una scrittura lo stesso (il disco pieno), lo strumento dice quali repo sono completi, quale è a metà e come si torna indietro, ed esce 1.
+- **Una cartella vostra, versionata, al posto del link `.agents/skills`** non ferma più l'aggiornamento: resta. Dove quel link sarebbe arrivato adesso, una `nota` dice dove spostare le skill; altrimenti la differenza la dice `template-check`.
+- **Un repo già allineato a un kit più nuovo di quello installato** ferma lo strumento anche in un'istanza nata da `setup-instance`, come già in una nata a mano. Se la storia del kit data con `--kit` non basta a dirlo, esce un `ATTENZIONE`,
+  e `--apply` esce 1.
+
+## 2026-12-28 (duecentonovantesimo giro: i testi dicono quali segreti i controlli riconoscono, e quali no)
+### Una password o un token scritti in una nota passavano già, e quasi nessun testo lo diceva
+
+**ISTANZE.** Riguarda ogni repo con i controlli del kit, sul clone o sul forge. **Che cosa i controlli rifiutano non cambia.** Cambia ciò che i testi dicono: scrivevano che i segreti si fermano al commit, e di un segreto scritto
+in un file in chiaro il controllo riconosce una forma sola, la chiave privata con l'intestazione `BEGIN … PRIVATE KEY`. Una password, un token, una chiave API, una chiave
+privata in un altro formato non le riconosce, e può stampare `clean`, sul clone e sul forge. Chi si fidava di quel `clean` può avere una password nella storia senza saperlo. L'elenco è in `docs/hosting.md`, «Quali segreti riconosce».
+
+**Che cosa rifare**: si ricopia `hooks/kit-precommit.sh`, dove cambia solo un commento, in ogni repo che ha gli hook del kit. Dove c'è `onboarding.md` si riporta il blocco normativo cambiato, quello sul tier, e si alza la versione nel footer.
+Due file cambiano fuori dai blocchi, quindi **nessuno strumento lo segnala**: il `CLAUDE.md` di un function repo (nel profilo rigoroso il testo è quello di `CLAUDE-strict.md`) e il `CLAUDE.md` di un tier di una kb personale hanno un testo nuovo nella voce «si cifra **sempre**» della soglia,
+«In una nota in chiaro nessun controllo li riconosce». Si copia a mano dal template, perché è il file che un agente legge prima di scrivere. Sono cambiati anche la guida di istanziazione
+`templates/org-annex/README.md`, `docs/hosting.md`, `docs/encryption.md` e `docs/troubleshooting.md`.
+
+- **Se una password o un token sono già finiti in una nota in chiaro** di un repo condiviso, toglierli dal file non basta, perché la storia li conserva: si cambiano presso il servizio.
+
+## 2026-12-28 (duecentottantanovesimo giro: `git rebase --continue` passa dai controlli del commit)
+### Risolvendo un conflitto in un rebase si saltavano tutti i controlli del commit
+
+**ISTANZE.** Riguarda ogni repo con gli hook del kit. Git non lancia il pre-commit per il commit che `git rebase --continue` crea, quindi ciò che si metteva in staging risolvendo un conflitto, o fermandosi su un
+`edit`, entrava nella storia senza che nessun controllo lo guardasse e senza una riga a schermo: un file dichiarato cifrato, da un clone senza chiave, **in chiaro**; una chiave privata; un termine della denylist. E partiva
+col push successivo. Il controllo sul forge, dove c'è, vede dopo il push i file in chiaro sotto un pattern o col livello nel nome; una chiave privata tolta da un commit successivo, o un termine della denylist, no. Adesso un file
+nuovo, `hooks/prepare-commit-msg`, in quel caso lancia il `pre-commit` del repo: gli stessi controlli e gli stessi messaggi, prima che il commit nasca. Il rebase resta a metà, si corregge e si riprende, o si annulla:
+`docs/troubleshooting.md` dice come.
+
+- **Che cosa non cambia**: un `git commit` normale fa girare i controlli una volta sola, `git commit --no-verify` scritto a mano li salta ancora, anche dentro un rebase, e un rebase senza conflitti non li fa girare, perché riporta ciò
+  che un commit ha già.
+- **Se il `pre-commit` del repo riscrive i file da sé** (un formatter che rifà `git add`), durante un rebase il file nuovo si ferma e chiede di rilanciare `git rebase --continue`: git a quel punto ha già preparato il commit, e la
+  correzione finirebbe in quello dopo.
+- **Che cosa resta scoperto**: `git am`, `git rebase --apply` (che era il modo predefinito fino a git 2.25), un clone dove gli hook non sono attivi e, fino a git 2.36, una ripresa lanciata con `GIT_REFLOG_ACTION` già impostata.
+- **`update-instance` non sovrascrive più i due slot**, `hooks/pre-commit` e `hooks/prepare-commit-msg`, quando portano righe dell'istanza: prima, sulla strada senza manifest, le toglieva dicendolo in una nota. Adesso restano, e `template-check`
+  dice se manca il lancio dei controlli.
+
+**Che cosa rifare**: si copia `hooks/prepare-commit-msg`, eseguibile, in ogni repo che ha gli hook del kit, e si ricopiano `hooks/gate-lock-precheck.sh`, che non ferma più un rebase partito da un branch per un lock lasciato da un review gate morto, e `hooks/kit-precommit.sh` e `hooks/privacy-precheck.sh`, dove cambiano solo dei commenti. `template-check` lo dice, e dice che cosa
+fare se il repo ha già un `prepare-commit-msg` suo: non si sovrascrive, gli si aggiungono le righe che stampa. In un tier di una kb personale il file nuovo si mette nell'indice con `git add -f`. Dove `core.hooksPath` non è
+impostato e gli hook stanno in `.git/hooks/`, il file va copiato anche lì, a mano, su ogni clone: **questo nessuno strumento lo segnala**. Dove ci sono `onboarding.md` e `clone-update.md`, si riportano il passo 8 del primo
+e il passo 4 del secondo, che adesso nominano i due file, e si alza la versione nei due footer. Sono cambiate di conseguenza la guida di istanziazione `templates/org-annex/README.md`, `docs/hosting.md`, `docs/gate.md` e le skill `kb:setup` e `kb:update`.
+
+- **Se in passato hai risolto un conflitto in un rebase** su un repo con file riservati, `scripts/crypt-audit <repo> --index` dice se adesso c'è un file in chiaro che non dovrebbe; su un segreto già spinto non basta toglierlo, va cambiato.
+
+## 2026-12-28 (duecentottantottesimo giro: il privacy guard lascia una chiave privata dentro un file cifrato, non stampa più ciò che trova, e non ferma chi ricifra o ripara un file)
+### Una chiave privata in un file cifrato era rifiutata, e il rifiuto la stampava
+
+**ISTANZE.** Riguarda ogni repo con gli hook del kit. Il pre-commit cerca l'intestazione di una chiave privata anche nel testo dei file cifrati con git-crypt, e la rifiutava pure lì, cioè nel posto in cui deve
+stare: per committarla non restava che `--no-verify`, che spegne tutti i controlli. E il messaggio stampava la riga trovata: con la chiave su una riga sola, come nel JSON di un account di servizio, la stampava
+tutta, nel terminale e nella conversazione di chi lavora con un agente. Adesso:
+
+- **In un file che il commit scrive cifrato una chiave privata passa**, e anche `bash hooks/privacy-precheck.sh tree` lì non la segnala. Conta ciò che è in staging: un file che il `.gitattributes` dichiara cifrato e
+  che entra in chiaro è rifiutato come prima. Indirizzi, IP e termini della denylist nei file cifrati si cercano ancora.
+- **Nessun messaggio del guard del kit stampa più ciò che ha trovato.** Al suo posto ci sono il file e il numero di riga, `<file>:<riga>: [value not shown]`, e per la denylist anche quale riga della lista ha combaciato. Vale
+  per tutti i rilevatori, al commit e nel controllo di tutto il repo. Un guard personale (`~/bin/privacy-precheck`) non è del kit, e stampa ciò che stampava.
+
+**Che cosa rifare**: si ricopiano **insieme** `hooks/kit-precommit.sh` e `hooks/privacy-precheck.sh` in ogni repo che ha gli hook del kit, una volta sola anche per le voci qui sotto e per quelle dei tre giri precedenti. Con
+uno solo dei due, un termine della denylist ferma ancora il commit, ma il messaggio non dice dove, o stampa ancora la riga. Chi ha uno script che legge le righe stampate dal guard lo adegua alla forma nuova.
+Dove c'è `onboarding.md`, si riporta la riga cambiata del suo blocco normativo, quella sulle chiavi private, e si alza la versione nel footer.
+
+- **Se in passato il guard ha rifiutato una chiave o un termine**, la riga è rimasta dove quell'uscita è finita: il log di un job, la trascrizione di una sessione. Una chiave stampata così si cambia.
+
+### Un file che non si leggeva più fermava anche il commit che lo ripara o lo ricifra
+
+**ISTANZE.** Per sapere che cosa un commit aggiunge a un file cifrato, il guard legge anche la versione di prima. Se quella non si apriva, perché rotta o perché sotto un'altra chiave, rifiutava il commit con `encrypted file has been
+tampered with!`: quello che ripara il file, quello che lo ricifra sotto un'altra chiave, e il merge di `main` dopo un cambio di chiave. Adesso legge per intero la versione nuova, avvisa, e lascia passare. Può quindi segnalare una riga che
+nel file c'era già. Se è la versione **nuova** a non aprirsi rifiuta ancora, e adesso dice di quale file. **Che cosa rifare**: niente oltre ai due file qui sopra. Cambiano di conseguenza due procedure:
+
+- Accendere il secondo livello di cifratura, o spostare un file da un livello all'altro, è **un commit solo** invece di due (`docs/encryption.md`, `docs/troubleshooting.md`). Che cosa il guard guarda e che cosa stampa lo dice `docs/hosting.md`. La stessa sequenza è cambiata nella guida di istanziazione, `templates/org-annex/README.md`.
+- Dopo una revoca, un branch rimasto aperto si porta avanti anche con un merge di `main`, dopo il `git-crypt unlock`. Con gli hook di prima resta il rebase. È cambiata la skill che toglie un accesso (`access/SKILL.md` e `access/AGENTS.md`), che arriva con l'aggiornamento del plugin. `crypt-access revoke` fa ancora due commit, perché un'istanza può avere gli hook di prima.
+
+### Due difetti di ciò che il guard mostrava
+
+**ISTANZE.** Un valore che sta sia nel file com'è scritto sia nel testo che un programma di conversione ne mostra si stampava due volte: adesso è un posto solo. E chi lancia il guard a mano da una
+sottocartella leggeva quella sola, e la risposta «clean» sembrava valere per tutto: adesso si legge tutto il repo da qualunque cartella, nei due modi, anche con `diff.relative` acceso in git. Al commit non succedeva, perché git lancia gli hook dalla radice. **Che cosa rifare**: niente oltre ai due file qui sopra.
+
+## 2026-12-28 (duecentottantasettesimo giro: i rimedi che il pre-commit e il controllo sul forge stampano non mandano più a creare una seconda chiave né a togliere la cifratura a un altro file)
+### Su un branch di prima della cifratura il pre-commit mandava a creare una seconda chiave
+
+**ISTANZE.** Riguarda chi ha il pre-commit del kit in un repo che dichiara dei file cifrati con git-crypt. Da un clone senza la chiave, su un branch nato prima che il repo accendesse la cifratura, il
+pre-commit rifiutava il file in chiaro, come deve, ma diceva «questo repo non ha ancora cifrato niente» e dava `git-crypt init`. Chi lo eseguiva creava una seconda chiave con lo stesso nome: il file nuovo si
+apriva solo con quella, e il merge di `main` si fermava. Adesso, prima di dirlo, il pre-commit guarda tutti i rami e i tag che il clone ha scaricato, qualunque nome abbiano: se uno porta un file cifrato o la chiave
+versionata, lo nomina e manda alla chiave che c'è già. Se non ne trova, dice che da lì si vede solo ciò che il clone ha scaricato e stampa il comando per scaricare i rami e i tag che mancano, prima dei due comandi che
+accendono la cifratura. E se un ramo non si può leggere, o il clone è parziale e i file degli altri rami non li ha, dice che da lì non si sa. Questa ricerca non scarica niente dalla rete. Che cosa rifiuta non cambia, per questa parte. **Che cosa rifare**: si ricopia `hooks/kit-precommit.sh` in ogni repo che ha gli hook del kit, una volta sola anche per le voci qui sotto e per quelle dei due giri precedenti.
+
+- **Se qualcuno ha seguito il messaggio di prima**, nel suo clone il merge di `main` di solito si ferma con `smudge filter git-crypt failed`, o `git-crypt-<nome>` per una chiave con un nome. I file cifrati
+  lì dopo quell'`init` si aprono solo in quel clone, che quindi non si butta. Il loro testo si copia fuori dal repo (se un `git checkout` interrotto li ha tolti dal disco, `git restore -- <file>` li riporta), e si
+  committa da un clone sbloccato con la chiave del repo, su un branch nuovo da `main`. Il branch che porta quei file non si unisce.
+
+### La riga che dichiara non cifrato un link toglieva la cifratura anche a un omonimo
+
+**ISTANZE.** Un link simbolico sotto un pattern cifrato si dichiara non cifrato con una riga del `.gitattributes`. Il pre-commit, `crypt-audit` e `docs/troubleshooting.md` la davano senza `/` davanti: per
+un link alla radice del repo, git la applica a ogni file con quel nome, in qualunque cartella. Un omonimo riservato entrava in chiaro, e fuori da un'area dichiarata sensibile nessun controllo lo diceva, perché quella riga vale come dichiarazione. Adesso la
+riga è `/<path del link> -filter -diff`. E i tre testi dicono come si scrive un path con uno spazio, che prima lasciava il link sotto il pattern, con un tab, un a capo, `[`, `*`, `?`, `"` o `\`: per un file c'erano solo
+lo spazio, `[`, `*` e `?`. **Che cosa rifare**, in ogni repo che cifra: si cercano le righe scritte seguendo il testo di prima.
+
+```sh
+git grep -a -n -E '(^|[[:space:]])-filter([[:space:]]|$)' -- '.gitattributes' '*/.gitattributes'
+```
+
+- Una riga scritta per un file o un link solo si riscrive nella forma nuova, con le virgolette dove servono: senza, `due parole.md -filter` vale per ogni file di nome `due`. Le righe `.gitattributes -filter` e
+  quelle con un `*` voluto restano.
+- Messe in staging le righe corrette, `crypt-audit <repo> --index` elenca come `IN CHIARO` ciò che quelle di prima avevano lasciato passare. Un file si cifra con `git add --renormalize -- <path>` da un clone
+  sbloccato, e una credenziale si cambia: la versione in chiaro resta nella storia.
+
+### Un merge non viene più rifiutato per un link che un ramo unito porta già
+
+**ISTANZE.** Chi risolveva un conflitto unendo `main` veniva rifiutato per un link simbolico sotto un pattern cifrato che stava già su `main`, come se l'avesse messo lui. Adesso il pre-commit accetta quel
+commit e stampa un avviso che nomina il link e dice dove si ripara. Vale solo se uno dei rami uniti lo porta identico, stesso path e stesso bersaglio. Un link cambiato durante il merge o aggiunto è rifiutato come prima, e
+così uno portato da un `merge --squash`, o da un cherry-pick o un revert che si ferma su un conflitto: senza conflitto, lì git il pre-commit non lo fa partire. **Che cosa rifare**: niente oltre alla copia di `hooks/kit-precommit.sh`.
+
+## 2026-12-28 (duecentottantaseiesimo giro: gli hook dicono che cosa manca a un clone nuovo in ogni messaggio che ci manda, e come si portano i testi dell'istanza ai nomi nuovi delle skill)
+### Due messaggi del pre-commit mandavano a un altro clone senza dire di attivarci gli hook
+
+**ISTANZE.** Riguarda chi ha file cifrati con git-crypt e il pre-commit del kit. Un clone nuovo non ha gli hook, e senza committa qualunque cosa, anche un file riservato in chiaro.
+Lo diceva un messaggio solo, quello della voce del giro precedente. Adesso lo dicono anche il rifiuto di un file cifrato con una chiave diversa da quella che il `.gitattributes` gli
+assegna, e il rifiuto di un file cifrato cambiato da un clone che non cifra. Tutti e tre dicono che `git-crypt unlock` vuole l'albero pulito, quindi si sblocca prima di portare lì le
+modifiche. E dove la chiave sta già nel clone, il messaggio non manda più a `git-crypt unlock` in quel clone, che con le modifiche del commit si ferma. Che cosa il pre-commit accetta e
+rifiuta non cambia. **Che cosa rifare**: si ricopia `hooks/kit-precommit.sh` in ogni repo che ha gli hook del kit, una volta sola se non l'hai ancora fatto per la voce del giro precedente.
+
+### I nomi di prima delle skill nei testi dell'istanza: in che forma si aggiornano, e come si trovano
+
+**ISTANZE (manuale).** Completa la voce «Dopo la rinomina delle skill: che cosa si rifà a mano», che dice quali testi si aggiornano e non dice né la forma né come si trovano. Riguarda chi ha
+costruito l'istanza prima della 1.4.113 di kb-kit; se i testi li hai già aggiornati, il comando qui sotto lo conferma. **Che cosa rifare**, in ogni repo dell'istanza, umbrella compresa:
+
+```sh
+git grep -n -E 'llm-wiki-([^k]|$)'
+```
+
+- Il comando elenca le righe che portano un nome di prima, anche tronco come `/kb:llm-wiki-`, e non quelle che nominano `llm-wiki-kit`. Legge i soli file versionati, e quelli cifrati solo da un
+  clone che li ha in chiaro. Lanciato nell'umbrella non entra nei function repo.
+- Nelle istruzioni e nelle skill scritte nell'istanza `llm-wiki-<nome>` diventa `kb:<nome>`: `/kb:llm-wiki-triage` diventa `/kb:triage`. È la forma con cui la skill si cita, e con cui la invoca
+  chi ha il plugin. Chi invece usa i link per-utente, quelli del README di kb-kit o dei passi 11 e 12 di `onboarding.md`, su Claude Code la invoca col nome del link, `/kb-triage`.
+- `onboarding.md` si rigenera dal template e non si corregge a mano. Le voci di journal e gli originali sotto `_raw/` il comando li elenca, e restano come sono: a lavoro finito può restare in
+  elenco solo ciò che racconta il passato.
+
+## 2026-12-28 (duecentottantacinquesimo giro: il pre-commit dice che cosa vuole `git-crypt unlock` prima di sbloccare)
+### Il rimedio del pre-commit mandava a un comando che lì si ferma
+
+**ISTANZE.** Riguarda chi ha file cifrati con git-crypt e il pre-commit del kit. Da un clone bloccato, il pre-commit rifiuta un file che entrerebbe in chiaro e manda a
+`git-crypt unlock`. Ma `unlock` si ferma se un file versionato è cambiato, anche solo in staging, ed è proprio lo stato in cui il rifiuto lascia: chi lo lanciava riceveva
+«Working directory not clean». Adesso il messaggio lo dice, e manda a rifare le modifiche in un clone nuovo e sbloccato, `.gitattributes`
+compreso, dopo averci attivato gli hook, che un clone nuovo non ha: quello di partenza non si tocca. Che cosa il pre-commit accetta e rifiuta non cambia. **Che cosa rifare**: si ricopia `hooks/kit-precommit.sh` in ogni repo che ha gli hook del kit.
+
+## 2026-12-28 (duecentottantaquattresimo giro: il rimedio del review gate non cancella più l'unica copia di una chiave, e un clone senza chiave non risulta più sbloccato)
+### `git-crypt lock -a` prima del review gate poteva perdere per sempre i file cifrati
+
+**ISTANZE (manuale).** Riguarda chi ha file cifrati con git-crypt. Il gate non parte da un clone sbloccato, e il rimedio che stampava, lo stesso di
+`docs/gate.md`, era `git-crypt lock -a`, il gate, `git-crypt unlock`. `lock -a` cancella dal clone tutte le chiavi. In un repo nato con `git-crypt init` e mai
+condiviso, quella nel clone è l'unica copia: `unlock` esce 1, e i file che cifrava non si aprono più. Se è registrata la sola chiave di default, `unlock` esce 0 e una
+chiave con un nome è persa lo stesso. Adesso la strada che il gate stampa per prima, e la guida, è un clone fatto apposta, che la chiave non l'ha mai
+avuta: il tuo resta sbloccato e nessuna chiave si tocca. Bloccare resta possibile, dopo una prova che la guida scrive: si sblocca un clone nuovo, e si confrontano le chiavi. Nel
+clone apposta il repo tiene il suo nome, e il `triage.json` dell'umbrella si passa con `REVIEW_GATE_MANIFEST`, o la politica dell'istanza non varrebbe. Lo stesso `lock -a` stava nel
+rimedio per una revoca andata in conflitto (`kb:access` e `docs/encryption.md`): lì adesso si toglie la sola chiave che la revoca buttata ha creato, con
+`git-crypt lock -k confidential-<n>`.
+
+**Che cosa rifare**: niente nei file. Se in un tuo clone c'è una chiave che nessun altro ha, prima di qualunque `lock -a` la si registra
+(`git-crypt add-gpg-user <impronta>`) o la si esporta fuori dal repo (`git-crypt export-key <file>`), tutti e due con `-k <nome>` per una chiave con un nome. Se hai copiato la ricetta di
+prima in un tuo script o in un tuo documento, si sostituisce.
+
+### Il rientro dopo una rotazione avvisa che può cancellare una named key
+
+**ISTANZE.** Riguarda il profilo rigoroso, `clone-update.md`. Dopo una rotazione della chiave di default, l'uscita da un pull fermato a metà lancia `git-crypt lock -a --force`, e
+il testo diceva che le named key tornano da sole. È vero solo se quella registrata per chi lancia è la stessa chiave. Adesso, prima, chiede di esportarle. **Che cosa
+rifare**: si riporta il passo 7 nella copia dell'istanza; la versione in fondo al file è `2026-12-28`.
+
+### Un clone senza chiave con un filtro configurato risultava sbloccato
+
+**ISTANZE.** Prima di scrivere sotto un path cifrato, le regole di ingresso chiedevano se git ha un filtro `clean` per quel path. Un clone può averlo e non avere la chiave: è il caso
+di quello che la guida descrive per una seconda sessione, e di un worktree senza la sua chiave. Lì la risposta era «sbloccato»: con quel filtro la scrittura si fermava poi a `git add`. Adesso si chiedono tutte e due le
+cose, il file della chiave e il filtro. Un path che il `.gitattributes` tiene in chiaro per scelta (`-filter`) non è più un rifiuto.
+
+Cambia anche il pre-commit, `hooks/kit-precommit.sh`: dove il filtro c'era e la chiave no, un testo aggiunto in coda a un file cifrato, se era in staging da prima del filtro, entrava in chiaro col commit a 0. Adesso lì
+passa solo una versione cifrata che la storia ha già, come nei cloni senza filtro. E un file in chiaro in quel clone riceve il rimedio giusto, non più quello che chiede
+di rinormalizzare, che senza la chiave fallisce. Se la chiave sta in un altro worktree dello stesso clone, lo dice, invece di proporre di crearne una.
+
+**Che cosa rifare**: si ricopia `hooks/kit-precommit.sh` in ogni repo che ha gli hook del kit, e si riporta il blocco di comandi nuovo in `.claude/rules/intake.md` di ogni
+function repo (nel profilo rigoroso viene da `intake-strict.md`), con la frase che lo spiega; per una kb personale, nel `CLAUDE.md` dei tier. `template-check` segnala tutti e tre. Un clone sbloccato si comporta come prima.
+
+### `install-crypt-clean`: il filtro per un clone senza chiave adesso è nel kit
+
+**ISTANZE (manuale).** `docs/gate.md` chiedeva a chi apre una seconda sessione in un clone senza chiave di configurare un `clean` che accetti solo un file già cifrato e già nel
+repository, e non diceva come. Adesso lo fa uno strumento: `<kit>/scripts/install-crypt-clean <clone>`. Da lì in poi `git add` di un testo nuovo sotto un path cifrato si ferma, anche
+dove il pre-commit non gira. Passa ciò che la storia ha già, compreso un file rimasto in chiaro da prima della cifratura. `git am` non passa né da lui né dal pre-commit: da quel clone non si usa su un file cifrato. Un clone che ha una chiave lo rifiuta, uscita 2, senza toccarlo.
+
+**Che cosa rifare**: niente, se non usi cloni senza chiave. Se ne usi uno, lo si lancia lì, e di nuovo ogni volta che il `.gitattributes` nomina una chiave nuova, per esempio dopo una revoca; se avevi scritto un filtro tuo, lo sostituisce.
+
+## 2026-12-28 (duecentottantatreesimo giro: il job di ingestion e `crypt-audit --index` non prendono più per a posto un clone, o un `.gitattributes`, che non lo è)
+### Il job di `docs/hosting.md` partiva su un clone a cui mancava una chiave
+
+**ISTANZE (manuale).** Riguarda chi ha copiato lo script del job di ingestion da `docs/hosting.md`. Lo script guardava se esisteva la cartella
+`.git/git-crypt/keys`, che c'è anche con la sola chiave `confidential`, con la sola chiave di default dove il secondo livello è acceso, e dopo
+`git-crypt lock -a`, che la lascia vuota. In quei tre casi il giro partiva, e moriva con un traceback e uscita 5 sul primo file rimasto cifrato che doveva
+leggere. Se non ne doveva leggere nessuno arrivava in fondo: e un registry nuovo col livello nel nome, su un clone senza la sua chiave e senza gli hook, finiva sul branch in
+chiaro. Adesso il job pretende la chiave di default, ogni chiave `confidential` sotto cui il `.gitattributes` mette un file del repo, e quella del registry, qualunque sia: se
+ne manca una esce 3 e la nomina. Lo guarda dopo aver unito `main`, perché è `main` a portare una chiave nuova.
+
+**Che cosa rifare**: nella copia sul server si tolgono le righe del vecchio passo 1 e si copiano quelle nuove della guida, dopo il merge. Chi ha un registry col
+livello nel nome lancia `crypt-audit <repo> --index` sul branch del job. Se poi il job esce 3 e nomina la chiave dei
+`.confidential.`, quella chiave si esporta e si dà al clone come l'altra. Un job a cui quella chiave manca di proposito, e che oggi finisce perché nessun
+`.confidential.` sta fra le pagine che legge, con il passo nuovo si ferma: lì dalla riga del ciclo si toglie `$dei_file`, e resta la domanda sul registry.
+
+### `crypt-audit --index` dice quando un `.gitattributes` è cifrato
+
+**ISTANZE (manuale).** La riga che cifra una cartella intera prende anche il `.gitattributes` di quella cartella. Una volta cifrato, le sue righe valgono solo nei
+cloni dove si legge, e il controllo non le vedeva senza dirlo: una riga con la chiave di prima di una revoca passava con zero rilievi. Adesso ogni
+`.gitattributes` cifrato è un rilievo, `REGOLE CIFRATE`, e l'uscita è 1, anche da un clone senza chiave.
+
+**Che cosa rifare**: si lancia `crypt-audit <repo> --index`; se esce `REGOLE CIFRATE`, il rimedio è in `docs/encryption.md`. Dove c'è il controllo sul
+forge, se a cifrarlo è la riga di un altro `.gitattributes` sono due PR: la riga che lo dichiara in chiaro deve arrivare su `main` prima del file. Il controllo sul
+forge questa domanda non la fa.
+
+### Il commento di `kit-checks.yml` sull'uscita 3 del privacy guard
+
+**ISTANZE.** Il commento in testa ai due `.github/workflows/kit-checks.yml` diceva che un 3 di `privacy-precheck.sh` vuol dire una configurazione rifiutata. Può anche
+voler dire che il guard non è riuscito a leggere ciò che doveva guardare, e allora in `.kit-tier` non c'è niente da correggere. Cambia solo il commento. **Che cosa
+rifare**: si ricopia il file in ogni repo dell'istanza (`template-check` lo segnala). Se la variabile `KB_KIT_REF` fissa una versione del kit, vale l'ordine
+della voce qui sotto, prima la variabile e poi il workflow.
+
+## 2026-12-28 (duecentottantaduesimo giro: il controllo sul forge vede un documento riservato entrato senza il livello nel nome)
+### Un documento riservato scritto dalla chat o dal sito, senza il livello nel nome, usciva verde
+
+**ISTANZE.** Il pre-commit rifiuta un file in chiaro in un'area dichiarata `kit-sensitive`, un nome che dice un livello e che nessun pattern cifra, e
+un `.secret.` sotto la chiave `confidential`. Chi scrive dalla chat, dall'API o dal sito non passa da nessun hook, e il controllo sul forge guardava solo i
+file già sotto un pattern: un `offerta.pdf` in un'area sensibile entrava in chiaro su `main` con tutto verde. Adesso `crypt-audit --head`, che il workflow
+`kit-checks.yml` lancia su ogni PR e dopo ogni push su `main`, fa anche quelle tre domande:
+
+- **è rosso solo ciò che la PR aggiunge o cambia**, anche se un commit dopo lo toglie. Un file che `main` ha già così è un avviso, `GIA' SU MAIN`.
+  Fa eccezione la riga che mette sotto la chiave `confidential` un `.secret.` di `main` che non ci stava: è rossa, anche se il file non cambia;
+- **le regole si leggono anche da `main`**: una riga `/<path> -filter` o `-kit-sensitive` che assolve un file arriva su `main` prima del file, con una PR a
+  parte. Il pre-commit si accontenta della riga nello stesso commit, il forge no: altrimenti una PR potrebbe assolvere il proprio file. Il
+  messaggio del pre-commit adesso lo dice;
+- **rileva e non previene**: quando è rosso il file è già nella storia, sul forge. Che cosa fare lo dicono il log dello step e
+  `docs/troubleshooting.md`, «`crypt-audit: uscita 1`»;
+- con quale chiave un file è cifrato, dal forge, non si può sapere: quello resta a `crypt-audit --index` da un clone sbloccato.
+
+**Che cosa rifare, in quest'ordine**:
+
+1. **se la variabile `KB_KIT_REF` fissa una versione del kit**, o `KB_KIT_REPO` punta a una copia, si portano a questa versione **prima** di prendere il workflow
+   nuovo: con strumenti di prima ogni PR esce rossa, col messaggio che lo dice. Chi non ha quelle variabili prende sempre l'ultima versione, e le tre
+   domande le ha già dal prossimo controllo, anche col workflow vecchio;
+2. **poi `.github/workflows/kit-checks.yml` e `hooks/kit-precommit.sh`**, che si copiano identici in ogni repo (`template-check` li segnala). Nel
+   workflow cambiano i testi, e la riga di riepilogo dello strumento diventa obbligatoria; nell'hook due messaggi, e nessun rifiuto;
+3. **gli avvisi `GIA' SU MAIN` che compaiono** si guardano una volta: un file riservato si rifà col livello nel nome da un clone sbloccato, uno che può stare in chiaro si
+   dichiara nel `.gitattributes`. L'elenco intero lo dà `crypt-audit <repo> --index`.
+
+Una kb personale non ha questo workflow: lì vale il solo pre-commit, e `crypt-audit --index` ogni tanto.
+
+Chi legge la riga `-- crypt-audit:` con uno script suo: ha due cifre in più, «senza livello» e «troppo aperti», e quanti file ha guardato per nome e area. La skill
+`kb:contribute` dalla chat non scrive file in chiaro nelle aree `kit-sensitive`, e dice che un rosso di `crypt-audit` su un file da lì non si corregge:
+rientrerebbe in chiaro.
+
+## 2026-12-28 (duecentottantunesimo giro: all'avvio di una sessione il plugin dice se la kb aperta è indietro rispetto al kit installato)
+### Il plugin avvisa quando una kb è indietro, e l'aggiornamento automatico del catalogo si accende a mano
+
+**ISTANZE (manuale).** `kb:update` sapeva eseguire un aggiornamento, ma niente diceva quando serviva: una kb poteva restare indietro di decine di
+versioni senza un segnale. Adesso il plugin di Claude Code lancia `scripts/update-notifier` all'avvio di una sessione nuova:
+
+- se la cartella aperta è la radice di una kb, e i file del template di almeno uno dei suoi repo sono cambiati dalla versione da cui viene, lo dice
+  all'agente, che può proporre `kb:update`. L'avviso da solo non aggiorna niente;
+- esce al massimo una volta al giorno per clone, e altrimenti tace. Non va in rete, non scrive nella kb, e il testo non porta niente che venga dalla kb;
+- non annuncia le voci **ISTANZE (manuale)** come questa, che non cambiano nessun file della kb;
+- non lo ricevono Codex, chi usa le skill coi link per utente e la chat di claude.ai.
+
+**Che cosa fare**, una volta per macchina, se il kit è installato come plugin: accendere l'aggiornamento automatico del catalogo. In una
+sessione, `/plugin`, scheda Marketplaces, `kb-kit`, «Enable auto-update». Nasce spento. Finché lo è, il plugin resta alla versione che hai, e l'avviso confronta la kb con
+quella. Nella kb non c'è niente da cambiare.
+
+Per l'avviso conta l'oggetto dell'ultimo commit di allineamento di ogni repo, quello che finisce con `kit (<commit>)`: `kb:update` adesso lo scrive anche in
+un repo che non ha altro da committare, e chi aggiorna a mano fa lo stesso. Un repo che non ha nessun oggetto così non riceve l'avviso.
+
+Quando parla e quando tace, caso per caso: `docs/updating.md`, «Come si viene a sapere che c'è da aggiornare».
+
+## 2026-12-28 (duecentottantesimo giro: una regola di `.frontmatter-rules` su una cartella non prende più per forza le parti cifrate accanto alle schede)
+### `.frontmatter-rules` ha una riga `!<glob>`, che toglie dei file dal controllo
+
+**ISTANZE.** Una regola su una cartella di schede prende anche le parti cifrate che ci stanno accanto (`<slug>.secret.md`,
+`<slug>.confidential.md`), che di solito un frontmatter non ce l'hanno: da un clone sbloccato `frontmatter-audit` usciva 1 a ogni giro, e un errore
+vero ci si confondeva. Adesso si possono togliere:
+
+```
+/people/*.md  required  type name
+!/people/*.secret.md
+!/people/*.confidential.md
+```
+
+- La riga è il `!` attaccato al glob, e nient'altro: con altro sulla riga esce 2. Finora un `!` in testa a una regola con la sua direttiva era preso alla
+  lettera: un file il cui nome comincia per `!` adesso si scrive col `?` al suo posto.
+- **L'ordine non conta**, a differenza di un `.gitignore`: un file escluso lo è per ogni regola del file.
+- **Si vede quanto toglie**: `frontmatter-audit` stampa una riga `ESCLUSI` per ciascuna, e nel riepilogo una cifra in più, che compare solo dove
+  c'è un'esclusione. Un'esclusione che non toglie niente esce `INUTILE`.
+- **Una regola a cui le esclusioni tolgono tutti i file è un rilievo**, con uscita 1: vale anche per le righe del kit, che `template-check` troverebbe al
+  loro posto.
+- `rules-audit` nomina una pagina o un documento curato che apre con un frontmatter e che un'esclusione toglie: o l'esclusione è troppo larga, o quel
+  frontmatter va controllato. Da un clone senza chiave un file cifrato non lo può dire.
+- `curate-page` rifiuta di scrivere una pagina che un'esclusione toglie, e nomina l'esclusione: non la controllerebbe nessuno.
+
+Nessun nome si esclude da sé: una parte cifrata può avere un frontmatter da controllare. E `.index-rules` e `.deixis-rules` non hanno una riga così: una
+parte che l'indice non nomina si risolve nominandola, e un deittico in una parte riservata è un rilievo vero.
+
+**Che cosa rifare, in quest'ordine**:
+
+1. **prima il kit, dovunque giri**: il plugin o il clone di chi lancia gli strumenti, il clone da cui parte il gate, e la versione che il workflow dei
+   controlli prende, se la variabile `KB_KIT_REF` ne fissa una (senza, prende l'ultima). Gli strumenti di prima davanti a una riga `!<glob>` non la saltano:
+   `frontmatter-audit` e `rules-audit` escono 2 nominandola, e `curate-page` rifiuta il piano;
+2. **poi le esclusioni**, solo nei repo che ne hanno bisogno, **fuori** dal blocco `kit:normativo` di `.frontmatter-rules`. `template-check` non le segnala
+   né fuori né dentro, ma dentro finiscono in conflitto quando il kit cambia una riga accanto;
+3. **se si vuole il testo nuovo**, che `template-check` non segnala perché sta fuori dai blocchi (`update-instance` lo propone): la sintassi nella testa del `.frontmatter-rules` del
+   function repo e dell'umbrella (nel rigoroso, per il function repo, dal testo di `.frontmatter-rules-strict`), e nel solo function repo il paragrafo sulle parti cifrate.
+   I commenti di quei file adesso sono accentati: è la stessa prosa.
+
+Chi non ha nessuna riga che comincia per `!` non vede cambiare niente.
+
+## 2026-12-28 (duecentosettantanovesimo giro: dare a una persona o a un agente i soli file `.confidential.`, e toglierli cambiando la chiave)
+### `crypt-access` e la skill `kb:access`: dare, provare e togliere la chiave dei `.confidential.`
+
+**ISTANZE.** Il secondo livello di cifratura si poteva accendere, ma dare la chiave a un agente era una sequenza da comporre a mano, e
+toglierla non si poteva: la guida diceva di togliere l'accesso al repository. Adesso c'è `scripts/crypt-access`, con la skill `kb:access`
+che lo guida:
+
+- **`identity` e `handoff`** creano l'identità GPG di un agente, in un file fuori da ogni repo, e mostrano i due valori da consegnargli.
+  `handoff` funziona solo in un terminale. Che lo lanci una persona e non un agente è la regola della skill: un agente che un terminale
+  se lo apre non lo ferma niente;
+- **`grant`** registra la chiave GPG di una persona o di un agente, già certificata, con un commit su un branch. Su `main` non scrive;
+- **`read`** stampa un file `.confidential.` da un clone che resta bloccato, senza scrivere niente sul disco; **`check`** dice se il clone è chiuso;
+- **`revoke`** crea una chiave nuova, la dà a chi resta, se il gpg di chi lancia ne ritiene valida la chiave (di norma perché l'ha certificata), e ricifra i file, in due commit (uno, se non ce n'è da ricifrare).
+  Se qualcosa non torna, o la interrompi, il branch torna com'era, e un file salvato intanto resta come l'hai salvato. Non ci torna
+  dopo un `kill -9`, se intanto qualcun altro ha committato o cambiato branch in quel clone, o se git non ci riesce, per esempio per un
+  `index.lock` di un altro processo: tranne che dopo il `kill -9`, lo dice.
+
+**Che cosa una revoca non toglie**: la storia e ciò che chi esce ha già letto. I valori che si possono cambiare si cambiano. Non vale contro
+chi resta, che la chiave nuova la può passare. E un file cifrato con la chiave vecchia dopo la revoca, per esempio da un branch di prima, chi
+è uscito lo legge, e va ricifrato. Lo trova `crypt-audit --index`, ma **solo da un clone nuovo dopo `git-crypt unlock`** (`ALTRA CHIAVE`): da
+un clone senza chiave l'uscita è zero lo stesso. Fa eccezione il branch che ha portato anche una riga del `.gitattributes` con la chiave
+vecchia: lì c'è un rilievo nuovo, `CHIAVE VECCHIA`, che esce anche senza chiave, e anche se sotto quella riga non c'è ancora nessun file.
+Se la riga portata riguarda tutti i `.confidential.`, `list`, `grant` e `revoke` si fermano e lo dicono: varrebbe di nuovo la chiave di chi è uscito.
+Chi resta, dopo il `git pull` che porta la revoca, fa `git-crypt unlock` **prima** di committare un `.confidential.`: in mezzo il file
+entrerebbe in chiaro, e lo ferma solo l'hook. Le modifiche alle chiavi si fanno una alla volta: due revoche in parallelo, unite, tengono fuori una persona sola. Tutto questo sta in
+`docs/encryption.md`, «Dare, provare e togliere la chiave `confidential`».
+
+**Dopo una revoca la chiave si chiama `confidential-2`**, poi `confidential-3`, e così la riga nel `.gitattributes`. Per questo cambiano due
+controlli: il rifiuto di un `.secret.` finito sotto la chiave condivisa, nel pre-commit e in `crypt-audit --index`, la riconosce anche con
+quel nome, mentre prima dopo una revoca avrebbe taciuto.
+
+**Che cosa rifare**:
+
+- **`hooks/kit-precommit.sh`**, in ogni repo, prima di qualunque revoca: `template-check` lo dà `DIVERGE`. Cambia anche il messaggio su un file
+  che la sua chiave non apre: adesso nomina il caso di un clone rimasto alla chiave di prima di una rotazione. E quello sul `.secret.` sotto la
+  chiave condivisa nomina `confidential-2` e il `.gitattributes` di una sottocartella;
+- **`CLAUDE.md` di un tier personale**, blocco «La chiave di questo tier»: diceva che la chiave `confidential` data a un agente non si ritira.
+  `template-check` lo dà `MANCA BLOCCO`;
+- **`onboarding.md` dell'umbrella**, nel solo profilo rigoroso: l'elenco delle skill del plugin ne ha una in più. `template-check` lo dà `VECCHIO`;
+- **`access-matrix.md`**, della radice di una kb personale e dell'umbrella di un'organizzazione: dopo una revoca la riga della chiave prende il
+  nome nuovo, `confidential-2`. Nella prima lo dice l'intestazione della tabella, nella seconda una frase sotto «Chiavi»: `template-check` non
+  lo segnala, si aggiunge a mano (`templates/personal-umbrella/access-matrix.md`, `templates/org-annex/umbrella/access-matrix.md`);
+- **chi usa le skill coi link per-utente**, e non col plugin, rifà il gesto del README di kb-kit: c'è il link `kb-access`.
+
+Un repo che non ha acceso il secondo livello non ha altro da fare. Serve `git-crypt`: provato con la 0.6.0 e la 0.7.0 su Linux e la 0.8.0 su macOS, e con git dal 2.34 in su.
+
+## 2026-12-27 (duecentosettantottesimo giro: un repo dichiara le aree sensibili, e il commit rifiuta ciò che ci entrerebbe in chiaro; `crypt-audit --index` lo cerca in tutto il repo)
+### Un documento senza il livello nel nome, in un'area dichiarata sensibile, ferma il commit
+
+**ISTANZE.** Col default nuovo la protezione sta nel nome del file, quindi un documento salvato senza `.secret.` o `.confidential.`
+entrava in chiaro, e il commit usciva senza una riga. Adesso `hooks/kit-precommit.sh` rifiuta quattro cose in più:
+
+- **un file in chiaro in un'area che il repo dichiara sensibile**, con l'attributo `kit-sensitive` nel `.gitattributes`. Senza quella
+  dichiarazione non guarda nessuna cartella;
+- **un nome che dice un livello, o ci somiglia**, e che nessun pattern cifra: `x.SECRET.md`, `x.secret` senza estensione, `x.secret (1).md`,
+  `x-secret.md`, `secrets.yaml`, una cartella `x.secret/`, e anche `x.confidential.pdf` in un'istanza che non ha ancora la riga di quel livello;
+- **un `.secret.` finito sotto la chiave `confidential`**, che si dà a più persone;
+- **un file cifrato con la chiave di un altro livello**, che è ciò che resta dopo un `git mv` senza `git add --renormalize`. Lo vede solo un clone
+  che ha la chiave. Con le righe del kit nel `.gitattributes` il commit si fermava anche prima, ma con un messaggio che parlava d'altro.
+
+Una scelta dichiarata non è un errore, e passa: una cartella cifrata per intero, il secondo livello mai acceso, una riga `/<path> -filter`
+per un nome, `/<path> -kit-sensitive` per un'area, o tutte e due sulla stessa riga dove i due casi si sommano. Vale sui cloni con gli hook attivi: ciò che si scrive dalla chat o dal sito non passa da nessun hook.
+
+**Che cosa rifare**, in ogni repo dell'istanza:
+
+- **prima di copiare gli hook**, dal clone del kit, `python3 scripts/crypt-audit <repo> --index`: elenca i file che c'erano già: quelli che il pre-commit
+  nuovo rifiuterà alla prossima modifica, e in più quelli `SENZA PATTERN` e `NON DICHIARATO`, che il pre-commit non guarda. Un file di codice che si chiama `secrets.py` o `client-secret.ts` è fra questi: gli si cambia nome, o si dichiara
+  con `/<path> -filter` (senza la `/` la riga varrebbe per quel nome in ogni cartella, anche in una cifrata). Un documento riservato si rinomina col suo livello, ma le versioni già nella storia restano in chiaro: se portava una credenziale, si cambia.
+  Per un file con la chiave sbagliata, la voce del suo messaggio in `docs/troubleshooting.md`;
+- **`hooks/kit-precommit.sh`**, che `template-check` dà `DIVERGE` finché è quello di prima;
+- **le aree sensibili, se l'istanza ne ha**, con la conferma di chi possiede il repo: due righe per area in fondo al `.gitattributes`, per esempio
+  `finance/** kit-sensitive` e `finance/**/*.md -kit-sensitive`, che lascia fuori le schede, e con loro ogni altra pagina `.md`. `template-check` non le chiede. Poi `git add .gitattributes` e di nuovo
+  `crypt-audit --index`, che legge ciò che è pronto per il commit, perché gli hook non dicono niente dei file che c'erano già;
+- **fuori dai blocchi, se si vuole il testo nuovo** (nessuno strumento lo segnala): il commento nel `.gitattributes` di un tier e di un function repo, il
+  paragrafo sul prezzo nel `CLAUDE.md` di un tier, e quello in fondo a `.claude/rules/intake.md` di un function repo (nel rigoroso, dal testo di
+  `intake-strict.md`).
+
+### `crypt-audit --index` guarda tutto il repo, e il gate parla di file cifrato
+
+**ISTANZE (manuale).** `scripts/crypt-audit` ha un secondo modo, `--index`, che fa le quattro domande qui sopra a tutto l'indice e ne aggiunge due:
+quali file cifrati nessun pattern dichiara, che chi clona riceve illeggibili, e quali, fra quelli col livello nel nome, non sono nominati da nessuna pagina in chiaro, cioè quali chi non ha la chiave non sa di poter chiedere. Quest'ultima è un avviso e non cambia
+l'uscita, ed è un indizio, non una prova: cerca il nome nel testo delle pagine, e fra due file con lo stesso nome può tacere. Funziona da un clone senza chiave. Chi lo chiama con `--head`, come il workflow dei controlli sul forge, ottiene lo stesso risultato di prima.
+Lo racconta `docs/encryption.md`, sezione «Dichiarare un'area sensibile», con i rimedi; `docs/troubleshooting.md` ha una voce per ognuno dei quattro messaggi nuovi del pre-commit.
+
+Il reviewer del gate considera sempre un errore un dato che viene da un **file** cifrato e compare in chiaro nell'overlay; prima il testo diceva «dominio cifrato»,
+che col default nuovo non c'è quasi mai. **Che cosa rifare**: niente, arriva col kit.
+
+## 2026-12-27 (duecentosettantasettesimo giro: due livelli di cifratura nel nome del file, `.secret.` e `.confidential.`, e il singolo file come default consigliato al posto della cartella)
+### Due livelli di cifratura nel nome del file, e il singolo file come default consigliato
+
+**ISTANZE.** I template portano un secondo livello di cifratura accanto a `.secret.`: un file col nome `*.confidential.*` è quello che
+può aprire, oltre a chi ha la chiave di default, anche chi viene autorizzato, persona o agente, con una chiave separata di nome
+`confidential`. **Il livello nasce spento**: finché quella chiave non esiste, un file così chiamato sta sotto la chiave di default,
+protetto quanto un `.secret.`. E il default consigliato per un repo nuovo è cifrare il singolo file, dal nome, e non la cartella.
+Il motivo: chi aiuta senza avere la chiave, un agente o una persona, lavora meglio se legge il contesto, e di ciò che non può aprire
+sa che esiste e lo chiede. Il prezzo: ciò che è in chiaro lo legge chiunque arrivi al repo, compresi chi ospita il remote e il
+fornitore del modello, e un file sensibile salvato senza il livello nel nome entra in chiaro.
+
+**Sono consigli, non un obbligo**: un'istanza che cifra per cartella, o che il secondo livello non lo vuole, tiene la propria scelta e la scrive
+nella soglia del proprio `CLAUDE.md`. Porta lo stesso le righe e i blocchi qui sotto, che non cambiano la sua scelta: senza la chiave
+`confidential` il secondo livello non si accende, e una riga di cartella convive con quelle del kit. I file `.secret.` cifrati che ci sono non cambiano, e
+nessuna chiave va creata o ruotata. Due effetti però ci sono, e si guardano prima: un `.confidential.` già in chiaro risulta dichiarato cifrato, e in un tier
+personale git vede file che prima ignorava. Li dicono i primi due punti qui sotto.
+
+**Che cosa rifare**, in ogni repo dell'istanza che porta il file nominato:
+
+- **`.gitattributes`**, con la conferma di chi possiede il repo. `template-check` dà `DIVERGE` finché manca questa riga, che in un'istanza
+  esistente si aggiunge **sopra ogni altra riga con `filter=git-crypt`**, quelle di cartella e quelle di una chiave separata comprese:
+
+      *.confidential.* filter=git-crypt diff=git-crypt -text
+
+  Lì non cambia la chiave di nessun file che un'altra riga già prende, perché vince l'ultima; più in basso, un `.confidential.` di una cartella con
+  una chiave sua passerebbe alla chiave di default, e nessuno strumento lo segnala. Il testo che
+  `update-instance` propone può portare la riga più in basso, o in un conflitto che il piano segnala: se l'istanza ha righe di cifratura sue, nel
+  testo da scrivere la riga va spostata sopra. Chi ha già una riga `*.confidential.*` con una chiave sua la tiene: `update-instance` mette quella
+  del kit più in alto, perché sotto vincerebbe e quei file passerebbero alla chiave di default. Prima di aggiungerla, `git ls-files '*.confidential.*'`: un file con quel nome che
+  nessun altro pattern prende è in chiaro, e con la riga nuova risulta dichiarato cifrato, quindi il controllo sul forge esce rosso finché resta in
+  chiaro. Dove la cifratura è accesa, nello stesso commit della riga: `git add --renormalize -- '*.confidential.*'`. Dove non lo è, il file si
+  rinomina, o la cifratura si accende prima. Le versioni già nella storia restano in chiaro.
+- **`.gitignore` di un tier personale**, anche lui `DIVERGE` finché mancano: due righe nuove, `!*.secret.*` e `!*.confidential.*`, sopra le righe `CLAUDE.local.md` e
+  `.local/`, perché un file col livello nel nome entri di qualunque tipo. Prima un `referto.secret.pdf` veniva ignorato in silenzio e restava solo sul disco. Dopo averle
+  scritte, `git status --short` mostra i file che da adesso sono visibili a git: vanno guardati, e nel tier che non ha acceso la cifratura il
+  pre-commit li rifiuta, dove gli hook sono attivi.
+- **i blocchi del kit cambiati**, che si riportano dal template: in un tier «Dove stanno gli originali», «La cifratura la decide il path»,
+  «La chiave di questo tier», «Come si nomina ciò che nasce» e «Il substrato dei dati» del `CLAUDE.md`; in un function repo «Dato personale: la soglia di questa org» e,
+  in `.claude/rules/intake.md`, «Ingresso di materiale», che ora dice come il livello entra nel nome di un originale, e in
+  `.claude/rules/curated-layer.md` «Cosa può stare nello strato curato, e come si scrive», che rimanda lì; nella
+  radice di una kb personale il blocco di «Chi ha la chiave» in `access-matrix.md`. L'`onboarding.md` del profilo rigoroso cambia in due paragrafi, sul
+  repo che non cifra ancora e sul passo 8, e ha la versione nuova nel footer: si rigenera dal template.
+- **fuori dai blocchi, se l'istanza vuole adottare il consiglio** (nessuno strumento lo segnala):
+  - nel `CLAUDE.md` di un tier e di un function repo, la lista della soglia e i paragrafi che la seguono; in quello di un function repo anche le
+    righe «Privacy dell'overlay» e `<domain>/`, e in quello dell'umbrella le «Conventions»;
+  - in un function repo, la sezione «Un file cifrato si dichiara in chiaro» in fondo a `.claude/rules/intake.md`, il `README.md` e l'`index.md`;
+  - la tabella del `README.md` dell'umbrella e le tabelle delle chiavi nei due `access-matrix.md`;
+  - nella skill operativa di un tier e nel `README.md` dell'umbrella la regola sull'overlay, che ora parla di «file cifrato» e non di
+    «dominio cifrato»; nella stessa skill la riga sul server MCP, che nega la chiave **di default**.
+
+  Nel profilo rigoroso gli stessi testi vengono da `CLAUDE-strict.md`, `README-strict.md` e `intake-strict.md` del template.
+
+**La chiave di un tier personale e un'istanza ospitata**: il divieto di consegnarla resta per la chiave di default e per quella di
+una cartella cifrata per intero. L'eccezione, che concede solo chi possiede la kb, è la chiave `confidential`: apre i soli file
+`.confidential.`, e la riceve l'istanza intera e non un suo agente. Non si ritira: l'istanza tiene ciò che ha già potuto leggere, e continua ad
+aprire i file nuovi finché riceve i commit, quindi si ferma togliendole l'accesso al repository.
+
+**Il gate tratta `.confidential.` come `.secret.`**: un file con quel nome resta fuori dal diff mandato al reviewer anche dove il
+`.gitattributes` non lo dichiara ancora cifrato, con l'avviso che lo dice, e un `.confidential.` nuovo in `_raw/` o nell'overlay chiede il merge di una
+persona. **Che cosa rifare**: niente, arriva con lo strumento.
+
+**Le righe di cartella escono dal template, e non dalla vostra istanza**: il `.gitattributes` di un tier e di un function repo non porta più
+`<domain>/**`. Una riga che cifra una vostra cartella **si tiene**: senza, i file nuovi di quella cartella entrerebbero in chiaro.
+`update-instance` la lascia nella proposta e la nomina nel piano; chi fonde a mano la tiene nel risolvere il conflitto. `template-check` non la
+segnala, né se c'è né se manca. Con la riga di `*.confidential.*` sopra tutte, i `.confidential.` di quella cartella restano con la sua chiave.
+Come si accende il secondo livello, passo per passo, lo dice
+`docs/encryption.md`, sezione «Accendere il secondo livello»; la stessa pagina confronta le scelte possibili e dice che cosa lascia
+leggibile ciascuna.
+
+### Prima di cambiare la struttura delle cartelle: due liste
+
+**ISTANZE (manuale).** `docs/curation.md` ha una sezione nuova: quando si apre una cartella di primo livello, e cinque domande da passare
+prima di proporre una modifica di struttura. **Che cosa rifare**: niente.
+
 ## 2026-12-27 (duecentosettantaseiesimo giro: `update-instance` aggiorna anche un'istanza di org nata a mano, senza manifest, e dice prima quale strada vale; `index-audit` non esce più rosso su un indice cifrato che il forge non può leggere; il ruleset si applica dopo aver visto verde il controllo)
 ### `index-audit` non conta più come rilievo un indice cifrato su un clone senza la chiave
 

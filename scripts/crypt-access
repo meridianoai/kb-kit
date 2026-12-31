@@ -1,0 +1,803 @@
+#!/usr/bin/env python3
+"""crypt-access - dare, togliere e usare l'accesso ai file `.confidential.` di un repo, cioe' alla sua named key.
+
+Da chi possiede la kb, su un clone sbloccato:
+
+  crypt-access identity <slug> <nome> <email>   crea l'identita' GPG di un agente, fuori da ogni repo
+  crypt-access handoff <slug>                   mostra i due valori da consegnare all'agente (solo in un terminale)
+  crypt-access grant <repo> <fingerprint>       da' la chiave a una persona o a un agente, con un commit
+  crypt-access revoke <repo> <fingerprint>      cambia la chiave, la da' a chi resta e ricifra, con uno o due commit
+  crypt-access list <repo>                      chi e' registrato sulla chiave di adesso
+
+Da chi ha ricevuto la chiave, su un clone che resta bloccato:
+
+  crypt-access read <repo> <file>               il contenuto di un file `.confidential.` su stdout
+  crypt-access check <repo>                     dice se il clone e' chiuso
+
+Il nome: `crypt` come `crypt-audit`, il filtro (`git-crypt`); `grant`, `revoke` e `list` sono i verbi di chi amministra
+chiavi (AWS KMS, SQL). Lavora sulla sola chiave `confidential`: la default, quella dei `.secret.`, qui non si da' e non
+si toglie. Non va in rete (ma in un clone parziale git scarica i file che mancano), non fa push e non scrive su `main`
+(ne' su `master`, ne' sul branch che `origin/HEAD` nomina): il commit nasce su un branch, e ci arriva da una PR.
+
+## La chiave si chiama `confidential`, poi `confidential-2`, e cosi' via
+
+git-crypt non sa togliere un accesso. `revoke` crea quindi una chiave nuova con un altro nome, cambia le righe del
+`.gitattributes` che nominano quella di prima, e ricifra. Il nome cambia perche' la chiave vecchia resta dov'e': chi
+resta ci legge la storia, e riceve la nuova col primo `git-crypt unlock` dopo il pull. Quale sia quella di adesso lo
+dice `git check-attr filter -- x.confidential.md`, ed e' cosi' che lo chiede lo strumento.
+
+I commit di una revoca sono due, quando c'e' almeno un file da ricifrare: uno toglie i file dall'indice, l'altro li
+rimette sotto la chiave nuova. In uno solo gli hook del kit di prima della #1297 rifiutano, perche' rileggono la
+versione di prima con la chiave nuova, e un'istanza puo' averli ancora. Vanno sulla PR insieme.
+
+## Che cosa promette `revoke`, e contro chi
+
+- PIENA contro chi esce, sui file che ricifra e su quelli cifrati dopo con la chiave nuova. Prima di dire che ha
+  finito controlla ogni file: la chiave nuova lo apre, il contenuto e' lo stesso di prima, quella vecchia non lo apre
+  piu'. Se qualcosa non torna, o arriva un'interruzione, il branch torna al commit di partenza. Dopo un `kill -9` no. E
+  nemmeno se intanto qualcun altro ha committato o cambiato branch in quel clone, o se git non riesce a tornarci (un
+  `index.lock` di un altro processo): in questi due casi lo dice, e non tocca i commit altrui.
+  I file dell'albero non li tocca mai, tranne il `.gitattributes` della radice e `.git-crypt/`. Mentre gira, li' non si
+  committa: un file messo in staging da altri entrerebbe nei suoi commit.
+- SOLO RILEVABILE contro un file cifrato con la chiave vecchia dopo la revoca: un branch di prima, o il clone di chi
+  resta e non ha ancora rifatto `git-crypt unlock`. Lo trova `crypt-audit --index` da un clone nuovo: `ALTRA CHIAVE`, dopo
+  `git-crypt unlock`, anche se l'unlock si ferma proprio su quel file; `CHIAVE VECCHIA`, anche senza chiave, se quel branch
+  ha portato una riga di attributi che la nomina.
+- NESSUNA, senza gli hook, su un `.confidential.` committato dopo `git pull` e prima di `git-crypt unlock`: quel clone non
+  conosce la chiave nuova, e il file entra in chiaro. Il pre-commit del kit lo ferma.
+- NESSUNA se un'altra modifica alle chiavi nasce insieme, su un altro branch: lo strumento vede solo questo clone. Due
+  revoche unite tengono fuori una persona sola, e chi ha ricevuto la chiave su un branch parallelo a una revoca ha quella
+  vecchia. Una alla volta, e se una PR di queste va in conflitto con `main` si butta il branch e si rilancia da `main`.
+  Chi ha la chiave alla fine lo dice `list` su `main`.
+- NESSUNA su cio' che chi esce ha gia' potuto leggere, storia compresa: i valori che contano si cambiano. E nessuna
+  contro chi resta, che la chiave nuova la puo' passare a chiunque.
+
+`list` e `revoke` conoscono chi e' registrato in `.git-crypt/`, dal nome del file, e un nome ce lo mette chiunque scriva
+nel repo. Per questo `revoke` da' la chiave nuova solo alle chiavi che il gpg di chi lancia ritiene valide, e stampa di chi
+sono: di norma quelle certificate con `gpg --lsign-key`; con `trust-model always` tutte, e con una fiducia piena assegnata a
+una persona anche quelle che ha certificato lei. Chi non deve restare, e ferma la revoca di un altro, si toglie prima con
+`git rm` del suo `.gpg` e un commit: la chiave nuova non la riceve.
+Chi ha ricevuto una chiave esportata (`git-crypt export-key`) non compare, e dopo una revoca gli serve quella nuova.
+
+## L'identita' di un agente
+
+`identity` crea una chiave principale, che resta a chi possiede la kb, e una sottochiave che decifra: all'agente vanno
+solo quella e la passphrase. Tutto sta in un file, modo 600, sotto `${XDG_STATE_HOME:-~/.local/state}/crypt-access/`,
+mai in un repo, nemmeno cifrato: li' la leggerebbe chiunque apra i file di quel repo. Quel file in chiaro vale quanto la chiave: una
+copia va nel gestore di password. La parte pubblica entra nel portachiavi di chi lancia, e prima di `grant` va
+certificata con `gpg --lsign-key`, come quella di una persona. `handoff` pretende un terminale: ferma chi lo lancia per
+sbaglio da uno script o da un agente, non un agente che un terminale se lo apre, e che quel file puo' gia' leggerlo.
+
+## Come legge un agente
+
+`read` prende il file cifrato e la chiave dall'indice del clone, cioe' dall'ultimo commit che ha ricevuto piu' cio' che
+qualcuno li' ha messo in staging, e li apre in memoria: sul disco non scrive niente, e il clone non si sblocca mai. Stampa solo dopo che git-crypt ha verificato il
+file per intero. La passphrase la prende da `KB_AGENT_GPG_PASSPHRASE`; senza, la chiede gpg. Apre solo i file sotto la
+chiave `confidential`, anche per chi ne ha un'altra. DOVE FINISCE cio' che stampa non lo vede nessuno: `read ... > file`
+lascia una copia in chiaro, che `check` trova solo se sta nel clone con un nome dichiarato cifrato.
+
+`check` guarda tutti i worktree del clone: nessuna chiave che git-crypt usi (una esportata in un file, anche se sta nel
+clone, non la cerca), e nessun file dichiarato cifrato che sul disco si legga, tracciato o no, anche passando da un link; dichiarato dal `.gitattributes` di git o da quello sul disco. Un altro
+repo dentro il clone (un submodule) non lo guarda: gli si da' il suo path. Se non sa dove sta un worktree del clone lo
+nomina, ed esce 2 invece di dire «chiuso». `git-crypt lock` da solo riguarda la chiave di default: con la `confidential` serve `git-crypt lock -a`.
+
+Uscite: 0 fatto (per `check`, chiuso); 1 per il solo `check`, aperto; 2 non fatto, col motivo.
+"""
+
+import base64
+import os
+import re
+import secrets
+import shutil
+import signal
+import subprocess
+import sys
+import tempfile
+import time
+
+INTESTAZIONE = b"\0GITCRYPT\0"
+IN_USO = re.compile(r"git-crypt-(confidential(?:-([0-9]+))?)")
+PASSPHRASE = "KB_AGENT_GPG_PASSPHRASE"
+
+
+class Errore(Exception):
+    pass
+
+
+def stampabile(testo):
+    """Un path o un nome su una riga sola, senza caratteri di controllo."""
+    return "".join(c if c.isprintable() else "\\x%02x" % ord(c) for c in testo)
+
+
+def ambiente():
+    """Senza le variabili con cui un hook punta git a un altro repo, e senza la passphrase, che non serve ai figli."""
+    r = subprocess.run(["git", "rev-parse", "--local-env-vars"], capture_output=True, text=True)
+    via = set(r.stdout.split()) | {PASSPHRASE, "GIT_LITERAL_PATHSPECS"}
+    return dict({k: v for k, v in os.environ.items() if k not in via}, LC_ALL="C", GIT_ATTR_NOSYSTEM="1")
+
+
+def esegui(args, dati=None, cwd=None, env=None, fd=()):
+    return subprocess.run(args, input=b"" if dati is None else dati, capture_output=True, cwd=cwd,
+                          env=env or ambiente(), pass_fds=fd)
+
+
+def ultima(err):
+    righe = [r for r in err.decode("utf-8", "replace").splitlines() if r.strip()]
+    return stampabile(righe[-1]) if righe else "nessun messaggio"
+
+
+def con_pipe(dati, usa):
+    """Chiama `usa(fd)` con un descrittore da cui si leggono `dati`: un segreto non passa dagli argomenti ne' dal disco."""
+    leggi, scrivi = os.pipe()
+    try:
+        os.write(scrivi, dati)      # poche centinaia di byte, sotto la capienza di una pipe
+        os.close(scrivi)
+        return usa(leggi)
+    finally:
+        os.close(leggi)
+
+
+class Repo:
+    def __init__(self, path):
+        r = esegui(["git", "-C", path, "rev-parse", "--show-toplevel"])
+        if r.returncode != 0 or not r.stdout.strip():
+            raise Errore("%s non e' un clone git con i suoi file" % stampabile(path))
+        self.radice = os.fsdecode(r.stdout[:-1])
+        self.gitdir = os.path.join(self.radice, os.fsdecode(self.git("rev-parse", "--git-dir")[:-1]))
+
+    def prova(self, *args, dati=None):
+        return esegui(["git", "-c", "core.attributesFile=/dev/null"] + list(args), dati, self.radice)
+
+    def git(self, *args, dati=None):
+        r = self.prova(*args, dati=dati)
+        if r.returncode != 0:
+            raise Errore("git %s e' uscito %d: %s" % (args[0], r.returncode, ultima(r.stderr)))
+        return r.stdout
+
+    def indice(self):
+        """{path: (modo, blob)} dell'indice, che con l'albero pulito e' l'ultimo commit."""
+        voci = {}
+        for rec in self.git("ls-files", "-s", "-z").split(b"\0"):
+            if rec:
+                meta, _, path = rec.partition(b"\t")
+                modo, blob, stadio = meta.decode().split(" ")
+                if stadio != "0":
+                    raise Errore("l'indice ha un conflitto aperto: si risolve prima")
+                voci[path] = (modo, blob)
+        return voci
+
+    def filtri(self, paths, sul_disco=False):
+        """{path: filtro}, dal `.gitattributes` che git ha nell'indice; con `sul_disco`, da quello che c'e' sul disco."""
+        if not paths:
+            return {}
+        campi = self.git("check-attr", *([] if sul_disco else ["--cached"]), "-z", "--stdin", "filter",
+                         dati=b"\0".join(paths) + b"\0").split(b"\0")
+        return {campi[i]: campi[i + 2].decode("utf-8", "replace") for i in range(0, len(campi) - 2, 3)}
+
+    def blob(self, sha):
+        return self.git("cat-file", "blob", sha)
+
+    def in_uso(self):
+        """Il nome della chiave che cifra adesso i `.confidential.`."""
+        filtro = self.filtri([b"x.confidential.md"])[b"x.confidential.md"]
+        m = IN_USO.fullmatch(filtro)
+        if m:
+            nate = re.findall(rb"(?:\A|\0)\.git-crypt/keys/confidential-([0-9]+)/", self.git("ls-files", "-z", "--", ".git-crypt/keys"))
+            ultima_nata = max(map(int, nate), default=1)
+            if ultima_nata > int(m[2] or 1):
+                raise Errore("il .gitattributes mette i .confidential. sotto la chiave %s, ma una revoca ha gia' creato "
+                             "confidential-%d: una riga di un branch di prima ha riportato la chiave di chi e' uscito. Il rimedio "
+                             "e' in docs/encryption.md, dove dice CHIAVE VECCHIA" % (m[1], ultima_nata))
+            return m[1]
+        if filtro == "git-crypt":
+            raise Errore("qui il secondo livello non e' acceso: i .confidential. stanno sotto la chiave di default. "
+                         "Lo accende la guida del kit, docs/encryption.md, «Accendere il secondo livello»")
+        raise Errore("il .gitattributes di questo repo non mette i .confidential. sotto una chiave `confidential`")
+
+    def registrati(self, chiave):
+        """I fingerprint registrati su quella chiave, dal nome dei file che git-crypt versiona."""
+        voci = self.git("ls-files", "-z", "--", ".git-crypt/keys/%s/" % chiave)
+        return sorted({f.decode() for f in re.findall(rb"/([0-9A-F]{40})\.gpg(?=\0)", voci)})
+
+    def righe_rimaste(self, nuova):
+        """I file di attributi con una riga che nomina ancora un'altra chiave `confidential`: anche senza file sotto oggi,
+        quello che ci nasce domani lo aprirebbe chi e' uscito."""
+        testi = {os.fsdecode(p): self.blob(sha) for p, (_, sha) in self.indice().items()
+                 if p.rpartition(b"/")[2] == b".gitattributes"}
+        locale = os.path.join(self.radice, os.fsdecode(self.git("rev-parse", "--git-path", "info/attributes")[:-1]))
+        if os.path.isfile(locale):
+            with open(locale, "rb") as fh:
+                testi[".git/info/attributes"] = fh.read()
+        for f, testo in testi.items():
+            if testo.startswith(INTESTAZIONE):
+                raise Errore("%s e' cifrato, e le sue righe non si leggono: un `.gitattributes` si toglie dal pattern che lo prende, "
+                             "con una riga `/<path> -filter` in quello della radice, e si committa in chiaro" % stampabile(f))
+        return sorted(f for f, testo in testi.items() for riga in testo.split(b"\n") if not riga.lstrip().startswith(b"#")
+                      for m in re.finditer(rb"(?<=filter=git-crypt-)confidential(?:-[0-9]+)?(?=\s|\Z)", riga)
+                      if m[0].decode() != nuova)
+
+    def file_della_chiave(self, chiave):
+        return os.path.join(self.gitdir, "git-crypt", "keys", chiave)
+
+    def sotto(self, chiave):
+        """{path: (modo, blob)} dei file regolari che il .gitattributes mette sotto quella chiave."""
+        voci = {p: v for p, v in self.indice().items() if v[0] in ("100644", "100755")}
+        filtri = self.filtri(sorted(voci))
+        return {p: v for p, v in voci.items() if filtri[p] == "git-crypt-" + chiave}
+
+    def apri(self, dati, *chiave):
+        """Il testo in chiaro, o None. git-crypt stampa dei byte anche quando la chiave e' sbagliata: conta l'uscita."""
+        r = esegui(["git-crypt", "smudge"] + list(chiave), dati, self.radice)
+        return r.stdout if r.returncode == 0 else None
+
+
+# --- chi possiede la kb ------------------------------------------------------------------------------------------------
+
+def pronto(repo, chiave):
+    """Si scrive solo su un clone sbloccato e fermo, e mai sul branch da cui leggono gli altri."""
+    if not os.path.isfile(repo.file_della_chiave(chiave)):
+        raise Errore("questo clone non ha la chiave %s: prima `git-crypt unlock`" % chiave)
+    # il ref intero: con un tag `main` la forma corta di git e' `heads/main`, e qui passava per un branch qualunque (#1043)
+    branch = repo.prova("symbolic-ref", "-q", "HEAD").stdout.decode().strip()[len("refs/heads/"):]
+    origine = repo.prova("symbolic-ref", "-q", "refs/remotes/origin/HEAD").stdout.decode().strip()
+    if not branch or branch in ("main", "master", origine[len("refs/remotes/origin/"):]):
+        raise Errore("su %s non scrivo: chi legge questo repo lo decide una PR. Da `main` aggiornato, "
+                     "`git switch -c u/<username>/<slug>`, e rilancia" % (branch or "un HEAD staccato"))
+    if repo.git("status", "--porcelain", "--untracked-files=no"):
+        raise Errore("il clone ha modifiche in corso: prima si committano o si scartano")
+    # `ls-files -v`: `S` o una minuscola e' un file di cui `git status` tace, modifiche comprese
+    if re.search(rb"(?:\A|\0)(?:S|[a-z]) ", repo.git("ls-files", "-v", "-z")):
+        raise Errore("questo clone nasconde dei file a `git status` (sparse checkout, `--assume-unchanged` o "
+                     "`--skip-worktree`): si lavora da un clone intero")
+    for testa in ("MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD"):
+        if repo.prova("rev-parse", "-q", "--verify", testa).returncode == 0:
+            raise Errore("c'e' un'operazione di git a meta' (%s): prima si chiude" % testa)
+    if os.path.isdir(os.path.join(repo.gitdir, "rebase-apply")):
+        raise Errore("c'e' un'operazione di git a meta' (git am): prima si chiude")
+
+
+def impronta(testo):
+    fpr = re.sub(r"\s", "", testo).upper()
+    if not re.fullmatch(r"[0-9A-F]{40}", fpr):
+        raise Errore("%s non e' un fingerprint: sono i quaranta caratteri che stampa `gpg --list-keys`" % stampabile(testo))
+    return fpr
+
+
+def portachiavi(fpr):
+    """(fingerprint principale, nome) della chiave pubblica nel portachiavi, o None."""
+    r = esegui(["gpg", "--batch", "--with-colons", "--list-keys", fpr])
+    if r.returncode != 0:
+        return None
+    campi = [riga.split(":") for riga in r.stdout.decode("utf-8", "replace").splitlines()]
+    principale = next((c[9] for c in campi if c[0] == "fpr"), None)
+    nome = next((c[9] for c in campi if c[0] == "uid"), "senza nome")
+    return (principale, stampabile(nome.replace("\\x3a", ":"))) if principale else None
+
+
+def registra(repo, chiave, fpr, altro=""):
+    # mai `--trusted`: un fingerprint registrato non dice di chi e', e ce lo mette chiunque scriva nel repo
+    r = esegui(["git-crypt", "add-gpg-user", "-n", "-k", chiave, fpr], cwd=repo.radice)
+    if r.returncode != 0 or fpr not in repo.registrati(chiave):
+        raise Errore("git-crypt non registra %s: %s. Se la chiave e' scaduta, chi ce l'ha la rinnova e la rimanda, e la si "
+                     "reimporta. Se non e' certificata, prima il riscontro del fingerprint con "
+                     "chi ce l'ha, poi `gpg --lsign-key %s` in un terminale%s" % (fpr, ultima(r.stderr), fpr, altro))
+
+
+def committa(repo, titolo, corpo, *paths):
+    """Il commit passa dagli hook. Cio' che un hook stampa puo' essere una riga di un file riservato: solo a video."""
+    a_video = sys.stderr.isatty()
+    p = subprocess.Popen(["git", "commit", "-q", "-m", titolo, "-m", corpo] + (["--"] + list(paths) if paths else []),
+                         cwd=repo.radice, env=ambiente(), stdin=subprocess.DEVNULL,
+                         stdout=sys.stderr if a_video else subprocess.DEVNULL, stderr=None if a_video else subprocess.DEVNULL)
+    try:
+        uscita = p.wait()
+    except BaseException:
+        p.terminate()       # non `kill`: git toglie il proprio index.lock solo se puo' chiudere
+        p.wait()
+        raise
+    if uscita != 0:
+        raise Errore("il commit non e' passato%s" % ("" if a_video else (
+            ". Cio' che ha risposto non lo stampo, perche' puo' contenere una riga di un file riservato: rilancia da un "
+            "terminale per vederlo")))
+
+
+SEGNALI = (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)
+
+
+def ignora_i_segnali():
+    for s in SEGNALI:
+        signal.signal(s, signal.SIG_IGN)
+
+
+class Segnali:
+    """Un'interruzione diventa un'eccezione, cosi' chi ha lasciato qualcosa a meta' lo toglie. Dopo si ignora: mentre lo si
+    toglie, e a lavoro finito, quando resta solo da dire com'e' andata."""
+
+    def __enter__(self):
+        def ferma(numero, _):
+            ignora_i_segnali()          # un secondo Ctrl-C arriverebbe mentre si rimette a posto
+            raise KeyboardInterrupt(numero)
+        for s in SEGNALI:
+            signal.signal(s, ferma)
+        return self
+
+    def __exit__(self, *_):
+        ignora_i_segnali()
+        return False
+
+
+def cambia_chiave(repo, da, a):
+    """Nel `.gitattributes` della radice, `a` al posto di `da`. Il file si sostituisce intero: a disco pieno resta quello di prima."""
+    file = os.path.join(repo.radice, ".gitattributes")
+    with open(file, "rb") as fh:
+        testo = fh.read()
+    nome = re.compile(rb"(?<==)git-crypt-" + da.encode() + rb"(?=\s|\Z)")
+    nuovo = b"\n".join(r if r.lstrip().startswith(b"#") else nome.sub(b"git-crypt-" + a.encode(), r) for r in testo.split(b"\n"))
+    if nuovo == testo:
+        return
+    accanto, mio = "%s.%s" % (file, secrets.token_hex(4)), False
+    try:
+        with open(accanto, "xb") as fh:
+            mio = True
+            fh.write(nuovo)
+        shutil.copymode(file, accanto)
+        os.replace(accanto, file)
+    finally:
+        if mio and os.path.lexists(accanto):
+            os.unlink(accanto)
+
+
+class Ritorno(Segnali):
+    """Se il blocco non arriva in fondo, disfa cio' che questo strumento ha scritto: il branch e l'indice tornano al commit di
+    partenza, spariscono i file di `.git-crypt/` e la chiave nuova, e nel `.gitattributes` torna il nome di prima, anche se
+    intanto qualcuno lo ha cambiato. Mai `reset --hard`: porterebbe via cio' che nel frattempo qualcuno ha salvato."""
+
+    def __init__(self, repo, creato, titolo, vecchia=None, nuova=None):
+        self.repo, self.creato, self.titolo = repo, os.path.join(repo.radice, creato), titolo
+        self.vecchia, self.nuova = vecchia, nuova
+        self.prima, self.branch = self.dove()
+
+    def dove(self):
+        return (self.repo.git("rev-parse", "HEAD").decode().strip(),
+                self.repo.prova("symbolic-ref", "-q", "HEAD").stdout.decode().strip())
+
+    def solo_miei(self):
+        """Dal commit di partenza il branch ha solo commit di questo giro: uno altrui un `reset` lo toglierebbe."""
+        messaggi = self.repo.git("log", "-z", "--format=%B", self.prima + "..HEAD").decode("utf-8", "replace").split("\0")
+        return self.dove()[1] == self.branch and all(m.startswith(self.titolo) for m in messaggi if m) \
+            and self.repo.prova("merge-base", "--is-ancestor", self.prima, "HEAD").returncode == 0
+
+    def __exit__(self, specie, errore, traccia):
+        super().__exit__(specie, errore, traccia)
+        if not specie:
+            return False
+        try:
+            torna = self.solo_miei() and self.repo.prova("reset", "-q", "--mixed", self.prima).returncode == 0
+            if self.nuova:
+                cambia_chiave(self.repo, self.nuova, self.vecchia)
+        except (Errore, OSError):
+            torna = False
+        if os.path.isdir(self.creato):
+            shutil.rmtree(self.creato, ignore_errors=True)
+        elif os.path.lexists(self.creato):
+            os.unlink(self.creato)
+        if self.nuova:
+            try:
+                os.unlink(self.repo.file_della_chiave(self.nuova))
+            except FileNotFoundError:
+                pass
+            for sezione in ("filter", "diff"):
+                self.repo.prova("config", "--remove-section", "%s.git-crypt-%s" % (sezione, self.nuova))
+        torna = torna and self.repo.prova("diff", "--cached", "--quiet", self.prima).returncode == 0
+        coda = ("niente e' cambiato, il branch e' al commit di prima" if torna else
+                "E IL BRANCH NON E' TORNATO COM'ERA: guarda `git status` e `git log`. Il commit di partenza e' %s, e "
+                "`git reset <commit>` ci torna senza toccare i file, ma toglie dal branch anche i commit che altri ci hanno fatto "
+                "intanto: prima guarda di chi sono. Se c'e' un `.git/index.lock` e nessun git sta girando, prima "
+                "si toglie. Una riga del .gitattributes che nomina una chiave che il clone non ha si corregge prima di "
+                "committare" % self.prima)
+        perche = errore if specie is Errore else errore.strerror if isinstance(errore, OSError) else "interrotto"
+        raise Errore("%s; %s" % (perche, coda)) from None
+
+
+def grant(path, fingerprint):
+    repo = Repo(path)
+    chiave = repo.in_uso()
+    trovata = portachiavi(impronta(fingerprint))
+    if not trovata:
+        raise Errore("la chiave pubblica di %s non e' nel tuo portachiavi: `gpg --import <file>`" % impronta(fingerprint))
+    fpr, nome = trovata
+    if fpr in repo.registrati(chiave):
+        raise Errore("%s (%s) ha gia' la chiave %s" % (fpr, nome, chiave))
+    pronto(repo, chiave)
+    cifrati = [b for b in (repo.blob(sha) for _, sha in repo.sotto(chiave).values()) if b.startswith(INTESTAZIONE)]
+    if cifrati and not any(repo.apri(b, "--key-name=" + chiave) is not None for b in cifrati):
+        raise Errore("la chiave %s di questo clone non apre nessun file del repo: non e' quella che il repo usa" % chiave)
+    creato = ".git-crypt/keys/%s/0/%s.gpg" % (chiave, fpr)
+    if os.path.lexists(os.path.join(repo.radice, creato)):
+        raise Errore("%s c'e' gia', e git non lo conosce: e' il resto di un giro interrotto. Si cancella e si rilancia" % creato)
+    titolo = "crypt: la chiave %s anche a chi ha il fingerprint qui sotto" % chiave
+    with Ritorno(repo, creato, "%s\n\n%s" % (titolo, fpr)):       # il solo titolo ce l'ha anche il `grant` di un altro
+        registra(repo, chiave, fpr)
+        committa(repo, titolo, fpr, ".git-crypt")
+    print("%s (%s) ha la chiave %s: da quando spingi questo commit apre i .confidential., comprese le versioni passate "
+          "sotto questa chiave. Non ho fatto push. Manca la riga nell'access matrix." % (fpr, nome, chiave))
+
+
+def esce_anche(chiave, fpr):
+    return (". Se invece non deve restare: `git rm .git-crypt/keys/%s/0/%s.gpg`, un commit, e si rilancia: la chiave nuova non la "
+            "riceve" % (chiave, fpr))
+
+
+def revoke(path, fingerprint):
+    repo, fpr = Repo(path), impronta(fingerprint)
+    chiave = repo.in_uso()
+    prima = repo.registrati(chiave)
+    if fpr not in prima:
+        raise Errore("%s non e' registrato sulla chiave %s: chi lo e' lo dice `list`" % (fpr, chiave))
+    restano = [f for f in prima if f != fpr]
+    if not restano:
+        raise Errore("non resterebbe nessuno: prima si da' la chiave a chi deve tenerla")
+    mancano = [f for f in restano if not portachiavi(f)]
+    if mancano:
+        raise Errore("nel tuo portachiavi manca la chiave pubblica di chi resta: %s. Senza, perderebbe l'accesso: "
+                     "`gpg --import <file>`%s" % (", ".join(mancano), esce_anche(chiave, "<fingerprint>")))
+    pronto(repo, chiave)
+
+    aperti, sotto = {}, repo.sotto(chiave)
+    for p, (modo, sha) in sorted(repo.indice().items()):
+        if p in sotto or modo not in ("100644", "100755"):
+            continue
+        dati = repo.blob(sha)
+        if dati.startswith(INTESTAZIONE) and repo.apri(dati, "--key-name=" + chiave) is not None:
+            raise Errore("%s e' cifrato con la chiave %s ma il .gitattributes non lo mette li' sotto, e chi esce continuerebbe ad "
+                         "aprirlo: prima si ricifra, come dice `crypt-audit --index`. Niente e' cambiato"
+                         % (stampabile(os.fsdecode(p)), chiave))
+    for p, (modo, sha) in sorted(sotto.items()):
+        dati = repo.blob(sha)
+        if not dati:
+            continue        # un file vuoto git-crypt puo' lasciarlo vuoto: non c'e' niente da proteggere
+        chiaro = repo.apri(dati, "--key-name=" + chiave) if dati.startswith(INTESTAZIONE) else None
+        if chiaro is None:
+            raise Errore("%s non e' cifrato con la chiave %s: prima si sistema, e che cosa fare lo dice "
+                         "`crypt-audit --index`. Niente e' cambiato" % (stampabile(os.fsdecode(p)), chiave))
+        aperti[p] = (modo, chiaro)
+
+    n = int(IN_USO.fullmatch("git-crypt-" + chiave)[2] or 1) + 1
+    # un nome gia' usato da una revoca lasciata su un altro branch, da un altro worktree, o da un giro ucciso a meta'
+    while (os.path.lexists(repo.file_della_chiave("confidential-%d" % n))
+           or os.path.lexists(os.path.join(repo.radice, ".git-crypt", "keys", "confidential-%d" % n))
+           or repo.prova("config", "--get", "filter.git-crypt-confidential-%d.clean" % n).returncode == 0):
+        n += 1
+    nuova = "confidential-%d" % n
+    titolo = "crypt: chiave %s al posto di %s" % (nuova, chiave)
+    with Ritorno(repo, ".git-crypt/keys/" + nuova, titolo, chiave, nuova):
+        r = esegui(["git-crypt", "init", "-k", nuova], cwd=repo.radice)
+        if r.returncode != 0:
+            raise Errore("git-crypt non crea la chiave %s: %s" % (nuova, ultima(r.stderr)))
+        for f in restano:
+            registra(repo, nuova, f, esce_anche(chiave, f))
+        cambia_chiave(repo, chiave, nuova)
+        repo.git("add", "--", ".gitattributes")
+        rimaste = repo.righe_rimaste(nuova)
+        if rimaste or repo.sotto(chiave) or not set(aperti) <= set(repo.sotto(nuova)):
+            raise Errore("un file, di adesso o di domani, resterebbe sotto la chiave %s o una di prima: la nomina una riga che "
+                         "`revoke` non riscrive (%s). Prima quella riga va nel .gitattributes della radice, con la chiave %s"
+                         % (chiave, stampabile(", ".join(sorted(set(rimaste)))) or "in un file di attributi", chiave))
+        if aperti:
+            repo.git("update-index", "--force-remove", "-z", "--stdin", dati=b"\0".join(aperti) + b"\0")
+            committa(repo, titolo + ", 1 di 2", "Toglie l'accesso a %s. I file tornano col commit dopo." % fpr)
+            voci = []
+            for p, (modo, chiaro) in aperti.items():
+                r = esegui(["git-crypt", "clean", "--key-name=" + nuova], chiaro, repo.radice)
+                if r.returncode != 0:
+                    raise Errore("git-crypt non cifra %s: %s" % (stampabile(os.fsdecode(p)), ultima(r.stderr)))
+                sha = repo.git("hash-object", "-w", "--stdin", dati=r.stdout).decode().strip()
+                voci.append(("%s %s\t" % (modo, sha)).encode() + p)
+            repo.git("update-index", "-z", "--index-info", dati=b"\0".join(voci) + b"\0")
+            repo.prova("update-index", "-q", "--refresh")
+            committa(repo, titolo + ", 2 di 2", "I file sotto la chiave nuova.")
+        else:
+            committa(repo, titolo, "Toglie l'accesso a %s." % fpr)
+        controlla(repo, chiave, nuova, restano, aperti)
+    print("%s non apre piu' i .confidential. da quando questi commit arrivano su main (chiave %s, %d file ricifrati). Non "
+          "ho fatto push.\nLa storia, e cio' che ha gia' letto, li legge ancora: i valori che contano si cambiano. E legge un "
+          "file cifrato dopo con la chiave di prima, per esempio da un branch nato prima: lo trova `crypt-audit --index`, da un "
+          "clone nuovo dopo l'unlock.\nChi "
+          "resta rifa' `git pull` e `git-crypt unlock`, e fino ad allora non committa file .confidential. Chi ha una "
+          "chiave esportata riceve quella nuova.\nHanno la chiave nuova:" % (fpr, nuova, len(aperti)))
+    for f in restano:
+        print("%s  %s" % (f, portachiavi(f)[1]))
+    if fpr in repo.registrati("default"):
+        print("ATTENZIONE: %s e' registrato anche sulla chiave di default, e i .secret. li apre ancora: quella si "
+              "ruota come dice docs/encryption.md, «Revocare»." % fpr)
+
+
+def controlla(repo, chiave, nuova, restano, aperti):
+    """La revoca ha fatto cio' che dice, chiesto all'ultimo commit."""
+    if repo.prova("diff", "--cached", "--quiet", "HEAD").returncode != 0:
+        raise Errore("dopo i commit l'indice non e' quello dell'ultimo commit")
+    if repo.registrati(nuova) != restano:
+        raise Errore("sulla chiave %s non e' registrato chi doveva restare" % nuova)
+    adesso = repo.sotto(nuova)
+    for p, (modo, chiaro) in aperti.items():
+        dati = repo.blob(adesso[p][1]) if p in adesso and adesso[p][0] == modo else b""
+        if not (dati.startswith(INTESTAZIONE) and repo.apri(dati, "--key-name=" + nuova) == chiaro
+                and repo.apri(dati, "--key-name=" + chiave) is None):
+            raise Errore("%s non risulta ricifrato con la chiave %s" % (stampabile(os.fsdecode(p)), nuova))
+
+
+def elenca(path):
+    repo = Repo(path)
+    chiave = repo.in_uso()
+    print("chiave: %s" % chiave)
+    for fpr in repo.registrati(chiave):
+        trovata = portachiavi(fpr)
+        print("%s  %s" % (fpr, trovata[1] if trovata else "SCONOSCIUTO: la sua chiave pubblica non e' nel tuo portachiavi"))
+    print("Chi ha ricevuto una chiave esportata qui non compare.")
+
+
+# --- l'identita' di un agente ------------------------------------------------------------------------------------------
+
+def file_dell_identita(slug):
+    if not re.fullmatch(r"[a-z0-9][a-z0-9-]*", slug):
+        raise Errore("lo slug e' fatto di minuscole, cifre e trattini")
+    stato = os.environ.get("XDG_STATE_HOME", "")
+    if not os.path.isabs(stato):        # relativo si ignora: lo dice la specifica XDG
+        stato = os.path.join(os.path.expanduser("~"), ".local", "state")
+    return os.path.join(stato, "crypt-access", slug + ".txt")
+
+
+def identity(slug, nome, email):
+    with Segnali():
+        crea_identita(slug, nome, email)
+
+
+def crea_identita(slug, nome, email):
+    dove = file_dell_identita(slug)
+    if not re.fullmatch(r"[^\s<>@]+@[^\s<>@]+", email) or not nome.strip() or not nome.isprintable() or re.search("[<>]", nome):
+        raise Errore("servono un nome, senza `<` e `>`, e un'email")
+    if os.path.lexists(dove):
+        raise Errore("%s ha gia' un'identita', in %s: per una nuova serve un altro slug" % (slug, dove))
+    esiste = cartella = os.path.dirname(dove)
+    while not os.path.isdir(esiste):
+        esiste = os.path.dirname(esiste)
+    for d in (esiste, tempfile.gettempdir()):       # nella seconda la chiave ci nasce, per qualche secondo
+        if esegui(["git", "-C", d, "rev-parse", "--git-dir"]).returncode == 0:
+            raise Errore("%s sta in un repo git: una chiave privata li' non ci va" % (cartella if d == esiste else d))
+    os.makedirs(cartella, mode=0o700, exist_ok=True)
+    os.chmod(cartella, 0o700)
+    passphrase = secrets.token_urlsafe(24)
+    # corto: li' dentro nasce il socket di gpg-agent, che ha un tetto. Il nome prima della cartella, che nasce dentro il
+    # `try`: con `mkdtemp` un segnale fra le due la lasciava li'
+    casa = os.path.join(tempfile.gettempdir(), "ca-" + secrets.token_hex(4))
+    env = dict(ambiente(), GNUPGHOME=casa)
+
+    def gpg(*args):
+        r = con_pipe(passphrase.encode() + b"\n", lambda fd: esegui(
+            ["gpg", "--batch", "--quiet", "--utf8-strings", "--pinentry-mode", "loopback", "--passphrase-fd", str(fd)] + list(args),
+            env=env, fd=(fd,)))
+        if r.returncode != 0:
+            raise Errore("gpg non crea l'identita': %s" % ultima(r.stderr))
+        return r.stdout
+    try:
+        try:
+            os.mkdir(casa, 0o700)
+        except FileExistsError:
+            casa = None                 # non l'ho creata io: non la tocco
+            raise Errore("la cartella temporanea c'e' gia': si rilancia")
+        uid = "%s <%s>" % (nome.strip(), email)
+        gpg("--quick-gen-key", "--", uid, "ed25519", "cert", "never")
+        fpr = next(r.split(":")[9] for r in gpg("--with-colons", "--list-keys").decode().splitlines() if r.startswith("fpr"))
+        gpg("--quick-add-key", fpr, "cv25519", "encr", "never")
+        pubblica = gpg("--armor", "--export", fpr)
+        testo = ("Identita' GPG di un agente, creata con `crypt-access identity`. Vale quanto una chiave: non va in un repo, in\n"
+                 "una chat o in una issue. All'agente vanno solo i due valori che stampa `crypt-access handoff %s`.\n\n"
+                 "uid: %s\nfingerprint: %s\npassphrase: %s\nsubkey: %s\n\n%s\n%s" % (
+                     slug, uid, fpr, passphrase, base64.b64encode(gpg("--export-secret-subkeys", fpr)).decode(),
+                     pubblica.decode(), gpg("--armor", "--export-secret-keys", fpr).decode()))
+        ignora_i_segnali()          # un file dell'identita' scritto a meta' occuperebbe lo slug
+        mio = False
+        try:
+            with os.fdopen(os.open(dove, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w", encoding="utf-8") as fh:
+                mio = True
+                fh.write(testo)
+        except OSError:
+            if mio:                 # disco pieno: mezzo file occuperebbe lo slug, con dentro mezza chiave
+                os.unlink(dove)
+            raise
+    finally:
+        ignora_i_segnali()
+        for _ in range(50 if casa else 0):         # un gpg-agent che sta ancora partendo ci riscrive, e li' dentro c'e' una chiave privata
+            esegui(["gpgconf", "--kill", "all"], env=env)
+            shutil.rmtree(casa, ignore_errors=True)
+            if not os.path.lexists(casa):
+                break
+            time.sleep(0.1)
+        if casa and os.path.lexists(casa):
+            print("crypt-access: ATTENZIONE, resta %s, con una chiave privata: si cancella a mano" % casa, file=sys.stderr)
+    r = esegui(["gpg", "--batch", "--quiet", "--import"], pubblica)
+    print("fingerprint: %s\nfile: %s" % (fpr, dove))
+    if r.returncode != 0:
+        raise Errore("l'identita' c'e', ma la chiave pubblica non e' entrata nel tuo portachiavi: %s" % ultima(r.stderr))
+    print("Il file porta la chiave principale e la passphrase: una copia va nel gestore di password, aprendolo in un terminale "
+          "tuo.\nPoi, in un terminale: gpg --lsign-key %s" % fpr)
+
+
+def handoff(slug):
+    dove = file_dell_identita(slug)
+    if not (sys.stdin.isatty() and sys.stdout.isatty()):
+        raise Errore("mostra una chiave: si lancia in un terminale tuo, e l'uscita non si salva e non passa da un agente")
+    try:
+        with open(dove, encoding="utf-8") as fh:
+            campi = dict(re.findall(r"^(passphrase|subkey): (\S+)$", fh.read(), re.M))
+    except FileNotFoundError:
+        raise Errore("%s non c'e': l'identita' non e' stata creata qui, o il file e' stato tolto" % dove)
+    if set(campi) != {"passphrase", "subkey"}:
+        raise Errore("%s non e' il file che scrive `identity`" % dove)
+    print("KB_AGENT_GPG_KEY\n%s\n\n%s\n%s" % (campi["subkey"], PASSPHRASE, campi["passphrase"]))
+
+
+# --- chi ha ricevuto la chiave -----------------------------------------------------------------------------------------
+
+def chiave_del_repo(repo, chiave):
+    """La chiave simmetrica, aperta con la chiave GPG di chi lancia. Resta in memoria."""
+    passphrase = os.environ.get(PASSPHRASE, "")
+    miei = [f for f in repo.registrati(chiave) if esegui(["gpg", "--batch", "--list-secret-keys", f]).returncode == 0]
+    if not miei:
+        raise Errore("nessuna delle tue chiavi GPG e' registrata sulla chiave %s: l'accesso lo da' chi possiede la kb" % chiave)
+    detto = ""
+    for path, (_, sha) in sorted(repo.indice().items()):
+        if re.fullmatch(r"\.git-crypt/keys/%s/[0-9]+/(%s)\.gpg" % (re.escape(chiave), "|".join(miei)), os.fsdecode(path)):
+            dati = repo.blob(sha)
+            if passphrase:
+                r = con_pipe(passphrase.encode() + b"\n", lambda fd: esegui(
+                    ["gpg", "--batch", "--quiet", "--pinentry-mode", "loopback", "--passphrase-fd", str(fd), "--decrypt"],
+                    dati, fd=(fd,)))
+                # gpg-agent la terrebbe in memoria: per qualche minuto chi gira con lo stesso utente aprirebbe senza darla
+                esegui(["gpgconf", "--reload", "gpg-agent"])
+            else:
+                r = esegui(["gpg", "--quiet", "--decrypt"], dati)
+            if r.returncode == 0:
+                return r.stdout
+            detto = ultima(r.stderr)
+    raise Errore("la tua chiave GPG non apre la chiave %s: %s" % (chiave, detto))
+
+
+def read(path, file):
+    repo, voluto = Repo(path), os.fsencode(os.path.normpath(file))
+    modo, sha = repo.indice().get(voluto, ("", ""))
+    if modo not in ("100644", "100755"):
+        raise Errore("%s non e' un file che git ha in questo clone: il path si da' dalla radice del repo" % stampabile(file))
+    filtro = repo.filtri([voluto])[voluto]
+    m = IN_USO.fullmatch(filtro)
+    if not m:
+        raise Errore("%s sta sotto un'altra chiave (%s), che questo comando non usa: si chiede a chi possiede la kb"
+                     % (stampabile(file), filtro) if filtro.startswith("git-crypt") else
+                     "%s non e' dichiarato cifrato: si legge dal disco" % stampabile(file))
+    dati = repo.blob(sha)
+    if dati.startswith(INTESTAZIONE) and len(dati) < 22:       # git-crypt lo darebbe per vuoto, con uscita 0
+        raise Errore("%s e' rovinato: e' piu' corto di un file cifrato vuoto" % stampabile(file))
+    if dati and not dati.startswith(INTESTAZIONE):
+        raise Errore("%s e' dichiarato cifrato, ma nel repo e' in chiaro: dillo a chi possiede la kb" % stampabile(file))
+    chiaro = con_pipe(chiave_del_repo(repo, m[1]), lambda fd: esegui(
+        ["git-crypt", "smudge", "--key-file=/dev/fd/%d" % fd], dati, repo.radice, fd=(fd,))) if dati else None
+    if chiaro and chiaro.returncode != 0:
+        raise Errore("%s non si apre con la chiave %s: %s" % (stampabile(file), m[1], ultima(chiaro.stderr)))
+    sys.stdout.buffer.write(chiaro.stdout if chiaro else b"")
+    sys.stdout.buffer.flush()
+
+
+def check(path):
+    repo = Repo(path)
+    comune = os.path.join(repo.radice, os.fsdecode(repo.git("rev-parse", "--git-common-dir")[:-1]))
+    collegati = os.path.join(comune, "worktrees")
+    gitdir = [comune] + ([os.path.join(collegati, w) for w in sorted(os.listdir(collegati))] if os.path.isdir(collegati) else [])
+    chiavi = []
+
+    def non_letta(errore):
+        if not isinstance(errore, (FileNotFoundError, NotADirectoryError)):
+            raise errore
+    for d in gitdir:
+        for radice, _, nomi in os.walk(os.path.join(d, "git-crypt", "keys"), onerror=non_letta):
+            chiavi += [os.path.join(radice, n) for n in nomi]
+    leggibili = []
+    alberi, ignoti = {os.path.realpath(repo.radice)}, []
+    # git non sa sempre dov'e' un albero (`--separate-git-dir`, un worktree spostato a mano), e allora non si dice «chiuso».
+    # Il path di ogni worktree si legge dal suo `gitdir`: `git worktree list -z` chiede git 2.36. E un path vale solo se
+    # l'albero che c'e' e' proprio quello: al posto di uno spostato puo' essercene un altro
+    def e_di(albero, cartella_git):
+        try:
+            r = Repo(albero)
+        except Errore:
+            return False
+        return os.path.realpath(r.radice) == os.path.realpath(albero) and os.path.realpath(r.gitdir) == os.path.realpath(cartella_git)
+
+    if os.path.realpath(repo.gitdir) != os.path.realpath(comune):
+        detto = repo.prova("config", "--file", os.path.join(comune, "config"), "--get", "core.worktree").stdout[:-1]   # submodule
+        principale = os.path.join(comune, os.fsdecode(detto)) if detto else os.path.dirname(os.path.normpath(comune))
+        trovato = (detto or os.path.basename(os.path.normpath(comune)) == ".git") and e_di(principale, comune)
+        if trovato and not detto:       # `--separate-git-dir=x/.git`: accanto a quella cartella i file non ci sono
+            suoi = Repo(principale).indice()
+            trovato = not suoi or any(os.path.lexists(os.path.join(os.fsencode(principale), p)) for p in suoi)
+        if trovato:
+            alberi.add(os.path.realpath(principale))
+        elif os.path.lexists(os.path.join(comune, "index")):        # senza indice e' un repo bare, e un albero non ce l'ha
+            ignoti.append("l'albero principale di %s: rilancia `check` da li'" % stampabile(comune))
+    for d in gitdir[1:]:
+        try:
+            with open(os.path.join(d, "gitdir"), "rb") as fh:
+                albero = os.path.dirname(os.path.normpath(os.path.join(d, os.fsdecode(re.sub(rb"\n\Z", b"", fh.read())))))   # o relativo
+        except FileNotFoundError:
+            albero = ""
+        if albero and e_di(albero, d):
+            alberi.add(os.path.realpath(albero))
+        elif os.path.realpath(d) != os.path.realpath(repo.gitdir):
+            ignoti.append("il worktree %s, che non e' piu' dov'era: se l'hai cancellato, `git worktree prune`; se l'hai "
+                          "spostato, `git worktree repair` da dentro" % stampabile(os.path.basename(d)))
+    for albero in sorted(alberi):
+        uno = Repo(albero)
+        # anche i file non tracciati: `read ... > copia.confidential.md` ne lascia uno
+        indice = uno.indice()
+        voci = set(indice) | {p for p in uno.git("ls-files", "-o", "-z").split(b"\0") if p}
+        dal_disco = uno.filtri(sorted(voci), sul_disco=True)
+        for p, filtro in uno.filtri(sorted(voci)).items():
+            sul_disco = os.path.join(os.fsencode(uno.radice), p)
+            if any(f == "git-crypt" or f.startswith("git-crypt-") for f in (filtro, dal_disco[p])) and os.path.isfile(sul_disco):
+                with open(sul_disco, "rb") as fh:
+                    if fh.read(len(INTESTAZIONE)) not in (b"", INTESTAZIONE):
+                        modo, sha = indice.get(p, ("", ""))
+                        nel_repo = modo in ("100644", "100755") and uno.blob(sha)[:len(INTESTAZIONE)] not in (b"", INTESTAZIONE)
+                        leggibili.append(stampabile(os.fsdecode(sul_disco)) + (" (in chiaro anche nel repo)" if nel_repo else ""))
+    for c in chiavi:
+        print("CHIAVE NEL CLONE %s" % stampabile(c))
+    for f in leggibili:
+        print("LEGGIBILE SUL DISCO %s" % f)
+    if chiavi:
+        print("aperto: `git-crypt lock -a`, nel worktree che ha la chiave, la cancella dal clone e richiude i file. Senza `-a` riguarda "
+              "la sola chiave di default. Se e' il clone in cui una chiave e' nata, prima si guarda di poterla riavere: docs/gate.md, "
+              "«L'altra strada e' bloccare il clone»")
+    elif leggibili:
+        print("aperto: senza chiavi nel clone un file leggibile e' una copia. Si cancella, e se git lo conosce "
+              "`git checkout -- <file>` lo rimette cifrato. Uno in chiaro anche nel repo no: si dice a chi possiede la kb, che "
+              "lo ricifra da un clone sbloccato")
+    for i in ignoti:
+        print("NON GUARDATO %s" % i)
+    if chiavi or leggibili:
+        return 1
+    if ignoti:
+        raise Errore("non posso dire «chiuso»: di questo clone non ho guardato tutto")
+    print("chiuso: git-crypt non ha chiavi in questo clone, e nessun file dichiarato cifrato si legge dal disco")
+    return 0
+
+
+COMANDI = {"identity": (identity, 3), "handoff": (handoff, 1), "grant": (grant, 2), "revoke": (revoke, 2),
+           "list": (elenca, 1), "read": (read, 2), "check": (check, 1)}
+
+
+def main(argv):
+    if argv in (["-h"], ["--help"]):
+        print(__doc__)
+        return 0
+    comando, quanti = COMANDI.get(argv[0] if argv else "", (None, 0))
+    if comando is None or len(argv) != quanti + 1 or any(a.startswith("-") or not a for a in argv[1:]):
+        print("\n".join(r for r in __doc__.splitlines() if r.startswith("  crypt-access ")), file=sys.stderr)
+        return 2
+    try:
+        for programma in ("git", "gpg", "git-crypt"):
+            if not shutil.which(programma):
+                raise Errore("manca %s" % programma)
+        return comando(*argv[1:]) or 0
+    except Errore as e:
+        print("crypt-access: %s" % e, file=sys.stderr)
+        return 2
+    except KeyboardInterrupt:
+        print("crypt-access: interrotto", file=sys.stderr)
+        return 2
+    except OSError as e:
+        os.dup2(os.open(os.devnull, os.O_WRONLY), 1)        # stdout chiuso o pieno: python ci riproverebbe uscendo
+        print("crypt-access: %s" % e.strerror, file=sys.stderr)
+        return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

@@ -5,10 +5,13 @@
 # riferimento che il lettore non può seguire e non è dichiarato qui è un difetto.
 # Controllo: `refs-audit <repo>` (strumento del kit di architettura dell'org).
 
-# Nota di lettura: per gli hit di `.refs-external` il confronto è sulla RIGA, non
-# sul token. Una voce come `ADR 0002` dichiara la riga che lo nomina, non il pattern
-# che l'ha intercettata. Tre agenti indipendenti hanno sbagliato questo punto
-# leggendo i file invece di eseguire refs-audit: se hai un dubbio, esegui lo strumento.
+# Nota di lettura: per i riferimenti presi da `.refs-external` una voce vale sul punto della riga che
+# nomina. Col pattern `ADR`, la voce `ADR 0002` dichiara quel riferimento e non un `ADR 0003` sulla
+# stessa riga, e una voce che nomina un'altra parola della riga non dichiara niente. Per i path, una
+# voce scrive anche il nome di ciò che manca, o il suo inizio (`altro-repo/guida.md`): se nomina solo
+# una cartella che in questo repo c'è, non dichiara un link rotto lì sotto; se nomina solo la cartella
+# di un altro repo, non dichiara un rimando fra backtick che là non si trova. Se hai un dubbio, esegui
+# lo strumento invece di leggere il file.
 
 docs/guide.md  # la guida d'uso del kit, nel repository da cui il kit si installa: non è un file di questo repo
 

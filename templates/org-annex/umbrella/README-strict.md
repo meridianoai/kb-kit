@@ -8,7 +8,7 @@ per audience/funzione (un meta repo + function repo separati).
 | Repo | Folder | Audience | Contiene | Encryption |
 |------|--------|----------|----------|------------|
 | `kb-meta` | `<path-umbrella>/` | everyone onboarded | handbook org: struttura, convenzioni, repo map, profilo org, access matrix — zero segreti | plaintext |
-| `kb-<function>` | `<path-umbrella>/<function>/` | team <function> | contenuto di funzione + ops stack (tools + credentials + skill + MCP config) | git-crypt (domini + secrets) |
+| `kb-<function>` | `<path-umbrella>/<function>/` | team <function> | contenuto di funzione + ops stack (tools + credentials + skill + MCP config) | git-crypt (i file `.secret.` e `.confidential.`) |
 
 I function repo sono separati di proposito: persone diverse ricevono repo diversi.
 Cross-repo link solo a seam espliciti (repo + path).
@@ -27,7 +27,7 @@ repo che chiunque sia onboardato possiede.
 
 Due regole che valgono ovunque e che spiegano perché gli strati sono separati. L'overlay
 **linka e non duplica**: punta al contenuto curato invece di ricopiarlo, tiene solo aggregati
-e riferimenti, e non contiene mai valori di credenziali né dati che vengono da un dominio
+e riferimenti, e non contiene mai valori di credenziali né dati che vengono da un file
 cifrato — per gli altri dati personali vale la soglia che ogni function repo dichiara nel
 proprio `CLAUDE.md`, perché quale dato sia contenuto di lavoro dipende dall'audience di quel
 repo. E l'harness non è

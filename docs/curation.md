@@ -37,6 +37,12 @@ dov'è senza che nessun documento curato la riassuma, e va bene così: depositar
 affermare è un'altra. È la riga da tenere in mente quando al passo 6 uno strumento elencherà delle
 pendenze, perché quell'elenco non è una lista di compiti arretrati.
 
+**Su quale branch si lavora lo dice il profilo del repo**, la riga `profile:` del suo `.kit-profile` in `main`.
+Con `profile: simple` il giro comincia aprendo un branch nuovo da `main` aggiornato,
+`u/<username>/<slug>`, prima di leggere ciò che si modifica: è l'inizio della sezione «Come si porta
+una modifica a main» del `CLAUDE.md` del repo. Altrimenti si lavora sul proprio branch di persona. Il
+passo 8 dice come si arriva a `main` nei due casi.
+
 ## Passo 1 — il criterio di ammissione
 
 Le regole di merito stanno per esteso nella sezione «Cosa può stare nello strato curato, e come si
@@ -122,6 +128,23 @@ il glob combacia con il **nome** del file a qualunque profondità, quindi un `in
 anche ogni indice depositato dentro un lotto dello strato 0, che di frontmatter non ne ha per
 costruzione. Ne esce un rilievo per lotto, su documenti che non hanno niente che non va.
 
+**Una riga `!<glob>` toglie dei file da ogni regola.** Serve dove una regola su una cartella prende
+anche file che un frontmatter non ce l'hanno: accanto a una scheda, le sue parti cifrate.
+
+```
+/people/*.md  required  type name
+!/people/*.secret.md
+!/people/*.confidential.md
+```
+
+Una scheda senza frontmatter fallisce ancora. L'ordine delle righe non conta, a differenza di un file
+di esclusione di git: un file escluso lo è per ogni regola, anche per una scritta sotto. **Toglie un
+controllo, quindi si guarda quanto ne toglie**: `frontmatter-audit` stampa una riga `ESCLUSI` per
+ciascuna, e il totale nel riepilogo; e se le esclusioni tolgono a una regola tutti i suoi file, è un
+rilievo. Se fra gli esclusi c'è una pagina o un documento curato che apre con un frontmatter, lo
+nomina `rules-audit`, da un clone che quel file lo legge: o l'esclusione è troppo larga, o quel
+frontmatter va controllato.
+
 **Un'avvertenza che il kit spedisce già e che vale la pena ripetere qui**: non dichiarare il
 vincolo `resolve` sulla chiave di provenienza dello strato curato senza aver prima guardato i
 valori. Un documento curato dichiara da dove viene, e ciò da cui viene spesso **non** è un percorso
@@ -157,6 +180,10 @@ un trattino.
 - [titolo della pagina](percorso/della/pagina.md) - la sintesi
 ```
 
+Il percorso parte dalla cartella dell'indice, come in ogni link markdown: in `<area>/index.md` la
+pagina `<area>/x.md` si scrive `x.md`, e una di un'altra area `../<altra-area>/x.md`. Un link scritto
+dalla radice, lì, è rotto e non copre la pagina: la riga `NON IN INDICE` dice come si scrive.
+
 La sintesi non è un riassunto del documento: è ciò che permette a chi legge l'indice di decidere
 se aprirlo.
 
@@ -169,7 +196,8 @@ se aprirlo.
 
 Perché `index-audit` veda la pagina nuova, il suo prefisso va dichiarato in `.index-rules` — e il
 prefisso **non è ricorsivo**: una pagina dentro una sottocartella resta fuori dal perimetro, non
-«pulita».
+«pulita». Si scrive `<area>/`: con `./` davanti o con una barra doppia non selezionerebbe niente, e lo
+strumento esce 2 dicendo come correggerlo.
 
 C'è un terzo esito che **non** è un difetto: **`VUOTO`** su un indice è un overlay inizializzato e
 mai popolato, esce con codice 0, ed è uno stato legittimo. Resta scritto perché «nessun rilievo»
@@ -255,6 +283,11 @@ Il primo comando legge le voci nell'ordine di arrivo su `main`, da `main`; il pa
 col prefisso di data e senza username e slug, e legge la copia di lavoro: è il controllo a mano. Quello che conta
 è `ingest-audit`, qui sotto, che legge da `HEAD` le sole voci, cioè i file col nome intero.
 
+**Più voci `ingest` arrivate con lo stesso commit**, per esempio con una PR sola, il comando a mano le dà in ordine
+di nome: fra due dello stesso giorno può prendere il `coverage:` più vecchio dei due, e una voce rinominata può non
+darla. `ingest-audit` fra due dello stesso giorno prende il `coverage:` il cui commit contiene l'altro; se nessuno dei
+due contiene l'altro, quale sia l'ultima non si sa: lo dice, ed elenca i file cambiati dopo l'uno o dopo l'altro.
+
 I domini che nessuno ha indicizzato si riconoscono invece dal marcatore letterale
 `(non ancora indicizzato)` accanto alla loro riga in `index.md`.
 
@@ -272,10 +305,12 @@ repo, e i suoi esiti si leggono così — **non** sono tutti sulla stessa scala:
   considerato pendente tutto lo strato 0 e 1 elencato in `index.md`.
 - **codice 0, con un watermark** — elenca i file di strato 0 e 1 cambiati dopo quel punto, oppure
   dice che l'overlay è allineato.
-- **codice 3** — il watermark c'è ma **non è nella history** del repo: un rebase, un clone
+- **codice 3** — il watermark c'è ma il suo commit **non è nel clone**: un rebase, uno squash, un clone
   superficiale; oppure il journal **non si legge**: una voce cifrata su un clone senza la chiave, o
-  un filtro che fallisce, e lo strumento nomina il file. Non vuol dire «niente da fare»: vuol dire che la misura non si può fare, e che
-  finché resta così quello strumento non risponde alla domanda.
+  un filtro che fallisce, e lo strumento nomina il file. Vale anche se il commit che manca è di una sola fra più
+  voci `ingest` dello stesso giorno arrivate insieme, e in un clone superficiale quando la storia che c'è non basta a
+  dire quale sia l'ultima: lì `git fetch --unshallow`, e si rilancia. Non vuol dire «niente da fare»: vuol dire che la
+  misura non si può fare, e che finché resta così quello strumento non risponde alla domanda.
 
 **E un elenco di pendenze non è un elenco di compiti**: vale quanto dice la prima sezione di questa
 pagina sul rapporto fra deposito e cura.
@@ -339,22 +374,35 @@ perché è in un giro di cura che una pagina nuova viene dichiarata su un asse s
 tre strumenti sopra risponde bene sul proprio perimetro, e una pagina dichiarata in
 `.deixis-rules` e non in `.frontmatter-rules` esce pulita da tutti e tre, perché due non la
 stanno guardando; il rilievo di `rules-audit` nomina il file e l'asse che gli manca, e cade con
-la riga di regole del passo. La skill di cura e `curate-page` eseguono da sé i primi quattro:
-`rules-audit` si lancia a mano dopo il giro, finché lo strumento non lo include (è tracciato
-come segnalazione nel registro del kit).
+la riga di regole del passo. La skill di cura e `curate-page` eseguono da sé tutti e cinque. **Se
+un'area è stata rinviata** (`.deixis-rules` dopo la passata sull'esistente), `rules-audit` esce 1 con
+`SENZA DEIXIS-RULES` sulle sue pagine finché non la dichiari: `curate-page` lo dà per atteso, in
+quel giro e nei successivi, i controlli sul forge no.
 
 **La riga di riepilogo ha più di una cifra, e servono tutte.** Zero rilievi con accanto una regola o
 un prefisso dichiarati `INUTILE` è una dichiarazione da correggere, non un giro pulito; e un
 perimetro a zero — nessun file preso da nessuna regola — è un giro che non ha guardato niente, e il
-codice di uscita non lo distingue da un repo a posto.
+codice di uscita non lo distingue da un repo a posto. Lo stesso vale per i file **non leggibili** e
+per i **link rotti**, che stanno in una `NOTA`: sono pagine che nessuno ha controllato. Un file non
+leggibile può leggersi su un altro clone (manca la chiave, o i permessi); un link rotto no, è uguale
+su tutti, e si rimette e si versiona il file a cui porta, o si toglie il link. Una pagina che è un link
+a un file di un sottomodulo non si legge su nessun clone: si controlla nel repo del sottomodulo. E la
+`NOTA` sui **blocchi di codice che nessuna riga chiude** dice da quale riga in poi la pagina non è stata
+guardata: si chiude con una riga che porta solo gli stessi segni, nella stessa colonna di quelli che
+lo aprono, e con lo stesso `>` davanti se c'è.
 
-## Passo 8 — il gate
+## Passo 8 — fino a `main`, per la strada del repo
 
-Prima di mergiare si passa dal review gate, e il documento è `docs/gate.md`. Il comando, dalla
-radice del clone del kit, con il branch di persona e il percorso del function repo:
+**Nel profilo semplice il review gate non c'è.** La strada è la sezione «Come si porta una modifica a
+main» del `CLAUDE.md` del repo, che dice della PR, di chi approva il diff, di chi unisce e di quando la
+PR resta aperta: si segue da lì. Il primo giro in un'area nuova ha una particolarità: **porta
+anche le righe del passo 7, cioè tocca i file di regole**, e quella PR la unisce un maintainer.
+
+**Nel profilo rigoroso, e in un'organizzazione nata prima dei profili, si passa dal review gate** prima di mergiare, e il documento è `docs/gate.md`.
+Il comando, dalla radice del clone del kit, con il branch di persona e il percorso del function repo:
 
 ```sh
-<kit>/scripts/review-gate --branch u/<github-username> <percorso-del-function-repo>
+<kit>/scripts/review-gate --branch <branch di persona> <percorso-del-function-repo>
 ```
 
 Se il branch non ha commit avanti a `main` risponde che non c'è niente da riesaminare, con uscita
@@ -364,6 +412,9 @@ Quello che serve sapere qui è una riga sola: un documento curato nuovo è class
 human**, quindi il gate può dare `PASS` e il merge resta di chi possiede il repo. Non è un
 ostacolo: è la conseguenza del fatto che questo strato è l'unico in cui un file afferma qualcosa
 per conto del repo.
+
+**Un tier di una kb personale** un profilo non lo dichiara, e di norma il gate non lo usa, perché
+scrive una persona sola: lì il branch lo porta su `main` lei, com'è sua abitudine.
 
 ## Farselo proporre dalla skill di cura
 
@@ -376,13 +427,13 @@ quel file.
 
 Solo dopo la conferma lo strumento che la skill invoca, `scripts/curate-page`, scrive i byte del
 piano con il gesto esplicito `--apply`: senza, si ferma all'anteprima. **Non committa**: il commit
-sul branch di persona resta un gesto tuo, come nel triage.
+sul tuo branch resta un gesto tuo, come nel triage.
 
 I suoi esiti sono quattro: **0** il piano regge, scritto se hai passato `--apply`; **1** il piano
 non regge (una destinazione fuori dallo strato curato dichiarato, una pagina che esiste già, una
 voce di indice che finirebbe fuori dalla sua sezione, un'area senza le righe che la presidiano e
 senza un rinvio esplicito, fra gli altri), oppure, con `--apply`, lo stato appena scritto non passa
-i quattro controlli, e allora i file restano scritti e in staging; **2** un problema d'uso, d'ambiente, o un albero di
+i cinque controlli, e allora i file restano scritti e in staging; **2** un problema d'uso, d'ambiente, o un albero di
 lavoro sporco; **3** NON HO GUARDATO, quando il repo non dichiara niente su cui misurare.
 
 **Il 3 di `curate-page` senza `--apply` è il terzo caso in cui un 3 è lo stato giusto**, accanto ai
@@ -484,6 +535,36 @@ cominciare non le vedeva.
 ripetere lo stesso nome su ogni documento, e il rischio è un documento che risulta di una persona
 che non l'ha mai guardato. Un repo che preferisce il nome su ogni curato lo chiede con `required`
 sulla chiave `owner`, nel proprio `.frontmatter-rules`.
+
+## Prima di cambiare la struttura delle cartelle
+
+Aprire una cartella costa poco e disfarla molto, perché i link la nominano. Le due liste qui sotto le
+può passare chiunque, persona o agente, **prima** di proporre la modifica a chi decide.
+
+**Una cartella di primo livello nuova**, in un function repo o in un tier, si apre se valgono tutte:
+
+- il tema **dura**: non è un progetto che finisce né un esperimento;
+- **non entra in un dominio che c'è già**, nemmeno come pagina con il suo tipo e i suoi link;
+- ha **un volume che esiste già**, oppure **un regime diverso** da quello delle vicine (chi la
+  mantiene, come ci si lavora). Dover cifrare qualche file non basta: il livello lo porta il nome
+  del file, in qualunque cartella;
+- il **nome** regge contro il vocabolario già in uso nel repo: non è sinonimo di una cartella che c'è,
+  né omonimo di un tipo di pagina.
+
+Sotto il primo livello si comincia con una pagina, e la cartella nasce quando le pagine sullo stesso
+tema sono abbastanza da non trovarsi più a colpo d'occhio. Una cartella non si crea vuota.
+
+**Prima di proporre una modifica di struttura**, cinque domande. Una risposta che manca si scrive
+nella proposta come domanda aperta:
+
+1. **Ammissione**: è vero, e chi lo dice? Cambia, o è un originale da conservare com'è? Si ricava già
+   da qualcos'altro, e allora basta un link?
+2. **Collocazione**: quali cartelle esistenti sono state guardate, e perché nessuna va bene?
+3. **Stato**: ciò che è accertato, ciò che è supposto e ciò che è deciso restano distinguibili dopo lo
+   spostamento?
+4. **Coerenza**: quali pagine e quali decisioni già prese dicono qualcosa di diverso, e quali link
+   vanno aggiornati?
+5. **Tenuta**: se il materiale cresce molto, la struttura regge o va rifatta?
 
 ## Che cosa questa versione del kit non porta
 

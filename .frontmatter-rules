@@ -1,8 +1,8 @@
 # .frontmatter-rules — quali chiavi il frontmatter di questo repo deve portare.
 # Lo legge `scripts/frontmatter-audit`, che la sintassi la spiega nella propria docstring.
 #
-# Questo kit non e' una kb e non ha note. I file con frontmatter che possiede sono di tre
-# specie, e le tre regole qui sotto sono una per specie:
+# Questo kit non e' una kb e non ha note. I file con frontmatter che possiede sono di
+# specie diverse, e ogni regola qui sotto ne prende una, per esempio:
 #
 #   - le `SKILL.md`, dove `name` e `description` sono cio' che l'harness legge per scoprire
 #     una skill: una senza non si attiva, e non lo dice;

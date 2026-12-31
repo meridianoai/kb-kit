@@ -17,8 +17,8 @@ Il confine fra due fasi non è dove cambia lo strumento: è dove cambia **che ti
 | fase | da → a | di che cosa risponde | quale gate la chiude |
 |---|---|---|---|
 | **acquisizione** | fuori → staging | portare dentro fedelmente, con la provenienza | nessuno: lo staging è ignorato da git |
-| **triage** | staging → strato 0 del repo giusto | se il materiale entra, per quale **audience**, con quale **sensibilità** | una persona, un branch, una PR, il review gate, e una voce `seed` nel journal |
-| **cura** | strato 0 → documento curato | derivare il documento, che dichiara da dove viene | il review gate |
+| **triage** | staging → strato 0 del repo giusto | se il materiale entra, per quale **audience**, con quale **sensibilità** | una persona, un branch, una PR, il review gate nel profilo rigoroso o i controlli sul forge nel semplice, e una voce `seed` nel journal |
+| **cura** | strato 0 → documento curato | derivare il documento, che dichiara da dove viene | nel rigoroso il review gate; nel semplice i controlli sul forge e chi ha chiesto la pagina, che ne approva il diff |
 | **ingest** | curato e strato 0 → overlay | i **link tipizzati** del grafo | un rilevatore di novità davanti, un verificatore dietro, e il watermark `coverage:` |
 
 **La prima riga è quella che il kit non possiede**, e questa pagina dice fin dove la possiede.
@@ -63,15 +63,18 @@ contratto, che è la sola parte che il kit gli avrebbe dato.
 
 Chi la esegue: una persona, con una skill che propone. Strumento: la skill `kb:triage`,
 descritta in `triage/README.md`. Che cosa lascia: file nello strato 0 del function repo giusto,
-più una voce `seed` nel journal di quel repo. Gate: una persona che conferma, un branch, una PR, il
-review gate.
+più una voce `seed` nel journal di quel repo. Gate: una persona che conferma, un branch, una PR, e
+poi la strada del repo fino a `main`, qui sotto.
 
 I passi della skill sono sette, e hanno questi nomi: Discover, Deve entrare?, Classify, Propose,
 Leggi la destinazione, Apply, Log e commit. La skill è **propose-first**: le due decisioni che non
 prende da sola sono l'ingresso e l'audience — le propone e le fa confermare.
 
-**Il triage non è un permesso di scrittura**: produce commit su un branch di persona e una PR, e
-`main` resta raggiungibile solo dal gate, che continua a fare tutto quello che già fa.
+**Il triage non è un permesso di scrittura**: produce commit su un branch e una PR, e a
+`main` si arriva per la strada che il repo ha già. **Nel profilo rigoroso**, e in
+un'organizzazione nata prima dei profili, è il review gate (`docs/gate.md`). **Nel semplice** il gate non c'è: è la sezione «Come si porta una modifica a main»
+del `CLAUDE.md` del repo, coi controlli del kit sul forge. In una kb personale, dove scrive una persona
+sola, di norma PR e gate non ci sono: il branch lo porta su `main` lei.
 
 **Il triage non è obbligatorio per lavorare.** Le regole di merito viaggiano per esteso in
 ogni function repo (`CLAUDE.md` e `.claude/rules/`), che per la regola di audience è autosufficiente: chi non ha
@@ -149,7 +152,7 @@ ricade e un video muto no.
 
 Chi la esegue: una persona, con una skill che propone. Strumento spedito dal kit: la skill
 `kb:curate`, con lo strumento `scripts/curate-page`. Che cosa lascia: un documento curato
-che dichiara da dove viene. Gate: il review gate.
+che dichiara da dove viene. Gate: la strada del repo fino a `main`, la stessa della fase 2.
 
 È una fase a sé, separata dal triage, e la ragione è la sola che conta: **è lì che il materiale
 smette di riprodurre e comincia ad affermare**. Il gesto, passo per passo, è `docs/curation.md`.
@@ -213,6 +216,7 @@ watermark. Un triage che scrivesse `ingest` mentirebbe al conteggio di copertura
 | triage | `kb:triage` | skill engine, installata per-utente |
 | cura | `kb:curate` | skill engine, installata per-utente |
 | ingest | `kb:ingest` | skill engine, installata per-utente |
+| trasversale, dove un repo ha acceso il secondo livello di cifratura | `kb:access` | skill engine, installata per-utente |
 | scrittura dalla chat di claude.ai, nel profilo semplice | `kb:contribute` | nel plugin, accanto alle skill engine; non è una skill engine: non esegue niente, porta in chat il flusso e le fermate, e fa leggere il `CLAUDE.md` del repo |
 | trasversale, sull'umbrella | `<org>-block`, la skill di blocco dell'org | dentro l'umbrella dell'istanza; da una sessione in un function repo non si invoca, se ne legge il file |
 | trasversale, su un function repo | `<org>-<function>-ops`, la skill di ops della funzione | dentro ogni function repo |
@@ -221,16 +225,16 @@ watermark. Un triage che scrivesse `ingest` mentirebbe al conteggio di copertura
 **Due specie di skill, e si installano diversamente.** Una **skill engine** è multi-tenant: opera
 su più istanze, quindi si installa per-utente e **non** si copia dentro un repo — un fork per org
 sarebbero N copie dello stesso motore, che divergono al primo caso particolare. Una **skill di
-template** è legata all'harness di un repo e viaggia col clone. Le cinque skill engine arrivano
+template** è legata all'harness di un repo e viaggia col clone. Le sei skill engine arrivano
 per una di due strade, e il README di kb-kit, il repository di distribuzione, le descrive tutte e
 due nella sezione «Installazione»:
 
 - **il plugin di Claude Code** (sezione «Canale 1»): due comandi, senza clonare niente a mano, e le skill
   compaiono col prefisso del plugin, `kb:setup`, `kb:update`,
-  `kb:triage`, `kb:curate` e `kb:ingest`, con accanto la skill di contributo, `kb:contribute`. È
+  `kb:triage`, `kb:curate`, `kb:ingest` e `kb:access`, con accanto la skill di contributo, `kb:contribute`. È
   la strada di chi usa la kb;
 - **il clone diretto** (sezione «Canale 2»): un clone git di kb-kit e un link per-utente per
-  ogni skill, che su Claude Code compaiono col nome del link, `kb-setup` e così via. È la strada di chi usa Codex.
+  ogni skill, che su Claude Code si invoca col nome del link, `/kb-setup` e così via. È la strada di chi usa Codex.
 
 Gli strumenti che vogliono un clone git, e i comandi di questa guida che scrivono `<kit>`, non
 chiedono il canale 2: chi ha il plugin un clone ce l'ha già sul disco, quello della marketplace,
@@ -240,12 +244,13 @@ portano avanti il clone e lasciano il plugin dov'era, e come si verifica lo dice
 `docs/updating.md`, passo 1). Si aggiorna con `claude plugin update kb@kb-kit`.
 
 Il nome che leggi in questa tabella è quello col prefisso, come compare dal plugin e su Codex anche
-da un clone che porta il manifest del plugin; dal clone diretto, su Claude Code, la stessa skill compare col nome del link, `kb-setup`
-e così via.
+da un clone che porta il manifest del plugin; coi link per-utente del canale 2, su Claude Code, la stessa skill si invoca col nome del link,
+`/kb-setup` e così via.
 
 **Tre delle quattro fasi hanno una skill spedita dal kit**, e l'acquisizione resta l'unica senza;
-le altre tre skill stanno fuori dalle fasi, ed è la tabella qui sopra a dirlo: quella di
+le altre skill stanno fuori dalle fasi, ed è la tabella qui sopra a dirlo: quella di
 istanziazione viene prima di tutte, quella di aggiornamento torna ogni volta che il kit cambia,
+quella degli accessi serve quando una persona o un agente deve aprire i file riservati, o non deve più,
 e quella di contributo è la strada da cui una modifica chiesta in chat arriva a `main`, qualunque
 sia la fase.
 

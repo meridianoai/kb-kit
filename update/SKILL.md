@@ -6,8 +6,8 @@ description: >-
   (la radice e i tier clonati sotto, con o senza overlay) o un tier da solo.
   Riconosce che cosa è la kb e da quale versione viene, verifica che il kit sia aggiornato col
   gesto del suo canale, legge le voci del changelog da quella versione in poi, fonde i file del
-  template tenendo ciò che l'istanza ha scritto di suo, e porta ogni repo a zero divergenze con
-  lo strumento di confronto, fino a `main` (nel rigoroso attraverso il gate, nel semplice con una PR). Per un'istanza di org fa scegliere
+  template tenendo ciò che l'istanza ha scritto di suo, e porta ogni repo all'esito atteso dallo
+  strumento di confronto, fino a `main` (nel rigoroso attraverso il gate, nel semplice con una PR). Per un'istanza di org fa scegliere
   prima il profilo d'uso, semplice (il default) o rigoroso, e ce la porta con `update-instance`. La procedura resta in
   `docs/updating.md`, che vale dove i due testi divergono: la skill la esegue, e per i comandi della fusione rimanda a lei. Non tocca cifratura, credenziali né chiavi senza conferma.
 when_to_use: Quando qualcuno ha aggiornato il plugin del kit (o il clone) e dice «aggiorna questa kb al kit nuovo», «porta l'istanza alla versione nuova», «template-check dice che sono indietro»; quando un'istanza esce con divergenze dopo un aggiornamento del kit; quando una kb personale o un suo tier, costruiti o adottati mesi fa, vanno riallineati. NON per creare un'istanza o un function repo che non esiste (quella è la skill di istanziazione, `kb:setup`), NON per accendere la cifratura (secondo stadio), NON per far entrare materiale (quella è la skill di triage).
@@ -23,7 +23,7 @@ ferma dove serve una persona: la scelta del profilo d'uso, una voce del changelo
 gesto suo, un conflitto fra
 un cambio del kit e un testo dell'istanza, la cifratura, le chiavi, il forge. Lo strumento che
 decide se l'istanza è arrivata non è questa skill: è `template-check`, e la skill non dichiara
-finito niente che lui non dica a zero.
+finito niente che lui non dica a zero, salvo la riga attesa di un function repo che cifra `log.md` (passo 5).
 
 ## Da dove gira
 
@@ -119,7 +119,8 @@ Si misura, non si chiede.
   anche un'ancora di allineamento dice fin dove le voci sono state lette. Un tier fatto a mano o
   un'istanza nata prima di `setup-instance` un'ancora non ce l'hanno: allora la base della fusione
   si cerca file per file al passo 5, e il secondo elenco del passo 4 comprende tutte le voci
-  `ISTANZE` del changelog.
+  `ISTANZE` del changelog; in un'istanza di org lo strumento della fusione dice un punto di partenza
+  più vicino (passo 4).
 
 - **Il profilo d'uso, in un'istanza di org**: il valore di `.kit-profile` di ogni repo, umbrella e
   function repo (`cat <repo>/.kit-profile`; un repo nato prima dei profili non ha il file). Il
@@ -142,17 +143,19 @@ Si misura, non si chiede.
   **Col manifest** se tutti i repo sono nati da `setup-instance`: è la strada della sezione qui
   sotto. **File per file, senza manifest** se anche uno solo è nato a mano, o da un kit con
   modifiche locali: lo strumento col manifest rifiuterebbe l'istanza intera, quindi il manifest non
-  si scrive, e la fusione la fa lo stesso strumento con `--file-by-file` (passo 5). Senza manifest
+  si scrive, e la fusione la fa lo stesso strumento con `--file-by-file` (passo 5). Se un clone è superficiale non indica
+  nessuna delle due: si lanciano i comandi che stampa, e poi di nuovo `--status`. Senza manifest
   i repo sono quelli del clone: un function repo è una sottocartella che è un repo, che il
   `.gitignore` dell'umbrella ignora e che porta un segno del template (`.kit-profile`, la regola
   `repo-declarations.md`, un `CLAUDE.md` o `AGENTS.md` coi blocchi del kit, o `index.md` accanto a
   `log.md`). Un altro repo clonato lì sotto, o uno il cui `.git` git non legge, lo strumento lo
   nomina, dice perché lo lascia fuori, e non lo tocca: con `--apply` l'uscita è 1, e va nel
   rapporto. Le cartelle che il `.gitignore` dell'umbrella nomina con una riga che finisce con la
-  barra (`<nome>/`) e che qui non ci sono, o sono vuote, o hanno un `CLAUDE.md` senza essere un
+  barra (`<nome>/`) e che qui non ci sono, o sono vuote, o sono un link, o hanno un `CLAUDE.md` senza essere un
   repo, lo strumento le stampa, e se sono function repo non clonati questo giro non li aggiorna:
-  vanno, col loro nome, nel rapporto. Una riga scritta senza la barra non la riconosce, e nemmeno
-  un repo che sta un livello più sotto.
+  vanno, col loro nome, nel rapporto. Una riga scritta senza la barra non la riconosce. Un repo coi segni di un
+  function repo che sta un livello più sotto (`repos/<nome>`), o che è un link, se git lo legge lo nomina e non lo
+  aggiorna: se è dell'istanza si clona nella radice dell'umbrella, col suo nome nel `.gitignore`, e si rilancia.
 
 **Verifica**: ogni repo che dici di aggiornare risponde a `git -C <repo> rev-parse --show-toplevel`
 con la propria cartella, per ciascuno hai scritto l'ancora o che non ce l'ha, e, in un'istanza di
@@ -191,8 +194,10 @@ senza leggere le voci cambia profilo lo stesso, ed è la ragione per cui la doma
 l'istanza com'era quando il kit l'ha toccata l'ultima volta e come nascerebbe oggi nel profilo
 scelto, dallo stesso manifest, e applica alla copia la differenza fra le due con una fusione a tre
 vie, file per file: un'istanza che non ha scritto niente di suo arriva **allo stesso stato di una
-nuova**, e il testo che l'org ha scritto resta. Vuole il **manifest** dell'istanza, cioè i valori
-con cui `kb:setup` l'ha costruita. Se chi aggiorna ha ancora quello della nascita, si usa quello;
+nuova**, salvo la voce di nascita del journal, che resta la sua, e `.gitattributes`, che si propone e non si scrive; il
+testo che l'org ha scritto resta. **Per la fusione il manifest serve solo se al passo 1 `--status` ha
+risposto «Col manifest»**: per un'istanza nata a mano non si scrive, e si va avanti senza (passo 5). È il
+file coi valori con cui `kb:setup` ha costruito l'istanza. Se chi aggiorna ha ancora quello della nascita, si usa quello;
 se no lo scrivi tu dai file dell'istanza (il nome e lo slug dell'org e l'org sul forge nel
 `README.md` e nel `CLAUDE.md` dell'umbrella, nodo e firma nella sezione «Node ownership» e nelle
 convenzioni, le funzioni con perimetro, audience e content owner nel `CLAUDE.md` di ciascun
@@ -232,7 +237,10 @@ porta avanti gli strumenti e non le skill, e niente lo segnala.
 
 - **Ogni repo pulito, su `main`, allineato al remoto**: `git status --porcelain` vuoto,
   `git fetch` e nessun commit di differenza col `main` del remoto. Un repo sporco può voler dire che
-  qualcuno ci sta lavorando adesso: non si scrive, si chiede.
+  qualcuno ci sta lavorando adesso: non si scrive, si chiede. Se è un aggiornamento interrotto, si riprende
+  come dice «Un giro interrotto dopo `--apply`», al passo 5. Lo è anche un repo pulito in cui `git stash list` nomina
+  «aggiornamento interrotto». Un branch che porta già commit `Allineamento al kit (…)` lo è solo se chi aggiorna lo conferma:
+  come si chiede lo dice il punto sul branch, qui sotto.
 - **La misura di partenza**: il confronto del passo 5 e i controlli del passo 6, lanciati su `main` con gli strumenti del
   kit nuovo, prima di toccare qualcosa. Del confronto servono l'elenco delle voci manuali (passo 4)
   e quello di ciò che il passo 5 deve portare a zero. Dei controlli del passo 6, un rilievo che c'è
@@ -240,7 +248,9 @@ porta avanti gli strumenti e non le skill, e niente lo segnala.
   giro o in uno a parte (passo 6), e non si corregge di nascosto dentro questo lavoro.
 - **Un branch per repo**, con la convenzione dell'istanza (in un'org rigorosa `u/<github-username>`,
   come dice il `CLAUDE.md` dell'umbrella; in una semplice `u/<github-username>/<slug>`, nato da
-  `main` di adesso; in una kb personale, quella che il repo dichiara, che per un tier può
+  `main` di adesso; su un altro forge è lo username di quel forge, e senza un forge il nome che chi aggiorna usa già nei
+  propri branch o voci di `log/`, o uno che sceglie, sempre ridotto a lettere senza accento, cifre e trattini singoli, mai in
+  testa o in coda; in una kb personale, quella che il repo dichiara, che per un tier può
   essere il prefisso della chiave `branch` della sua voce in `triage.json`, seguito da un nome
   scelto per questo giro, e se non ne dichiara nessuna si lavora su `main`). **Vale la convenzione
   che l'istanza ha all'inizio del giro, anche quando il giro la cambia**: un'istanza rigorosa che
@@ -248,14 +258,15 @@ porta avanti gli strumenti e non le skill, e niente lo segnala.
   Se quel branch c'è già, in locale o sul remoto, non se ne apre uno nuovo accanto (git non ammette
   `u/<github-username>/<slug>` finché esiste `u/<github-username>`): prima si guarda se porta
   commit che `main` non ha, dopo un `git fetch`, con `git log --oneline
-  main..origin/u/<github-username>` e, se il branch c'è anche in locale, con `git log --oneline
-  main..u/<github-username>`. Se uno dei due ne stampa, è lavoro di qualcuno non ancora unito: non
-  si scrive, si chiede. Un errore (il branch non c'è da quel lato) non è «niente»: vale l'altro
-  comando. Se nessuno dei due stampa commit, si passa a quel branch e lo si porta a `main` di adesso
-  (`git switch u/<github-username>`, poi `git merge --ff-only main`: lanciato restando su `main`,
+  refs/heads/main..refs/remotes/origin/u/<github-username>` e, se il branch c'è anche in locale, con `git log --oneline
+  refs/heads/main..refs/heads/u/<github-username>`. Se uno dei due ne stampa, è lavoro di qualcuno non ancora unito: non
+  si scrive, si chiede. Vale anche per i commit `Allineamento al kit (…)`, che possono essere di un collega che sta aggiornando
+  adesso: solo se chi aggiorna conferma che sono del suo giro interrotto si passa a quel branch e si riprende da lì.
+  Un errore (il branch non c'è da quel lato) non è «niente»: vale l'altro comando. Se nessuno dei due stampa commit, si passa a quel branch e lo si porta a `main` di adesso
+  (`git switch u/<github-username>`, poi `git merge --ff-only refs/heads/main`: lanciato restando su `main`,
   il merge non sposta niente). Da solo il merge non dice se il branch porta commit non uniti: su un
-  branch che è `main` più dei commit risponde «Already up to date» ed esce 0. Dopo il merge dell'aggiornamento quel branch
-  si chiude col passo 8.
+  branch che è `main` più dei commit risponde «Already up to date» ed esce 0. In un'istanza che è semplice, o lo
+  diventa, dopo il merge dell'aggiornamento quel branch si chiude col passo 8; in una che resta rigorosa resta.
 - **La storia del kit, che serve al passo 5.** Il clone della marketplace è superficiale
   (`git -C <clone> rev-parse --is-shallow-repository` risponde `true`) e non porta le versioni
   vecchie dei template. Le prime quattro righe della ricetta del passo 3 di `docs/updating.md`,
@@ -284,7 +295,24 @@ data:
    almeno una riga**, con `A` l'ancora del repo (passo 1): sono quelle entrate nel kit dopo il
    commit da cui vengono i file del repo. Se il repo non ha un'ancora, o `git -C "$K" cat-file -e
    "$A^{commit}"` esce diverso da 0 (un commit del repository di distribuzione cercato in un clone di
-   sviluppo, o il contrario), l'elenco è fatto di tutte le voci marcate `ISTANZE` del changelog, manuali comprese.
+   sviluppo, o il contrario), si guarda il paragrafo qui sotto; dove nemmeno quello dà un punto di partenza,
+   l'elenco è fatto di tutte le voci marcate `ISTANZE` del changelog, manuali comprese.
+
+**Senza un'ancora, in un'istanza di org, il punto di partenza lo stampa `update-instance`.** Si lancia
+già qui il piano del passo 5, la forma con `--file-by-file` e senza `--apply`, che non scrive niente. Sotto l'intestazione di
+ogni repo senza ancora c'è una riga `changelog:`:
+
+- **`changelog: dal kit <commit> in poi`**: quel commit prende il posto di `A` nel comando del secondo
+  elenco, per quel repo solo. È un **limite inferiore, non un'ancora**: dice che i file confrontati arrivano almeno
+  a quella versione, non che qualcuno abbia letto le voci di prima. Se resta indietro fa solo leggere
+  qualche voce in più. È troppo avanti se qualcuno ha portato a mano dei file da un kit più nuovo, anche con un
+  aggiornamento lasciato a metà, senza leggere le voci che li accompagnavano, e i file rimasti indietro non si vedono:
+  sono fra quelli che la riga dice di stimare, perché portano testo vostro, o di non aver confrontato, o non ce ne
+  sono. Gli hook e il workflow dei controlli non contano, perché il changelog chiede di ricopiarli. A chi aggiorna dici da quale commit parti e
+  questo caso: se sa che è successo, o non lo può escludere, si parte dalla versione che conosce, o da tutte le voci.
+  Il limite va nel rapporto del passo 9. Se il passo 1 un'ancora l'ha
+  trovata ed è `K` a non averla, prima si prova a dare a `K` quel commit (passo 5, `--kit`);
+- **`changelog: tutte le voci`**: nessun file lo prova, e l'elenco è quello intero.
 
 Una voce che sta in tutti e due gli elenchi si legge una volta. Ogni voce letta finisce in una di
 tre classi, e ne decide la classe il testo della voce, non il titolo. Una voce che chiede più di una
@@ -356,9 +384,15 @@ Dopo, quello che stampa si tratta così:
   semplice) in cui l'org aveva scritto: resta il **solo testo dell'org**, e lo mostri a chi
   aggiorna, che decide dove metterlo;
 - `mostra`: `.gitattributes`, che lo strumento non scrive mai: il testo proposto sta nel file che
-  nomina, e si scrive solo dopo averlo confrontato con la copia e avuto il sì di chi aggiorna;
+  nomina, e si scrive solo dopo averlo confrontato con la copia e avuto il sì di chi aggiorna. Una
+  riga dell'istanza che cifra una cartella, e che il template non porta, la proposta la tiene e
+  la nota la nomina: toglierla è una decisione di chi possiede il repo;
+- `ostacolo`: un file che lo strumento non potrebbe scrivere (un file o una cartella che git non versiona dove il
+  kit vuole il suo, un link nel percorso, una cartella senza il permesso di scrittura). Finché ce n'è uno
+  `--apply` si ferma prima di scrivere qualunque cosa: si toglie con chi aggiorna, e si rilancia il piano;
 - `nota`: un caso che lo strumento non decide (un link cambiato da tutti e due, un file tolto
-  dall'istanza che il kit spedisce ancora, un `CODEOWNERS` senza la classe protetta e senza i nomi
+  dall'istanza che il kit spedisce ancora, una cartella dell'istanza dove il kit vuole un link, come
+  `.agents/skills`, un `CODEOWNERS` senza la classe protetta e senza i nomi
   di chi unisce, un file che git non fonde perché lo tratta come binario, un hook o un workflow
   che portava righe vostre e che arriva com'è nel kit): lo porti a chi aggiorna;
 - **«non hanno il CODEOWNERS della classe protetta»** (solo verso il semplice): i repo che dopo
@@ -370,11 +404,19 @@ Dopo, quello che stampa si tratta così:
   `docs/`), il blocco va in coda a quello, a mano, come dice la `nota`;
 - **«ATTENZIONE: il kit installato ha modifiche locali»**: i file scritti non vengono da un commit
   del kit. Non scrivi l'oggetto `Allineamento al kit (<commit>)`: si riparte da un kit pulito;
+- **«ATTENZIONE: non so se il kit installato è più vecchio...»**: la storia data con `--kit` non basta a dirlo (non ha uno dei due commit, o li ha su due rami diversi).
+  Prima di `--apply` si aggiorna il kit installato (passo 2), o si passa un clone che ha tutti e due i
+  commit. Dove la storia basta, e l'ancora di un repo è di un kit più nuovo, lo strumento esce 2 da sé, su tutte e due
+  le strade;
+- **«FERMO A METÀ»**, con uscita 1: il sistema ha rifiutato una scrittura che nessun controllo poteva prevedere
+  (il disco pieno). La riga dice quali repo sono completi, quale è a metà e quali non toccati: lo si dice a chi
+  aggiorna, si toglie la causa, e si riprende come dice «Un giro interrotto dopo `--apply`», qui sotto;
 - **«ma template-check esce ...»** accanto a «niente da cambiare» (nel piano): rilanci
   `template-check` su quel repo e guardi le righe. Se dicono un testo che il kit fissa e che l'org
-  ha cambiato, si rimette a posto quello; se dicono file del kit vecchio, l'ancora non descrive i
+  ha cambiato, si rimette a posto quello; se dicono i marcatori di un conflitto, è stato committato
+  senza risolverlo, e si risolve adesso; se dicono file del kit vecchio, l'ancora non descrive i
   file (un allineamento disfatto o parziale), e la fusione di quel repo si fa con la ricetta del
-  passo 3 di `docs/updating.md`;
+  passo 3 di `docs/updating.md`, con l'ancora di prima data a mano (in fondo a «Un giro interrotto dopo `--apply`»);
 - **«Testo vostro in `CLAUDE.md`»** (solo verso il semplice): le righe che l'org aveva scritto nei
   `CLAUDE.md` e nel `README.md` dell'umbrella, che restano. Fra quelle, una sezione che dice da sé
   come una modifica arriva a `main`, o una riga che nomina una persona come chi unisce, **si
@@ -382,10 +424,68 @@ Dopo, quello che stampa si tratta così:
 
 Senza `--apply` lo strumento esce 0 dopo aver stampato il piano, anche se il piano porta un
 conflitto: lo leggi dalle righe, non dall'uscita. Con `--apply`, uscita 0: niente resta a una
-persona, e `template-check` esce a zero su ogni repo (lo strumento lo lancia e ne stampa la riga di
+persona, e `template-check` esce a zero su ogni repo, o con la sola riga attesa di un function repo che cifra `log.md` (lo strumento lo lancia e ne stampa la riga di
 riepilogo). Uscita 1: resta qualcosa di quell'elenco. Uscita 2: si è
 fermato prima di scrivere, e dice perché. Uscita 3: nessun profilo scelto, niente scritto. Poi si
 prosegue con la verifica in fondo a questo passo, che vale anche qui.
+
+**Un giro interrotto dopo `--apply`** (la sessione caduta, lo strumento ucciso, «FERMO A METÀ»). Vale
+sulle due strade. I repo restano con file cambiati e non committati, e lo strumento, rilanciato, si
+ferma su «non e' pulito». `git status` non basta a dire di chi è un file: una cartella nuova la mostra in
+una riga sola, e un file dell'aggiornamento può portare già una correzione a mano. Quindi non si sceglie
+che cosa tenere: si mette da parte tutto, si rilancia, e si riporta il lavoro fatto a mano.
+
+1. Si chiede a chi aggiorna se qualcun altro, o un'altra sessione, sta lavorando adesso in quei repo. Se
+   sì, si aspetta che abbia finito. Se in un repo `git status` dice che c'è un merge o un rebase aperto, o
+   `git -C <repo> diff --cached --name-only` stampa qualcosa, non viene dallo strumento, che non mette niente in
+   staging: si chiede di chi è, e si aspetta che lo concluda o lo tolga dallo staging.
+2. In ogni repo sporco, compreso l'umbrella (`.`), si mette da parte tutto. I commit già fatti restano, e i file
+   che git ignora non si toccano. Fa eccezione un giro che si è fermato mentre scriveva `.gitignore`: vanno da parte
+   anche quelli, e il passo 4 li elenca, insieme alle cartelle dei function repo, che restano dove sono:
+
+   ```sh
+   git -C <repo> add -A && git -C <repo> stash push -q -m "aggiornamento interrotto"
+   ```
+
+3. Si rilanciano il piano e `--apply`. Un repo che quel giro aveva già completato e committato esce «niente
+   da cambiare». Un `ostacolo` su un file nuovo in un path che il repo ignora può essere un resto di quel giro:
+   si guarda, e se è il testo del kit si toglie a mano. Si va avanti quando
+   `--apply` è arrivato in fondo: esce 0, o 1 senza «FERMO A META'».
+4. Prima di committare, in ogni repo si cercano i file che erano cambiati e che adesso sono diversi da com'erano. Si fa
+   per ciascuno degli stash «aggiornamento interrotto» che `git -C <repo> stash list` elenca, col suo numero al posto di
+   `<n>`: se anche la ripresa si è interrotta sono più d'uno, e il lavoro a mano può stare nel più vecchio. Si lancia
+   per tutti prima di riportare qualcosa.
+
+   ```sh
+   git -C <repo> add -A &&
+     git -C <repo> diff --name-only -z --no-renames 'stash@{<n>}^' 'stash@{<n>}' |
+     xargs -0 git -C <repo> -c core.quotePath=false --literal-pathspecs diff --cached --no-renames --name-status -R 'stash@{<n>}' --
+   ```
+
+   Ogni riga è lavoro fatto a mano, e si riporta. In un repo che cifra, per primo `.gitattributes`. Prima di riportarla
+   si guarda se un commit arrivato dopo il passo 2, per esempio con un pull, ha cambiato lo stesso file: lo dice
+   `git -C <repo> diff 'stash@{<n>}^' HEAD -- <file>`, se stampa qualcosa. Ciò che stampa è lavoro di un altro e si tiene, e
+   si riporta il resto. Si chiede a chi aggiorna prima di rimettere (`A`) o cancellare (`D`) quel file, e quando i due hanno
+   cambiato la stessa riga, lo stesso link o un file che non è testo. Si chiede anche per un file che esce da più di uno
+   stash, perché il secondo riportato coprirebbe il primo.
+
+   - `A`, un file scritto: `git -C <repo> restore --source='stash@{<n>}' -- <file>` lo rimette com'era, permessi e
+     link compresi;
+   - `M` o `T`, un file cambiato: `git -C <repo> diff -R 'stash@{<n>}' -- <file>` dice che cosa era diverso, nel
+     testo, nel permesso o nel link, e lo si riporta sul testo nuovo;
+   - `D`, un file cancellato: si cancella di nuovo.
+
+   Possono non esserlo il file che lo strumento stava scrivendo quando si è fermato e, se nel frattempo il kit è
+   stato aggiornato, i file del kit. Finito un repo, `git -C <repo> reset -q` toglie dallo staging ciò che ci ha
+   messo il confronto.
+5. Quando chi aggiorna conferma che non manca niente, quegli stash si tolgono, dal numero più alto:
+   `git -C <repo> stash drop 'stash@{<n>}'`.
+
+**Non si committa per far ripartire lo strumento.** Quel commit dichiara allineato un repo scritto a metà, e
+i file rimasti vecchi passano per testo dell'istanza, senza che il piano o `template-check` li nominino
+tutti. Se è già successo, si fondono con la ricetta del passo 3 di `docs/updating.md`, scrivendo `A=<commit>` al posto della
+sua riga `A=$(…)`, col commit del kit dell'allineamento di prima, perché da sola prende quello del commit a metà. L'elenco, dal più nuovo, lo dà
+`git -C <repo> log --format=%s | grep -oE 'kit \([0-9a-f]{7,40}\)'`: è il primo diverso sotto quello del commit a metà.
 
 **Un'istanza di org che `--status` dice nata a mano si fonde con lo stesso strumento, senza
 manifest**, in tutti e due i profili: prima il piano, poi `--apply`, dalla radice dell'umbrella:
@@ -437,7 +537,10 @@ l'elenco qui sopra. Quello che cambia:
   `log.md`: la proposta per `.gitattributes` è fusa contro la variante del template per quel caso,
   `.gitattributes-encrypted-overlay`, e non contro il file standard, e porta la riga che cifra le
   voci del journal, `log/*.md`. È una riga `mostra` come le altre: si confronta con la copia e si
-  scrive dopo il sì di chi aggiorna, **prima del commit**, perché senza quella riga le voci nuove del
+  scrive dopo il sì di chi aggiorna. In uno che cifra il solo `index.md` il journal è già in chiaro: la voce va
+  in `log/` comunque (passo 4), e le righe del journal che la proposta porta (`log.md`, `log/*.md`) le vuole solo chi
+  decide di cifrarlo. In uno che cifra
+  `log.md` si scrive **prima del commit**, perché senza quella riga le voci nuove del
   journal andrebbero sul remoto in chiaro; se chi aggiorna dice no, vale la seconda strada del
   passo 4, e in `log/` di quel repo non si scrive niente. Se la riga `mostra` dice che la proposta porta
   dei conflitti (succede con una chiave con nome, contro quella di default della variante), si
@@ -511,6 +614,13 @@ scritto di suo, porta i blocchi del kit nuovi, riscritti o spostati, e lascia un
 dove il kit e l'istanza hanno cambiato la stessa riga. Nei conflitti, con le tre versioni a
 schermo (`--diff3`):
 
+- in `.gitattributes`, una riga dell'istanza che cifra (`filter=git-crypt`, con o senza un nome in
+  coda) **si tiene sempre**, anche se il lato del kit è vuoto e anche se è la base coi segnaposto
+  sostituiti: senza, i file nuovi di quella cartella entrano in chiaro. Se il kit porta una riga
+  con lo stesso pattern, è **quella del kit** che si mette sopra tutte le righe che cifrano, e quella
+  dell'istanza resta dov'è: vince l'ultima, e spostare la sua cambierebbe la chiave delle cartelle in
+  mezzo. Vale prima delle regole qui sotto, e togliere la riga è una decisione di chi possiede il
+  repo;
 - se il lato dell'istanza è il testo della base con i segnaposto sostituiti, o solo ricomposto
   in righe diverse, si prende il lato del kit e si sostituiscono i segnaposto con i valori
   dell'istanza. Il valore si legge dalle righe vicine che l'istanza ha già sostituito: lo stesso
@@ -542,7 +652,10 @@ schermo (`--diff3`):
 - una **voce di journal già scritta non si riscrive**, nemmeno per prendere il lato del kit. In
   `log.md` il testo del kit è la testa del file, fino alla prima voce (`## [YYYY-MM-DD] ...`), e lì
   vale il lato del kit; una voce datata resta com'è, anche dove il template ha cambiato la voce
-  d'esempio da cui era nata.
+  d'esempio da cui era nata. `update-instance` lo fa da sé, sulle due strade: di `log.md` fonde la sola testa,
+  e il piano lo dice. Se invece dice di non averci riconosciuto nessuna voce, quelle che ci sono stanno nel testo fuso,
+  anche dentro un conflitto: si tengono tutte, e del kit si prende solo la regola in testa. Vale a mano dove si
+  usa la ricetta: per `log.md` si prende solo la testa.
 
 **Nessun testo dell'istanza si toglie senza che chi aggiorna lo veda.** Trovare una riga nella
 storia del kit non prova che quella dell'istanza venga dal kit: l'owner può averla scritta uguale.
@@ -575,16 +688,19 @@ Poi, per le righe che il confronto stampa ancora, il gesto dipende dal tipo:
 |---|---|
 | `MANCA` o `DIVERGE` di un link (la riga dice «link a ...») | il link si ricrea col bersaglio del template, quello che la riga nomina dopo «spedisce come link a» (una riga `DIVERGE` nomina prima quello che c'è), con `ln -sfn <bersaglio> <path>`, che sostituisce anche il link sbagliato che c'è già (un `ln -s` senza `-fn`, su un link che punta a un'altra cartella, crea il link dentro quella cartella ed esce 0). Se al suo posto c'è un file regolare o una cartella vera (la riga dice `e' un file`, `e' una cartella` o `e' un repo annidato`), può portare testo dell'istanza: lo si mostra a chi aggiorna, col contenuto, e si sostituisce solo dopo il suo sì, spostando prima il file o la cartella fuori dal repo, perché `ln -sfn` su un file lo sovrascrive senza chiedere. Mai copiando il contenuto del file del template, che per un link è il testo del bersaglio |
 | `MANCA <file>` | si copia dal template nuovo, e i segnaposto della prima specie (l'elenco sta nella guida del template) si sostituiscono coi valori dell'istanza |
-| `DIVERGE hooks/...` | si copia **byte per byte** da `hooks/` del kit: lì niente è dell'istanza. Su una kb personale la riga esce allo stesso modo; in un tier, un file che manca e che si copia si mette nell'indice per nome, `git add -f -- hooks/<file>`, perché il `.gitignore` del tier lo ignora e il confronto, trovato il file sul disco, smette di segnalarlo anche se nessun clone lo riceve. Un repo della kb senza la cartella `hooks/` non fa uscire nessuna riga, a differenza di un'org |
+| `DIVERGE hooks/...` | si copia **byte per byte** da `hooks/` del kit: lì niente è dell'istanza, salvo i tre slot, `pre-commit`, `prepare-commit-msg` e `pre-merge-commit`: se uno è dell'istanza non si sovrascrive, gli si aggiungono le righe che la riga stampa. Su una kb personale la riga esce allo stesso modo; in un tier, un file che manca e che si copia si mette nell'indice per nome, `git add -f -- hooks/<file>`, perché il `.gitignore` del tier lo ignora e il confronto, trovato il file sul disco, smette di segnalarlo anche se nessun clone lo riceve. Un repo della kb senza la cartella `hooks/` non fa uscire nessuna riga, a differenza di un'org |
 | `DIVERGE <dotfile>: manca la riga ...` | si aggiunge la riga. Nel `.gitignore` una riga dell'istanza che dà ai path della riga del kit lo stesso esito (`.local` per `.local/`, o una più larga che li copre) non esce più, ma solo dove i `.gitignore` del repo non portano negazioni: in un tier personale, che versiona per eccezione, la riga del kit si aggiunge com'è |
+| `DIVERGE <dotfile>: la riga N, ..., annulla righe del kit: ...` | le righe del kit elencate ci sono, e quella nominata, di solito dell'istanza, toglie loro l'effetto: un file riservato entrerebbe in chiaro, o un file privato nei commit. Si mostra a chi aggiorna e, dopo il suo sì, si fa quello che la riga dice: le righe del kit elencate si ripetono **sotto** quella, nello stesso file, scritte come la riga stampata le scrive (in una sottocartella un path cambia); oppure la si toglie, se non serve. Dove l'istanza ha una chiave con nome o file dichiarati in chiaro la riga stampata non dice di ripeterle, e non si ripetono: un file passerebbe alla chiave di default, e chi ha solo l'altra non lo leggerebbe più. Lì la riga dell'istanza si restringe, e si guarda con `git check-attr filter -- <file>` che cosa prende ciascuno. **Non la si sposta sopra le righe del kit**: in un tier la prima è `*`, e un'eccezione sopra di lei non vale più, senza che niente lo dica. Se la riga annulla `*`, si restringe o si toglie. Un file solo che deve stare in chiaro si dichiara col suo path, `/<path> -filter`, e uno solo da versionare si aggiunge con `git add -f`: nessuno dei due esce più. Corretto il file e messo in staging, `scripts/crypt-audit <repo> --index` dice i file riservati che ha già lasciato in chiaro, e `git ls-files -ci --exclude-standard`, dalla radice del repo, quelli privati già versionati: ciò che un commit porta già resta nella storia |
+| `DIVERGE <file>: marcatori di un conflitto non risolto` | si risolve il conflitto con le regole qui sopra e si tolgono quelle righe. Se sono un esempio scritto apposta, basta uno spazio davanti a ciascuna. Lo strumento li cerca nei file del template, nei markdown delle skill, nel `CODEOWNERS` e negli slot degli hook, non nelle altre pagine dell'istanza |
+| `FORMA? <file>: sette ...` | non conta: è un titolo o una tabella, oppure ciò che resta di un conflitto risolto a metà. Si guarda la riga |
 | `MANCA BLOCCO` | il blocco, coi suoi marcatori, dove il template lo mette, col comando `sed` che la riga stampa, lanciato dalla radice del clone degli strumenti, quello a `N` che ha stampato la riga, e non da `K`, che può essere più avanti |
 | `RESIDUO` | se il testo viene dal kit si toglie, marcatori compresi; se è dell'owner, si tolgono i soli marcatori. La storia del **file del template da cui la copia viene**, fino alla versione installata (`git -C "$K" log -S'<una riga del blocco>' --oneline "$N" -- "$f"`), orienta la proposta, e il blocco si toglie solo dopo il sì di chi aggiorna, come ogni testo dell'istanza |
 | `VECCHIO` | la fusione a tre vie di quel documento, se non è già stata fatta |
 | `PLACEHOLDER?` | un segnaposto della prima specie si sostituisce col valore che l'istanza ha già; quelli che dichiarano una scelta di una persona (`<content-owner>`, chi decide che cosa è vero in un repo; `<ruolo>`) si **chiedono** a chi aggiorna, mai dedotti; uno del lettore (`<tuo-github-username>`, `<persona>`) resta, e così uno che il template cita dentro un proprio commento |
 
 **Verifica**: si rilancia il confronto su ciascun repo finché esce **0**, cioè `0 divergenze` e
-`0 controlli non eseguiti`, e il diff di ogni repo contro `main` contiene ancora ogni testo che
-l'owner aveva scritto fuori dai blocchi del kit (`git -C <repo> diff main -- <path nel repo>`, repo per repo e col
+`0 controlli non eseguiti` (con un merge, un rebase o un'altra operazione di git lasciata a metà esce 3, e una `Nota` la nomina), e il diff di ogni repo contro `main` contiene ancora ogni testo che
+l'owner aveva scritto fuori dai blocchi del kit (`git -C <repo> diff refs/heads/main -- <path nel repo>`, repo per repo e col
 path dentro il repo come qui sopra, non toglie righe che
 non vengano dal template vecchio). Se un repo non arriva a zero, si dice quale riga resta e
 perché, e non si va oltre su quel repo.
@@ -622,7 +738,7 @@ che in quel repo le voci di `log/` non sono cifrate. In tutti e due i casi si pr
 
 Su ogni repo, `refs-audit` (il passo 4 di `docs/updating.md`) e gli altri controlli del kit nello
 stato che il repo dichiara (`frontmatter-audit`,
-`index-audit`, `deixis-audit`, `rules-audit`, con le cifre «non leggibili» a zero; un 3 vale solo
+`index-audit`, `deixis-audit`, `rules-audit`, con le cifre «non leggibili» a zero e nessun `link rotti`; un 3 vale solo
 dove il repo non ha quell'asse, come l'umbrella di un'org per `index-audit`, la radice di una kb
 personale o un tier che non hanno scritto file di regole (i template personali non ne spediscono), o `deixis-audit` su un function repo il cui `.deixis-rules` non dichiara
 ancora nessuna voce, come quello di un repo appena nato). **Si lanciano dopo `git add -A`**: chiedono a git quali file esistono,
@@ -654,9 +770,11 @@ questo giro, ciascuno col gesto della sua specie:
   rileggerà (che il file l'ha tolto l'aggiornamento al kit, e che lo cita un testo datato);
 - un **documento vivo** (un `CLAUDE.md`, una pagina curata, una skill dell'istanza) cita un file
   tolto: si corregge la riga, e se è testo dell'istanza la si mostra prima a chi aggiorna;
-- una **voce di `.refs-allow` o di `.refs-ignore` esce `INUTILE`**, perché il riferimento che
-  copriva non c'è più: la riga si toglie. Solo dal clone sbloccato: su un clone bloccato esce
-  `INUTILE` anche una voce che serve a una pagina cifrata, e lì non si tocca.
+- una **voce di `.refs-allow` o di `.refs-ignore` esce `INUTILE`**: di solito il riferimento che
+  copriva non c'è più, e la riga si toglie. Se invece un `#` attaccato alla voce comincia un
+  commento, si mette uno spazio prima del `#` e la voce resta. Si toglie solo dal clone sbloccato: su un clone bloccato esce
+  `INUTILE` anche una voce che serve a una pagina cifrata, e lì non si tocca. Le righe `LARGHE` e
+  `RIDONDANTI` non sono contate e non bloccano: si riportano a chi aggiorna, con ciò che dicono di fare.
 
 Dopo, `refs-audit` torna ai numeri della misura di partenza, e le righe aggiunte a `.refs-allow`
 vanno nel rapporto del passo 9.
@@ -673,7 +791,9 @@ rapporto lo dice.
 Ogni repo ha il suo commit sul proprio branch, **dopo un altro `git add -A`**, perché
 `.changelog-seen` e la voce di journal sono stati scritti dopo lo staging del passo 6, con **un oggetto che finisce con il commit del kit
 a cui l'hai portato**, `Allineamento al kit (<N, forma corta>)`: è l'ancora che il passo 1
-dell'aggiornamento successivo legge. Il resto del commit segue le convenzioni che il `CLAUDE.md` di
+dell'aggiornamento successivo legge, e la legge anche l'avviso che il plugin dà all'avvio. Un repo rimasto senza niente da committare
+lo riceve lo stesso, con `git commit --allow-empty`: senza, l'avviso lo direbbe indietro ogni giorno. Il gate su un branch così esce 4,
+«diff vuoto», che non è un `PASS`: non c'è niente da rivedere, e chi possiede l'istanza lo unisce scrivendo quello nel messaggio. Dove si passa da una PR, GitHub la apre e la unisce anche con zero file cambiati. Il resto del commit segue le convenzioni che il `CLAUDE.md` di
 quel repo chiede a chi committa (in un'org rigorosa, il trailer di provenance di un agente). Fra quel `git add -A` e il commit si rilanciano il confronto
 del passo 5 e i controlli del passo 6, e le loro righe di riepilogo devono essere quelle di prima: `.changelog-seen` e la voce
 di journal (qui sotto) sono stati scritti dopo, e un path che la voce cita lo legge `refs-audit`. Dove il repo ha un journal, la voce che prescrive (`fix`, con
@@ -696,12 +816,23 @@ l'istanza, dopo i `PASS`, nella forma della sezione «Merge quando il gate non m
 
 ```sh
 git checkout main
-git merge --no-ff <branch> -m "merge <branch>: <cosa> (gate PASS, <n> giri su tetto <m>)"
+git merge --no-ff <branch> -m "merge <branch>: <cosa> (gate PASS <provider>, <n> giri su tetto <m>)"
 REVIEW_GATE_OK=1 git push
 ```
 
-La spinta di quel merge porta il bypass del guard su `main`, e nessun'altra. Un repo di una kb
+`<provider>` è chi ha dato i `PASS`, `codex+claude` se sono due, e si copia dalla riga `== ESITO` di quei giri. La spinta di quel merge porta il bypass del guard su `main`, e nessun'altra. Un repo di una kb
 personale senza gate mergia su `main` com'è sua abitudine.
+
+**La regola del gate, applicata a un aggiornamento** (dove un gate c'è):
+
+- **Il tetto.** Si stima un solo giro di merito, `n = 1`: tetto 4 a livello 3, 2 a livello 1 o 2. È una misura: di 202
+  aggiornamenti passati da un gate, 199 si sono chiusi entro quattro giri, e nessuno ne ha chiesti più di sei.
+- **Un `[WARN]` fondato arrivato con un `PASS`.** Si aspetta l'ultimo `PASS` dovuto, perché il secondo revisore vuole lo stesso
+  commit. Poi un errore di fatto in una frase scritta da questo aggiornamento (la voce di
+  journal, un conflitto risolto) si corregge sul branch prima del merge, e il gate non si rilancia. Quel commit nessuno
+  l'ha rivisto, e il messaggio del merge lo dice: `(gate PASS <provider>, <n> giri su tetto <m>; corretto dopo il PASS: <cosa>)`.
+  Ogni altro rilievo si mostra a chi possiede l'istanza prima del merge, che è suo: se vuole cambiare che cosa fa ciò che
+  si unisce, quella correzione passa dal gate. Un testo che il kit fissa non si corregge nella copia.
 
 **Tre condizioni del gate non stanno nell'istanza.** Le prime due sono nella guida del kit,
 `<clone>/docs/gate.md`: si leggono lì prima del primo giro, e non si cercano altrove. La terza è una
@@ -709,46 +840,38 @@ conseguenza di ciò che la guida dice, e sta qui.
 
 - **Un repo che cifra.** Il gate non parte da un clone che decifra: si ferma con uscita 2 e nomina
   le chiavi o i file. Vale anche per i repo annidati: un function repo sbloccato sotto l'umbrella
-  ferma il gate dell'umbrella, quindi lo si blocca prima di lanciare anche quello. Il rimedio è nella sezione «Tre cose che il gate fa e che conviene sapere»,
-  al paragrafo sui file cifrati: dal clone sbloccato si lanciano `refs-audit` e `frontmatter-audit`,
-  poi `git-crypt lock -a`, il gate, e `git-crypt unlock`. **`lock -a` cancella dal
-  clone tutte le chiavi**, quella di default e quelle con nome, e `unlock` riprende solo quelle che
-  si possono riavere, uscendo 0 anche se una manca. Prima di bloccare si confrontano due elenchi:
-  le chiavi che il clone ha (`ls "$(git rev-parse --git-dir)/git-crypt/keys/"`) e quelle registrate
-  nel repo (`ls .git-crypt/keys/`, una cartella per chiave: sotto `<chiave>/0/` stanno le impronte
-  GPG di chi la può riavere, e una deve essere fra quelle di `gpg --list-secret-keys`). **Ogni
-  chiave del primo elenco deve stare nel secondo, o avere un file esportato**, e bloccare è un
-  gesto sulle chiavi: lo si fa dopo il sì di chi aggiorna, mostrandogli i due elenchi. In un repo nato con
-  `git-crypt init` e mai condiviso, e per una chiave con nome mai registrata, quella nel clone è
-  **l'unica copia**: lì non si blocca, perché i file che cifra non si aprirebbero più. Lo si dice a
-  chi aggiorna, che decide se esportarla prima (`git-crypt export-key <file fuori dal repo>`, con
-  `-k <nome>` per una chiave con nome; una scelta sua: è una chiave), e
-  nel frattempo vale l'altra strada: il gate si lancia da un
-  clone fatto apposta, che la chiave non l'ha mai avuta: lì `main` deve risolvere come branch locale,
-  e se il clone è nato sul branch dell'aggiornamento lo si crea con `git branch main origin/main`.
+  ferma il gate dell'umbrella. Il rimedio è nella sezione «Tre cose che il gate fa e che conviene sapere»,
+  al paragrafo sui file cifrati: dal clone sbloccato si lanciano `refs-audit` e `frontmatter-audit`, si spinge
+  il branch, e il gate si lancia da un clone fatto apposta, che la chiave non l'ha mai avuta, coi
+  comandi scritti lì. **Il clone di chi aggiorna non si blocca**: `git-crypt lock -a` cancella dal clone
+  tutte le chiavi, e in un repo mai condiviso quella è l'unica copia, quindi i file che cifra non si
+  aprirebbero più. Se chi aggiorna lo vuole bloccare lo stesso, prima si fa la verifica che quella sezione
+  chiede, gliela si mostra, e si aspetta il suo sì. Si sblocca appena il gate ha finito, prima di correggere un file e prima
+  del merge: da bloccato, `git add` mette in staging in chiaro un file scritto sotto un path cifrato, e allora `git-crypt unlock` si
+  rifiuta. Se è già successo si porta il testo fuori dal repo, si rimette il clone com'era, si sblocca e lo si riscrive, senza lo
+  stash né il commit che git-crypt suggerisce. La voce di journal è già nel commit che il gate rivede.
 - **Chi produce il verdetto.** Lo dicono le variabili `REVIEW_GATE_PROVIDER`, `REVIEW_GATE_MODEL` e
   `REVIEW_GATE_EFFORT` dell'ambiente di chi lancia (`env | grep REVIEW_GATE`); senza, il gate usa il
   suo default. La sezione «Chi produce il verdetto» dice come si dichiarano, e che provider e
   modello si cambiano insieme: è da lì che si prende il secondo revisore del livello 3, non da un
   appunto.
-- **Da quale copia legge il revisore.** La guida dice che il revisore parte con le impostazioni di
-  chi lancia, non con quelle del repo. Ne segue che può leggere le skill della cartella
-  dell'utente, `<config>/skills/`: una copia vecchia di una skill del kit rimasta lì (una cartella
+- **Da quale copia legge il revisore.** La guida dice che il revisore apre anche file fuori dal repo, e
+  che con `codex` riceve l'elenco delle skill di chi lancia. Ne segue che può leggere le skill della
+  cartella dell'utente, `<config>/skills/`: una copia vecchia di una skill del kit rimasta lì (una cartella
   o un link di prima del plugin) gli fa citare un testo che il kit non spedisce più. Prima del
   primo giro si guarda (`ls -la <config>/skills/`): una voce col nome di una skill del kit, quello
-  di adesso (`update`, `setup`, `triage`, `contribute`, `curate`, `ingest`, anche nella forma
-  `kb-<nome>` che il kit dà ai link per utente) o quello di prima della rinomina (lo riporta
+  di adesso (li elenca, ognuno col suo file, `grep '^name:' <clone>/*/SKILL.md`, e valgono anche
+  nella forma `kb-<nome>` che il kit dà ai link per utente) o quello di prima della rinomina (lo riporta
   `<clone>/docs/troubleshooting.md`), che non punta al clone di adesso si segnala a chi aggiorna,
   che la toglie. E un rilievo che cita il testo di una skill si verifica contro il file che il kit
-  installato spedisce prima di applicarlo: `<clone>/<cartella>/SKILL.md`, dove la cartella è
-  `update`, `setup`, `triage`, `contribute`, `curation` per `kb:curate` e `ingestion` per
-  `kb:ingest`. Se in quel file il testo citato non c'è, il rilievo cade, e lo si dice nel rapporto.
+  installato spedisce prima di applicarlo, quello che lo stesso comando dà per quel nome. Se in quel
+  file il testo citato non c'è, il rilievo cade, e lo si dice nel rapporto.
 
 **Il passaggio al semplice passa dalla strada che l'istanza ha all'inizio del giro**, perché il
 profilo cambia solo quando il commit arriva su `main`: un'istanza rigorosa lo porta dal gate, col
 merge di chi possiede l'istanza, come sopra. La skill di blocco e la regola del gate che quel giro
 segue sono fra i file che il branch dell'aggiornamento toglie: si leggono come stanno su `main`
-(`git show main:.claude/rules/review-gate.md`), non dal branch, e **prima del primo merge**: unito
+(`git show refs/heads/main:.claude/rules/review-gate.md`), non dal branch, e **prima del primo merge**: unito
 l'umbrella, su `main` non ci sono più, mentre i function repo devono ancora passare dal gate. In un'istanza già semplice l'aggiornamento è un branch
 `u/<username>/<slug>` da `main` e una PR per repo, che un maintainer unisce: tocca la classe
 protetta (`CLAUDE.md`, `.claude/`, `hooks/`, `.github/`), quindi non la unisce l'agente.
@@ -764,7 +887,9 @@ workflow non lo ha ancora. I comandi li stampa la coda di `update-instance`, un 
 sulle due strade del passo 5, ed è chi aggiorna a eseguirli dal proprio canale `gh`, uno per volta.
 La stessa coda, da sola, la stampa `python3 <clone>/scripts/update-instance <umbrella> --forge
 --profile simple`, che non ricostruisce e non scrive niente: senza manifest legge i repo dal clone
-e il loro nome sul forge da `origin` (se un clone non lo dichiara, si ferma e lo dice); col
+e il loro nome sul forge da `origin` (se un clone non lo dichiara, si ferma e lo dice). Se `origin` è un fork
+quei nomi sono del fork: dove c'è un remoto `upstream` una `Nota` lo dice, e i comandi si scrivono per il repo
+dell'istanza. Col
 manifest davanti, confronta quei nomi col manifest e si ferma se non coincidono. Il `CODEOWNERS` lo
 legge dall'indice, quindi vale già dopo `git add`, prima del commit, e dice quando un file è solo in
 staging. Per ogni repo:
@@ -808,8 +933,8 @@ staging. Per ogni repo:
    contro chi vale anche il protetto: ferma chi non è code owner; una PR aperta da un code owner, o
    dal suo agente nella chat, che agisce col suo account, con un code owner solo si è unita senza
    review, e lì la ferma solo la regola del `CLAUDE.md` e della skill di contributo;
-6. i branch personali di lunga durata `u/<username>` che la coda elenca si uniscono o si chiudono,
-   con chi li possiede;
+6. i branch personali di lunga durata `u/<username>` che la coda elenca si chiudono, coi comandi del punto 3 di
+   «Passando al semplice» in `docs/updating.md`, che cancellano solo un branch che `main` contiene già. Quello di un altro lo chiude chi lo possiede;
 7. il `CODEOWNERS`: dove il manifest porta `maintainers`, o la strada file per file ha avuto
    `--maintainers`, lo strumento l'ha scritto, o ha completato quello in `.github/`; dove no, la
    coda lo dice, e senza la review dei code owner non scatta.
@@ -831,7 +956,7 @@ quel clone gli hook del kit sono attivi, cioè se `git config core.hooksPath` ri
 su un clone fatto dopo la nascita si attivano a mano). Con una differenza, su questo clone e solo
 qui: il registro del suo passo 1 si scriverebbe dopo il merge, e il passo 2 risponderebbe «niente
 da rileggere» mentre i file di regole sono appena cambiati. Al posto dell'elenco del passo 2 vale il diff
-dell'aggiornamento stesso (`git -C <repo> diff <main di prima>..main`, per repo), e la conseguenza che quel
+dell'aggiornamento stesso (`git -C <repo> diff <main di prima>..refs/heads/main`, per repo), e la conseguenza che quel
 passo trae: **questa sessione ha caricato i `CLAUDE.md` e le regole di prima**, quindi il lavoro
 che segue si fa da una sessione nuova, aperta dopo il merge. Il blocco del passo 2, dopo quello
 del passo 1, si esegue lo stesso, perché è lui a togliere il registro che il passo 1 ha scritto (se resta, al giro dopo il

@@ -33,9 +33,10 @@ passando da una review.
 ## Perché lo strato 0 è immutabile
 
 Il proprietario dello strato 0 è **nessuno**: gli originali si depositano e non si toccano più.
-Immutabile vuol dire anche che non si rinomina un file, e che non se ne normalizzano nemmeno i
+Immutabile vuol dire anche che non si rinomina un file, salvo il livello di cifratura che il nome
+porta ([encryption.md](encryption.md)), e che non se ne normalizzano nemmeno i
 fine riga — una normalizzazione è una modifica come un'altra, e su un materiale conservato come
-prova di uno stato precedente cancella proprio la cosa che lo rendeva una prova. L'unica deroga
+prova di uno stato precedente cancella proprio la cosa che lo rendeva una prova. L'altra deroga
 riguarda l'**intestazione** di un derivato che il repo stesso ha fabbricato, mai il corpo e mai il
 nome.
 
@@ -68,8 +69,9 @@ L'overlay è **per function repo**, e i riferimenti fra un repo e l'altro non so
 sono **seam espliciti**, nella forma `repo + percorso`. Non esistono wikilink che attraversino due
 repo.
 
-Un **seam** è il punto in cui un riferimento esce dal repo e nessuno strumento lo risolve, quindi
-lo segue una persona. Non è un link rotto: è un confine dichiarato, e il fatto che vada seguito a
+Un **seam** è il punto in cui un riferimento esce dal repo e nessuno strumento lo segue, quindi
+lo segue una persona. Che il file ci sia lo controlla `scripts/refs-audit`, se il rimando è fra backtick
+nella forma `<cartella del repo>/<percorso>`, se `triage.json` elenca l'altro repo e se è clonato accanto. Non è un link rotto: è un confine dichiarato, e il fatto che vada seguito a
 mano è la sua definizione, non un suo difetto. Nel vocabolario del kit la stessa parola compare
 anche in altri due sensi, che non c'entrano: `docs/glossary.md` li elenca alla voce «seam (fra
 repo)», e vale la pena guardarci prima di applicare questa definizione a una riga che parla del
@@ -97,7 +99,8 @@ un overlay senza indice non è un overlay.
 `log/YYYY-MM-DD-<username>--<slug>.md`, perché due PR aperte insieme non scrivano mai lo stesso
 file per la voce di journal (`index.md` resta un file solo); `log.md` tiene le voci di prima e non ne riceve altre. Un tier personale lo tiene in `log.md`,
 append-only. Si legge in ordine: `log.md`, poi le voci di `log/` nell'ordine in cui sono arrivate su
-`main`; il nome dice il giorno, non l'ordine fra due voci dello stesso giorno. Le ultime voci, da `main`,
+`main`; il nome dice il giorno, non l'ordine fra due voci dello stesso giorno, e fra due dello stesso giorno
+arrivate con lo stesso commit (una PR che ne porta due) il comando non dice quale viene dopo. Le ultime voci, da `main`,
 dalla radice del repo, in quell'ordine e file per file (`:(glob)` tiene fuori le sottocartelle; il pattern
 prende anche un file di dati col prefisso di data: voce è solo un file col nome intero, come la testa di
 `log.md` dice):
@@ -133,8 +136,10 @@ non è entrato in contesto per chi scrive, e dice quale file leggere; non vede u
 da Bash, né la skill operativa di quel repo, e non gira affatto in una sessione che sta in una
 sottocartella dell'umbrella che non sia la radice di un function repo, aperta lì o portata lì da
 `/cd`, perché Claude Code legge `.claude/settings.json` dalla cartella in cui la sessione sta.
-Chi deve lavorare su un function repo apre la sessione lì, o ci si
-sposta con `/cd`. La regola, con la sua unica eccezione, sta
+Chi deve lavorare su un function repo apre la sessione lì, o, se la sessione sta nella radice
+dell'umbrella e non ha letto le regole di un altro repo, la sposta con `/cd` (Claude Code 2.1.348 o
+successivo). Da un function repo a un altro si apre sempre una sessione nuova: dopo `/cd` le regole del
+primo restano in contesto insieme a quelle del secondo. La regola, con la sua unica eccezione, sta
 nella sezione «Da dove si lavora» di `templates/org-annex/umbrella/CLAUDE-strict.md`, il testo del profilo rigoroso, e i limiti del
 controllo in
 `templates/org-annex/umbrella/.claude/rules/nested-repo-writes.md`; nell'istanza lo stesso testo vive

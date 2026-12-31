@@ -58,7 +58,8 @@ verificare al posto di chi decide:
 **Un file curato porta il nome di ciò di cui parla, non quello dell'artefatto da cui è stato
 derivato.** L'artefatto ha un nome perché è arrivato con quello; il file curato è nuovo, e il
 suo nome è la prima cosa che qualcuno legge per decidere se aprirlo. Il nome dell'originale
-non si perde: resta in `_raw/`, dove il materiale conserva il nome con cui è arrivato, e il
+non si perde: resta in `_raw/`, dove il materiale conserva il nome con cui è arrivato (di un file
+cifrato dice `intake.md`), e il
 legame fra i due file lo porta il link che il curato dichiara verso l'originale.
 
 **Adottare questa convenzione richiede una scelta esplicita fra due**, perché una convenzione

@@ -134,7 +134,7 @@ Quattro chiavi opzionali, per il forge, e si chiedono solo se servono:
 
 - **`maintainers`**, nel solo semplice, i nomi sul forge (`@persona` o `@org/team`) di chi unisce
   la classe protetta. Lo strumento scrive `.github/CODEOWNERS` in ogni repo, ed è ciò che col ruleset fa chiedere la
-  loro review su `.github/`, `.git-crypt/`, `.claude/`, `hooks/`, i `CLAUDE.md` e gli altri file che il `CLAUDE.md`
+  loro review su `.github/`, `.git-crypt/`, `hooks/`, i `CLAUDE.md` e le `.claude/` di ogni cartella, e gli altri file che il `CLAUDE.md`
   elenca. Provato con un code owner solo: la review ferma chi non è fra quei nomi, e una PR aperta da
   lui si è unita senza review, quindi un nome basta perché le PR degli altri chiedano la sua; con più
   nomi non è provato se la PR di un maintainer chieda la review di un altro, e dove non la chiede la
@@ -171,7 +171,7 @@ python3 <kit>/scripts/setup-instance manifest.json <cartella dell'umbrella> --ap
 ```
 
 Costruisce l'umbrella e un function repo per voce, ciascuno `git init` sul branch principale
-con i quattro hook del kit in `hooks/`, due commit (prima `.kit-tier` da solo, poi il resto: è
+con i sei hook del kit in `hooks/`, due commit (prima `.kit-tier` da solo, poi il resto: è
 l'ordine che la guida prescrive; nel resto c'è `.kit-profile` col profilo d'uso che il manifest
 sceglie con `kit_profile`, `simple` se non lo dice), e poi esegue i sei strumenti su ogni repo e li
 confronta con lo stato che un repo appena nato **deve** avere. **Nel rigoroso** gli hook si
@@ -190,7 +190,8 @@ li attiva, i controlli girano sul forge, e a `main` si arriva da una PR.
 
 Il 3 di `deixis-audit` su un function repo **è lo stato dichiarato**, non un difetto: una
 pagina curata alla nascita non c'è, e la prima area si dichiara dopo la passata
-sull'esistente. Le cifre «non leggibili» si pretendono a zero come le altre. Il perimetro di `frontmatter-audit` si pretende **esatto** e non solo non
+sull'esistente. Le cifre «non leggibili» si pretendono a zero come le altre, e `link rotti`
+non deve comparire. Il perimetro di `frontmatter-audit` si pretende **esatto** e non solo non
 vuoto, perché se una riga attiva del template sparisse lo strumento continuerebbe a uscire 0
 e a cambiare sarebbe il perimetro, che nessun exit code distingue da un repo pulito.
 
@@ -274,7 +275,8 @@ Lo strumento lo stampa in coda, e tu lo ripeti alla persona con i nomi dei suoi 
   pattern prende non si scrive. Sui cloni con gli hook attivati il pre-commit lo rifiuta; nel
   semplice, dove non lo sono, lo segnala dopo il controllo sul forge. Non è un passo di questa skill;
 - **`triage.json`**, se l'istanza farà triage o curerà le pagine con la skill di cura: serve a
-  tutte e due, e senza di lui la skill di cura e `scripts/curate-page` si fermano. Non si crea alla
+  tutte e due, e senza di lui la skill di cura e `scripts/curate-page` si fermano, e `refs-audit` dice in
+  una `NOTA` che non sa quali siano gli altri repo. Non si crea alla
   nascita, perché dichiara lo strato curato e alla nascita non ce n'è: lo scrive l'owner prima
   del primo giro di triage o di cura, nella radice dell'umbrella. Come lo dice la guida di
   istanziazione, `templates/org-annex/README.md` al passo 3, che dà lo stesso momento, e forma e
@@ -289,6 +291,9 @@ Lo strumento lo stampa in coda, e tu lo ripeti alla persona con i nomi dei suoi 
   guida); nel semplice i tre passi della sezione «Onboarding» del `README.md` dell'umbrella, che
   dice anche come riceve materiale cifrato chi deve riceverlo e a che cosa servono le quattro
   label, e per chi detiene le chiavi il passo 8;
+- **l'aggiornamento automatico del catalogo `kb-kit`**, per chi ha il plugin di Claude Code: nasce spento, e lo si accende
+  una volta per macchina, in una sessione, da `/plugin`, scheda Marketplaces, `kb-kit`, «Enable auto-update». Senza, il kit installato resta quello di
+  oggi finché non lo si aggiorna a mano, e l'avviso «questa kb è indietro», che il plugin dà all'avvio, confronta la kb con quello;
 - **nel semplice, la chat di claude.ai**, se la si usa. La configura l'Owner dell'org claude.ai per tutta
   l'org, o chi usa l'account se è individuale (Pro o Max), e lo strumento ne stampa in coda una sintesi. In
   sintesi: il plugin `kb` (per l'org «Required», da un catalogo in un repository **privato** dell'org che rimanda a `meridianoai/kb-kit`, perché «Sync from GitHub» non ne accetta uno pubblico; per un account individuale dalla marketplace `meridianoai/kb-kit`,
@@ -355,8 +360,8 @@ Che cosa cambia nei passi:
   chi lo legge (`audience`, che completa «lo legge …»), che cosa ci va (`covers`, «ci va …»), i
   segni da cui si riconosce un suo materiale (`signs`, facoltativo: senza, l'access matrix dice «da
   compilare»), se ha un overlay LLM-wiki (`overlay`, `true` o `false`: con l'overlay il tier nasce
-  con `index.md`), e il prefisso del branch su cui il triage committa (`branch`, facoltativo: senza,
-  il triage non sa dove committare finché non lo si dichiara in `triage.json`). Chi scrive è uno
+  con `index.md`), e il prefisso del branch su cui triage e cura lavorano (`branch`, che finisce con
+  `/`, per esempio `u/`; facoltativo: senza, lo chiedono a ogni giro). Chi scrive è uno
   solo: niente content owner, ruoli né profilo della società, e un tier in cui scrivono più persone
   è un function repo di un'org;
 - **passo 2**: le chiavi sono `kind`, `kb_name` (il nome della kb, nei titoli), `primary_node` e
@@ -385,7 +390,9 @@ Che cosa cambia nei passi:
   la persona lo vuole, e che cosa resta: i segni nell'access matrix, la cifratura spenta, la prima
   area curata in `triage.json`, la soglia e le regole d'ingresso di ogni tier;
 - **passo 6**: dalla radice si lavora sui suoi file, sul triage e sull'aggiornamento; il lavoro
-  dentro un tier si fa da una sessione nel tier, `/cd <tier>` dalla radice.
+  dentro un tier si fa da una sessione nel tier: `/cd <tier>` dalla radice (Claude Code 2.1.348 o
+  successivo), se la sessione non ha letto le regole di un altro repo, o una sessione nuova nella sua
+  cartella.
 
 `--add-function` non vale per una kb personale, e non fa nascere un function repo dentro una
 cartella che non porta i file da cui si riconosce l'umbrella di un'org (`onboarding.md` o

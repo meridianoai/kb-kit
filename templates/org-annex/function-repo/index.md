@@ -15,4 +15,4 @@ questo file prima di ogni query/ingest.
 
 ## Strato 0/1 in questo repo (input del grafo)
 
-- `<domain>/` — <descrizione> [git-crypt] (non ancora indicizzato)
+- `<domain>/` — <descrizione> (non ancora indicizzato)

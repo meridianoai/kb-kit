@@ -14,8 +14,8 @@ lati eseguono, e che nel kit vive in due file scritti per due audience diverse.
 È la domanda da cui si parte, perché decide che cosa si cifra.
 
 Su un repo **privato**, la cifratura protegge da un accesso al **remote** — un forge compromesso,
-un collaboratore aggiunto per errore, un fork. **Non protegge dal team**, che la chiave ce l'ha
-per definizione.
+un collaboratore aggiunto per errore, un fork — e da chi lavora sul repo senza la chiave. **Non
+protegge da chi nel team la chiave ce l'ha.**
 
 **Il prezzo va nominato prima di decidere**: chi non ha la chiave non legge quel materiale, e
 quindi non può nemmeno triaggiarlo. Cifrare ciò che il team deve leggere paga un costo certo
@@ -32,9 +32,161 @@ che comanda sta in `templates/org-annex/function-repo/CLAUDE.md`, sezione «Dato
 soglia di questa org»; nell'istanza lo stesso testo vive nel `CLAUDE.md` di ciascun function repo,
 insieme alla soglia vera di quell'org, che è la parte da adattare.
 
-**Il rimedio per-file esiste, e non obbliga a cifrare una cartella intera**: il suffisso
-`.secret.`, che `.gitattributes` porta come `*.secret.*` e che vale quindi anche sui binari. **Il
-punto finale è parte del suffisso**: `contratto.secret.pdf` è coperto, `contratto.secret` no.
+## Che cosa si cifra: il singolo file, con due livelli nel nome
+
+**Il default consigliato è cifrare il singolo file e lasciare in chiaro il resto.** Il motivo è chi
+ci aiuta senza avere la chiave, un agente AI o una persona: più contesto legge, meglio lavora, e di
+ciò che non può aprire sa che esiste e lo chiede a chi può. Di una cartella cifrata per intero gli
+restano solo i nomi dei file: perde anche tutto ciò che riservato non è.
+
+Il livello sta nel nome del file, in qualunque cartella, e l'estensione vera resta in fondo, quindi
+vale anche sui binari (`contratto.secret.pdf` è coperto, `contratto.secret` no):
+
+| nome | chi lo apre in una kb personale | chi lo apre in un'org | chiave |
+|---|---|---|---|
+| `*.secret.*`, `secrets.md` | chi ha la chiave di default del tier: di norma solo chi possiede la kb | chi ha la chiave di default del repo | default |
+| `*.confidential.*` | in più, gli agenti e le persone che sceglie | in più, le persone o gli agenti che l'access matrix indica | la named key `confidential` (`confidential-2` e così via dopo una revoca); finché non esiste, la default |
+| ogni altro | chi legge il repo | chi legge il repo; `.mcp.json` fa eccezione, e sta sotto la default | nessuna |
+
+I nomi vengono dalle classificazioni statunitense ed europea dei documenti, dove *secret* sta sopra
+*confidential*. Una credenziale è sempre `.secret.`, mai `.confidential.`; e chi ha la chiave di default
+la legge, quindi la default si dà solo a chi ha titolo a quelle credenziali (`access-matrix.md`).
+
+**Il secondo livello nasce spento.** I template portano il pattern `*.confidential.*` sotto la chiave
+di default: un file con quel nome è protetto quanto un `.secret.`, e la seconda chiave si crea quando
+serve a qualcuno (sezione «Accendere il secondo livello»). Da quel momento va data **anche a chi ha
+già la default**, che da sola i `.confidential.` non li apre più.
+
+**Il prezzo, che va letto prima di scegliere.** Ciò che è in chiaro lo legge chiunque arrivi al repo,
+compresi chi ospita il remote e il fornitore del modello che ci lavora. E un file sensibile salvato
+senza il livello nel nome entra in chiaro. Dove il repo ha dichiarato l'area sensibile il commit lo
+rifiuta, sui soli cloni con gli hook del kit attivi, tranne le pagine `.md` se la dichiarazione le lascia fuori (sezione «Dichiarare un'area
+sensibile»); per chi scrive senza un clone, in un'istanza di org, lo segnala il controllo sul forge, quando è già entrato. **Una password o un
+token scritti dentro una nota in chiaro nessun controllo li riconosce**: guardano il nome del file, l'area e le chiavi
+private con l'intestazione, non il resto (`docs/hosting.md`, «Quali segreti riconosce»).
+
+**Ciò che è cifrato si dichiara in chiaro**, o chi non ha la chiave non sa che cosa chiedere. Una cosa
+che dura (una persona, una pratica, un contratto) ha una scheda in chiaro che dice quale file
+riservato esiste, a che livello, che cosa contiene per categoria e quando serve. Il **nome** di un
+file cifrato si legge in chiaro, e con lui la data e l'autore del commit: dice la categoria, mai il
+fatto. `visita-specialistica.confidential.pdf` va bene, un nome che porta la diagnosi l'ha già detta.
+Se una regola di `.frontmatter-rules` prende la cartella delle schede, prende anche le parti cifrate in
+`.md` che ci stanno accanto: quelle senza frontmatter si tolgono con una riga `!<glob>` (`docs/curation.md`, passo 3).
+
+**Sono consigli, e chi istanzia può scegliere altro**, scrivendolo nella soglia del proprio
+`CLAUDE.md`. Le scelte che si incontrano, con ciò che ciascuna lascia leggibile a chi non ha chiavi:
+
+| scelta | che cosa resta leggibile |
+|---|---|
+| due livelli per file (consigliata) | tutto il resto, e chi ha la sola `confidential` apre anche quel livello |
+| il solo `.secret.` | tutto il resto; un aiuto autorizzato a metà strada non è possibile |
+| solo le credenziali, e i documenti d'identità | anche nomi, indirizzi, telefoni e contenuti delicati: va scelto sapendolo |
+| una cartella intera | solo i nomi dei file; è un'eccezione, per un'area di cui nemmeno il contesto va mostrato |
+
+Per una cartella intera la riga in `.gitattributes` (`<cartella>/** filter=git-crypt diff=git-crypt
+-text`) si aggiunge prima di quelle dei livelli, nel commit che crea la cartella. Chi rinuncia al
+secondo livello lascia dov'è la riga `*.confidential.*` del template e non crea la chiave: non deve
+togliere niente, e né `template-check` né `crypt-audit --index` segnalano queste scelte. Tre cose invece si
+segnalano: una riga del template **tolta** (`template-check`); un `.gitattributes` dentro quella cartella, che la riga
+cifrerebbe con tutto il resto (`crypt-audit --index`, `REGOLE CIFRATE`, più sotto); e un file `.secret.` che la riga della
+cartella mette sotto la chiave `confidential` (il commit, il controllo sul forge e `crypt-audit --index`), perché il suo nome chiede la
+cerchia più stretta.
+
+## Dichiarare un'area sensibile
+
+Nessuno strumento può sapere che un PDF è riservato, ma chi possiede il repo sa in quali cartelle i
+documenti lo sono quasi sempre. Lo dichiara nel `.gitattributes`, con l'attributo `kit-sensitive`:
+
+```
+finance/**       kit-sensitive
+finance/**/*.md  -kit-sensitive
+```
+
+Da quel momento, sui cloni con gli hook del kit attivi, un file che entrerebbe in chiaro in quella
+cartella ferma il commit, finché non porta il livello nel nome (un file vuoto e un link simbolico no: il
+controllo non li guarda). La seconda riga lascia fuori le pagine
+`.md`, cioè le schede in chiaro che dicono che cosa c'è: una pagina `.md` riservata, senza il livello nel
+nome, lì passa. Senza la seconda riga si fermano anche le schede. I file di git (`.gitattributes`,
+`.gitignore`, `.gitkeep`) non contano. Il pattern finisce con `/**`: `finance/` da solo non prende nessun
+file, e nessuno lo segnala; quanti file sono presi lo dice l'ultima riga di `crypt-audit --index`. Vince
+l'ultima riga che prende il path, come per la cifratura, quindi un'eccezione si scrive sotto: `finance/listini/** -kit-sensitive`. **L'attributo non
+cifra niente**: a cifrare sono le righe dei livelli. E chi scrive un `.git/info/attributes`
+sul proprio clone, che git non versiona e fa vincere sul `.gitattributes`, cambia lì la risposta del commit. Ed è una scelta: senza nessuna riga così il controllo
+non guarda nessuna cartella.
+
+**Il commit rifiuta anche tre cose che non chiedono nessuna dichiarazione**: un nome che dice un livello, o
+ci somiglia (`x.SECRET.md`, `x.secret`, `x.secret (1).md`, `x-secret.md`, `secrets.yaml`), e che nessun pattern cifra; un
+`.secret.` finito sotto la chiave `confidential`, o `confidential-2` e così via; un file cifrato con una chiave diversa da quella che il
+`.gitattributes` gli assegna, dove il clone ha la chiave per accorgersene. Un nome così che riservato non è si cambia, o
+si dichiara con una riga `/<path> -filter`, scritta come dice `docs/troubleshooting.md` se il path ha uno spazio, un tab, un a capo, `[`, `*`, `?`, `"` o `\`; in un'area sensibile la
+riga è `/<path> -filter -kit-sensitive`. La `/` davanti ci vuole: senza, la riga per un file della radice
+toglie la cifratura a ogni file con quel nome, anche dentro una cartella cifrata. Non riconosce un errore di
+battitura nel livello (`x.confidental.md`), né la parola in un altro punto del nome (`secret-contratto.pdf`,
+una cartella `secret/`). E dove git ignora le maiuscole, di norma su macOS e Windows, `x.SECRET.md` entra
+cifrato, ma chi lo riceve su Linux non lo legge: lì lo trova il controllo qui sotto.
+
+**Tutto il repo, e non il solo commit**, lo guarda `scripts/crypt-audit` del kit:
+
+```sh
+python3 <kit>/scripts/crypt-audit <repo> --index
+```
+
+Va eseguito dopo aver dichiarato un'area e aver fatto `git add .gitattributes`, perché legge ciò che è pronto
+per il commit e non il file sul disco, e gli hook non dicono niente dei file che c'erano già.
+
+Per ciò che arriva dal sito del forge, dall'API o dalla chat, che dagli hook non passa, un'istanza di org ha il
+controllo sul forge: fa le stesse domande del commit, tranne quella sulla chiave che apre un file, su ciò che ogni PR e ogni push su
+`main` aggiungono o cambiano, e sui `.secret.` che una riga nuova mette sotto la chiave `confidential`. Rileva e non previene: quando è rosso il file è già nella storia
+(`docs/hosting.md`). E legge le regole anche dal `main` di prima, quindi un'eccezione arriva su `main` prima del
+file che assolve. Una kb personale quel controllo non ce l'ha: lì il comando qui sopra va lanciato ogni tanto.
+
+Un documento riservato che `--index` trova in chiaro si rinomina col suo livello, ma le versioni già nella storia restano leggibili a chi ha
+il repo: se portava una credenziale, la credenziale si cambia. Elenca anche i file cifrati che nessun
+pattern dichiara (`SENZA PATTERN`), che chi clona riceve illeggibili, e quelli col livello
+nel nome che nessuna pagina in chiaro nomina: questo secondo elenco è un avviso, non cambia l'uscita, e non
+guarda le cartelle cifrate per intero finché non ci sta una pagina in chiaro. È anche un indizio e non una prova:
+cerca il nome nel testo delle pagine, quindi può tacere su un file, per esempio fra due che si chiamano allo
+stesso modo in cartelle diverse, e può elencarne uno che una pagina descrive con altre parole. Il rimedio per il primo è `git mv` a un
+nome col livello della chiave che lo ha cifrato (`x.SECRET.md` diventa `x.secret.md`) e un commit; poi si
+cancella la copia sul disco, e da un clone con la chiave `git checkout -- <file>` la rimette leggibile. Per gli altri
+rilievi, tranne `CHIAVE VECCHIA` e `REGOLE CIFRATE`, il rimedio è quello del messaggio gemello del pre-commit, in `docs/troubleshooting.md`. `CHIAVE
+VECCHIA` il pre-commit non la chiede, e il suo rimedio è qui sotto: si cerca ogni volta che si unisce un branch nato prima di una revoca. Il controllo funziona da un clone senza
+chiave, dove però non può provare con quale chiave è cifrato un file; la riga in fondo dice su quanti
+l'ha provato. La storia non la guarda.
+
+`CHIAVE VECCHIA` è un file che il `.gitattributes` tiene ancora sotto la chiave di prima di una revoca, oppure un
+`.gitattributes` con una riga che la nomina, anche se sotto non c'è ancora nessun file: il primo che ci nasce lo
+aprirebbe chi è uscito. In questo secondo caso basta cambiare la riga, e un commit. Con dei file sotto, il rimedio
+si fa da un clone sbloccato, coi file leggibili sul disco: nella riga che li prende si scrive l'ultima
+chiave nata, che è quella che il rilievo nomina per seconda. La riga può stare nel `.gitattributes` della radice o in quello di una
+sottocartella: `git check-attr filter -- <file>` dice quale chiave vale, e deve rispondere col nome nuovo. Poi si
+nominano **tutti i file che il controllo ha elencato**, `.gitattributes` a parte:
+
+```sh
+git add -- <ogni .gitattributes cambiato>
+git rm -q --cached -- <file>...               # li toglie dall'indice, sul disco restano
+git commit -m "Via le versioni sotto la chiave di prima"
+git add -- <file>...
+git commit -m "Gli stessi file sotto la chiave in uso"
+```
+
+Si finisce rilanciando il controllo da quel clone, che ha le chiavi. Cambiata la riga, `CHIAVE VECCHIA` sparisce anche
+se un file non è stato ricifrato: allora esce `ALTRA CHIAVE`, e da un clone senza chiave non esce niente.
+
+`REGOLE CIFRATE` è un `.gitattributes` cifrato: di solito quello di una cartella cifrata per intero, preso dalla riga
+che cifra la cartella. Le sue righe valgono solo nei cloni dove sul disco si legge. I controlli, sul clone e sul forge, non
+le vedono: un file cifrato con una chiave diversa da quella che la radice gli assegna può passare senza rilievi, e finché quel file non
+torna in chiaro gli altri rilievi sulla sua cartella non sono affidabili. Il rimedio si fa dal clone in cui quel
+file sul disco si legge, e comincia da quale `.gitattributes` porta la riga che lo cifra:
+
+1. **se è un altro**, di solito quello della radice, sotto quella riga si aggiunge `/<path> -filter -diff`, col path da lì
+   (`/finance/.gitattributes -filter -diff`; con uno spazio nel path, `"/studi legali/.gitattributes" -filter -diff`), e un
+   commit. Dove c'è il controllo sul forge questa riga arriva su `main` **per prima, con una PR a parte**: il controllo legge
+   le regole anche dal `main` di prima, e il file in chiaro nella stessa PR uscirebbe rosso. **Se è il file stesso**, la
+   riga è `.gitattributes -filter -diff`, in fondo a lui, e un commit a parte non serve. `git check-attr filter --
+   <path>` deve rispondere `unset`;
+2. `git add --renormalize -- <path>` e un altro commit, che porta il file in chiaro anche nel repo;
+3. si rilancia `crypt-audit --index`, che ora legge quelle righe, e si sistema ciò che trova.
 
 ## I due lati, e i due documenti che li eseguono
 
@@ -182,12 +334,14 @@ cifra solo i path che un pattern le assegna e si dà solo ad alcune persone: `gi
 <nome>` la crea, il pattern in `.gitattributes` è `filter=git-crypt-<nome> diff=git-crypt-<nome>
 -text`, e `git-crypt add-gpg-user -k <nome>` registra il key holder in `.git-crypt/keys/<nome>/0/`,
 accanto a quelli della chiave di default in `.git-crypt/keys/default/0/`. **La riga della named key
-va dopo quelle generiche**: in `.gitattributes` vince l'ultima riga che corrisponde a un path, e i
+va dopo quelle generiche che prendono gli stessi path** (per `confidential` il posto esatto lo dice la
+sezione «Accendere il secondo livello»): in `.gitattributes` vince l'ultima riga che corrisponde a un path, e i
 template assegnano già alcuni path alla chiave di default (per esempio `*.secret.*` e
 `secrets.md`), quindi una riga con nome scritta prima lascia il file sotto la chiave di default. Quale riga ha vinto lo dice
 `git check-attr filter -- <path>`, che risponde `git-crypt-<nome>`; **non dice con quale chiave è
 cifrato il blob già versionato**. Un file che esisteva prima della riga nuova resta sotto la chiave
-di prima finché non lo si riscrive, con `git add --renormalize <path>` e un commit, e intanto
+di prima finché non lo si riscrive: `git add --renormalize -- <path>` e un commit, come nel passo 4 di
+«Accendere il secondo livello». Intanto
 `git-crypt status` lo dà per `encrypted` come dopo. La verifica che il blob sia passato sotto la
 named key è leggerlo da un clone sbloccato con la sola named key; su un clone che le ha tutte e due,
 `git show --textconv HEAD:<path>` risponde `git-crypt: error: encrypted file has been tampered
@@ -203,6 +357,159 @@ Su un repo `tier: public`, o senza `.kit-tier`, il privacy guard lo rifiuta, e i
 dichiara **una volta per repo** in `.kit-tier`, che è committato e vale quindi su ogni clone di
 ogni persona: il passo 7 di `docs/onboarding-owner.md` dice come. **Non si passa a `--no-verify`**: un guard installato che si scavalca per
 abitudine è un guard che non protegge più.
+
+## Accendere il secondo livello: la chiave `confidential`
+
+Si fa quando qualcuno, persona o agente, deve aprire i `.confidential.` e non i `.secret.`. Serve un
+clone sbloccato con la chiave di default, e la conferma di chi possiede il repo, perché cambia
+`.gitattributes`.
+
+**Prima si uniscono o si chiudono i branch aperti che toccano un `.confidential.`.** Un file nato su un
+branch di prima è cifrato con la chiave di default: unito dopo, entra in `main` senza conflitti e senza
+che il commit lo segnali, e da lì il `git pull` e il primo `unlock` di chi ha la chiave nuova si
+fermano su quel file. Un branch che non può aspettare si rifà da `main` dopo l'accensione.
+
+Eseguito su git-crypt 0.7.0, con gli hook del kit attivi:
+
+1. `git-crypt init -k confidential`: crea la chiave in questo clone. Una volta sola per repo.
+2. In `.gitattributes` si **aggiunge** una riga subito sotto quella del template, che resta:
+
+   ```
+   *.confidential.* filter=git-crypt diff=git-crypt -text
+   *.confidential.* filter=git-crypt-confidential diff=git-crypt-confidential -text
+   *.secret.* filter=git-crypt diff=git-crypt -text
+   secrets.md filter=git-crypt diff=git-crypt -text
+   ```
+
+   L'ordine conta, perché vince l'ultima riga che prende il path. Sopra quella del template la riga
+   nuova non avrebbe effetto; sotto le righe `.secret.`, un file che porta tutti e due i livelli nel
+   nome finirebbe sotto la chiave che si dà a più persone. Se il repo cifra una cartella intera, decide
+   la stessa regola: con la riga della cartella sopra queste, un `.confidential.` lì dentro passa al
+   secondo livello; con la riga sotto, resta con la chiave della cartella. Quale riga vince lo dice
+   `git check-attr filter -- <file>`; `template-check` dice quando una riga
+   toglie la cifratura a un nome con un livello, non quale delle due chiavi vince.
+3. `git-crypt add-gpg-user -n -k confidential <fingerprint>`, una volta per ogni key holder:
+   **anche per chi ha già la chiave di default**, che non apre i file dell'altra. Un file che era
+   leggibile smette di esserlo per chi viene dimenticato. Per un processo
+   senza keyring la forma è `git-crypt export-key -k confidential <file>`, con le cautele della
+   sezione «I due casi della chiave».
+4. `git add .gitattributes` e il commit. **Se file `.confidential.` ce ne sono già**, nello stesso commit
+   si ricifrano, o restano sotto la chiave di prima:
+
+   ```sh
+   git add .gitattributes
+   git add --renormalize -- '*.confidential.*'
+   git commit -m "Secondo livello: la chiave confidential"
+   ```
+
+   Il pre-commit del kit avvisa che la versione di prima di quei file non si legge più da lì, perché è
+   sotto l'altra chiave, e controlla per intero quella nuova. Se invece rifiuta con
+   `encrypted file has been tampered with!`, si guarda se c'è anche la riga `the 'textconv' that shows this
+   file on this clone did not run`, col nome di un file. Se c'è, quel file non si apre con la chiave che la
+   riga nuova gli assegna: la voce con quel titolo in `docs/troubleshooting.md`. Se non c'è, gli hook del
+   repo sono di una versione del kit precedente: si ricopiano dal kit `hooks/kit-precommit.sh` e
+   `hooks/privacy-precheck.sh`, insieme, e si rifà. Poi la
+   PR, che nel profilo semplice unisce un maintainer.
+5. Ogni altro key holder fa `git pull` e poi `git-crypt unlock`. Fra i due, i `.confidential.` sul suo
+   disco sono blob illeggibili, come prima di una concessione: non si committano.
+6. La verifica è leggere un `.confidential.` da un clone nuovo sbloccato con la sola chiave nuova
+   (`git-crypt export-key -k confidential <file>`, poi `git-crypt unlock <file>` nel clone: l'`unlock`
+   con la propria chiave GPG le installa tutte), e constatare che lì un `.secret.` resta illeggibile.
+   Il file della chiave poi si cancella. `git show --textconv` non basta da solo: su un file
+   cortissimo, una ventina di caratteri, non stampa niente ed esce 0 anche quando la chiave è giusta.
+7. Le righe nell'access matrix: la chiave, e chi l'ha.
+
+**Che cosa apre, e che cosa no.** Chi ha la sola `confidential` apre i `.confidential.` e le loro
+versioni passate cifrate con quella chiave; le versioni di quando il file stava sotto la chiave di
+default no, e su quelle `git log -p` e `git diff` si fermano con un errore anche per chi ha tutte e due
+le chiavi: si leggono da un clone a parte, portato al commit di prima e sbloccato con la default. Non
+scrive file `.secret.`: sul suo clone quel filtro non c'è, e il file entrerebbe in chiaro. Il pre-commit
+del kit lo rifiuta, dove gli hook sono attivi. Lo stesso vale a parti invertite per chi ha la sola chiave
+di default.
+
+**Cambiare livello a un file** è una rinomina con `git mv` seguita da `git add --renormalize <file>`,
+da un clone che ha **tutte e due le chiavi**. La rinomina da sola lascia il contenuto cifrato con la
+chiave di prima: con gli hook attivi il commit è rifiutato, ma solo dal clone che ha la chiave del livello
+nuovo e `git-crypt` installato, l'unico che può accorgersene. Con la sola `confidential`, e senza hook, un file che sale a `.secret.`
+entrerebbe in chiaro al primo `git add`. Salire a `.secret.` non toglie a chi aveva la `confidential` ciò che ha già potuto leggere,
+versioni passate comprese.
+
+**`git-crypt lock` da solo riguarda la chiave di default.** Su un clone sbloccato con la sola
+`confidential` risponde che il repository è già bloccato, esce 1 e lascia i file leggibili: serve
+`git-crypt lock -a`. Su un clone che le ha tutte e due esce 0 e non lo dice: blocca i file della default, e
+i `.confidential.` restano leggibili sul disco. **Tutti e due i comandi cancellano la chiave dal clone**, e
+`unlock` la riprende solo se è registrata per una tua chiave GPG o se ne hai il file esportato: prima di
+bloccare il clone in cui una chiave è nata, la verifica è in `docs/gate.md`, dove dice «L'altra strada è
+bloccare il clone».
+
+## Dare, provare e togliere la chiave `confidential`
+
+Col secondo livello acceso, i gesti di ogni giorno li fa `scripts/crypt-access` del kit, da un clone
+sbloccato e su un branch; la skill `kb:access` li guida uno per uno, per una persona e per un agente.
+
+| gesto | comando | che cosa fa |
+|---|---|---|
+| dare | `crypt-access grant <repo> <fingerprint>` | registra la chiave GPG, già certificata, con un commit |
+| creare l'identità di un agente | `crypt-access identity <slug> <nome> <email>` | una chiave GPG con passphrase, in un file fuori dai repo |
+| consegnarla | `crypt-access handoff <slug>` | mostra i due valori per la macchina dell'agente: solo in un terminale, e lo lancia una persona |
+| leggere | `crypt-access read <repo> <file>` | stampa un file `.confidential.` senza sbloccare il clone e senza scrivere sul disco |
+| provare | `crypt-access check <repo>` | dice se il clone è chiuso |
+| togliere | `crypt-access revoke <repo> <fingerprint>` | cambia la chiave, la dà a chi resta e ricifra i file |
+| sapere chi l'ha | `crypt-access list <repo>` | i fingerprint registrati sulla chiave in uso |
+
+**Dopo una revoca la chiave ha un altro nome**: `confidential-2`, poi `confidential-3`. Quella di prima
+resta, perché chi rimane ci legge la storia. Quindi un comando di questa guida con `-k confidential` va
+scritto col nome che stampa `crypt-access list`; `grant` lo trova da sé.
+
+**Che cosa toglie una revoca, e contro chi.**
+
+- **Piena** contro chi esce, sui file che ricifra e su quelli cifrati dopo con la chiave nuova, da
+  quando i commit arrivano su `main`.
+- **Solo rilevabile** contro un file cifrato con la chiave vecchia dopo la revoca, da un branch di
+  prima o dal clone di chi non ha ancora rifatto `git-crypt unlock`. Prima di revocare, quindi, si
+  uniscono o si chiudono i branch aperti che toccano un `.confidential.` o il `.gitattributes`. Un file
+  così a chi resta ferma `git pull` o `git-crypt unlock` con `encrypted file has been tampered with!`, e
+  lo trova `crypt-audit --index` da un clone nuovo: `ALTRA CHIAVE`, dopo `git-crypt unlock`, anche se
+  l'unlock si ferma; oppure `CHIAVE VECCHIA`, anche senza chiave, se il branch ha portato la riga di
+  attributi che la nomina, e allora il pull non si ferma. Trovarlo non basta: va ricifrato, e quella
+  versione resta nella storia. Se l'unlock si è fermato, il rimedio è in `docs/troubleshooting.md`, alla
+  voce «questo file e' cifrato, ma la chiave che il .gitattributes gli assegna non», e si nomina **solo
+  quel file**: altri sul disco sono ancora cifrati, un `git add` li cifrerebbe due volte, e l'audit non
+  lo vede. Quel clone poi si butta, perché resta sporco.
+- **Nessuna** se due modifiche alle chiavi nascono insieme su due branch: due revoche unite tengono
+  fuori una persona sola, e chi ha ricevuto la chiave su un branch parallelo a una revoca ha quella
+  vecchia. Se ne fa una alla volta. Se la PR va in conflitto con `main` il conflitto non si risolve: si
+  butta il branch, poi `git-crypt lock -k confidential-<n>`, `main` aggiornato, `git-crypt unlock`, e si
+  rilancia. Il `lock -k`, col nome che la revoca buttata ha stampato, toglie dal clone la sola chiave che
+  quella ha creato, e che ha lo stesso nome di quella buona; dopo un `grant` buttato non c'è niente da
+  togliere. Non `lock -a`: cancellerebbe anche la chiave di default, che se non è registrata per chi lancia
+  sta solo in quel clone.
+  Chi ha la chiave alla fine lo dice `crypt-access list` su `main`.
+- **Nessuna** sulla storia e su ciò che ha già letto: i valori che si possono cambiare si cambiano. E
+  nessuna contro chi resta, che la chiave nuova la può passare ad altri.
+
+La chiave nuova la ricevono solo i key holder che il gpg di chi lancia ritiene validi: `revoke` si ferma
+sugli altri, e alla fine elenca chi l'ha. Serve perché un nome in `.git-crypt/` ce lo mette chiunque
+scriva nel repo. Di norma sono quelli certificati con `gpg --lsign-key`; con `trust-model always` in
+`gpg.conf` lo sono tutti, e con una fiducia piena data a una persona anche quelli che ha certificato
+lei: lì l'unico controllo è leggere `crypt-access list` prima di revocare.
+
+Se escono in più di uno, tutti tranne uno si tolgono con `git rm` del loro
+`.git-crypt/keys/<chiave>/0/<fingerprint>.gpg` e un commit, poi `revoke` sull'ultimo: la chiave nuova
+non la riceve nessuno di loro. Tolto il file e basta, senza `revoke`, chi esce la chiave la ha ancora.
+
+Chi resta fa `git pull` e poi `git-crypt unlock`, e **fra i due non committa file `.confidential.`**: il
+suo clone non conosce ancora la chiave nuova, e un file aggiunto lì entra **in chiaro**. Lo ferma il
+pre-commit del kit, dove gli hook sono attivi, e nient'altro. Un
+branch rimasto aperto lo porta avanti dopo l'`unlock`, con un merge di `origin/main` o con un rebase; se
+porta un file `.confidential.` non lo porta avanti in nessuno dei due modi: rifà la modifica da `main`, dopo
+l'`unlock`.
+Con gli hook di una versione del kit precedente il merge può essere rifiutato con `encrypted file has been
+tampered with!`: lì si usa il rebase. Chi ha
+ricevuto la chiave esportata non compare in `list`, e riceve quella nuova.
+
+**Ogni chiave concessa a un agente vale quanto la sua macchina**: chi la controlla legge ciò che legge
+l'agente. E `read` dice che il file non passa dal disco, non dove finisce ciò che stampa.
 
 ## Sbloccare, dall'altro lato
 
@@ -243,18 +550,22 @@ git config --get-regexp '^filter\.git-crypt'
 git add <file> && git cat-file -p :0:<file> | head -c 10 | od -An -tx1 | tr -d ' \n'
 ```
 
-Il primo deve stampare tre righe (`smudge`, `clean`, `required true`): `init` ha davvero girato in
-questo clone. Il secondo deve rispondere `00474954435259505400`, cioè `\0GITCRYPT\0`, i dieci
-byte esatti dell'intestazione letti in esadecimale: è la stessa misura che il pre-commit del kit
-fa su ogni file dichiarato, e si leggono tutti e dieci perché un testo in chiaro che cominci con
+Il primo deve stampare tre righe (`smudge`, `clean`, `required true`) per ogni chiave: in questo clone
+un filtro è configurato, e senza, `git add` mette in index il testo in chiaro e non si ferma. Non dice che
+quel filtro cifra: tre righe con gli stessi nomi le scrive anche `install-crypt-clean`, in un clone che la
+chiave non ce l'ha. Che cifri lo dice il secondo, **lanciato su un file nuovo**: deve rispondere
+`00474954435259505400`, cioè `\0GITCRYPT\0`, i dieci byte esatti dell'intestazione letti in esadecimale.
+In un clone che non cifra, su un file nuovo i byte sono altri, o `git add` si ferma; su un cifrato che la
+storia ha già la risposta può essere quella buona lo stesso. I dieci byte sono la stessa misura che il pre-commit del kit fa su ogni file
+dichiarato, e si leggono tutti e dieci perché un testo in chiaro che cominci con
 `GITCRYPT` seguito da un a capo, confrontato senza i byte nulli, passerebbe. **Il controllo sa
 dire di no**: sullo stesso repo, su un file che il pattern non copre, quei dieci byte sono i primi
 dieci caratteri del testo in chiaro.
 
-**Il pattern `<domain>/**` che il template porta non si lascia com'è.** Su un function repo appena
-nato non ha con cosa essere sostituito, e non è inerte: matcherebbe una cartella chiamata
-letteralmente `<domain>`. Si cancella la riga e si rimette, una per dominio, quando il primo
-dominio dati esiste davvero.
+**Il pattern `<domain>/**` che la variante `.gitattributes-encrypted-overlay` porta non si lascia
+com'è**, e nemmeno quello di un `.gitattributes` nato da una versione precedente del template: non è
+inerte, perché prenderebbe una cartella chiamata letteralmente `<domain>`. Si sostituisce col nome
+della cartella che si cifra per intero, o si cancella.
 
 **`.git-crypt/keys/` c'è solo dove esistono key holder GPG, e la sua assenza non è una diagnosi.**
 Un repo che usa la sola chiave simmetrica — la forma che `docs/hosting.md` consiglia per un server
@@ -265,9 +576,11 @@ such file or directory», `check-attr` risponde `git-crypt`, il blob nell'index 
 cifrato esistente non si decifra più con la chiave che c'era.
 
 **Il caso che costa davvero è un altro**: pattern dichiarati in `.gitattributes` e
-`git cat-file -p :0:<file>` che risponde **testo in chiaro**. Lì `init` non è girato in questo
-clone, e i file committati in quello stato sono in chiaro nella history (quelli cifrati prima
-restano cifrati): li elenca il comando del changelog del kit, giro del 2026-10-17.
+`git cat-file -p :0:<file>` che risponde **testo in chiaro**. Lì quel file non è cifrato: in
+questo clone il filtro manca, o lo staging è di prima del pattern o del filtro, o il filtro è quello di
+`install-crypt-clean`, che lascia com'è un testo già in chiaro nella storia. I file committati in quello
+stato sono in chiaro nella history (quelli cifrati prima restano cifrati): li elenca il comando del
+changelog del kit, giro del 2026-10-17.
 
 ## I due casi della chiave: una per persona, oppure una esportata
 
@@ -288,20 +601,24 @@ la stessa chiave costa cose diverse:
 - per un **processo** che gira da solo, il ponte non si può smontare: la chiave resta. È per
   questo che il suo costo si paga in un altro modo — il file leggibile solo dall'utente del job, e
   la sola revoca possibile è ruotare la chiave del repo, ricifratura dei file compresa (sezione
-  «Revocare», passo 4). Dopo la rotazione il clone del job rientra come gli altri key holder, sul
-  suo branch, con la sequenza del passo 7 di `templates/org-annex/umbrella/clone-update.md` (nel
-  rigoroso; nel semplice è una segnalazione aperta del kit) e la chiave esportata nuova: `git-crypt unlock <file>`.
+  «Revocare», passo 4). Dopo la rotazione il clone del job rientra come gli altri key holder, con la chiave esportata nuova,
+  `git-crypt unlock <file>`: nel profilo semplice si rifà da capo, nel rigoroso rientra sul suo branch. Che
+  cosa seguire nei due profili lo dice `docs/hosting.md`, «Che cosa consigliamo».
 
 **È l'unica eccezione dichiarata** a quella regola, e vale perché l'attore è un processo e non una
 persona. La forma completa, con il resto di quello che un server chiede, è `docs/hosting.md`.
 
 **Quando l'una e quando l'altra**, in una riga: per una persona la chiave GPG; per un processo che
-gira su un server — che una keyring GPG con passphrase non la può usare, perché non ha un
-terminale — la chiave esportata.
+gira su un server — che non ha un terminale a cui `git-crypt unlock` possa chiedere la passphrase di una
+chiave GPG — la chiave esportata. Per i soli `.confidential.` c'è una terza strada, senza clone sbloccato:
+un'identità GPG dell'agente e `crypt-access read`, che la passphrase la prende dall'ambiente.
 
 **Il vincolo che non dipende da quale delle due si sceglie**: non si consegna la chiave di
-cifratura di un **tier personale** a un'istanza ospitata da terzi, perché farlo dichiara quell'host
-parte del tier. Gli accessi previsti, in ordine di preferenza, sono tre: una vista derivata e
+**default** di un **tier personale**, né quella di una cartella cifrata per intero, a un'istanza ospitata
+da terzi, perché farlo dichiara quell'host parte del tier. L'eccezione, che concede solo chi possiede la kb, è la named key `confidential`: apre i
+soli file `.confidential.`, e la riceve l'istanza intera e non un suo agente. Per toglierla si cambia la
+chiave, e la storia resta letta: sezione «Dare, provare e togliere la chiave `confidential`». Per tutto il resto gli
+accessi previsti, in ordine di preferenza, sono tre: una vista derivata e
 depurata, prodotta dal nodo che detiene le chiavi; un tool eseguito sul nodo con le chiavi e
 invocato dall'istanza; il clone completo con la chiave, solo su un host la cui superficie è
 consapevolmente accettata come parte del tier.
@@ -345,7 +662,7 @@ L'offboarding è quindi una **sequenza**, e ogni passo protegge una cosa diversa
      prima che la chiave vecchia esportata si cancelli, lo elenca.
      Il kit non ha un rimedio misurato, e
      finché quel file resta su un branch l'elenco dei branch lo mostra fra i file cambiati o
-     aggiunti, ma nessun controllo dice con quale chiave è cifrato;
+     aggiunti, ma non dice con quale chiave è cifrato;
    - **solo dichiarabile** contro chi ha avuto la chiave vecchia e resta: un key holder riaggiunto,
      la persona di una concessione, chi rientra tardi, chi gestisce un job. Anche dopo il rientro la
      ricava di nuovo quando vuole, con `git-crypt unlock` da un commit di prima della rotazione che
@@ -458,15 +775,16 @@ L'offboarding è quindi una **sequenza**, e ogni passo protegge una cosa diversa
    ```sh
    (
      set -o pipefail || exit
+     cd "$(git rev-parse --show-toplevel)" || exit
      git fetch -q --prune origin '+refs/heads/*:refs/remotes/origin/*' ||
        { echo "NON CONCLUSO: git fetch non è riuscito"; exit; }
-     out=$(git for-each-ref --format='%(symref)%09%(refname:short)' refs/remotes/origin |
+     out=$(git for-each-ref --format='%(symref)%09%(refname:lstrip=2)' refs/remotes/origin |
        awk -F'\t' '$1 == "" && $2 != "origin/main" { print $2 }' | {
          n=0
          while IFS= read -r r; do
-           git merge-base origin/main "$r" >/dev/null ||
+           git merge-base refs/remotes/origin/main "refs/remotes/$r" >/dev/null ||
              { printf '%s\tNON CONFRONTATO: nessun antenato comune con origin/main\n' "$r"; continue; }
-           if git diff --no-renames --name-only -z origin/main..."$r" | git check-attr -z --stdin filter |
+           if git diff --no-renames --name-only -z refs/remotes/origin/main..."refs/remotes/$r" | git check-attr -z --stdin filter |
              while IFS= read -r -d '' f && IFS= read -r -d '' a && IFS= read -r -d '' v; do
                case "$f" in (.gitattributes | */.gitattributes | .git-crypt/keys/default/*) ;; (*) [ "$v" = git-crypt ] || continue ;; esac
                printf '%s\t%s\n' "$r" "$f"
@@ -549,7 +867,7 @@ L'offboarding è quindi una **sequenza**, e ogni passo protegge una cosa diversa
        { echo "NON CONTROLLATO: VECCHIA non indica il file della chiave esportata prima di init"; exit; }
      git fetch -q origin '+refs/heads/main:refs/remotes/origin/main' ||
        { echo "NON CONTROLLATO: git fetch non è riuscito"; exit; }
-     git merge-base --is-ancestor origin/main HEAD ||
+     git merge-base --is-ancestor refs/remotes/origin/main HEAD ||
        { echo "NON CONTROLLATO: questo clone non contiene il main del remoto"; exit; }
      testa() { head -c 10 | od -An -tx1 | tr -d ' \n'; }
      decifra() {
@@ -625,7 +943,7 @@ L'offboarding è quindi una **sequenza**, e ogni passo protegge una cosa diversa
        { echo "NON CONTROLLATO: RICIFRATURA non indica un commit che questo clone ha"; exit; }
      git fetch -q origin '+refs/heads/main:refs/remotes/origin/main' ||
        { echo "NON CONTROLLATO: git fetch non è riuscito"; exit; }
-     out=$(git diff --no-renames --name-status "$RICIFRATURA" origin/main -- .git-crypt/keys/default/) ||
+     out=$(git diff --no-renames --name-status "$RICIFRATURA" refs/remotes/origin/main -- .git-crypt/keys/default/) ||
        { echo "NON CONTROLLATO: git diff non è riuscito"; exit; }
      [ -z "$out" ] || printf '%s\n' "$out"
      echo "chiavi della chiave di default del main del remoto confrontate con RICIFRATURA"
@@ -700,24 +1018,34 @@ L'offboarding è quindi una **sequenza**, e ogni passo protegge una cosa diversa
    messaggio va dopo i due controlli, a rotazione arrivata su `main`, e dopo il riparo se il secondo
    ha elencato una concessione, e porta lo sha del `main` del remoto da quando
    contiene la rotazione, quello che
-   `git fetch -q origin '+refs/heads/main:refs/remotes/origin/main' && git rev-parse origin/main`
+   `git fetch -q origin '+refs/heads/main:refs/remotes/origin/main' && git rev-parse refs/remotes/origin/main`
    stampa a rotazione arrivata su `main`, col push o col merge che ce la porta. Non lo sha del commit
    di `--renormalize` nel clone che ha ruotato: un merge con squash o con rebase, o un rebase per
    integrare un push respinto, lo riscrivono, e la verifica di chi rientra non lo troverebbe mai e
    chiuderebbe `NON CONCLUSIVA` anche dopo un rientro riuscito. Chi rientra chiude il rientro con
    quel messaggio: la sua verifica pretende quel commit, perché un rientro fatto prima che la
    rotazione sia sul remoto reinstalla la chiave vecchia e senza quel commit la verifica passerebbe.
-   La sequenza, la stessa su `main` e su un altro branch, con quello che fa chi ha già tirato e
-   chi tiene più branch locali, sta in un posto solo: nel profilo rigoroso la procedura che ogni membro ha nell'umbrella dell'istanza, `templates/org-annex/umbrella/clone-update.md`, passo 7, sezione
-   «Dopo una rotazione della chiave di default». Qui non si ricopia. Un'istanza semplice quel file
-   non lo riceve, e per lei la sequenza non ha ancora una casa che le arrivi, ed è una segnalazione aperta del kit. Vale anche per il clone di un
-   job, che sblocca con la chiave esportata nuova. La history resta comunque leggibile con la
+   In un'istanza di org come si rientra sta in un testo solo per profilo, che ogni membro ha nell'umbrella,
+   e i due messaggi lo nominano. Qui non si ricopia:
+
+   - **nel profilo semplice**, il `README.md` dell'umbrella, sezione «Se cambia la chiave di un repo che
+     cifra»: un clone nuovo al posto del vecchio, qualunque sia lo stato del vecchio. Dove questo passo
+     dice che il rientro si ferma su un branch di prima, lì quel branch non si porta avanti: la modifica
+     si rifà da `main` nel clone nuovo;
+   - **nel profilo rigoroso**, `clone-update.md` (nel kit `templates/org-annex/umbrella/clone-update.md`),
+     passo 7, sezione «Dopo una rotazione della chiave di default»: la sequenza, la stessa su `main` e su
+     un altro branch, che porta avanti il clone che c'è, con quello che fa chi ha già tirato e chi tiene
+     più branch locali.
+
+   Vale anche per il clone di un job, che sblocca con la chiave esportata nuova. La history resta comunque leggibile con la
    chiave vecchia: il passo 2 non diventa opzionale. Misurato su git-crypt 0.7.0 con chiavi GPG usa
    e getta: prima di `--renormalize` la chiave esportata prima della rotazione decifra la versione
    corrente dei file, dopo non ne decifra nessuno.
 
-   Vale per la chiave di default: su una named key questa sequenza non è mai stata eseguita e non
-   si prescrive, e per chi ne aveva una il passo che protegge è il 2.
+   Vale per la chiave di default. La `confidential` si cambia con `crypt-access revoke`, che la
+   ricifratura la fa da sé (sezione «Dare, provare e togliere la chiave `confidential`»). Su un'altra
+   named key questa sequenza non è mai stata eseguita e non si prescrive, e per chi ne aveva una il
+   passo che protegge è il 2.
 
 **Cancellare il solo file della chiave senza ruotare rende veritiera la tabella e non revoca
 niente**: è una scrittura contabile, utile, e non è sicurezza.

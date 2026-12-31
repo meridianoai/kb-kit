@@ -1,5 +1,5 @@
-# Solo testo versionato. I binari dello strato 0 restano locali al nodo: l'artefatto
-# durevole cross-nodo e' il .md estratto (ADR 0001, Decisione 3). Aggiungi un'eccezione
+# Solo testo versionato, e i file col livello di cifratura nel nome. Gli altri binari dello strato 0 restano locali al nodo: l'artefatto
+# durevole cross-nodo è il .md estratto (ADR 0001, Decisione 3). Aggiungi un'eccezione
 # esplicita per i binari che vuoi davvero versionare (es. i PDF di un CV).
 *
 !*/
@@ -10,15 +10,20 @@
 !.gitattributes
 !.git-crypt/**
 
+# Un file col nome di un livello cifrato entra di qualunque tipo: ignorarlo in silenzio lo lascerebbe
+# solo sul disco di chi l'ha salvato (un referto in pdf, una scansione).
+!*.secret.*
+!*.confidential.*
+
 # Harness del tier: la skill e il symlink per i runtime dello standard aperto. Il symlink
-# non e' ne' una directory ne' un .md, quindi senza questa riga non verrebbe versionato.
+# non è né una directory né un .md, quindi senza questa riga non verrebbe versionato.
 !.claude/**
 !.agents/skills
 
-# La dichiarazione di tier, che il privacy guard legge e che e' committata per costruzione:
-# il tier e' una proprieta' del repo, non della macchina. Serve perche' qui sopra si versiona
+# La dichiarazione di tier, che il privacy guard legge e che è committata per costruzione:
+# il tier è una proprietà del repo, non della macchina. Serve perché qui sopra si versiona
 # per eccezione: senza questa riga il `*` la ingoia, `git add` la rifiuta e il guard rifiuta
-# ogni commit dicendo che non e' tracciata.
+# ogni commit dicendo che non è tracciata.
 !.kit-tier
 
 # Fin dove sono state lette le voci manuali del changelog del kit: `template-check` chiede di
@@ -33,6 +38,9 @@
 !.frontmatter-rules
 
 # Per-nodo, mai committati. Vanno DOPO le eccezioni: l'ultima regola che matcha vince,
-# e `!*.md` da sola rimetterebbe dentro CLAUDE.local.md.
+# e `!*.md` da sola rimetterebbe dentro CLAUDE.local.md, come `!.claude/**` le impostazioni locali
+# di Claude Code e i worktree che apre dentro il clone.
 CLAUDE.local.md
 .local/
+**/.claude/settings.local.json
+.claude/worktrees/

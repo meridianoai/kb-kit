@@ -36,7 +36,7 @@ c'è già.
    **`.gitattributes` e `.gitignore`**. Il `CLAUDE.md` porta le regole comuni ai tier: un tier
    senza riceve le regole solo dalla skill di triage, quando parte. I due dotfile non sono un
    accessorio: portano la cifratura armata, la normalizzazione dei fine riga, la carve-out sullo
-   strato 0 e sui binari, e la regola "solo testo versionato". Un tier istanziato senza di loro è
+   strato 0 e sui binari, e la regola "solo testo versionato, più i file col livello nel nome". Un tier istanziato senza di loro è
    un repo che promette integrità e non la fa. `.agents/skills` è un **symlink versionato** a
    `../.claude/skills`: serve perché i runtime che seguono lo standard aperto trovino la skill
    senza duplicarla. Su Windows richiede `git config core.symlinks true` e i privilegi per crearli;
@@ -61,8 +61,7 @@ c'è già.
 5. Se il tier ha un overlay LLM-wiki, aggiungi `index.md` e `log.md` seguendo l'ontologia del
    kit (`../../ontology/ontology.md`) e ADR 0001; l'harness resta fuori dal grafo.
 6. Sostituisci i placeholder: `<tier>` (nome del tier e della skill), `<nodo>` (primary),
-   `<App>`, `<scopo>`, `<service>`, `<repo>`, `<script>`, `<tool>`, `<area>`, `<pkg>`, e
-   `<domain>` nel `.gitattributes`. Nel
+   `<App>`, `<scopo>`, `<service>`, `<repo>`, `<script>`, `<tool>`, `<area>`, `<pkg>`. Nel
    `CLAUDE.md` compila le parti fuori dai blocchi (chi legge il tier, la soglia, le regole
    d'ingresso) e lascia i blocchi come sono.
 7. La disposizione del tier sul nodo, le chiavi e i nodi stanno nel `CLAUDE.local.md` del tier,
@@ -82,7 +81,9 @@ senza dipendere dallo strumento di scrittura che lo legge.
 
 Come per l'org-annex: ciò che viaggia dentro il tier cita solo documenti che chi legge
 quel tier possiede. La skill `<tier>-ops` è scritta self-contained per questo. Check
-meccanico: `scripts/refs-audit <repo>`.
+meccanico: `scripts/refs-audit <repo>`. Un rimando a un altro tier si scrive fra backtick, la cartella
+del tier nella radice della kb e poi il percorso (`<tier>/docs/guida.md`): se quel tier è clonato e il
+`triage.json` della radice lo elenca, lo strumento guarda se il file c'è, non chi può leggerlo.
 
 ## Cosa NON copiare da qui
 

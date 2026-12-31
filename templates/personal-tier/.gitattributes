@@ -1,15 +1,15 @@
-# Fine riga: normalizza a LF nel repo, cosi' un client Windows non riscrive interi file
+# Fine riga: normalizza a LF nel repo, così un client Windows non riscrive interi file
 # al primo commit. I pattern cifrati sono -text: la conversione eol non deve toccare i
 # blob git-crypt.
 * text=auto eol=lf
 
 # Strato 0: gli originali non passano per la normalizzazione. Un export grezzo arrivato
-# con CRLF e' evidenza, e riscriverlo e' una modifica come un'altra. Aggiungi qui le
+# con CRLF è evidenza, e riscriverlo è una modifica come un'altra. Aggiungi qui le
 # estensioni degli export che vivono fuori da _raw/ (es. *.tsv, *.csv, *.zone).
 _raw/** -text
 
 # Binari: git li riconosce da solo con un'euristica sul contenuto, ma un documento
-# ufficiale scansionato e' evidenza e la sua integrita' non si affida a un'euristica.
+# ufficiale scansionato è evidenza e la sua integrità non si affida a un'euristica.
 *.pdf  -text
 *.png  -text
 *.jpg  -text
@@ -18,14 +18,32 @@ _raw/** -text
 *.xlsx -text
 *.docx -text
 
-# git-crypt: le due convenzioni trasversali valgono ovunque. Aggiungi una riga per ogni
-# cartella di dominio che deve stare cifrata a riposo (in un tier personale tipicamente
-# finance/, health/). Il suffisso e' `.secret.` e l'estensione resta quella vera, cosi' il
-# rimedio per-file vale anche sui binari: `contratto.secret.pdf` e' coperto,
+# git-crypt: il livello lo dice il nome del file, in qualunque cartella, e l'estensione resta
+# quella vera, così vale anche sui binari: `contratto.secret.pdf` è coperto,
 # `contratto.secret` no.
+#   *.secret.*, secrets.md   la cerchia più stretta: chi ha la chiave di default, di norma solo
+#                            chi possiede la kb
+#   *.confidential.*         in più, chi viene autorizzato, agenti compresi
+# `*.confidential.*` nasce sotto la chiave di default, come `.secret.`: un file con quel nome è
+# dichiarato cifrato anche dove il secondo livello non c'è. Il secondo livello si accende creando
+# la named key `confidential` e AGGIUNGENDO la sua riga subito sotto quella del kit, che resta:
+#   *.confidential.* filter=git-crypt-confidential diff=git-crypt-confidential -text
+# Vince l'ultima riga che prende il path: quella riga sta dopo quella del kit e prima delle righe
+# `.secret.`, così un file che porta tutti e due i nomi resta nel livello più alto.
+# Creare la chiave e aggiungere la riga non basta: la chiave va data anche a chi ha già quella di
+# default, e i file con questo nome che ci sono già vanno ricifrati, o il clone di chi ha la sola
+# chiave nuova non si sblocca. I passi, in ordine, stanno nella guida del kit sulla cifratura.
+# Cifrare una cartella intera è un'eccezione, che si dichiara nella soglia del `CLAUDE.md`: la sua
+# riga (`finance/** filter=git-crypt diff=git-crypt -text`) si aggiunge qui sotto, prima di quelle
+# dei livelli, nel commit che crea la cartella.
+# Un'area in cui i documenti sono quasi sempre riservati si dichiara così, e il pre-commit del kit,
+# sui cloni con gli hook attivi, rifiuta un file che ci entrerebbe in chiaro; la seconda riga lascia fuori le schede. L'attributo non
+# cifra: a cifrare sono le righe dei livelli.
+#   finance/**       kit-sensitive
+#   finance/**/*.md  -kit-sensitive
+*.confidential.* filter=git-crypt diff=git-crypt -text
 *.secret.* filter=git-crypt diff=git-crypt -text
 secrets.md filter=git-crypt diff=git-crypt -text
-<domain>/** filter=git-crypt diff=git-crypt -text
 
 # Overlay journal, se il tier ne ha uno: append-only, i conflitti in coda si risolvono da soli
 log.md merge=union

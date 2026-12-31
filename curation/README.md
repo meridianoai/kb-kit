@@ -28,9 +28,9 @@ scrivi (`CLAUDE.md` e `.claude/rules/curated-layer.md`).
   la voce di journal: il triage chiude con `seed`, la cura non lo scrive mai.
 - **Non è `ingestion/`.** Quello è il motore che costruisce relazioni tipizzate da materiale già
   entrato. Una pagina curata non è un arco del grafo: è un documento che afferma.
-- **Non è un permesso di scrittura.** Produce file su un branch di persona, e `main` resta
-  raggiungibile solo dal review gate, che continua a fare tutto quello che già fa. La skill non
-  ne duplica nessun criterio, e non toglie nessun controllo a nessuno: chi vuole scrivere quei
+- **Non è un permesso di scrittura.** Produce file su un branch, e a `main` si arriva per la strada
+  che il repo ha già: nel profilo semplice quella della sezione «Come si porta una modifica a
+  main» del suo `CLAUDE.md`, nel rigoroso, e in un'organizzazione nata prima dei profili, il review gate. La skill non ne duplica nessun criterio, e non toglie nessun controllo a nessuno: chi vuole scrivere quei
   file a mano può, esattamente come prima.
 - **Non è obbligatorio per lavorare.** Le regole di merito viaggiano per esteso in ogni function
   repo (`CLAUDE.md` e `.claude/rules/`), che per la regola di audience è self-contained, e la procedura sta in
@@ -49,8 +49,9 @@ scrive l'host una volta per istanza, e il suo contratto completo sta in
 `triage/references/manifest.md`. Su una kb personale senza umbrella, per curare il tier che tiene
 `triage.json` nella propria radice, o un tier che non sta in una sottocartella diretta di quella
 radice, serve un secondo file nello stesso formato, fuori dal repo del tier: lo dice
-`docs/adoption.md`, passo 7.
-Questa skill ne legge sei chiavi e le elenca nella propria `SKILL.md`, con che cosa fa quando
+`docs/adoption.md`, passo 7. Lo stesso vale, in qualunque istanza, da un worktree o da un clone in una cartella con
+un nome diverso da quello della voce.
+Questa skill ne legge sette chiavi e le elenca nella propria `SKILL.md`, con che cosa fa quando
 una manca.
 
 ## Come si installa
@@ -61,8 +62,8 @@ per org sono N copie della stessa logica che divergono al primo caso particolare
 
 Le strade per installarla sono due, e il README di kb-kit, il repository di distribuzione, le
 descrive nella sezione «Installazione»: il plugin di Claude Code `kb@kb-kit`, da cui compare
-come `kb:curate`, e il clone diretto con un link per-utente, da cui su Claude Code
-compare come `kb-curate`.
+come `kb:curate`, e il clone diretto con un link per-utente, con cui su Claude Code
+si invoca come `/kb-curate`.
 
 L'engine non conosce nessuna istanza: tutto ciò che è specifico lo inietta il manifest, che
 scrive l'host. Il kit spedisce il motore che lo legge, non il file — stessa forma di `triage/` e
@@ -83,12 +84,12 @@ di `ingestion/`, e per lo stesso motivo.
   cura sullo stesso originale — su cosa si riconosce, e cosa farne — non ha ancora una misura
   su cui deciderla, e deciderla senza sarebbe progettare a priori la parte non provata. Lo
   strumento intanto rifiuta di sovrascrivere una pagina che esiste già.
-- **La skill non lancia il gate e lo strumento non committa.** Il gate è un comando che la skill
-  stampa e non esegue; il commit sul branch di persona lo fa la sessione. Git non si
+- **La skill non lancia il gate e lo strumento non committa.** Dove il gate c'è, è un comando che
+  la skill stampa e non esegue; il commit lo fa la sessione. Git non si
   reimplementa, e il guard sull'albero sporco dello strumento ha senso proprio perché dopo
   `--apply` ciò che è in staging è esattamente ciò che ha scritto lui.
 - **La via con cui una skill engine arriva a chi si onboarda** non è dichiarata da nessun
-  documento, e i tenant su cui opera non sono enumerati da nessuna parte. Vale per tutte e cinque
+  documento, e i tenant su cui opera non sono enumerati da nessuna parte. Vale per tutte
   le skill engine del kit, e questo componente non lo risolve.
 
 ## Dove sta il perché

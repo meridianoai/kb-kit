@@ -40,7 +40,9 @@ connettore.
   comandi su un clone, e in chat non girano. Dalla chat triage e cura si fanno a mano, con il flusso
   di questa skill e le regole del repo.
 - **Non è una difesa che non dipende dal modello.** Una skill si carica quando il modello giudica
-  che il compito la richiede, e il flusso lo segue il modello. Le difese che non dipendono da lui
-  sono sul forge: il controllo «kit: controlli», che rileva un file in chiaro sotto un pattern
-  cifrato e non lo previene, e sul piano gratuito di GitHub non ferma il merge di una persona dal
+  che il compito la richiede, e il flusso lo segue il modello. Dove il connettore non può leggere i controlli della PR,
+  che siano verdi lo dice chi ha chiesto la modifica, e la skill non lo verifica. Le difese che non dipendono da lui
+  sono sul forge: il controllo «kit: controlli», che rileva e non previene un file in chiaro sotto
+  un pattern cifrato, con un livello nel nome che niente cifra o in un'area `kit-sensitive`, e un
+  `.secret.` sotto la chiave `confidential`; e sul piano gratuito di GitHub non ferma il merge di una persona dal
   sito.

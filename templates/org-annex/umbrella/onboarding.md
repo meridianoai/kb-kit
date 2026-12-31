@@ -254,8 +254,8 @@ come **blob illeggibili**. È normale, non è un clone rotto.
 che vedi è il contenuto cifrato: un tuo commit ci scrive dentro il blob alterato e rende
 il file illeggibile per tutti, owner compreso.
 
-**In un repo che non cifra ancora** non ci sono file cifrati, e il suffisso `.secret.` non si
-usa: i pattern nel `.gitattributes` sono dichiarati ma il filtro non è configurato, quindi
+**In un repo che non cifra ancora** non ci sono file cifrati, e i suffissi `.secret.` e
+`.confidential.` non si usano: i pattern nel `.gitattributes` sono dichiarati ma il filtro non è configurato, quindi
 un file così chiamato entrerebbe nella storia **in chiaro**. Il pre-commit del passo 8 lo
 rifiuta, e il rifiuto dice come si accende la cifratura: non è un passo tuo, è di chi
 detiene le chiavi, e finché non è fatto quel materiale non entra in quel repo.
@@ -290,8 +290,8 @@ detiene le chiavi, e finché non è fatto quel materiale non entra in quel repo.
    stai per committare, il **rifiuto dei commit mentre una review è in corso**, nel working tree
    che il gate sta rivedendo (in quella finestra è su HEAD staccato, e un commit atterra dove
    nessun branch lo seguirà; un altro worktree dello stesso clone non è bloccato), e
-   il **rifiuto di un file dichiarato cifrato** (dal suffisso `.secret.` o da un pattern di
-   dominio) **su un clone dove la cifratura non è accesa**, perché entrerebbe in chiaro.
+   il **rifiuto di un file dichiarato cifrato** (dal suffisso `.secret.` o `.confidential.`, o da
+   un pattern di cartella) **su un clone dove la cifratura non è accesa**, perché entrerebbe in chiaro.
 
    Nessuno strumento te lo segnala: i file ci sono, e il controllo che verifica che ci
    siano resta verde su un clone dove non gira niente.
@@ -343,7 +343,26 @@ detiene le chiavi, e finché non è fatto quel materiale non entra in quel repo.
      [ "$rc" -eq 0 ] || exit 1
      ```
 
-     Il nome è relativo alla root del repo apposta: git esegue gli hook da lì, quindi quelle
+     Poi lo slot `prepare-commit-msg` della stessa cartella: git non lancia `pre-commit` per il commit di
+     `git rebase --continue`, e lo lancia quel file. Se è libero, copiaci `hooks/prepare-commit-msg` del repo; se è
+     occupato, aggiungi al file che c'è, prima del resto, le righe
+
+     ```sh
+     case "${GIT_REFLOG_ACTION:-}" in *"(continue)")
+       kit_pre="$(git rev-parse --git-path hooks/pre-commit)"; kit_prima="$(git write-tree)"
+       [ ! -x "$kit_pre" ] || "$kit_pre" || exit 1
+       [ "$(git write-tree)" = "$kit_prima" ] || { echo "Il pre-commit ha cambiato lo staging: rilancia il rebase --continue" >&2; exit 1; } ;;
+     esac
+     ```
+
+     Lo stesso per lo slot `pre-merge-commit`, che lancia `pre-commit` in un `git merge` senza conflitti, dove git non lo
+     fa: se è libero, copiaci `hooks/pre-merge-commit` del repo; se è occupato, le righe da aggiungere prima del resto le
+     riporta l'intestazione di quel file.
+
+     Sono righe di shell: se quel file è in un altro linguaggio, dagli un altro nome nella stessa cartella e al suo
+     posto metti uno script di shell con le righe e poi `exec "$(dirname "$0")/<il tuo file>" "$@"`.
+
+     Nelle prime righe il nome è relativo alla root del repo apposta: git esegue gli hook da lì, quindi quelle
      righe valgono da tutti e due i posti in cui lo slot può vivere.
 
      **Non è prudenza, e sono due cose distinte.** La guardia: `bash` su un file **vuoto** esce
@@ -388,8 +407,10 @@ detiene le chiavi, e finché non è fatto quel materiale non entra in quel repo.
    che siano tarati male: guardando la forma non si distingue «un dato personale che non
    dovrebbe stare qui» da «un dato personale che ci sta per lavoro», e in un repo del
    secondo tipo quel rifiuto è rumore quasi puro. Quello che resta al commit — e non lo
-   sposta nessun tier — sono le chiavi private, e la denylist per-clone se su questo clone
-   ne hai una.
+   sposta nessun tier — sono le chiavi private con l'intestazione `BEGIN … PRIVATE KEY`, e la
+   denylist per-clone se su questo clone ne hai una. **Una password, un token o una chiave API non li
+   riconosce nessun controllo**, con qualunque tier, e il messaggio può dire `clean`. Non si
+   scrivono mai in una nota in chiaro: dove vanno lo dice «Dove va una credenziale» di `access-matrix.md`.
    **La perdita va detta**: da quel momento un indirizzo estraneo finito per sbaglio in
    questi repo al commit non lo vede più nessuno.
 
@@ -418,8 +439,8 @@ detiene le chiavi, e finché non è fatto quel materiale non entra in quel repo.
    una cifra, quindi la punteggiatura che li segue non ne fa parte, e un indirizzo dichiarato
    a fine frase resta esente.
    **Estende** l'allow dei detector che ne hanno già uno, non lo sostituisce: gli indirizzi di
-   ogni altro dominio restano bloccati, e le chiavi private non sono esentabili in nessun
-   caso.
+   ogni altro dominio restano bloccati, e le chiavi private in chiaro non sono esentabili in
+   nessun caso. In un file che git-crypt cifra possono starci, senza dichiarare niente.
 
    Il dominio da scriverci te lo dice chi ti ha onboardato. Righe vuote e commenti su riga
    propria sono ammessi; un `#` dopo un valore fa parte del valore. Tutto ciò che il guard
@@ -603,7 +624,7 @@ detiene le chiavi, e finché non è fatto quel materiale non entra in quel repo.
        hai modificato, mettilo da parte da solo, con `git stash push -- <file>`: un `git stash`
        intero prenderebbe anche il tuo settings locale, e il gesto ripetuto metterebbe in `.local/`
        la copia versionata al posto della tua;
-     - `git ls-tree --name-only origin/main -- .claude/settings.local.json` risponde il path: su
+     - `git ls-tree --name-only refs/remotes/origin/main -- .claude/settings.local.json` risponde il path: su
        `main` nel remoto il file c'è ancora, cioè il gesto l'hai eseguito prima che arrivasse il
        commit che lo toglie, e il pull ha risposto `Already up to date.` o ha portato soltanto
        altri commit. Il gesto si ripete quando quel commit è su `main`. Se il gesto l'hai fatto col
@@ -807,7 +828,7 @@ detiene le chiavi, e finché non è fatto quel materiale non entra in quel repo.
     invece l'indice delle app di quella funzione ed è il primo file da leggere per sapere
     come si parla a un servizio.
 
-    Le skill engine sono cinque (istanziazione, aggiornamento, triage, cura, ingest) e arrivano dal
+    Le skill engine (istanziazione, aggiornamento, triage, cura, ingest, accessi ai file riservati) arrivano dal
     kit, che non viaggia con questi repo. **Se lavori con Claude Code la strada è il suo plugin**: due
     comandi da un terminale, con la sorgente che ti dà chi ti ha onboardato, perché questi
     repo non la possono nominare. `kb@kb-kit` invece è scritto: è il nome del plugin e della sua
@@ -827,7 +848,7 @@ detiene le chiavi, e finché non è fatto quel materiale non entra in quel repo.
     lettura di quel repository.
 
     **Le skill compaiono col prefisso del plugin**: `kb:triage`, `kb:curate`,
-    `kb:ingest`, `kb:setup`, `kb:update`, e la sesta, `kb:contribute`, che porta nella chat di
+    `kb:ingest`, `kb:setup`, `kb:update`, `kb:access`, e la settima, `kb:contribute`, che porta nella chat di
     claude.ai le regole del profilo semplice e in questa istanza non serve. Si vedono nella **prossima sessione** che apri, o in
     una già aperta dopo `/reload-plugins`: una sessione aperta prima non le vede. La verifica:
 
@@ -842,9 +863,9 @@ detiene le chiavi, e finché non è fatto quel materiale non entra in quel repo.
     **Se lavori con un altro agente** (Codex, per esempio), il plugin di Claude Code non ti
     serve: la strada è un clone del kit e un link per ogni skill che ti serve, nella forma del
     punto **b** del passo qui sotto, che collega la cartella `triage` del kit col nome
-    `kb-triage`. Le altre quattro skill engine stanno nelle cartelle `curation`, `ingestion`,
-    `setup` e `update`, e il nome del link è `kb-curate`, `kb-ingest`, `kb-setup` e
-    `kb-update`; la sesta skill del kit, `contribute`, serve alla chat e qui no. Codex le mostra
+    `kb-triage`. Le altre cinque skill engine stanno nelle cartelle `curation`, `ingestion`,
+    `setup`, `update` e `access`, e il nome del link è `kb-curate`, `kb-ingest`, `kb-setup`,
+    `kb-update` e `kb-access`; la settima skill del kit, `contribute`, serve alla chat e qui no. Codex le mostra
     col prefisso `kb:` anche da lì se il clone porta il manifest del plugin, cioè se è un clone
     della sorgente del plugin; da un clone che non lo porta, col nome corto, `triage` e così via.
 12. **Il materiale in ingresso**, se questa istanza fa triage. Due cose che nessun `git pull`
@@ -1119,7 +1140,7 @@ cloni.
 ---
 Questo documento è la copia, dentro questo repo, del template
 `org-annex/umbrella/onboarding.md` del kit di architettura dell'org, che è documentazione
-interna e non viaggia con questi repo. Versione **2026-12-17**: la data è quella della
+interna e non viaggia con questi repo. Versione **2026-12-30**: la data è quella della
 revisione del template, il suffisso distingue più revisioni nello stesso giorno.
 
 Serve a chi mantiene la copia per sapere da dove viene; a te che leggi non chiede niente.

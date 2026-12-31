@@ -4,15 +4,20 @@
 #   (2) pendenze incrementali = git diff --name-only <ultimo coverage>..HEAD
 #       sui path di strato 0/1 (esclusi overlay, harness e meta)
 # Uso: ingest-audit [<repo-path>]   (default: cwd; risale sempre alla root del repo)
-# Exit: 0 ok (anche con pendenze, elencate), 2 repo non valido/non onboardato, 3 watermark rotto, o l'indice, il journal
+# Exit: 0 ok (anche con pendenze, elencate), 2 repo non valido/non onboardato, 3 watermark rotto, o un clone
+# superficiale che non basta a dire quale sia l'ultima voce, o l'indice, il journal
 # o l'albero di HEAD che non si leggono (cifrati su un clone senza la chiave, un filtro `required` che fallisce, un
 # tree che manca).
 # Il journal e' `log.md` piu' le voci di `log/`, un file per voce (ADR 0018, Decisione 6, #1193), e
 # si legge da HEAD in quell'ordine: `log.md`, poi le voci di `log/` nell'ordine in cui sono arrivate su `main`,
-# lo stesso che la testa di `log.md` prescrive. Il watermark e' l'ultima riga `coverage:` in quell'ordine. Non
+# come la testa di `log.md` prescrive. Il watermark e' l'ultima riga `coverage:` in quell'ordine. Non
 # l'ordine dei nomi: dentro uno stesso giorno quello non e' l'ordine dei fatti, e il watermark scelto per nome
 # poteva essere il piu' vecchio dei due, e allora una fonte tornata al valore di allora non usciva fra le
 # pendenze (gate, giro 14).
+# Fra voci arrivate con lo STESSO commit (un merge, uno squash, un'importazione) l'arrivo non dice niente: vale il
+# giorno che il nome porta, e fra quelle dello stesso giorno decidono i loro `coverage:`, il commit che contiene gli
+# altri. Se nessuno li contiene tutti un'ultima non c'e': l'elenco si misura da quelli che nessun altro contiene, i soli
+# che possono esserlo, e lo si dice (#1230).
 # Nota di design: le esclusioni pathspec sono TOP-LEVEL only (tools/, concepts/, ...):
 # una cartella dati che si chiamasse "tools" in profondità NON viene esclusa, di proposito.
 set -euo pipefail
@@ -67,7 +72,7 @@ cd "$top"
 # Una VOCE di journal e' un file col nome di una voce direttamente in `log/`, `log/YYYY-MM-DD-<username>--<slug>.md`:
 # la grammatica e' quella di `NOME_DI_VOCE` di `curate-page` e di `voce_di_log` del gate, e un `.md` qualunque di
 # una cartella `log/` di dati non lo e' (gate, giri 3 e 4).
-VOCE_RE='^log/[0-9]{4}-[0-9]{2}-[0-9]{2}-[A-Za-z0-9]+(-[A-Za-z0-9]+)*--[A-Za-z0-9][A-Za-z0-9._-]*\.md$'
+VOCE_RE='^log/[0-9]{4}-[0-9]{2}-[0-9]{2}-[A-Za-z0-9]+(-[A-Za-z0-9]+)*(_[A-Za-z0-9]+)?--[A-Za-z0-9][A-Za-z0-9._-]*\.md$'
 if ! git rev-parse -q --verify HEAD >/dev/null; then
   echo "ingest-audit: il repo non ha ancora un commit: in HEAD non c'e' un overlay da misurare" >&2
   exit 2
@@ -78,44 +83,51 @@ non_si_legge_l_albero() {
   echo "-- L'albero di HEAD non si legge ($1): niente misurato --" >&2
   exit 3
 }
-in_head() {
+in_head() {   # un file, non una cartella che si chiama cosi'
   local trovato
-  trovato=$(git ls-tree --name-only HEAD -- "$1" 2>/dev/null) || non_si_legge_l_albero "$1"
-  [[ -n "$trovato" ]]
+  trovato=$(git ls-tree HEAD -- "$1" 2>/dev/null) || non_si_legge_l_albero "$1"
+  [[ "$trovato" == *" blob "* ]]
 }
-journal=()
 journal_in_log=""
-in_head log.md && journal+=(log.md)
 git ls-tree --name-only HEAD -- log/ >/dev/null 2>&1 || non_si_legge_l_albero log/
 # Le voci di HEAD (senza `| head`, che sotto pipefail con un SIGPIPE fermerebbe lo script). Una voce ha un nome della
 # grammatica, quindi niente a capo dentro: la lista si tiene in una stringa, una voce per riga, e lo script resta del
 # bash 3.2 di macOS, che gli array associativi non li ha.
 voci_in_head=""
 while IFS= read -r -d '' f; do
+  [[ "$f" == *" blob "* ]] || continue
+  f=${f#*$'\t'}
   if [[ "$f" == log/.gitkeep ]]; then
     journal_in_log=si
   elif [[ "$f" =~ $VOCE_RE ]]; then
     journal_in_log=si
     voci_in_head+="$f"$'\n'
   fi
-done < <(git ls-tree -z --name-only HEAD -- log/)
-# L'ordine di arrivo su `main`, col comando della testa di `log.md`: il commit che ha aggiunto ciascuna voce, lungo i
-# primi genitori, dal piu' vecchio. Si legge dal piu' recente e vale la prima volta che una voce compare, cioe' il suo
-# arrivo piu' recente, se e' stata tolta e rimessa. Le voci di HEAD che la storia non porta (un clone superficiale)
-# vanno in testa, in ordine di nome: sono arrivate prima del primo commit che il clone ha.
-arrivi=$(git log --first-parent --diff-filter=A --name-only --format= HEAD -- \
+done < <(git ls-tree -z HEAD -- log/)
+# L'ordine di arrivo su `main`, quello che la testa di `log.md` prescrive: il commit che ha aggiunto ciascuna voce, lungo i
+# primi genitori, dal piu' vecchio. Ogni voce esce come `<arrivo> TAB <path>`: il numero del commit che l'ha portata, il
+# piu' recente se e' stata tolta e rimessa. Dentro un commit l'ordine e' quello dei nomi, cioe' del giorno: scorrendo
+# l'elenco dal piu' recente e anteponendo, com'era, si invertiva, e il watermark era il piu' vecchio (#1230). Una voce
+# rinominata tiene l'arrivo di prima, che il comando a mano non sa dire. Con la soglia di git (`-M`) e non a testo
+# identico: chi corregge la data di una voce cambia insieme il nome e la prima riga. Se il testo cambia troppo git non la
+# riconosce (basta una riga lunga ritoccata), e conta come nuova. Il prezzo: se un commit toglie
+# una voce e ne aggiunge un'altra quasi uguale, git le dice la stessa, e la nuova prende l'arrivo della tolta. `-l0`: il
+# numero di rinomine riconosciute non lo decide `diff.renameLimit` di chi lancia. Un file di dati col prefisso di data,
+# che il pattern prende, non e' una voce: se diventa una voce, arriva allora (gate, giro 5). Le voci
+# di HEAD che la storia non porta vanno in testa, con arrivo 0. Con `log.showRoot` spento ci vanno anche quelle del primo
+# commit: in un clone superficiale e' il taglio, che le voci di prima le mostra tutte sue, e il loro ordine non si sa.
+arrivi=$(git -c log.showRoot=false log --first-parent --reverse --diff-filter=AR -M -l0 --name-status \
+         --encoding=UTF-8 --format=tformat:commit HEAD -- \
          ':(glob)log/[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]-*.md' 2>/dev/null) || non_si_legge_l_albero "la storia di log/"
-dentro() { case $'\n'"$2" in *$'\n'"$1"$'\n'*) return 0;; *) return 1;; esac; }
-per_arrivo=""
-while IFS= read -r f; do
-  [[ -n "$f" ]] && dentro "$f" "$voci_in_head" && ! dentro "$f" "$per_arrivo" && per_arrivo="$f"$'\n'"$per_arrivo"
-done <<<"$arrivi"
-while IFS= read -r f; do
-  [[ -n "$f" ]] && ! dentro "$f" "$per_arrivo" && journal+=("$f")
-done <<<"$voci_in_head"
-while IFS= read -r f; do
-  [[ -n "$f" ]] && journal+=("$f")
-done <<<"$per_arrivo"
+# i nomi della storia che sono di una voce: la grammatica la applica `grep`, perche' non ogni awk legge `{4}`
+nomi_di_voce=$(tr '\t' '\n' <<<"$arrivi" | grep -E "$VOCE_RE" | sort -u | sed $'s/^/V\t/' || true)
+voci_per_arrivo=$(printf '%s\n' "$nomi_di_voce" "$voci_in_head" "$arrivi" | awk -F '\t' '
+  $1 == "V"           { voce[$2] = 1; next }
+  NF == 1 && /^log\// { in_head[$1] = 1; next }
+  $0 == "commit"      { n++; next }
+  $1 == "A"           { arrivo[$2] = n; next }
+  $1 ~ /^R/           { arrivo[$3] = ($2 in voce) ? arrivo[$2] : n }
+  END { for (f in in_head) printf "%d\t%s\n", arrivo[f], f }' | sort -t $'\t' -k1,1n -k2,2)
 if ! in_head index.md || { ! in_head log.md && [[ -z "$journal_in_log" ]]; }; then
   echo "ingest-audit: index.md o il journal (log.md, log/) non trovati in HEAD: repo non ancora onboardato all'overlay" >&2
   echo "  (scaffold: templates/org-annex/function-repo/)" >&2
@@ -161,36 +173,74 @@ echo
 
 # Il journal nell'ordine di lettura: `log.md`, poi le voci di `log/` in ordine di arrivo (sopra). Una bozza non versionata o
 # ignorata non e' nell'albero di HEAD, e non sposta il watermark (giro 1).
-last_sha=""
-testo_journal=""
-for f in ${journal[@]+"${journal[@]}"}; do   # la forma che regge un array vuoto sotto `set -u` col bash 3.2
+# `ultimi` sono i `coverage:` delle voci che si contendono l'ultimo posto: arrivate con lo stesso commit e dello stesso
+# giorno. Quasi sempre e' uno.
+ultimi=()
+ultimi_file=()
+gruppo=""
+senza_arrivo=0
+journal=""
+in_head log.md && journal="-"$'\t'"log.md"$'\n'
+journal+="$voci_per_arrivo"
+while IFS=$'\t' read -r arrivo f; do
+  [[ -n "$f" ]] || continue
   leggi "$f" "Il journal"
-  testo_journal+="$contenuto"$'\n'
-done
-if [[ -n "$testo_journal" ]]; then
-  last_sha=$(grep -oE "^coverage: [0-9a-f]{7,40}" <<<"$testo_journal" | tail -1 | awk '{print $2}' || true)
-fi
-if [[ -z "${last_sha}" ]]; then
+  sha=$(grep -oE "^coverage: [0-9a-f]{7,40}" <<<"$contenuto" | tail -1 | awk '{print $2}' || true)
+  [[ -n "$sha" ]] || continue
+  [[ "$arrivo" != 0 ]] || senza_arrivo=$((senza_arrivo + 1))
+  if [[ "$gruppo" != "$arrivo ${f:0:14}" ]]; then   # `log/YYYY-MM-DD`
+    gruppo="$arrivo ${f:0:14}"
+    ultimi=()
+    ultimi_file=()
+  fi
+  ultimi+=("$sha")
+  ultimi_file+=("$f")
+done <<<"$journal"
+if [[ "${#ultimi[@]}" -eq 0 ]]; then
   echo "-- Nessun watermark 'coverage:' nel journal (log.md, log/) --"
   echo "   Primo ingest non ancora eseguito (o log non conforme): considera pendente"
   echo "   tutto lo strato 0/1 elencato in index.md."
   exit 0
 fi
 
-if ! git cat-file -e "${last_sha}^{commit}" 2>/dev/null; then
-  echo "-- Watermark ${last_sha} non presente nella history (rebase? shallow clone?) --" >&2
+for i in "${!ultimi[@]}"; do
+  if ! git cat-file -e "${ultimi[$i]}^{commit}" 2>/dev/null; then
+    echo "-- Watermark ${ultimi[$i]} non presente nella history (rebase? shallow clone?) --" >&2
+    if [[ "${#ultimi[@]}" -gt 1 ]]; then
+      echo "   Lo porta ${ultimi_file[$i]}, che risulta arrivata insieme ad altre voci 'ingest' dello stesso giorno:" >&2
+      echo "   senza quel commit non si sa quale sia l'ultima. Niente misurato." >&2
+    fi
+    exit 3
+  fi
+done
+# i `coverage:` che nessun altro contiene: uno solo, salvo storie divise
+indipendenti=$(git merge-base --independent "${ultimi[@]}") || non_si_legge_l_albero "la storia dei coverage"
+watermark=()
+while IFS= read -r sha; do watermark+=("$sha"); done <<<"$indipendenti"
+# un taglio puo' nascondere una discendenza, non inventarla: se resta un `coverage:` solo e' quello giusto, se ne restano di
+# piu' non si sa se sono indipendenti davvero. E fra piu' voci arrivate prima del taglio (arrivo 0) il giorno non dice l'ordine
+if [[ ( ( "$gruppo" == "0 "* && "$senza_arrivo" -gt 1 ) || "${#watermark[@]}" -gt 1 ) && "$(git rev-parse --is-shallow-repository)" == true ]]; then
+  echo "-- Clone superficiale: la storia che c'e' non basta a dire quale sia l'ultima voce 'ingest' --" >&2
+  echo "   Prendi la storia intera (git fetch --unshallow) e rilancia. Niente misurato." >&2
   exit 3
 fi
+if [[ "${#watermark[@]}" -gt 1 ]]; then
+  echo "Nota: ${#ultimi[@]} voci 'ingest' dello stesso giorno risultano arrivate insieme, e nessuno dei loro 'coverage:'"
+  echo "contiene tutti gli altri: quale sia l'ultima non si sa. L'elenco mette insieme i file cambiati dopo ognuno dei watermark qui sotto."
+fi
 
-echo "-- File di strato 0/1 cambiati dopo il watermark ${last_sha:0:7} --"
-pending=$(git -c core.quotepath=false diff --name-only "${last_sha}"..HEAD -- . \
+corti=""
+for sha in "${watermark[@]}"; do corti+="${corti:+, }${sha:0:7}"; done
+echo "-- File di strato 0/1 cambiati dopo il watermark ${corti} --"
+pending=$(for sha in "${watermark[@]}"; do git -c core.quotepath=false diff --name-only "${sha}"..HEAD -- . \
   ':(exclude)index.md' ':(exclude)log.md' ':(exclude)log/.gitkeep' \
   ':(exclude)people' ':(exclude)orgs' ':(exclude)concepts' \
   ':(exclude).claude' ':(exclude).agents' ':(exclude).git-crypt' \
   ':(exclude)tools' ':(exclude)credentials' \
   ':(exclude)CLAUDE.md' ':(exclude)README.md' \
   ':(exclude).gitattributes' ':(exclude).gitignore' \
-  ':(exclude).mcp.json' ':(exclude)harness.json' ':(exclude)secrets.md')
+  ':(exclude).mcp.json' ':(exclude)harness.json' ':(exclude)secrets.md' || exit; done)
+[[ "${#watermark[@]}" -eq 1 ]] || pending=$(sort -u <<<"$pending")
 # le voci del journal non sono strato 0/1; il resto di una cartella `log/` si' (stessa grammatica di sopra)
 pending=$(printf '%s\n' "$pending" | grep -vE "$VOCE_RE" || true)
 if [[ -z "$pending" ]]; then

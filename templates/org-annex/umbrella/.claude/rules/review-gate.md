@@ -17,8 +17,9 @@ di affidarsi al caricamento.
 
 <!-- kit:normativo -->
 Un `PASS` che porta dei `[WARN]` è un verdetto positivo, e i warning sono osservazioni, non
-blocchi: il verdetto dice se il lavoro passa, i rilievi si leggono e si smistano. Uno per
-uno, con una domanda sola — *cambia qualcosa per chi userà questo, o è una preferenza?*
+blocchi: il verdetto dice se il lavoro passa, i rilievi si leggono e si smistano. Vale anche
+sotto un `FAIL`: a bloccare sono i soli `[FAIL]`, e correggere quelli non chiede di correggere
+i `[WARN]`. Uno per uno, con una domanda sola — *cambia qualcosa per chi userà questo, o è una preferenza?*
 Errore di fatto: si corregge adesso, ed è quasi sempre una correzione che **toglie**.
 Decisione di merito: diventa una voce di backlog o una issue, non una correzione al volo.
 Forma: si lascia stare.
@@ -39,8 +40,9 @@ L'azione è **aprire una issue sul tracker del kit**, non correggere e non rilan
 
 **Un hook che hai toccato tu non è in quella classe, e sotto `hooks/` «toccato» include il
 modo**: stesso contenuto con il bit di esecuzione tolto è una modifica tua, ed è quella che pesa,
-perché git salta in silenzio un hook non eseguibile. Sotto `.claude/hooks/` il modo non conta:
-Claude Code invoca quegli script con `python3`.
+perché git salta in silenzio un hook non eseguibile. Sotto `.claude/hooks/` quel bit non conta:
+Claude Code invoca quegli script con `python3`. Un link al posto dello script invece conta, lì e
+sotto `.github/workflows/`: è un file tuo, anche se porta gli stessi byte.
 
 **La stessa classe copre anche le righe dentro un blocco normativo**, che sono la seconda metà
 e non un caso raro: i marcatori delimitano testo che il kit ti spedisce e che tu porti
@@ -138,7 +140,8 @@ classe di file vale un revisore solo, e un `PASS` chiude. Senza politica dichiar
 esce dai domini di scrittura degli agenti, o che dentro i domini cancella un file, è di livello 3.
 
 **La politica il gate la trova per nome.** Cerca `triage.json` nella cartella sopra la radice del
-repo in review, e ne prende la voce il cui `path` è il **nome della cartella** di quel repo. Da un
+repo in review, e se lì non c'è più in alto; ne prende la voce il cui `path` porta a quel repo, che per
+un repo clonato accanto a `triage.json` è il **nome della cartella**. Da un
 worktree, compresi quelli che Claude Code apre in `.claude/worktrees/<nome>`, o da un clone fuori
 dall'umbrella o con un altro nome, e senza un manifest passato con la variabile qui sotto, non
 trova il file o la voce, e usa il default del kit senza fermarsi: `dominio` torna a 1, e con
@@ -187,11 +190,12 @@ stampa la riga `review-gate: ATTENZIONE, <branch> si e' mosso durante la review`
 mano mergia lo sha che quella riga nomina, oppure rilancia il gate, che rivede il branch com'è
 adesso. Con l'uscita 2 il giro va rifatto.
 
-**L'umbrella stesso è un caso a parte**, e il rilancio lì non serve: il gate cerca nella cartella
-sopra l'umbrella, dove `triage.json` non sta, e quello che l'umbrella tiene dentro di sé lo
-rifiuta anche passato con la variabile, perché lo scriverebbe il branch in review. La politica
-dell'umbrella il gate la trova solo con `REVIEW_GATE_MANIFEST` e un file fuori dall'umbrella, con
-una voce il cui `path` è il nome della cartella dell'umbrella.
+**L'umbrella stesso è un caso a parte**, e il rilancio lì non serve: il gate cerca dalla cartella
+sopra l'umbrella in su, dove il suo `triage.json` non sta, e quello che l'umbrella tiene dentro di sé
+lo rifiuta anche passato con la variabile, perché lo scriverebbe il branch in review. La politica
+dell'umbrella sta in un file fuori dall'umbrella, passato con `REVIEW_GATE_MANIFEST` o messo in una
+cartella più in alto, con una voce il cui `path` porta all'umbrella; con la variabile basta il nome
+della sua cartella.
 
 **Quanto la regola ti obbliga dipende da quante di quelle CLI hai sul nodo**, e le due frasi
 non sono la stessa:
@@ -213,7 +217,10 @@ CLI sola i blocchi chiudono, e chiudono dichiarando cosa non si è potuto misura
 
 Criterio, tetto e giri effettivi si scrivono **dove il blocco si chiude**, cioè nel commento
 che chiude la issue, non negli appunti della sessione che li ha prodotti; nel messaggio del
-merge basta la forma minima `(gate PASS, <n> giri su tetto <m>)`. Un tetto dichiarato in
+merge basta la forma minima `(gate PASS <provider>, <n> giri su tetto <m>)`, dove `<provider>` è chi
+ha dato i `PASS` che chiudono (`codex+claude` se sono due) e **si copia dalla riga `== ESITO` di quei
+giri**, mai da ciò che si credeva di aver lanciato: con una variabile rimasta nell'ambiente gira un
+revisore e se ne dichiara un altro. Un tetto dichiarato in
 apertura e mai riportato alla fine non può risultare sbagliato, quindi non misura niente, e
 un criterio che nessuno rilegge non può risultare applicato male.
 <!-- /kit:normativo -->

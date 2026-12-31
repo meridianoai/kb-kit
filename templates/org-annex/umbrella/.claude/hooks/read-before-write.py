@@ -37,14 +37,26 @@ file di istruzioni proprio (`CLAUDE.md`, `.claude/CLAUDE.md` o `CLAUDE.local.md`
 radice di un repo git (ha `.git`). Le due
 condizioni insieme, perché una copia di un repo depositata fra gli originali porta il suo
 `CLAUDE.md` senza essere le regole di nessuno. Non chiedono niente: la radice della sessione e le
-cartelle sopra di lei (entrano all'avvio), un worktree del repo sotto `.claude/worktrees/` (si
-presume porti le regole della radice), e la cartella `~/.claude` dell'utente (le sue istruzioni entrano
+cartelle sopra di lei (le loro istruzioni entrano all'avvio o con `/cd`, salvo i file che
+l'impostazione `claudeMdExcludes` toglie: quelli non sono in contesto, e la scrittura passa lo
+stesso), un worktree del repo sotto `.claude/worktrees/` (si presume porti le regole della radice), e
+la cartella `~/.claude` dell'utente (le sue istruzioni entrano
 all'avvio in ogni sessione e in ogni subagent). Un worktree esente è una cartella direttamente
 sotto `.claude/worktrees/`, dove Claude Code li apre, il cui `.git` è un file che rimanda a
 `.git/worktrees/` della radice, la forma che git gli dà: un submodule o un clone lì sotto non lo
 è, e nemmeno un repo annidato DENTRO un worktree o un worktree altrove, e chiedono la lettura
 come ovunque. Che il worktree sia ancora registrato non si verifica. Se la radice non ha una
 cartella `.git` (è a sua volta un worktree o un submodule), nessun worktree è esente.
+
+La radice della sessione si legge da `CLAUDE_PROJECT_DIR`, e non dalla `cwd` che Claude Code manda
+nel payload (che vale solo per chi lancia lo script a mano senza quella variabile). Dalla CLI
+2.1.345 quella variabile segue `/cd`, che porta le regole della cartella nuova, e non segue un `cd`
+dato dentro un comando Bash, che non ne porta nessuna; la `cwd` segue tutti e due allo stesso modo,
+e con lei un `cd` basterebbe a scrivere senza regole (misurato con la 2.1.355). Prima della 2.1.345
+la variabile resta la cartella di partenza anche dopo `/cd` (misurato con la 2.1.341): i due casi lì
+non si distinguono, e la prima scrittura dopo `/cd` è negata finché il `CLAUDE.md` non è letto con
+Read. Le note di rilascio dicono che solo dalla 2.1.348 le regole della cartella nuova arrivano
+anche ai subagent dopo `/cd`: per questo i testi che lo consigliano chiedono quella versione.
 
 Il registro è per agente, non per sessione, perché è così che si comporta il caricamento,
 misurato: un subagent non eredita il `CLAUDE.md` annidato che il main ha caricato, e il main non
@@ -62,7 +74,8 @@ cartella che ha solo un `AGENTS.md` non è presidiata e non viene negata (negarl
 rifiuto senza via d'uscita); la skill operativa del repo, che la regola chiede di leggere e che
 qui non si guarda; i file di istruzioni ACCANTO a quello letto con Read (un `CLAUDE.local.md` o
 un `.claude/CLAUDE.md` vicino a un `CLAUDE.md`), che entrano solo con il caricamento annidato,
-cioè leggendo un altro file della cartella; una lettura e una scrittura composte nello stesso
+cioè leggendo un altro file della cartella; le istruzioni di una cartella sopra la sessione tolte con
+`claudeMdExcludes`, che qui sono esenti lo stesso; una lettura e una scrittura composte nello stesso
 turno, dove il contenuto da scrivere è nato prima che le regole entrassero; un clone di cui chi
 apre la sessione non ha accettato la fiducia, perché Claude Code non esegue gli hook di un repo
 finché non la accorda; e una sessione che sta in una sottocartella che non sia a sua volta la
@@ -72,7 +85,8 @@ questo hook non è registrato affatto (misurato con la CLI 2.1.322: aperta in un
 dell'umbrella, una sessione ha scritto in un function repo senza averne letto niente).
 Se questo script non parte o va in errore in una sessione che lo registra, la voce di
 registrazione dice a Claude Code di negare la scrittura (`onFailure: block`): un controllo che
-non riesce a guardare non lascia passare.
+non riesce a guardare non lascia passare. Se lo script non c'è, a negare è il comando registrato
+stesso, che dice perché e che cosa fare.
 
 Il registro sta in `$XDG_STATE_HOME/read-before-write/` (o `~/.local/state/read-before-write/`),
 un file per sessione, una riga JSON per evento: è stato di esecuzione, non del repo.
@@ -96,34 +110,6 @@ def state_path(session_id):
     # `quote` è iniettiva (due id diversi non finiscono mai sullo stesso file) e il prefisso
     # tiene lontano da `.`/`..`; `safe=""` codifica anche la barra.
     return os.path.join(state_dir(), "s-" + quote(str(session_id), safe=""))
-
-
-def registers_guard(repo):
-    """Il repo registra questo stesso controllo: un comando di hook che nomina questo script, in `.claude/settings.json`
-    o in `.claude/settings.local.json`, che dopo `/cd` valgono tutti e due. Un file che non si legge vale come «sì»: il
-    consiglio che ne segue (aprire una sessione là) funziona in tutti e due i casi, e il messaggio lo dice."""
-    def comandi(nodo):
-        if isinstance(nodo, dict):
-            for k, v in nodo.items():
-                if k == "command" and isinstance(v, str):
-                    yield v
-                else:
-                    yield from comandi(v)
-        elif isinstance(nodo, list):
-            for v in nodo:
-                yield from comandi(v)
-    for nome in ("settings.json", "settings.local.json"):
-        try:
-            with open(os.path.join(repo, ".claude", nome), encoding="utf-8") as fh:
-                dati = json.load(fh)
-        except FileNotFoundError:
-            continue
-        except (OSError, ValueError):
-            return True
-        if any(os.path.basename(t.strip("\"'")) == "read-before-write.py"
-               for c in comandi(dati.get("hooks", {}) if isinstance(dati, dict) else {}) for t in c.split()):
-            return True
-    return False
 
 
 def agent_of(payload):
@@ -249,7 +235,10 @@ def inside(ancestor, descendant):
 
 def exempt(home, root):
     if inside(home, root):
-        return True  # la radice e le cartelle sopra di lei entrano in contesto all'avvio
+        # la radice e le cartelle sopra di lei entrano in contesto all'avvio o con `/cd`, salvo i file che
+        # `claudeMdExcludes` toglie: un repo sopra la sessione escluso così resta esente lo
+        # stesso, e il controllo non lo vede
+        return True
     if worktree_della_radice(home, root):
         return True  # si presume che un worktree porti le regole della radice; un repo annidato dentro di lui no
     user_dir = os.path.realpath(os.path.join(os.path.expanduser("~"), ".claude"))
@@ -290,6 +279,7 @@ def check(payload):
     target = tool_input.get("file_path") or tool_input.get("notebook_path")
     if not target:
         return
+    # la variabile, non la `cwd` del payload, che segue anche un `cd` dato da Bash: vedi il docstring
     root = os.path.realpath(os.environ.get("CLAUDE_PROJECT_DIR") or payload.get("cwd") or os.getcwd())
     target = absolute(target, payload)
     home, instructions = instruction_home(target)
@@ -308,20 +298,18 @@ def check(payload):
     quale = os.path.join(rel, os.path.relpath(instructions, home))
     if agent:
         via = ""
-    elif registers_guard(home):
-        # dopo /cd la prima scrittura in un repo che registra questo controllo viene negata a torto, perché il
-        # controllo calcola la radice da CLAUDE_PROJECT_DIR, che resta la cartella di partenza: lì il consiglio è
-        # di aprire una sessione nel repo, non di spostarsi (gate del blocco della kb personale)
-        via = (" Se il lavoro vive tutto là, apri una sessione nella cartella %s: quel repo registra questo "
-               "stesso controllo (o ha un settings che non si legge), e dopo /cd la prima scrittura lì verrebbe "
-               "negata anche dopo il caricamento." % rel)
+    elif inside(root, home):
+        # questa cartella contiene il repo, e una sessione aperta là caricherebbe anche il CLAUDE.md di qui (salvo
+        # `claudeMdExcludes`): le regole che `/cd` lascia in contesto non sono quelle di un repo estraneo
+        via = (" Se il lavoro vive tutto là, chiedi alla persona di spostare la sessione con /cd %s, che carica "
+               "CLAUDE.md, settings, hook e skill di quella cartella, o di aprirne una nuova là. /cd va bene se la "
+               "sessione non ha letto le regole di un altro repo, che resterebbero in contesto, e con Claude Code "
+               "2.1.348 o successivo: altrimenti, una sessione nuova." % home)
     else:
-        # «non risulta» e non «non registra»: il riconoscimento cerca il nome di questo script nei comandi di hook, e
-        # una registrazione che lo invoca per variabile non la vede (giro 13 del gate)
-        via = (" Se il lavoro vive tutto là, spostati con /cd %s, che carica anche settings, hook e skill di "
-               "quella cartella: nei suoi settings non risulta registrato questo stesso controllo, e se lo "
-               "registra in un'altra forma apri invece una sessione lì. --add-dir non carica il CLAUDE.md senza "
-               "la variabile CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD=1." % rel)
+        via = (" Se il lavoro vive tutto là, chiedi alla persona di aprire una sessione nuova in quella cartella, "
+               "non di spostare questa con /cd: quel repo non sta dentro la cartella di questa sessione, e dopo "
+               "/cd le regole di qui resterebbero in contesto insieme alle sue. --add-dir non carica il suo CLAUDE.md "
+               "senza la variabile CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD=1.")
     deny("read-before-write: scrittura in %s negata. Quel percorso sta nel repo %s, che porta un "
          "file di istruzioni proprio, e in questa sessione quel file non è entrato in contesto%s: "
          "le regole con cui scriveresti lì non sono quelle che hai. Prima leggi con lo strumento "

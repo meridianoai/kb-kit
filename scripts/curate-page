@@ -8,7 +8,7 @@ controllo poi segnala:
 
   - la voce di indice appesa in coda al FILE invece che in coda alla sezione delle pagine,
     dove `index-audit` esce 0 con `0 pagine non in indice` e nessuna cifra lo dice;
-  - le righe di regole non scritte affatto, e allora tre controlli su quattro non guardano la
+  - le righe di regole non scritte affatto, e allora quattro controlli su cinque non guardano la
     pagina nuova, di nuovo senza che nessuna cifra della riga di riepilogo lo dichiari;
   - una riga di regole aggiunta ESTENDENDO la riga che il template marca `kit:normativo`,
     dove `template-check` esce 1 con `DIVERGE` su ogni giro successivo.
@@ -34,12 +34,15 @@ quarta c'e' quando ci sono regole da dichiarare:
 
 Il separatore fra il nome della voce e il resto del titolo e' un trattino lungo. L'ancoraggio
 della voce di indice fa parte del contratto e non e' un commento: senza, la riga finisce dove
-finisce il file.
+finisce il file. E la destinazione del link, nella voce, parte dalla cartella dell'indice che
+l'ancoraggio nomina, come in ogni markdown: in `policies/index.md` la pagina `policies/x.md` si scrive
+`[titolo](x.md)`, e la forma dalla radice si rifiuta, perche' li' e' un link rotto (#1363).
 
 **Ogni file che il piano nomina si confronta con la dichiarazione che lo governa**, e sono
 quattro domande, non una:
 
-    la pagina      sotto un path di `repos[].curated`, e con estensione `.md`
+    la pagina      sotto un path di `repos[].curated`, mai in una cartella `_raw/` ne' dove decide
+                   `repos[].agent_writable` (`chi_decide`), e con estensione `.md`
     l'indice       il path che `.index-rules` dichiara (`index.md` se quel file manca)
     il journal     `repos[].journal` del manifest; se la chiave manca, `log/` dove il repo versiona
                    `log/.gitkeep` o una voce di `log/`, altrimenti `log.md`
@@ -47,7 +50,8 @@ quattro domande, non una:
 
 Senza, il piano puo' nominare un markdown qualunque e la voce di indice ci finisce - in un file
 che `index-audit` non legge, con la pagina orfana - oppure un journal qualunque, e quello
-dichiarato resta senza la riga del giro. Un journal che finisce con `/` e' la cartella `log/`, una
+dichiarato resta senza la riga del giro. Un journal in un file solo e' `log.md`, e nessun altro file
+(#1227): il gate e `ingest-audit` non leggono altro. Un journal che finisce con `/` e' la cartella `log/`, una
 voce per file, e nessun'altra (una cartella diversa si rifiuta: il gate e `ingest-audit` leggono solo `log/`) (ADR 0018, Decisione 6, #1193): la voce e' un file NUOVO, che non esiste ancora, il cui
 nome comincia con la data della voce, `log/YYYY-MM-DD-<username>--<slug>.md`, perche' due PR aperte
 insieme non scrivano mai lo stesso file per la voce di journal (`index.md` resta un file solo, e due giri
@@ -60,6 +64,9 @@ Dentro il recinto delle regole, una riga per file, `<file>` seguito dalla riga d
     .index-rules       index.md  pages  policies/
     .frontmatter-rules /policies/*.md  required  type title sources updated
     .deixis-rules      policies/
+
+Per `.frontmatter-rules` la riga puo' essere anche un'esclusione, `!<glob>`: mai una che toglie
+la pagina del piano, che non la controllerebbe piu' nessuno e il piano non regge.
 
 Per `.deixis-rules` c'e' una seconda forma ammessa, il RINVIO, che questo strumento riconosce e
 non scrive:
@@ -76,7 +83,8 @@ appena letta, e la forma giusta e' la dichiarazione.
 Esiste perche' un'area si dichiara DOPO la passata sull'esistente e non prima, e senza il rinvio
 la cura sarebbe bloccata in ogni area curata gia' popolata e mai dichiarata - che e' lo stato
 normale di un function repo che ha gia' del materiale. Con un rinvio, dopo `--apply`
-`deixis-audit` continua a uscire 3: e' un 3 atteso e dichiarato, non un giro pulito.
+`deixis-audit` continua a uscire 3, se il repo non dichiara altre aree: e' un 3 atteso e dichiarato,
+non un giro pulito.
 
 Ogni riga proposta si APPENDE in coda al file, mai dentro il blocco `kit:normativo` e mai
 fondendola con una riga esistente; e non si scrive affatto se una riga identica - a meno degli
@@ -115,14 +123,16 @@ rifiuterebbe e' il documento su cui una persona da' la conferma.
 Dopo: se `git add` fallisce lo stesso, i file scritti si elencano e l'uscita e' **1**, non 2: un
 2 in ogni altro ramo di questo strumento vuol dire «non ho toccato niente».
 
-E **se uno dei quattro audit non esce 0** sul repo appena scritto, l'uscita e' **1** con l'elenco
+E **se uno dei cinque audit non esce 0** sul repo appena scritto, l'uscita e' **1** con l'elenco
 dei file scritti. Non il solo 2: anche l'**1**, cioe' un `RILIEVO` sullo stato scritto - un
 `enum`, un `resolve` o un `fresh` violato dalla pagina del piano - perche' uscire 0 li' vorrebbe
 dire chiamare «il piano regge» uno stato che i controlli del passo 7 bocciano. **Il 3 no**: con
 un rinvio di `.deixis-rules` e' lo stato atteso e dichiarato, ed e' l'intera ragione per cui il
-rinvio esiste. I file restano scritti e in staging, e a decidere e' la persona.
+rinvio esiste. E per la stessa ragione non conta l'1 di `rules-audit` quando i suoi rilievi sono
+tutti `SENZA DEIXIS-RULES`, su pagine dell'area che il rinvio dichiara o che uscivano cosi' anche
+prima di scrivere: un'area rinviata in un altro giro fermerebbe la cura in tutte le altre (#587). I file restano scritti e in staging, e a decidere e' la persona.
 
-I codici dei quattro si misurano **anche prima** di scrivere, perche' la riga del verdetto deve
+I codici dei cinque si misurano **anche prima** di scrivere, perche' la riga del verdetto deve
 distinguere «l'hanno prodotto queste scritture» da «c'era gia'»: la prima frase manda a disfare i
 file appena scritti, e se il difetto c'era gia' quella e' l'azione sbagliata.
 
@@ -136,7 +146,8 @@ debole, e lascia passare una voce 4 che propone il prefisso di un'altra cartella
     .index-rules        il prefisso NON e' ricorsivo: `policies/` non prende `policies/nord/`
     .deixis-rules       la voce e' ricorsiva, a qualunque profondita'
     .frontmatter-rules  il glob ha la sintassi di `.gitignore`: `/policies/*.md` non prende
-                        `policies/nord/x.md`
+                        `policies/nord/x.md`; e una riga `!<glob>` toglie il file da
+                        ogni regola, ovunque stia
 
 Un confronto a prefisso unico risponderebbe «presidiata» per una pagina che due controlli su tre
 non guardano, cioe' ricostruirebbe un livello piu' sotto il difetto che questo strumento esiste
@@ -150,15 +161,15 @@ si ferma, ed e' proprio quella proprieta' a rendere utile il guard sull'albero s
 `--apply`, cio' che e' sporco e' esattamente cio' che ha scritto lui. E non reimplementa gli
 audit: dopo `--apply` li invoca e ne riporta la riga di riepilogo e il codice.
 
-Exit: 0 il piano regge, e con --apply e' stato scritto E lo stato scritto passa i quattro
+Exit: 0 il piano regge, e con --apply e' stato scritto E lo stato scritto passa i cinque
       controlli; 1 il piano non regge, oppure lo stato scritto non li passa; 2 uso, ambiente o
       albero sporco; 3 il repo non dichiara niente su cui misurare (NON HO GUARDATO).
 """
-import contextlib, importlib.machinery, importlib.util, io, json, os, re, subprocess
-import sys, tempfile
+import contextlib, importlib.machinery, importlib.util, io, os, re, subprocess
+import sys, tempfile, urllib.parse
 
-QUI = os.path.dirname(os.path.abspath(__file__))
-AUDIT = ("frontmatter-audit", "index-audit", "deixis-audit", "refs-audit")
+QUI = os.path.dirname(os.path.realpath(__file__))
+AUDIT = ("frontmatter-audit", "index-audit", "deixis-audit", "rules-audit", "refs-audit")
 FILE_DI_REGOLE = (".index-rules", ".deixis-rules", ".frontmatter-rules")
 # I tre `op` di un GIRO DI CURA, ed e' una lista CHIUSA e non una blacklist di due.
 # Il vocabolario degli `op` del journal e' estendibile e lo estende il repo, ma questo
@@ -176,14 +187,24 @@ IN_CODA = re.compile(r"^(\S+)[ \t]+in coda[ \t]*$")
 NUOVO = re.compile(r"^(\S+)[ \t]+nuovo[ \t]*$")
 # Il nome di una voce di `log/`: la data, lo username, `--`, lo slug, `.md`. Si verifica la data, che dice il
 # giorno della voce, e il `--` fra username e slug: uno username di GitHub non porta due trattini di
-# fila, quindi il primo `--` li separa, e due branch con username o slug diversi non danno mai lo stesso
+# fila, e un account gestito (Enterprise Managed Users) finisce con un trattino basso e lo shortcode
+# alfanumerico dell'azienda, `mona-lisa_octo` (#1228), quindi il primo `--` li separa, e due branch con username o slug diversi non danno mai lo stesso
 # nome. Con un trattino solo `u/alice-b/fix` e `u/alice/b-fix` davano lo stesso file (gate, giro 6). La
 # stessa grammatica la ripetono `ingest-audit` e il gate, e la testa di `log.md` la dice.
 # `re.ASCII`: senza, `\d` prende anche le cifre Unicode (`٢٠٢٦`), e il nome passava qui e non nella grammatica di
 # `ingest-audit` e del gate, che vogliono `[0-9]` (gate, giro 12).
-NOME_DI_VOCE = re.compile(r"^(\d{4}-\d{2}-\d{2})-[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*--[A-Za-z0-9][A-Za-z0-9._-]*\.md$", re.ASCII)
+NOME_DI_VOCE = re.compile(r"^(\d{4}-\d{2}-\d{2})-[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*(?:_[A-Za-z0-9]+)?--[A-Za-z0-9][A-Za-z0-9._-]*\.md\Z", re.ASCII)
 PREFISSO_JOURNAL = re.compile(r"^## \[(\d{4}-\d{2}-\d{2})\] ([^\s|]+) \| (.+)$", re.ASCII)
-BERSAGLIO = re.compile(r"\]\(([^)\s]+)\)")
+
+
+def journal_in_log(versionati):
+    """Il repo versiona il journal a una voce per file: `log/.gitkeep`, che il kit spedisce, o una voce col nome di
+    una voce. Non un file qualunque sotto `log/`: una cartella di dati con quel nome non e' un journal (lente 4). E' il
+    predicato con cui `ingest-audit` dice onboardato un repo, accanto a `log.md`."""
+    return any(t == "log/.gitkeep" or (t.count("/") == 1 and t.startswith("log/") and NOME_DI_VOCE.match(t[4:]))
+               for t in versionati)
+
+
 SEZIONE = re.compile(r"^##[ \t]+(.*?)[ \t]*$")
 # La forma del rinvio e' UNA, e il numero non e' decorativo: dice quanti file la passata
 # sull'esistente deve rileggere, e lo strumento lo verifica. Con `.+` qualunque testo dopo i
@@ -308,6 +329,11 @@ def ref_label(repo):
                         capture_output=True, text=True)
     sha = subprocess.run(["git", "-C", repo, "rev-parse", "--short", "HEAD"],
                          capture_output=True, text=True)
+    if sha.returncode:   # senza un commit `--abbrev-ref` fallisce, e stampa `HEAD` lo stesso (#372)
+        b = subprocess.run(["git", "-C", repo, "symbolic-ref", "--short", "-q", "HEAD"],
+                           capture_output=True, text=True).stdout.strip()
+        if b:
+            return "%s (nessun commit leggibile)" % b
     if br.returncode or sha.returncode:
         return "?"
     return "%s (%s)" % (br.stdout.strip(), sha.stdout.strip())
@@ -385,7 +411,7 @@ def righe_di_regole(testo):
 # --- il manifest ------------------------------------------------------------------------
 
 def strato_curato(args, repo):
-    """(i path di `repos[].curated`, il nome del repo, il journal dichiarato), o esce 2.
+    """(`repos[].curated`, il nome del repo, il journal dichiarato, `repos[].agent_writable`), o esce 2.
 
     Tre passi dichiarati: il path passato con `--manifest`, poi `../triage.json` rispetto alla
     radice del repo, poi niente. Non c'e' un terzo posto in cui cercare: senza manifest non si
@@ -401,30 +427,26 @@ def strato_curato(args, repo):
             esci_uso("curate-page: nessun manifest: non c'e' `--manifest <path>` e "
                      "`../triage.json` non esiste accanto al repo. Senza, lo strato curato di "
                      "questo repo non e' dichiarato da nessuna parte.")
-    try:
-        with open(path, encoding="utf-8") as fh:
-            dati = json.load(fh)
-    except (OSError, UnicodeDecodeError, ValueError) as e:
-        esci_uso("curate-page: il manifest non si legge (%s: %s)" % (e.__class__.__name__, e))
+    repos, perche = motore("refs-audit").leggi_manifest(path)
+    if perche:
+        esci_uso("curate-page: il manifest %s" % perche)
     nome = os.path.basename(os.path.realpath(repo))
-    for voce in dati.get("repos") or []:
-        if voce.get("path") == nome:
-            curated = [c if c.endswith("/") else c + "/" for c in voce.get("curated") or []]
+    for voce in repos:
+        if isinstance(voce, dict) and voce.get("path") == nome:
+            curated = voce.get("curated")
             if not curated:
                 esci_uso("curate-page: il manifest conosce `%s` e non gli dichiara nessun "
                          "`curated`: senza, non c'e' nessuna destinazione lecita"
                          % una_riga(nome))
-            # Il default e' dichiarato, non un'assunzione muta: `log/` dove il repo versiona
-            # `log/.gitkeep` (il layout che il kit spedisce dalla #1193) o una voce col nome di una
-            # voce, altrimenti `log.md`, il layout di prima. Non un file qualunque sotto `log/`:
-            # una cartella di dati con quel nome non e' un journal (lente 4). La skill lo dice
-            # quando la chiave manca.
+            if not isinstance(curated, list):
+                esci_uso("curate-page: nel manifest il `curated` di `%s` non e' un elenco: anche una "
+                         "voce sola si scrive fra parentesi quadre, `[\"<cartella>/\"]`" % una_riga(nome))
+            # Il default e' dichiarato, non un'assunzione muta: `log/` dove il repo versiona il
+            # layout che il kit spedisce dalla #1193 (`journal_in_log`), altrimenti `log.md`, il
+            # layout di prima. La skill lo dice quando la chiave manca.
             journal = voce.get("journal")
             if not journal:
-                journal = "log/" if any(
-                    t == "log/.gitkeep" or (t.count("/") == 1 and t.startswith("log/")
-                                            and NOME_DI_VOCE.match(t[4:]))
-                    for t in tracked_all(repo)) else "log.md"
+                journal = "log/" if journal_in_log(tracked_all(repo)) else "log.md"
             elif not journal.endswith("/") and os.path.isdir(os.path.join(repo, journal)):
                 # una cartella dichiarata senza la barra: e' la stessa cartella, e i messaggi
                 # parlerebbero di un file (lente 1)
@@ -439,9 +461,69 @@ def strato_curato(args, repo):
                          "`ingest-audit` guardano solo li', quindi una voce scritta altrove non la "
                          "vedrebbe nessuno. Si dichiara `\"journal\": \"log/\"`."
                          % (una_riga(nome), una_riga(journal)))
-            return curated, voce.get("name") or nome, journal
+            if not journal.endswith("/") and os.path.normpath(journal) != "log.md":
+                # Lo stesso per un file: il gate e `ingest-audit` leggono `log.md` e basta (#1227).
+                esci_uso("curate-page: il manifest dichiara come journal di `%s` il file `%s`, e i "
+                         "soli journal che il kit legge sono la cartella `log/` e il file `log.md`: "
+                         "una voce scritta altrove il review gate la tratta come contenuto curato, e "
+                         "`ingest-audit` non la legge. Nella voce di questo repo, nel manifest, si "
+                         "scrive `\"journal\": \"%s\"`. Le voci gia' scritte in `%s` si portano in "
+                         "`log.md`, in ordine di data; se `log.md` non c'e', basta rinominare il file."
+                         % (una_riga(nome), una_riga(journal),
+                            "log/" if journal_in_log(tracked_all(repo)) else "log.md",
+                            una_riga(journal)))
+            return curated, voce.get("name") or nome, journal, voce.get("agent_writable")
     esci_uso("curate-page: il manifest non conosce nessun repo con `path` `%s`: un repo che il "
              "manifest non conosce non ha uno strato curato dichiarato" % una_riga(nome))
+
+
+def percorso_dichiarato(voce):
+    """La voce di `curated` o di `agent_writable` senza barra finale, o None se non e' un percorso dalla radice."""
+    if not isinstance(voce, str) or voce.startswith("/") or ".." in voce.split("/"):
+        return None
+    p = os.path.normpath(voce)
+    return None if p == "." else p
+
+
+def chi_decide(pagina, curated, agent_writable):
+    """(la lista che decide della pagina, la cartella o il file con cui decide), o (None, None).
+
+    E' la regola di `triage/references/manifest.md`, «Chi vince fra `curated` e `agent_writable`», e si
+    cambia insieme a lei: dal file si risale una cartella alla volta, decide la prima voce che si
+    incontra, e se sta in tutte e due le liste vince `curated`. Una cartella `_raw/` non e' mai curata, a
+    nessuna profondita': li' stanno gli originali, e fino alla #224 una pagina ci entrava, perche' il
+    confronto era sul solo inizio del percorso."""
+    pezzi = os.path.normpath(pagina).split("/")
+    if "_raw" in pezzi[:-1]:
+        return "_raw", "/".join(pezzi[:pezzi.index("_raw") + 1])
+    di_cura = {percorso_dichiarato(v) for v in curated}
+    di_agenti = {percorso_dichiarato(v) for v in agent_writable} if isinstance(agent_writable, list) else set()
+    while pezzi:
+        p = "/".join(pezzi)
+        if p in di_cura:
+            return "curated", p
+        if p in di_agenti:
+            return "agent_writable", p
+        pezzi.pop()
+    return None, None
+
+
+def voci_che_non_prendono(chiave, voci, percorsi):
+    """[nota]: le voci che chi le ha scritte crede valgano, e che la regola non legge cosi'."""
+    if voci is not None and not isinstance(voci, list):
+        return ["nel manifest `%s` non e' un elenco, e non si legge" % chiave]
+    note = []
+    for v in voci or []:
+        p = percorso_dichiarato(v)
+        if p is None:
+            note.append("la voce `%s` di `%s` non e' il percorso di una cartella o di un file dalla radice "
+                        "del repo, e non prende niente" % (una_riga(str(v)), chiave))
+        elif re.search(r"[*?[]", p) and not any(x == p or x.startswith(p + "/") for x in percorsi):
+            note.append("la voce `%s` di `%s` ha un carattere jolly, e in questa chiave i jolly non valgono: "
+                        "letta alla lettera, non prende niente. Si scrive la cartella, che vale per tutto "
+                        "cio' che ha dentro; per le cartelle degli originali basta `_raw/` in "
+                        "`agent_writable`, che vale a ogni profondita'" % (una_riga(v), chiave))
+    return note
 
 
 # --- le tre semantiche di profondita' ----------------------------------------------------
@@ -466,6 +548,13 @@ def indici_dichiarati(repo):
     cataloghi = [r.split()[0] for r in righe if r.split()[1:2] == ["catalog"]]
     return sorted(set(os.path.normpath(i) for i in [r[0] for r in regole] + cataloghi)) \
         or ["index.md"], None
+
+
+def link_alla_pagina(indice, pagina):
+    """Come si scrive, dentro `indice`, il link a `pagina`: relativo alla cartella dell'indice, coi
+    caratteri che in un link non stanno (spazi, parentesi, `%`, `?`) codificati."""
+    rel = os.path.relpath(pagina, os.path.dirname(indice) or ".")
+    return re.sub(r"[^\w/.~-]", lambda m: urllib.parse.quote(m.group(), safe=""), rel)
 
 
 def file_della_passata(versionati, pagina):
@@ -509,11 +598,10 @@ def presidia_deixis(regole, rel):
 
 
 def presidia_frontmatter(fma, regole, rel):
-    """`.frontmatter-rules`: il glob ha la sintassi di `.gitignore`."""
-    for glob, _direttiva, _argomenti, _n in regole or []:
-        if fma.glob_re(glob).match(rel):
-            return True
-    return False
+    """`.frontmatter-rules`: il glob ha la sintassi di `.gitignore`, e una riga `!<glob>`
+    toglie il file da ogni regola."""
+    vincoli, tolgono = fma.selezione(regole or [], rel)
+    return bool(vincoli) and not tolgono
 
 
 def presidia(fma, nome, regole, rel):
@@ -585,11 +673,9 @@ def chiavi_pretese(fma, regole, rel):
     dello stesso piano: scrivere una riga che pretende una chiave che la pagina non porta
     produce un rilievo al primo giro degli audit, su una coppia che era interamente sotto gli
     occhi di chi ha scritto il piano."""
-    pretese = []
-    for glob, direttiva, argomenti, _n in regole or []:
-        if direttiva == "required" and fma.glob_re(glob).match(rel):
-            pretese.extend(argomenti)
-    return sorted(set(pretese))
+    vincoli, tolgono = fma.selezione(regole or [], rel)
+    return sorted({k for i in vincoli if regole[i][1] == "required" and not tolgono
+                   for k in regole[i][2]})
 
 
 def inserisci_voce_di_indice(testo, sezione, riga):
@@ -772,7 +858,7 @@ def destinazioni_non_scrivibili(repo, path):
                        capture_output=True, text=True)
     if p.returncode == 0:
         fuori.append("git ignora una delle destinazioni, quindi scriverla la lascerebbe "
-                     "invisibile al repo e ai quattro controlli: %s"
+                     "invisibile al repo e ai cinque controlli: %s"
                      % una_riga(", ".join(p.stdout.split())))
     elif p.returncode != 1:
         fuori.append("`git check-ignore` non ha risposto (uscita %d: %s)"
@@ -808,9 +894,13 @@ def applica(piano, args, repo):
     scritture avvengono. Un controllo che non e' stato provato per mutazione puo' passare
     ACCANTO al guard invece che grazie a lui."""
     fma = motore("frontmatter-audit")
-    curated, nome_repo, journal_dichiarato = strato_curato(args, repo)
+    curated, nome_repo, journal_dichiarato, agent_writable = strato_curato(args, repo)
     versionati = set(tracked_all(repo))
     print("== curate-page: %s @ %s ==" % (una_riga(nome_repo), una_riga(ref_label(repo))))
+    percorsi = versionati | set(piano.get("pagina", [])[:1])   # la pagina del piano puo' essere la prima di una `[x]/`
+    for nota in (voci_che_non_prendono("curated", curated, percorsi)
+                 + voci_che_non_prendono("agent_writable", agent_writable, percorsi)):
+        print("NOTA      %s" % nota)
 
     problemi = []
     for voce in ("pagina", "indice", "journal"):
@@ -821,13 +911,24 @@ def applica(piano, args, repo):
 
     # voce 1 - la pagina
     pagina = piano["pagina"][0]
-    if not pagina or pagina.startswith("/") or ".." in pagina.split("/"):
-        problemi.append("il path della pagina si legge dalla radice del repo e non risale: %s"
+    chi, dove = chi_decide(pagina, curated, agent_writable)
+    if not pagina or pagina.startswith("/") or ".." in pagina.split("/") or pagina != os.path.normpath(pagina):
+        problemi.append("il path della pagina si legge dalla radice del repo, non risale e non porta `./` "
+                        "ne' barre doppie: %s"
                         % una_riga(pagina))
-    elif not any(pagina.startswith(c) for c in curated):
+    elif chi == "_raw":
+        problemi.append("la destinazione sta in `%s/`, una cartella di originali, che non e' mai strato "
+                        "curato: una pagina curata e' un file nuovo, fuori da li', che linka l'originale: %s"
+                        % (una_riga(dove), una_riga(pagina)))
+    elif chi == "agent_writable":
+        problemi.append("della destinazione decide `%s`, che il manifest dichiara in `agent_writable`: li' "
+                        "gli agenti scrivono senza che una persona rilegga, e una pagina curata non ci sta. "
+                        "Cambia la destinazione, o le due liste nel manifest: %s"
+                        % (una_riga(dove), una_riga(pagina)))
+    elif chi is None:
         problemi.append("la destinazione e' fuori dallo strato curato che il manifest dichiara "
                         "per `%s` (%s): %s"
-                        % (una_riga(nome_repo), ", ".join(una_riga(c) for c in curated),
+                        % (una_riga(nome_repo), ", ".join(una_riga(str(c)) for c in curated),
                            una_riga(pagina)))
     elif not pagina.lower().endswith(".md"):
         problemi.append("la pagina di un giro di cura e' un markdown, e questa non lo e': %s. "
@@ -912,6 +1013,7 @@ def applica(piano, args, repo):
                     % ", ".join(una_riga(k) for k in manca))
 
     # voce 2 - la voce di indice, e il suo ancoraggio
+    dichiarati, motivo_indici = indici_dichiarati(repo)
     m = ANCORA.match(piano["indice"][0])
     if not m:
         problemi.append('la voce `indice` non porta l\'ancoraggio: il titolo si scrive '
@@ -924,14 +1026,30 @@ def applica(piano, args, repo):
     if len(righe_indice) != 1:
         problemi.append("la voce di indice e' una riga sola, e il recinto ne porta %d"
                         % len(righe_indice))
-    elif not problemi:
-        b = BERSAGLIO.search(righe_indice[0])
-        if not b:
+    elif not problemi and not motivo_indici and os.path.normpath(indice_file) in dichiarati:
+        # Un ancoraggio su un file che non e' un indice si rifiuta piu' sotto: qui il messaggio
+        # direbbe come scrivere il link dentro il file sbagliato.
+        # I link li legge `refs-audit`, sulla riga che legge `index-audit`, cioe' senza i code
+        # span: una pagina con una parentesi nel nome non aveva nessuna forma accettata (#1015),
+        # e una voce accettata qui che `index-audit` non conta lascerebbe la pagina orfana. Basta
+        # un link alla pagina: davanti puo' esserci un'immagine, che e' un link anche lei.
+        lettore = motore("refs-audit")
+        link = [s for s, valido in lettore.link_della_riga(
+            motore("index-audit").CODE.sub(" ", righe_indice[0])) if valido]
+        lette = [lettore.percorso_del_link(s) for s in link]
+        # Un link parte dalla cartella del file che lo contiene (#1363): col confronto dalla radice, un
+        # indice in una sottocartella non aveva nessuna forma che andasse bene qui e a `refs-audit`.
+        base = os.path.dirname(indice_file)
+        portano = [os.path.normpath(os.path.join(base, x[0])) for x in lette if x and not x[1]]
+        if not link:
             problemi.append("la voce di indice non porta nessun link: la forma e' "
                             "`- [titolo](percorso) - la sintesi`")
-        elif b.group(1) != pagina:
-            problemi.append("la voce di indice nomina `%s` e la pagina del piano e' `%s`"
-                            % (una_riga(b.group(1)), una_riga(pagina)))
+        elif os.path.normpath(pagina) not in portano:
+            problemi.append("la voce di indice nomina `%s`, che da `%s` non porta alla pagina del "
+                            "piano, `%s`: un link parte dalla cartella del file che lo contiene. Li' "
+                            "si scrive `[titolo](%s)`"
+                            % ("`, `".join(una_riga(s) for s in link), una_riga(indice_file),
+                               una_riga(pagina), una_riga(link_alla_pagina(indice_file, pagina))))
 
     # voce 3 - la voce di journal
     cartella = journal_dichiarato.endswith("/")
@@ -984,7 +1102,6 @@ def applica(piano, args, repo):
     if problemi:
         return rifiuta(problemi)
 
-    dichiarati, motivo_indici = indici_dichiarati(repo)
     if motivo_indici:
         return rifiuta(["gli indici che questo repo dichiara non si leggono, quindi non si "
                         "puo' dire se l'ancoraggio ne nomini uno: %s" % una_riga(motivo_indici)])
@@ -1000,6 +1117,14 @@ def applica(piano, args, repo):
             return rifiuta(["`%s` non e' un file versionato di questo repo: senza, il repo non "
                             "e' onboardato all'overlay e la cura non ha dove atterrare"
                             % una_riga(rel)])
+    # La voce in `log/` e' un file nuovo, quindi non c'e' un file da trovare versionato: si chiede se il
+    # repo ha un journal, in una delle due forme, come lo chiede `ingest-audit`. Lui legge HEAD e qui si legge l'indice, che a questo punto
+    # coincidono: con qualcosa in staging lo strumento e' gia' uscito 2. Senza, la cura creava
+    # la cartella in un repo mai onboardato (#1229). Il solo `log.md` basta: e' un repo che passa a `log/`.
+    if cartella and "log.md" not in versionati and not journal_in_log(versionati):
+        return rifiuta(["questo repo non versiona nessun journal, ne' `log/.gitkeep`, ne' una voce di "
+                        "`log/`, ne' `log.md`: senza, il repo non e' onboardato all'overlay e la cura "
+                        "non ha dove atterrare"])
 
     nuovo_indice, motivo = inserisci_voce_di_indice(leggi(repo, indice_file), indice_sezione,
                                                     righe_indice[0])
@@ -1047,10 +1172,17 @@ def applica(piano, args, repo):
                                 "calcolare: %s"
                                 % (nome, una_riga(diagnosi))])
             dove[nome] = presidia(fma, nome, regole, pagina)
+            if nome == ".frontmatter-rules":   # dopo il giro: quelle vigenti PIU' le proposte
+                esclusioni = [regole[i][0] for i in fma.selezione(regole, pagina)[1]]
 
     scoperti = [n for n in FILE_DI_REGOLE if not vigenti[n]]
     restano = [n for n in FILE_DI_REGOLE
                if not dopo[n] and not (n == ".deixis-rules" and n in rinvii)]
+    # Una pagina esclusa non la riammette nessuna riga aggiunta: il rimedio di sempre, la voce
+    # `regole` del piano, qui sarebbe falso.
+    esclusa = ("la pagina la toglie l'esclusione %s di `.frontmatter-rules`, e nessuna riga "
+               "aggiunta la riammette: va tolta o ristretta quella"
+               % ", ".join("`!%s`" % una_riga(g) for g in esclusioni) if esclusioni else "")
 
     # I path si controllano PRIMA di scrivere, e anche in ANTEPRIMA: il controllo e' di sola
     # lettura, e un'anteprima che annuncia «N file da scrivere» dove `--apply` rifiuterebbe e'
@@ -1080,10 +1212,12 @@ def applica(piano, args, repo):
             print("NON HO GUARDATO: %s non %s questa pagina nemmeno con le righe che il piano "
                   "propone." % (", ".join(restano),
                                 "presidia" if len(restano) == 1 else "presidiano"))
-            print("  Tre dei quattro controlli del passo 7 chiedono al repo quale sia il suo")
-            print("  perimetro, e su una pagina fuori perimetro escono 0 senza averla")
-            print("  guardata: nessuna cifra della riga di riepilogo lo dice. Le righe che lo")
+            print("  I controlli del passo 7 chiedono al repo quale sia il loro perimetro (tutti")
+            print("  salvo `refs-audit`), e chi ha la pagina fuori dal suo non la guarda: nessuna")
+            print("  cifra della sua riga di riepilogo lo dice. Le righe che lo")
             print("  chiudono sono la voce `regole` del piano, e questo NON e' un pass.")
+            if esclusa:
+                print("  Per `.frontmatter-rules` no: %s." % esclusa)
         print("-- curate-page: anteprima, niente scritto (%d file da scrivere, %d righe di "
               "regole, %d gia' presenti, %d rinviat%s) --"
               % (3 + len(da_scrivere), len(da_scrivere), len(gia_presenti), len(rinvii),
@@ -1099,7 +1233,7 @@ def applica(piano, args, repo):
             ["con `--apply` una pagina non si scrive in un'area che nessun controllo presidia: "
              "con le righe che il piano propone, %s non %s `%s`%s"
              % (", ".join(restano), "presidia" if len(restano) == 1 else "presidiano",
-                una_riga(pagina), coda)])
+                una_riga(pagina), coda)] + ([esclusa] if esclusa else []))
 
     # I testi si costruiscono PRIMA di scrivere qualunque cosa, cosi' un rifiuto qui non
     # lascia dietro un giro a meta'. Due righe per lo stesso file si accumulano sul testo in
@@ -1120,7 +1254,14 @@ def applica(piano, args, repo):
 
     # I codici degli audit PRIMA di scrivere: senza, la riga del verdetto attribuirebbe alle
     # scritture un 2 che poteva esserci gia', e manderebbe a disfare scritture corrette.
-    prima_degli_audit = codici_degli_audit(repo)
+    area_rinviata = file_della_passata(versionati, pagina)[0] if rinvii else None
+    # Fino al nome della pagina: il resto della riga dice se `.deixis-rules` c'e', e questo giro lo crea.
+    attesi = tuple(r.split("  e' pagina di ")[0] + "  e' pagina di "
+                   for r in rilievi_di_rules(lancia_audit("rules-audit", repo, ())[0])
+                   if r.startswith(SENZA_DEIXIS))
+    if area_rinviata:
+        attesi += (SENZA_DEIXIS + una_riga(area_rinviata),)
+    prima_degli_audit = codici_degli_audit(repo, attesi)
 
     scritti = [pagina, indice_file, journal_file]
     scrivi(repo, pagina, piano["pagina"][1])
@@ -1148,7 +1289,7 @@ def applica(piano, args, repo):
         # NON `esci_uso`: un 2 vuol dire «non ho toccato niente» in ogni altro ramo di questo
         # strumento, e qui i file sono scritti. Chi legge un 2 riprova, e il giro dopo trova
         # il guard sull'albero sporco.
-        print("-- curate-page: %d file SCRITTI E NON MESSI IN STAGING (%s). I quattro "
+        print("-- curate-page: %d file SCRITTI E NON MESSI IN STAGING (%s). I cinque "
               "controlli non li vedrebbero e non sono stati eseguiti: l'albero va rimesso a "
               "posto a mano, e i file sono quelli elencati qui sopra. --"
               % (len(scritti), una_riga(guasto)))
@@ -1156,9 +1297,15 @@ def applica(piano, args, repo):
     print("-- curate-page: %d file scritti e messi in staging, nessun commit --"
           % len(scritti))
     if rinvii:
-        print("   Con un rinvio `deixis-audit` esce 3 anche adesso: e' atteso e dichiarato, "
-              "non un giro pulito.")
-    dopo_gli_audit = controlli(repo)
+        print("   Con un rinvio, finche' la passata non e' fatta e `%s` non e' dichiarata in "
+              "`.deixis-rules`, `deixis-audit` non guarda quell'area (e esce 3 se il repo non ne "
+              "dichiara altre) e `rules-audit` esce 1 sulle sue pagine, anche nei controlli sul "
+              "forge: e' atteso e dichiarato, non un giro pulito." % una_riga(area_rinviata))
+    dopo_gli_audit = controlli(repo, attesi)
+    if not rinvii and dopo_gli_audit["rules-audit"] == 3:
+        print("   `rules-audit` esce 1 solo per pagine che il repo aveva gia' e che `.deixis-rules` "
+              "non dichiara: non viene da questo giro e non lo ferma, ma nei controlli sul forge e' "
+              "rosso finche' le loro aree non si dichiarano, dopo la passata sull'esistente.")
     righe = verdetto_sugli_audit(dopo_gli_audit, prima_degli_audit)
     if righe:
         for riga in righe:
@@ -1170,7 +1317,7 @@ def applica(piano, args, repo):
 def metti_in_staging(repo, path):
     """`git add` dei soli path scritti, che NON e' il commit che D48 vieta.
 
-    Serve perche' i quattro controlli del passo 7 chiedono a git quali file esistono
+    Serve perche' i controlli del passo 7 chiedono a git quali file esistono
     (`git ls-files`), e un file solo scritto sul disco per loro non esiste: misurato, la
     pagina nuova non in staging fa uscire `index-audit` 1 con una VOCE MORTA, `refs-audit` 1
     con un rimando rotto e `frontmatter-audit` una regola INUTILE - cioe' tre rossi su una
@@ -1197,15 +1344,42 @@ def rifiuta(problemi):
     return 1
 
 
-def codici_degli_audit(repo):
-    """{nome: codice di uscita} dei quattro audit, senza stampare niente.
+SENZA_DEIXIS = "SENZA DEIXIS-RULES  "
+
+
+def rilievi_di_rules(uscita):
+    """Le righe di rilievo di `rules-audit`: tutte, tolti il riepilogo e la `NOTA` delle pagine non
+    lette, che la sua uscita non la cambia: contarla fermava la cura in un clone senza chiave."""
+    return [r for r in uscita.split("\n") if r and not r.startswith(("-- rules-audit: ", "NOTA    "))]
+
+
+def lancia_audit(nome, repo, attesi):
+    """(uscita dello strumento, suo codice, codice che conta per il verdetto).
+
+    I due codici differiscono in un caso solo. Un rinvio di `.deixis-rules` lascia la pagina
+    dichiarata in `.index-rules` e non la', che e' proprio cio' che `rules-audit` segnala: il suo 1
+    e' quindi lo stato che il rinvio dichiara, e vale come il 3 di `deixis-audit`. Solo se OGNI
+    rilievo comincia con uno degli `attesi`, che sono l'area rinviata da questo piano e le righe
+    `SENZA DEIXIS-RULES` che uscivano gia' prima di scrivere: un rinvio di un giro precedente non
+    lascia traccia, e contarlo fermerebbe la cura nelle altre aree. Un rilievo qualunque in piu', o
+    una riga che non si riconosce, e l'1 resta un 1 (#587)."""
+    p = subprocess.run([sys.executable, os.path.join(QUI, nome), repo],
+                       capture_output=True, text=True)
+    conta = p.returncode
+    if nome == "rules-audit" and conta == 1:
+        rilievi = rilievi_di_rules(p.stdout + p.stderr)
+        if rilievi and all(r.startswith(attesi) for r in rilievi):
+            conta = 3
+    return p.stdout + p.stderr, p.returncode, conta
+
+
+def codici_degli_audit(repo, attesi=()):
+    """{nome: codice che conta} dei cinque audit, senza stampare niente.
 
     Si misura anche PRIMA di scrivere, ed e' l'unico modo di dire il vero dopo: un audit che
     esce 2 sul repo appena scritto puo' esserci uscito anche prima, e allora attribuire il
     guasto alle scritture manda a disfare scritture corrette."""
-    return {nome: subprocess.run([sys.executable, os.path.join(QUI, nome), repo],
-                                 capture_output=True, text=True).returncode
-            for nome in AUDIT}
+    return {nome: lancia_audit(nome, repo, attesi)[2] for nome in AUDIT}
 
 
 ESITI = {1: "ha un rilievo sullo stato appena scritto",
@@ -1222,13 +1396,14 @@ def verdetto_sugli_audit(dopo, prima):
     scritti elencati: restano scritti e in staging, e a decidere e' la persona.
 
     **Il 3 no**, e non e' una dimenticanza: con un rinvio di `.deixis-rules` il 3 e' lo stato
-    atteso e dichiarato, che e' l'intera ragione per cui il rinvio esiste. Farlo fallire
+    atteso e dichiarato, che e' l'intera ragione per cui il rinvio esiste (e per l'1 di
+    `rules-audit` che ne viene, `lancia_audit` consegna un 3). Farlo fallire
     bloccherebbe la cura in ogni area curata gia' popolata e mai dichiarata.
 
     E ogni riga dice **di chi e' il guasto**, confrontando il codice con quello misurato
     prima di scrivere: «da queste scritture» manda a rimettere a posto i file appena scritti,
     «gia' prima» dice che disfarli non toglie niente. Il verdetto resta 1 in tutti i casi,
-    perche' un giro di cura non si consegna su uno stato che i quattro controlli non passano."""
+    perche' un giro di cura non si consegna su uno stato che i cinque controlli non passano."""
     righe = []
     for stato, testo in sorted(ESITI.items()):
         adesso = [n for n, c in sorted(dopo.items()) if c == stato and prima.get(n) != stato]
@@ -1246,27 +1421,26 @@ def verdetto_sugli_audit(dopo, prima):
     return righe
 
 
-def controlli(repo):
-    """I quattro controlli del passo 7, invocati per path relativo a questo file.
+def controlli(repo, attesi=()):
+    """I cinque controlli del passo 7, invocati per path relativo a questo file.
 
     Il path non si prende dal cwd ne' da una variabile d'ambiente: questo strumento gira dalla
     radice del repo audito, e gli audit stanno accanto a lui nel clone del kit.
 
-    Torna {nome: codice} di tutti e quattro, non i soli usciti 2: un rilievo - uscita 1 - su
+    Torna {nome: codice} di tutti e cinque, non i soli usciti 2: un rilievo - uscita 1 - su
     una pagina appena scritta e' il caso che questo strumento esiste per non produrre, e
     raccogliere solo il 2 lo faceva uscire 0 con la riga stampata sotto."""
-    print("== i quattro controlli, sul repo appena scritto ==")
+    print("== i cinque controlli, sul repo appena scritto ==")
     codici = {}
     for nome in AUDIT:
-        p = subprocess.run([sys.executable, os.path.join(QUI, nome), repo],
-                           capture_output=True, text=True)
-        riepilogo = [r for r in (p.stdout + p.stderr).split("\n") if r.startswith("-- ")]
-        primo = [r for r in (p.stdout + p.stderr).split("\n") if r.startswith("NON HO GUARDATO")]
-        print("%-18s %s  (%d)"
+        uscita, codice, conta = lancia_audit(nome, repo, attesi)
+        riepilogo = [r for r in uscita.split("\n") if r.startswith("-- ")]
+        primo = [r for r in uscita.split("\n") if r.startswith("NON HO GUARDATO")]
+        print("%-18s %s  (%d%s)"
               % (nome, una_riga(riepilogo[-1] if riepilogo
                                 else (primo[0] if primo else "nessuna riga di riepilogo")),
-                 p.returncode))
-        codici[nome] = p.returncode
+                 codice, ", atteso: pagine non ancora in .deixis-rules" if conta != codice else ""))
+        codici[nome] = conta
     return codici
 
 

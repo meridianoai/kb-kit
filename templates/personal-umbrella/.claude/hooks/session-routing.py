@@ -63,9 +63,9 @@ def tier(base):
         return [], "triage.json non ha un elenco «repos»: l'elenco dei tier non si conosce"
     # `path` e' la cartella del tier DENTRO la radice: una voce senza un path cosi' (assente, non una stringa,
     # assoluto, che esce con `..`) non si elenca, ma si conta, o l'elenco sembrerebbe completo (review prima del merge)
-    # Le voci sono terne (nome, cartella, nota): la cura e il gate trovano la voce di un tier confrontando `path` col
+    # Le voci sono terne (nome, cartella, nota): la cura trova la voce di un tier confrontando `path` col
     # nome della sua cartella carattere per carattere, quindi un `path` che non e' esattamente quel nome (`./work`,
-    # `work/`, `a/b`) si elenca con la nota che quegli strumenti non lo troverebbero (seconda passata prima del merge)
+    # `work/`, `a/b`) si elenca con la nota che la cura non lo troverebbe (seconda passata prima del merge)
     voci, scartate = [], 0
     for v in repos:
         grezzo = v.get("path") if isinstance(v, dict) else None
@@ -74,7 +74,7 @@ def tier(base):
             scartate += 1
             continue
         nota = "" if grezzo == rel and os.sep not in rel else (
-            " («path» «%s» non è il nome esatto della cartella: la cura e il gate non trovano questa voce)" % grezzo)
+            " («path» «%s» non è il nome esatto della cartella: la cura non trova questa voce)" % grezzo)
         voci.append((str(v.get("name") or rel), rel, nota))
     problema = None
     if scartate:
@@ -160,11 +160,11 @@ def istruzioni(base):
         "ingresso, che ha lo staging qui, e sull'aggiornamento della kb al kit; il lavoro dentro un "
         "tier o un'organizzazione si fa da una sessione aperta in quel repo, che ne carica le regole."
         % corta(os.path.basename(base), 100),
-        "Per lavorare in un tier: /cd <cartella del tier>, che ne carica CLAUDE.md, skill e hook, se il "
-        "tier non registra il guard read-before-write (il template del tier non lo registra); in uno che lo "
-        "registra la prima scrittura dopo /cd viene negata a torto, e si apre una sessione nella sua "
-        "cartella. Per un'organizzazione: si apre una sessione nella cartella del suo repo. Da quel repo a "
-        "un altro si riapre la sessione: dopo /cd le regole del repo di partenza restano in contesto.",
+        "Per lavorare in un tier o in un'organizzazione: la persona sposta la sessione con /cd <cartella del "
+        "repo>, che ne carica CLAUDE.md, skill e hook, o ne apre una nuova là. /cd va bene se la sessione non "
+        "ha letto le regole di un altro repo, e con Claude Code 2.1.348 o successivo: altrimenti, una sessione "
+        "nuova. Da quel repo a uno che non sta dentro la "
+        "sua cartella si apre sempre una sessione nuova: dopo /cd le regole già lette restano in contesto.",
         "In questa sessione una scrittura con Write, Edit o NotebookEdit dentro un repo annidato che porta "
         "un CLAUDE.md proprio passa solo dopo che quel CLAUDE.md è entrato in contesto (guard "
         "read-before-write); una cartella col solo AGENTS.md non è presidiata, e una scrittura da Bash non "

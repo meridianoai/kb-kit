@@ -104,9 +104,9 @@ copia: l'elenco e' `RESTANO_NEL_KIT` di `template-check`, letto da li').
         overlay           (opzionale, true o false, default false): con l'overlay il tier nasce
                           con `index.md`; ogni tier nasce con `log.md`, il journal che
                           `triage.json` gli dichiara
-        branch            (opzionale) il prefisso del branch su cui il triage committa; senza, la
-                          voce di `triage.json` non lo porta, e un default scriverebbe una
-                          convenzione che nessuno ha scelto
+        branch            (opzionale) il prefisso del branch su cui triage e cura lavorano, che
+                          finisce con `/`; senza, la voce di `triage.json` non lo porta, e un
+                          default scriverebbe una convenzione che nessuno ha scelto
     date              (opzionale, YYYY-MM-DD, default oggi)
     tier              (opzionale, «private» o «public», default «private»): il `.kit-tier`
     orgs_dir          (opzionale) la cartella sotto la radice che contiene istanze di
@@ -232,8 +232,9 @@ Lo stato atteso, che e' quello che la guida dichiara e questo strumento misura:
     rules-audit         0 rilievi su entrambi (sull'umbrella con l'asse `.index-rules`
                         dichiarato assente, e nel semplice 0 file con regole di frontmatter)
 
-Le cifre «non leggibili» delle righe di riepilogo devono essere zero come le altre: un file
-in perimetro che lo strumento non ha aperto esce 0 insieme a un repo pulito (#266).
+Le cifre «non leggibili» delle righe di riepilogo devono essere zero come le altre, e quella dei
+link rotti non deve comparire: un file in perimetro che lo strumento non ha aperto esce 0 insieme
+a un repo pulito (#266).
 
 Exit: 0 costruito e nello stato atteso; 1 fermo su una delle quattro condizioni (lo stato
 dell'albero e' scritto accanto, e i comandi per il forge NON escono: prima si ripara); 2 uso,
@@ -724,17 +725,6 @@ def sostituzioni_comuni(testo, cfg, funzione=None):
     return testo
 
 
-def nessun_dominio_gitattributes(testo, dove):
-    return replace_once(
-        testo,
-        "# Domini dati cifrati (un pattern per dominio)\n"
-        "<domain>/** filter=git-crypt diff=git-crypt -text\n",
-        "# Domini dati cifrati (un pattern per dominio): nessuno ancora. La riga si aggiunge\n"
-        "# nel commit che crea la cartella, mai prima: un pattern su una cartella che non\n"
-        "# esiste non protegge niente, e un segnaposto letterale prenderebbe una cartella\n"
-        "# chiamata cosi'.\n", dove)
-
-
 RIGHE_CLONE_TEMPLATE = ("   git clone <url di kb-<function-1>> <function-1>\n"
                         "   git clone <url di kb-<function-2>> <function-2>\n")
 
@@ -767,11 +757,11 @@ def rendi_umbrella(cfg, tpl, files):
         elif rel == "README.md":
             riga = ("| `kb-<function>` | `<path-umbrella>/<function>/` | team <function> | "
                     "contenuto di funzione + ops stack (tools + credentials + skill + MCP "
-                    "config) | git-crypt (domini + secrets) |\n")
+                    "config) | git-crypt (i file `.secret.` e `.confidential.`) |\n")
             righe = "".join(
                 "| `kb-%s` | `%s/%s/` | %s | %s | %s |\n"
                 % (f["name"], cfg["path_umbrella"], f["name"], f["audience"],
-                   f["description"], "git-crypt dichiarato (domini + segreti), non acceso")
+                   f["description"], "git-crypt dichiarato (i file `.secret.` e `.confidential.`), non acceso")
                 for f in cfg["functions"])
             testo = replace_once(testo, riga, righe, "umbrella/README.md tabella dei repo")
         elif rel == "access-matrix.md":
@@ -842,13 +832,17 @@ def scrivi_profilo(testo, cfg):
     return replace_once(testo, "\nprofile: simple\n", "\nprofile: %s\n" % cfg["profilo_d_uso"], ".kit-profile")
 
 
-# #1214: `.git-crypt` perche' una chiave concessa da' la lettura del cifrato e non si revoca; `.agents` e `.mcp.json` perche'
+# #1214: `.git-crypt` perche' una chiave concessa da' la lettura del cifrato, e toglierla dopo non toglie cio' che e' gia' stato letto; `.agents` e `.mcp.json` perche'
 # cambiano che cosa un agente carica o avvia aprendo il repo; i `.refs-*` perche' configurano `refs-audit` come i file
 # di regole configurano gli altri audit. Le cartelle senza la barra finale: con la barra un pattern prende solo una
 # cartella, e un link o un file con quel nome, aggiunto dove la cartella non c'e', resterebbe fuori (lente 1)
-CLASSE_PROTETTA = (".gitattributes", "/.git-crypt", "/.github", "/hooks", "/.claude", "/.agents", "/tools",
-                   "/credentials", "/.mcp.json", "/.kit-tier", "/.kit-profile", "/.frontmatter-rules", "/.index-rules",
-                   "/.deixis-rules", "/.refs-allow", "/.refs-ignore", "/.refs-external", "CLAUDE.md")
+# #1355, #1277: i file che un agente carica anche da una sottocartella valgono in ogni cartella. Per una cartella servono due
+# righe, `/nome` e `**/nome`: la documentazione di GitHub mostra la seconda solo per le cartelle annidate. Lo stesso elenco lo
+# porta `is_harness_meta` di `review-gate`: le differenze volute stanno in `TestFileCheComandano` di `test_setup_instance.py`.
+CLASSE_PROTETTA = (".gitattributes", "/.git-crypt", "/.github", "/hooks", "/.claude", "**/.claude", "/.agents", "**/.agents",
+                   "/.codex", "**/.codex", "/tools", "/credentials", ".mcp.json", "/.kit-tier", "/.kit-profile",
+                   "/.frontmatter-rules", "/.index-rules", "/.deixis-rules", "/.refs-allow", "/.refs-ignore",
+                   "/.refs-external", "CLAUDE.md", "CLAUDE.local.md", "AGENTS.md", "AGENTS.override.md")
 
 
 def codeowners_rispetto_alla_classe(testo):
@@ -894,17 +888,14 @@ def rendi_function_repo(cfg, f, tpl, files):
         dest = rel
         if rel == variante:
             continue              # e' una variante del secondo stadio, non un file in piu'
-        elif rel == ".gitattributes":
-            testo = nessun_dominio_gitattributes(testo, "%s/.gitattributes" % fn)
         elif rel == "CLAUDE.md":
             testo = replace_once(testo, "<descrizione dei domini dati>", f["description"],
                                  fn + "/CLAUDE.md descrizione")
             testo = replace_once(testo, "<content-owner>", f["content_owner"],
                                  fn + "/CLAUDE.md content owner")
             testo = replace_once(
-                testo, "- `<domain>/` — data lake di dominio (git-crypt): input del grafo.\n",
-                "- cartelle di dominio: nessuna ancora, nascono col primo materiale, ciascuna "
-                "con il proprio pattern git-crypt nel commit che la crea: input del grafo.\n",
+                testo, "- `<domain>/` — data lake di dominio: input del grafo.\n",
+                "- cartelle di dominio: nessuna ancora, nascono col primo materiale: input del grafo.\n",
                 fn + "/CLAUDE.md strato")
             testo = replace_once(testo, "- **Copre**: <i domini di materiale di questa funzione>.\n",
                                  "- **Copre**: %s.\n" % f["covers"].rstrip("."),
@@ -917,9 +908,8 @@ def rendi_function_repo(cfg, f, tpl, files):
             testo = replace_once(testo, "<descrizione dei domini dati>", f["description"],
                                  fn + "/README.md descrizione")
             testo = replace_once(
-                testo, "| `<domain>/` | curato | <descrizione del dominio dati> (git-crypt) |\n",
-                "| cartelle di dominio | curato | nessuna ancora: nascono col primo materiale, "
-                "ciascuna con il proprio pattern git-crypt nel commit che la crea |\n",
+                testo, "| `<domain>/` | curato | <descrizione del dominio dati> |\n",
+                "| cartelle di dominio | curato | nessuna ancora: nascono col primo materiale |\n",
                 fn + "/README.md riga dei domini")
             chiave = "nessuna, la cifratura non è accesa"
             if f["team"]:
@@ -935,7 +925,7 @@ def rendi_function_repo(cfg, f, tpl, files):
                                  fn + "/README.md clone")
         elif rel == "index.md":
             testo = replace_once(
-                testo, "- `<domain>/` — <descrizione> [git-crypt] (non ancora indicizzato)\n",
+                testo, "- `<domain>/` — <descrizione> (non ancora indicizzato)\n",
                 "- nessuna cartella di dominio ancora: nascono col primo materiale\n",
                 fn + "/index.md domini")
         elif rel == ".claude/skills/org-function-ops/SKILL.md":
@@ -1014,8 +1004,8 @@ def rendi_umbrella_personale(cfg, tpl, files):
                         % (t["name"], t["name"], t["audience"], t["covers"],
                            t["signs"] or "da compilare") for t in cfg["repos"]),
                 "radice/access-matrix.md tier")
-            testo = replace_once(testo, "| <tier-2> | `<FPR>` | <persona> | <YYYY-MM-DD> |\n",
-                                 "| — | nessuno ancora: la cifratura non è accesa | — | — |\n",
+            testo = replace_once(testo, "| <tier-2> | <chiave> | `<FPR>` | <persona> | <YYYY-MM-DD> |\n",
+                                 "| — | — | nessuno ancora: la cifratura non è accesa | — | — |\n",
                                  "radice/access-matrix.md chiavi")
         elif rel == "triage.json":
             testo = triage_personale(cfg)
@@ -1038,21 +1028,19 @@ def rendi_tier(cfg, t, tpl, files):
             out[rel] = com_e
             continue
         dest = rel
-        if rel == ".gitattributes":
-            testo = replace_once(
-                testo, "<domain>/** filter=git-crypt diff=git-crypt -text\n",
-                "# Nessuna cartella di dominio cifrata ancora: la sua riga si aggiunge nel "
-                "commit che\n# la crea, mai prima, perché un pattern su una cartella che non "
-                "esiste non protegge\n# niente.\n", nome + "/.gitattributes")
-        elif rel == "CLAUDE.md":
+        if rel == "CLAUDE.md":
             testo = replace_once(testo, "<chi lo legge, e che cosa ci va, in una riga>",
                                  "lo legge %s; ci va %s" % (t["audience"], t["covers"]),
                                  nome + "/CLAUDE.md riga del tier")
             testo = replace_once(
-                testo, "<le aree del tier che stanno cifrate per intero, per esempio finanza e\n"
-                "  salute>", "nessuna ancora; un'area si aggiunge qui nel commit che crea la sua "
-                "cartella, insieme al suo pattern in `.gitattributes`",
-                nome + "/CLAUDE.md soglia per area")
+                testo, "<il materiale che chi legge il repo non deve vedere, ma chi viene\n"
+                "  autorizzato sì, per esempio un referto o un estratto conto>",
+                "da compilare, cioè il materiale che chi legge il repo non deve vedere, ma chi "
+                "viene\n  autorizzato sì", nome + "/CLAUDE.md soglia confidential")
+            testo = replace_once(
+                testo, "<nessuna; è un'eccezione, e si scrive qui col motivo>",
+                "nessuna; è un'eccezione, e si scrive qui col motivo",
+                nome + "/CLAUDE.md soglia per cartella")
             testo = replace_once(testo, "<il materiale che chi legge il tier tratta in chiaro>",
                                  "da compilare, cioè il materiale che chi legge il tier tratta in "
                                  "chiaro", nome + "/CLAUDE.md soglia in chiaro")
@@ -1082,7 +1070,7 @@ def rendi_tier(cfg, t, tpl, files):
 PROPRI_PERSONALE = ("<kb>", "<tier-1>", "<tier-2>", "<orgs>", "<chi lo legge, e che cosa ci va",
                     "<materia del tier>", "<mittenti, chat", "<altri lettori>", "<segni>", "<FPR>",
                     "<persona>", "<rimando alla voce personale", "<prefisso del branch",
-                    "<area curata>", "<le aree del tier", "<il materiale che chi legge", "<nodo>")
+                    "<area curata>", "<nessuna; è un'eccezione", "<il materiale che chi legge", "<chiave>", "<nodo>")
 
 
 # --- la ricomposizione dei paragrafi toccati -----------------------------------------------
@@ -1815,19 +1803,21 @@ def stampa_coda_personale(cfg, dest):
     senza = [t["name"] for t in cfg["repos"] if not t["branch"]]
     print("4. `triage.json`: `curated` e' vuota in ogni tier, e la cura si ferma finche' non vi")
     print("   dichiari la prima area curata (con il suo `archetypes`).%s"
-          % ("" if not senza else " `branch` manca per %s: il triage committa sul branch che il "
-             "manifest dichiara, e senza non sa dove." % ", ".join("`%s`" % n for n in senza)))
+          % ("" if not senza else " `branch` manca per %s: e' facoltativo; se manca, triage e cura "
+             "chiedono a ogni giro come si chiama il branch." % ", ".join("`%s`" % n for n in senza)))
     if not cfg["voice"]:
         print("   `writing/voices.md`: il rimando alla voce di scrittura, se ne usi una.")
-    print("5. In ogni tier, fuori dai blocchi del kit: la soglia (le aree cifrate, il materiale in")
-    print("   chiaro), le regole d'ingresso, e l'App registry della skill operativa (%s)."
+    print("5. In ogni tier, fuori dai blocchi del kit: la soglia (che cosa va sotto ogni livello, che")
+    print("   cosa resta in chiaro), le regole d'ingresso, e l'App registry della skill operativa (%s)."
           % ", ".join("`%s-ops`" % t["name"] for t in cfg["repos"]))
     print("6. La disposizione della kb sul nodo, le chiavi e i nodi stanno nel `CLAUDE.local.md`")
     print("   di un tier, mai in quello della radice, che arriva anche alle organizzazioni sotto")
     print("   di lei.")
     print("7. Da dove si lavora: dalla radice %s sui suoi file, sul triage e sull'aggiornamento;"
           % una_riga(dest))
-    print("   il lavoro dentro un tier da una sessione nel tier (`/cd <tier>` dalla radice).")
+    print("   il lavoro dentro un tier da una sessione nel tier: `/cd <tier>` dalla radice (Claude Code")
+    print("   2.1.348 o successivo), se la sessione non ha letto le regole di un altro repo, o una sessione")
+    print("   nuova nella sua cartella.")
 
 
 def costruisci_personale(cfg, dest, apply, kit, tc, hooks):
@@ -1991,6 +1981,22 @@ def note_sull_umbrella(cfg, dest):
               % una_riga(cfg["path_umbrella"]))
 
 
+def gate_rifiutato(gate):
+    """Perche' il review gate rifiuterebbe questa politica, o niente. Le regole sono quelle del suo lettore, che in piu' rifiuta
+    una chiave scritta due volte: qui non si vede, perche' json tiene l'ultima."""
+    classi = ("dominio", "curato", "harness", "cancellazione")
+    if not isinstance(gate, dict):
+        return "non e' un oggetto"
+    for c, v in gate.items():
+        if c not in classi:
+            return "ha la classe «%s», e il gate conosce solo %s" % (una_riga(c), ", ".join(classi))
+        if isinstance(v, bool) or not isinstance(v, int) or v not in (1, 2, 3):
+            return "`%s` vale %s, e i livelli sono 1, 2 o 3" % (c, una_riga(json.dumps(v, ensure_ascii=False)))
+        if v == 1 and c != "dominio":
+            return "`%s` vale 1, che si ammette solo per `dominio`" % c
+    return ""
+
+
 def voce_di_triage(dest, nome):
     """(riga JSON da aggiungere a `repos`, nota), con le convenzioni della prima voce che c'e'.
     Riga None se il manifest non c'e' o non si legge: la nota dice quale dei due."""
@@ -2019,9 +2025,30 @@ def voce_di_triage(dest, nome):
         voce["journal"] = "log/"
         if isinstance(voce.get("agent_writable"), list) and "log/" not in voce["agent_writable"]:
             voce["agent_writable"] = voce["agent_writable"] + ["log/"]
-    copiate = [k for k in prese if k != "journal"]
-    nota = ("%s vengono dalla prima voce del file, e si rileggono" % ", ".join(copiate)
-            if copiate else "il file non ha una voce da cui prendere le altre chiavi")
+    # Prima la nota diceva «il file non ha una voce» anche quando c'era e le mancava una chiave, e un `gate` che il gate
+    # rifiuta si copiava com'era, cosi' il gate usciva 2 anche nel repo nuovo (#627).
+    rotto = gate_rifiutato(primo["gate"]) if "gate" in prese else ""
+    if rotto:
+        del voce["gate"]
+    copiate = [k for k in prese if k != "journal" and k in voce]
+    if not isinstance(primo, dict) or not primo:
+        nota = "il file non ha una voce da cui prendere le altre chiavi"
+    else:
+        chi = "dalla prima voce del file (`%s`)" % una_riga(str(primo.get("name") or primo.get("path") or "senza nome"))
+        nota = ("%s vengono %s, e si rileggono" % (", ".join("`%s`" % k for k in copiate), chi) if copiate
+                else "%s non viene nessuna chiave" % chi)
+        mancano = [k for k in ("agent_writable", "branch", "gate") if k not in primo]
+        if mancano:
+            nota += "; quella voce non dichiara %s" % ", ".join("`%s`" % k for k in mancano)
+        if "gate" in mancano:
+            altri = [una_riga(str(v.get("name") or v.get("path") or "senza nome")) for v in voci[1:]
+                     if isinstance(v, dict) and "gate" in v and not gate_rifiutato(v["gate"])]
+            if altri:
+                nota += (", che c'e' in %s: senza, il repo nuovo usa la politica predefinita del review gate; se deve "
+                         "valere anche qui, copialo da li'" % ", ".join("`%s`" % a for a in altri))
+        if rotto:
+            nota += ("; il suo `gate` non e' stato copiato, perche' il review gate lo rifiuta (%s): correggilo in quella "
+                     "voce, e poi aggiungilo qui se deve valere anche per il repo nuovo" % rotto)
     if "journal" in prese:
         nota += ("; `journal` e' `log/`, dove il repo nuovo scrive le voci, anche se la prima voce dice `%s`"
                  % primo["journal"])
@@ -2066,7 +2093,7 @@ def stampa_coda_aggiunta(cfg, dest, radice):
               % nome)
         print("  " + riga_clone(nome).rstrip("\n"))
     print("   `README.md`, tabella dei repo:")
-    print("     | `kb-%s` | `%s/%s/` | %s | %s | git-crypt dichiarato (domini + segreti), non "
+    print("     | `kb-%s` | `%s/%s/` | %s | %s | git-crypt dichiarato (i file `.secret.` e `.confidential.`), non "
           "acceso |" % (nome, cfg["path_umbrella"], nome, f["audience"], f["description"]))
     print("   `access-matrix.md`: la colonna `kb-%s`, con un valore per ogni ruolo." % nome)
     voce, nota = voce_di_triage(dest, nome)

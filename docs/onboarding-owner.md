@@ -81,7 +81,7 @@ Ciao <nome>, ti ho aggiunto ai repo della kb di <org> che servono al tuo ruolo.
 2. Le skill del kit (passo 11), se usi Claude Code, da un terminale:
      claude plugin marketplace add <sorgente del plugin>
      claude plugin install kb@kb-kit
-   In una sessione nuova compaiono come /kb:triage e le altre cinque.
+   In una sessione nuova compaiono come /kb:triage e le altre sei.
 3. L'installer del guard su main (passo 9): con il plugin installato è
      ~/.claude/plugins/marketplaces/kb-kit/scripts/install-main-guard
    (se hai spostato la configurazione di Claude Code, sotto quella cartella).
@@ -125,13 +125,15 @@ qui sotto.
    entrambi i lati: l'unica eccezione è un processo che gira da solo su un server, e sta in
    `docs/encryption.md`). **Senza `-k` si concede la chiave di default**, cioè tutto ciò che il
    repo cifra fuori dalle named key: a chi deve leggere solo alcuni path si dà la sola named key.
-   - Il comando **crea da solo un commit su `main`**: con `scripts/install-main-guard`
+   - **La chiave dei `.confidential.`** si concede con `scripts/crypt-access grant <repo> <fingerprint>`, che
+     lavora su un branch: dopo una revoca quella chiave ha un altro nome, e lo strumento lo trova da sé.
+   - `git-crypt add-gpg-user` **crea da solo un commit su `main`**: con `scripts/install-main-guard`
      attivo serve il bypass consapevole (`REVIEW_GATE_OK=1 git push`). Nel profilo semplice,
      con un ruleset su `main` che chiede la PR, quel commit il forge lo rifiuta: la strada è
      `git-crypt add-gpg-user -n`, che non committa, poi un branch e una PR. **Quella PR la unisce
      un maintainer**: tocca `.git-crypt/`, che sta nella classe protetta del blocco «Come si porta
      una modifica a main» del `CLAUDE.md`, perché una chiave concessa dà la lettura di tutto ciò
-     che quella chiave cifra e non si revoca. Contro chi vale: come regola del `CLAUDE.md`, se il
+     che quella chiave cifra, e toglierla dopo non toglie ciò che è già stato letto. Contro chi vale: come regola del `CLAUDE.md`, se il
      modello la legge; col ruleset (GitHub Team, o un repository pubblico) e il
      `.github/CODEOWNERS` che l'istanziazione scrive quando il manifest porta `maintainers`, la
      impone il forge a chi non è fra i maintainer: una PR aperta dall'unico code owner si è unita
@@ -176,7 +178,7 @@ qui sotto.
     non viaggia con i repo dell'istanza. Quei passi non possono dargliele: la regola di audience
     vieta a un file dell'istanza di nominare un repo che l'istanza non possiede. Plugin e clone
     vengono dallo stesso repository, e la sorgente gliela dai tu, col messaggio della fase 1.
-    Il plugin porta tutte e sei le skill, quindi vale anche per un'istanza che non fa ancora
+    Il plugin porta tutte e sette le skill, quindi vale anche per un'istanza che non fa ancora
     triage né cura.
 
     **Se la sorgente è una copia privata del kit, prima di mandare il messaggio verifichi che
@@ -242,9 +244,11 @@ git grep -lE "^owner: *[\"']?<Nome Cognome>"
    arrivata insieme a lei, e il rimando alla sequenza di rientro stanno in un posto solo, `docs/encryption.md`, sezione
    «Revocare», passo 4, e qui non si ricopiano. La history
    resta comunque leggibile con la vecchia chiave: il passo 2 non diventa opzionale.
-   **Questo passo vale per la chiave di default.** Su una named key la stessa sequenza non è mai
-   stata eseguita, e qui non si prescrive: per chi aveva una named key il passo che protegge è il
-   2, e la rotazione della chiave stessa resta da provare prima di scriverla.
+   **Questo passo vale per la chiave di default.** Per la chiave dei `.confidential.` il gesto è
+   `scripts/crypt-access revoke <repo> <fingerprint>`, che la cambia, la dà a chi resta e ricifra i
+   file: che cosa toglie, e che cosa no, sta in `docs/encryption.md`, «Dare, provare e togliere la
+   chiave `confidential`». Su un'altra named key la sequenza non è mai stata eseguita, e qui non si
+   prescrive: per chi ne aveva una il passo che protegge è il 2.
 
 Cancellare il solo file della chiave senza fare il passo 4 rende la roster veritiera e
 **non revoca niente**: è una scrittura contabile, utile, ma non è sicurezza.

@@ -58,8 +58,8 @@ materializza, cioè nel file che legge chi arriva. Il semplice quel file non lo 
 dei cloni le trova qui.
 
 La motivazione *di progettazione* — perché questa forma invece dei submodule — nel kit non c'è, e
-questa pagina non la inventa: è un confine dichiarato, e le quattro righe che nel perimetro
-spedito nominano i submodule sono tutte e quattro dichiarative.
+questa pagina non la inventa: è un confine dichiarato. Che cosa fa il review gate quando un branch
+porta un submodule lo dice `docs/gate.md`.
 
 ## Quante case servono: tre condizioni, e una sola obbliga
 
@@ -271,7 +271,7 @@ i due casi della chiave e che cosa vuol dire davvero revocare.
 
 I passi dell'istanziazione, da 0 a 8, stanno in `templates/org-annex/README.md`, sezione «Passi di
 istanziazione», e questa pagina non li ricopia. **Il passo 0 è invocare la skill
-`kb:setup`** (dal clone diretto, su Claude Code, si chiama col nome del link, `kb-setup`), che fa le domande di questa pagina, scrive un manifest che leggi e confermi,
+`kb:setup`** (coi link per-utente del clone diretto, su Claude Code, si invoca col nome del link, `/kb-setup`), che fa le domande di questa pagina, scrive un manifest che leggi e confermi,
 e passa la parte meccanica a `scripts/setup-instance`: costruisce tutto in locale, esegue i
 sei strumenti e si ferma prima del forge. I passi restano la specifica di ciò che la skill
 fa, e il modo di farlo a mano. Vale la pena nominare per numero quelli che questa pagina ha

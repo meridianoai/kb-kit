@@ -160,12 +160,21 @@ una derivazione **diversa** non è una correzione: quella si rifà, e il file si
 Una passata del genere chiude con una voce di journal `fix`, che cambia la cosa, non
 `correction`, che corregge il record.
 
-Questa è l'unica deroga a «lo strato 0 è immutabile», e vale la pena dire **contro cosa**, o
-la si allarga al primo caso comodo. Un originale non si tocca mai, nemmeno per rinominarlo. Il
+Le deroghe a «lo strato 0 è immutabile» sono questa e il livello di cifratura nel nome (il
+capoverso qui sotto), e vale la pena dire **contro cosa**, o le si allarga al primo caso comodo. Un
+originale depositato non si tocca mai, nemmeno per rinominarlo, se non per cambiargli livello. Il
 **corpo** di un derivato non si tocca mai, perché è la riproduzione. Solo la sua
 **intestazione** si corregge, e solo perché un derivato non è arrivato da fuori: lo ha
-fabbricato questo repo, e l'intestazione è l'etichetta che ci ha messo sopra. Il nome del file
-resta fuori dalla deroga in tutti e tre i casi, perché il nome è come il file si ritrova.
+fabbricato questo repo, e l'intestazione è l'etichetta che ci ha messo sopra. Per il
+resto il nome del file sta fuori dalla deroga in tutti e tre i casi, perché è come il file si ritrova.
+
+**Un file che la soglia del `CLAUDE.md` vuole cifrato porta il livello nel nome**, e il nome si decide
+**prima** di depositarlo: `contratto.pdf` entra come `contratto.secret.pdf`, e non gli si aggiunge
+altro. Se il nome d'arrivo dice già ciò che si cifra (una diagnosi, un importo), entra con uno che
+dice la categoria, perché il nome di un file cifrato si legge in chiaro; quello d'arrivo, se serve, si
+annota in un file cifrato allo stesso livello. Dopo il deposito il nome cambia solo se cambia il
+livello. **In una cartella cifrata per intero il livello nel nome non si mette**: il file è già
+cifrato, e il nome può spostarlo sotto un'altra chiave.
 
 **Il materiale che arriva da un sistema, e non da una persona, dichiara la propria provenienza nel
 proprio corpo.** Vale quando l'originale vive in un sistema che ha un'identità e una revisione — un
@@ -225,12 +234,20 @@ di destinazione, da eseguire **prima** di scrivere; funzionano su un path che no
 ancora, ed è la proprietà che ne fa una porta invece che un rilevatore a cose fatte:
 
 ```sh
-f=$(git check-attr filter -- "$dest" | sed 's/.*: //')
-[ "$f" = unspecified ] || git config --get "filter.$f.clean" >/dev/null
+f=$(git check-attr filter -- "$dest" | sed 's/.*: //'); k=${f#git-crypt}; k=${k#-}
+case "$f" in
+  unspecified|unset) ;;
+  git-crypt|git-crypt-*) [ -f "$(git rev-parse --git-dir)/git-crypt/keys/${k:-default}" ] &&
+    git config --get "filter.$f.clean" | grep -q . ;;
+  *) git config --get "filter.$f.clean" | grep -q . ;;
+esac
 ```
 
 Il primo dice **quale** filtro dichiara quel path, che è l'unica cosa che `check-attr` sa
-dire; il secondo dice se quella chiave c'è, leggendo la configurazione del clone. Lo
+dire; il secondo dice se questo clone cifra con quella chiave, e chiede **tutte e due** le cose: il
+file della chiave e il filtro configurato. Il filtro da solo non basta, perché un clone senza chiave può averne uno
+che ferma il testo in chiaro (`install-crypt-clean` del kit); la chiave da sola nemmeno, perché un
+`git-crypt lock -a` lanciato da un altro worktree toglie il filtro a tutti. Uscita diversa da 0: non si scrive. Lo
 `status` di git-crypt non sostituisce nessuno dei due: su un clone non sbloccato e pulito
 esce 0 e stampa il file come cifrato, che è vero del blob committato e muto sullo stato
 del clone, e diventa 1 solo **dopo** `git add`, quando il testo in chiaro è già
@@ -327,3 +344,20 @@ documentazione di architettura dell'org, non distribuita con questo repo.
    caso, il foglio che si continua a editare nel suo strumento, cambia eccome: lì la domanda
    è chi lo aggiorna, e la risposta è che lo fa qualcuno fuori di qui.)
 <!-- /kit:normativo -->
+
+## Un file cifrato si dichiara in chiaro
+
+È il consiglio del kit per la soglia che il `CLAUDE.md` di questo repo dichiara, fuori dai blocchi perché
+l'org può scegliere altro.
+
+Una cosa che dura (una persona, una pratica, un contratto) ha una scheda in chiaro che dice quale file
+riservato esiste, a che livello (`.secret.` o `.confidential.`), che cosa contiene per categoria e quando
+serve, mai il contenuto. Anche il nome di un file cifrato si legge in chiaro: dice la categoria, mai il
+fatto. Chi ha bisogno di un dato riservato che non può aprire lo chiede, non lo stima.
+
+**Il prezzo di cifrare il singolo file**: ciò che è in chiaro lo legge chiunque arrivi al repo, compresi
+chi ospita il remote e il fornitore del modello, e un file sensibile senza il livello nel nome entra in
+chiaro. Dove il `.gitattributes` dichiara l'area sensibile (`contracts/** kit-sensitive`) il pre-commit lo
+rifiuta, sui cloni con gli hook attivi, tranne i tipi di file che la dichiarazione lascia fuori, di solito le
+pagine `.md`. Dalla chat e dal sito nessuno lo ferma. Il livello
+si decide quindi prima di scrivere il file, non dopo.

@@ -11,7 +11,7 @@ chi può scrivere cosa.
 
 | Cartella | Strato | Cosa contiene |
 |---|---|---|
-| `<domain>/` | curato | <descrizione del dominio dati> (git-crypt) |
+| `<domain>/` | curato | <descrizione del dominio dati> |
 | `index.md`, `log/`, `log.md` | overlay | catalogo, journal (una voce per file in `log/`; `log.md` tiene le voci di prima) |
 | `tools/` | harness | script della funzione (convenzioni in `tools/README.md`) |
 | `credentials/` | harness | segreti **statici** dei servizi della funzione (git-crypt) |
@@ -31,7 +31,8 @@ script viaggiano col repo perché servono a chi scrive il primo script, non dopo
 ## Come si lavora qui
 
 - Branch `u/<github-username>` (nel profilo semplice `u/<username>/<slug>`), mai commit diretti su `main`;
-  merge dopo review gate, o nel semplice quando il controllo del kit è verde.
+  merge dopo review gate, o nel semplice come dice il `CLAUDE.md` nella sezione «Come si porta una
+  modifica a main», che dice anche quando la PR resta aperta a un maintainer o al content owner.
 - Gli agenti scrivono `_raw/` e l'overlay; lo strato curato lo scrive l'umano, o nel profilo semplice
   chi non ne è content owner vi aggiunge e il resto lo unisce il content owner.
 - I valori rotanti (token OAuth, cookie) non vivono qui: stanno nello store di nodo.

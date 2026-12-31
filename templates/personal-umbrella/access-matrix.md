@@ -30,7 +30,8 @@ quelle delle organizzazioni sotto la stessa radice. Non porta valori di credenzi
 ## Chi ha la chiave
 
 <!-- kit:normativo -->
-Si compila per ogni tier cifrato che ha altri lettori oltre a chi scrive. git-crypt registra
+Si compila per ogni tier cifrato che ha altri lettori oltre a chi scrive, e un'istanza agente che ha
+ricevuto la chiave `confidential` è uno di loro. git-crypt registra
 **fingerprint, non persone**: fra le chiavi che git-crypt tiene in un tier ci sono file nominati
 col fingerprint, e l'associazione con la persona esiste solo nella keyring di chi ha aggiunto la
 chiave. Senza questa tabella, quando un lettore non deve più leggere non si sa quale fingerprint
@@ -38,9 +39,10 @@ togliere. Si aggiorna nello stesso momento in cui si aggiunge o si toglie una ch
 
 **Una credenziale di chi possiede la kb sta solo sotto una chiave che non ha nessun'altra persona**:
 chi altro ha una chiave legge ogni credenziale cifrata con quella, storia compresa, e il potere che
-dà sul servizio si toglie solo ruotandola presso il servizio.
+dà sul servizio si toglie solo ruotandola presso il servizio. Quindi mai in un file `.confidential.`,
+il livello che si apre ad altri.
 <!-- /kit:normativo -->
 
-| Tier | Fingerprint (40 caratteri) | Persona | Aggiunta il |
-|---|---|---|---|
-| <tier-2> | `<FPR>` | <persona> | <YYYY-MM-DD> |
+| Tier | Chiave (`default`, `confidential`, o `confidential-2` e così via dopo una revoca) | Fingerprint (40 caratteri), o «chiave esportata» | Persona o istanza | Aggiunta il |
+|---|---|---|---|---|
+| <tier-2> | <chiave> | `<FPR>` | <persona> | <YYYY-MM-DD> |

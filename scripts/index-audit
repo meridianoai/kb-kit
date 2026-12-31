@@ -40,6 +40,11 @@ o, su un overlay ritirato:
 
     index.md  catalog  concepts/
 
+Un prefisso si scrive in forma canonica: `./concepts/` e `concepts//` escono 2, in tutte e due le
+direttive. Il confronto coi path di git e' testuale, quindi cosi' scritti non selezionano niente, e
+una riga `pages` usciva `VUOTO` con le sue pagine fuori indice (#614). Per la stessa ragione esce 2
+`./`: la radice del repo non si dichiara, un prefisso nomina una cartella.
+
 ## `catalog`: l'overlay ritirato, che non e' un overlay vuoto (#564)
 
 Un repo puo' togliere le pagine e tenere `index.md` come catalogo del proprio curato. La riga
@@ -56,8 +61,8 @@ dichiara quello stato con i prefissi che ha ritirato, e porta i controlli che gl
   - l'indice non deve nominare una pagina che non c'e': `VOCE MORTA`, nelle stesse forme di una
     riga `pages`, compresi i wikilink, che `refs-audit` non guarda. E' il quadro falso che il
     ritiro doveva togliere;
-  - il prefisso e' obbligatorio e canonico (`./concepts/` esce 2), perche' selezioni qualcosa: un
-    catalogo senza niente da poter smentire sarebbe una riga che zittisce lo strumento.
+  - il prefisso e' obbligatorio, perche' selezioni qualcosa: un catalogo senza niente da poter
+    smentire sarebbe una riga che zittisce lo strumento.
 
 Quello che lo strumento NON sa e' se l'overlay sia stato ritirato davvero: legge una dichiarazione,
 e `CATALOGO` dice che il repo la fa. Una pagina sotto un prefisso che nessuna riga nomina resta
@@ -75,7 +80,8 @@ sapere quali file sono pagine, e sotto un prefisso ritirato non ce n'e' nessuna.
 
 ## Il prefisso NON e' ricorsivo, e la divergenza da `.frontmatter-rules` e' voluta
 
-`concepts/` seleziona i `.md` versionati di `concepts/`, e NON quelli di `concepts/sub/`.
+`concepts/` seleziona i `.md` versionati di `concepts/`, e NON quelli di `concepts/sub/`. Anche
+`NOTA.MD`: l'estensione si confronta in minuscolo, come in `deixis-audit` (#586).
 E' la stessa semantica che li' ha il `*` di un glob - un segmento, `/` escluso - e per la
 stessa ragione: ADR 0001 D3 colloca gli originali dello strato 0 anche in `<area>/_raw/`, e
 l'ontologia li tiene FUORI dal grafo. Con un prefisso ricorsivo ogni originale sarebbe
@@ -99,11 +105,21 @@ l'indice stesso quando vive li' dentro. Il resto dell'indice non e' affare di qu
 
 Le forme di citazione riconosciute sono quattro, le stesse che una kb usa:
 
-  - link markdown inline, `[testo](concepts/x.md)`, titolo e parentesi bilanciate comprese;
+  - link markdown inline, `[testo](concepts/x.md)`, letto da `refs-audit`: la destinazione e' un
+    URL, quindi `a%282%29.md` nomina `a(2).md`, e titolo, parentesi, query e frammento non contano.
+    Una voce sta su una riga sola: un link il cui titolo va a capo non la fa;
   - la DEFINIZIONE di un link per riferimento, `[id]: concepts/x.md`, che e' dove sta la
     destinazione quando il testo scrive `[testo][id]`;
   - token fra backtick che ha forma di path, `` `concepts/x.md` ``;
   - wikilink, `[[Nome]]`, `[[Nome|alias]]`, `[[Nome#sezione]]`.
+
+**Un link parte dalla cartella dell'indice**, definizione compresa, come in ogni markdown e come lo
+legge `refs-audit`: in `area/index.md` la pagina `area/x.md` si linka `x.md`, e `[X](area/x.md)` non
+la copre (#1365). Se un link rotto, letto dalla radice, nomina una pagina, la riga `NON IN INDICE`
+lo dice; se nomina una pagina che non c'e', e' una VOCE MORTA. Un path fra backtick e' testo, non un
+link: vale letto dalla radice o dalla cartella dell'indice, salvo che l'indice lo scriva anche come
+link, e allora conta il link. In un wikilink l'estensione si puo' omettere, e le sue maiuscole non
+contano: `[[NOTA.md]]` trova `NOTA.MD`.
 
 **Un esempio non e' un rimando, e i marcatori che lo dicono sono due.** I blocchi di codice
 **fenced** sono saltati, come in `refs-audit`. I `code span` inline si guardano per i token che
@@ -135,8 +151,8 @@ divergenze note si dichiarano una per una invece di essere lasciate intendere:
     per riga;
   - i fence dentro una **citazione a blocco** o dentro una voce di lista rientrata non sono
     riconosciuti come fence;
-  - le **escape** del markdown - una parentesi quadra preceduta da un backslash, che
-    disattiva il wikilink che la segue - non sono modellate;
+  - le **escape** del markdown sono modellate nei link, che legge `refs-audit`, e non nei
+    wikilink: una parentesi quadra preceduta da un backslash non disattiva quello che la segue;
   - i link scritti in **HTML** (`<a href=...>`) e gli autolink non sono forme di citazione.
 
 Ognuna di queste e' una zona in cui una citazione puo' essere letta come rimando quando e' un
@@ -152,11 +168,9 @@ qui si sceglie quello che si vede.
 
 ## Il wikilink: perche' e' riconosciuto e perche' oggi non risolve niente
 
-E' riconosciuto perche' il kit lo prescrive in cinque file - ADR 0001 (un punto), ADR 0002 (due
-punti), `ontology/ontology.md` (uno), `prompts/review-gate.md` (uno) e il `CLAUDE.md` del
-function repo (due) - cioe' **sette** prescrizioni in **cinque** file, che non e' la stessa
-cifra e va detta come tale. I punti si contano perche' la somma torni leggendo: senza, il numero
-e' un'affermazione che chi legge non puo' verificare. Su nessun corpus costruito su questo kit ne esiste pero' nemmeno uno: e' la misura
+E' riconosciuto perche' il kit lo prescrive in piu' posti: per esempio ADR 0001 e 0002,
+`ontology/ontology.md`, `prompts/review-gate.md` e i due `CLAUDE.md` del function repo, uno per
+profilo. Su nessun corpus costruito su questo kit ne esiste pero' nemmeno uno: e' la misura
 della `#461`, ed e' li' che sta il ciclo che dovra' crearli.
 
 Da quella stessa misura viene un vincolo che questo parser applica. Delle occorrenze di
@@ -176,8 +190,8 @@ di una PAGINA del perimetro** e' una VOCE MORTA con la ragione accanto: e' ambig
 un'ambiguita' risolta "al primo" darebbe un verdetto su una pagina che nessuno ha nominato.
 
 **Il confronto e' ESATTO, maiuscole comprese, ed e' una divergenza dichiarata e non una
-svista.** Il perimetro sono path versionati, che per git si distinguono per maiuscola, e un
-confronto insensibile inventerebbe un'ambiguita' fra due file che git tiene distinti. La
+svista.** Fa eccezione la sola estensione: `[[NOTA]]` nomina anche `NOTA.MD`. Il perimetro sono
+path versionati, che per git si distinguono per maiuscola, e un confronto insensibile inventerebbe un'ambiguita' fra due file che git tiene distinti. La
 conseguenza sta scritta qui perche' mordera': un `[[Uno]]` scritto per la pagina `uno.md` esce
 come VOCE MORTA. Quale sia la risoluzione giusta - questa, o quella dell'editor con cui una kb
 si scrive - non si decide di sponda mentre si scrive un parser: e' una delle cose che il ciclo
@@ -227,7 +241,8 @@ clone senza chiave non e' un rilievo: e' dichiarato `NON GUARDATO`. Le condizion
 misurano tutte e tre: il file comincia con l'intestazione di git-crypt, git dichiara per il path
 a cui l'indice risolve un attributo `filter=git-crypt` o `filter=git-crypt-<nome>`, E questo clone
 non ha la chiave di quel filtro (git-crypt la tiene in `<git-dir>/git-crypt/keys/<nome>` dopo
-`unlock`, `default` per il filtro senza nome). Ogni altro indice che non si legge resta un rilievo
+`unlock`, `default` per il filtro senza nome). In un worktree collegato `<git-dir>` e' la sua: se la
+chiave sta in un altro worktree dello stesso clone, la riga lo dice. Non manda li', dove e' aperto un altro branch. Ogni altro indice che non si legge resta un rilievo
 con l'errore accanto, non un silenzio: compreso quello che resta cifrato su un clone che la chiave
 ce l'ha (un file committato gia' cifrato, cioe' cifrato due volte), che e' l'unico posto da cui
 quel guasto si vede.
@@ -247,6 +262,11 @@ secondo e' il piu' insidioso perche' l'esito e' PULITO e non si riproduce su un 
 symlink interni a contenuto versionato restano leciti perche' sono in uso: il kit ne spedisce di
 versionati e un'istanza misurata ci tiene il proprio `CLAUDE.md`.
 
+**Una PAGINA in perimetro che e' un link, invece, qui non e' mai un rilievo** (#1295): di una pagina
+questo strumento guarda se l'indice la nomina, e non la apre. Che il link esca dal repo, o porti a
+un file non versionato o che manca, lo dice `refs-audit`, che di una pagina-link apre il file solo se e'
+versionato in questo repo, e altrimenti la nomina (in una `NOTA` se porta dentro un sottomodulo).
+
 Sul file di REGOLE si chiede meno, e apposta: che non esca dal repo e, se e' un link, che non
 risolva a un file non versionato, o si esce 2. Un file di regole che link non e' non deve essere
 versionato: provare lo strumento su un repo prima di committarci dentro le regole deve restare
@@ -256,12 +276,12 @@ Del markdown questo parser modella i **fence** - backtick o tilde, con la loro l
 rientro fino a tre spazi; a chiudere e' solo un delimitatore dello stesso carattere, almeno
 altrettanto lungo e **senza niente dopo**, che e' quello che dice CommonMark - e non i contesti
 che li contengono: un fence dentro una citazione a
-blocco o dentro una voce di lista rientrata di quattro spazi non e' riconosciuto come tale. La
-ragione e' la stessa di `refs-audit` - distinguere un esempio da un rimando, non implementare
-CommonMark - ma **non e' la stessa modellazione**: la' il fence e' il solo backtick, senza
-lunghezza e senza limite di rientro. La differenza sta di nuovo nella direzione dell'errore: in
-`refs-audit` un fence non riconosciuto produce un avviso in piu' su un esempio, qui produce una
-pagina orfana in MENO, cioe' un rilievo che sparisce senza lasciare traccia.
+blocco o dentro una voce di lista rientrata di quattro spazi non e' riconosciuto come tale. Qui
+basta distinguere un esempio da un rimando, e **la modellazione non e' quella di `refs-audit`**, che
+(`fuori_dai_blocchi`) apre e chiude un blocco dove lo dice CommonMark, anche dentro una citazione o
+una voce di lista, salvo i due limiti scritti nella sua intestazione.
+Qui restano fuori finche' un indice vero non ne porta uno (#465): un fence non riconosciuto produce
+una pagina orfana in MENO, cioe' un rilievo che sparisce senza lasciare traccia.
 
 ## La riga di riepilogo si legge, l'exit code non basta
 
@@ -271,15 +291,16 @@ ragioni per cui un indice non si legge - dichiarato e non versionato, uscito dal
 link, puntato da un link interno verso un file che versionato non e', o illeggibile su questo
 nodo - e non le mette fra le voci morte, che sono un'altra cosa:
 una voce morta e' un path che l'indice NOMINA, e da un indice non letto non si e' letta nessuna
-voce. **Una deve NON esserlo**: le pagine in perimetro, salvo che il file dichiari solo righe `catalog`, dove zero e' lo stato. **Due dicono che una dichiarazione non presidia niente** - i prefissi inutili e
+voce. **Una di norma NON deve esserlo**: le pagine in perimetro. Zero e' lo stato atteso, per esempio, se il file dichiara
+solo righe `catalog`, se l'indice e' cifrato e questo clone non ha la chiave, o se l'overlay non e' ancora popolato. **Due dicono che una dichiarazione non presidia niente** - i prefissi inutili e
 gli indici vuoti - e non sono rilievi. **La settima e' il numero di indici dichiarati**, che
 non e' un giudizio ma il denominatore: dice su quante regole le altre sei sono calcolate. Solo se
 il file dichiara un `catalog` la riga porta due cifre in piu': quanti cataloghi, e quante pagine
 ritirate, che devono essere zero. Altrove resta com'e', e chi la legge non deve cambiare niente.
 
 Allo stesso modo, solo se e' maggiore di zero la riga porta in coda gli indici cifrati senza la
-chiave. Non e' un rilievo: dice che quegli indici qui non sono stati controllati. Con quella cifra
-maggiore di zero, «0 pagine in perimetro» e' lo stato atteso su un clone senza chiave.
+chiave. Non e' un rilievo: dice che quegli indici qui non sono stati controllati. Conta gli indici
+distinti, mentre «non letti» conta le righe di `.index-rules`, e «dichiarati» le sole righe `pages`.
 
 **L'exit code ne conosce meno della riga.** Un prefisso inutile e un overlay vuoto escono `0`
 insieme a un repo pulito, ed e' la specie della #266: chi legge solo l'exit code - cioe' chi usa
@@ -290,7 +311,7 @@ Exit: 0 nessun rilievo (un indice `NON GUARDATO` perche' cifrato esce 0: vedi «
 cifrati»), 1 almeno un rilievo (`RITIRATA` compresa), 2 uso, 3 il repo non dichiara niente
 (NON HO GUARDATO).
 """
-import os, re, subprocess, sys
+import importlib.machinery, importlib.util, os, re, subprocess, sys, urllib.parse
 
 # `una_riga`, `_escape` e `CTRL` sono la QUARTA copia: le altre tre stanno in `refs-audit`,
 # `template-check` e `frontmatter-audit`, e la suite le presidia tutte nello stesso test
@@ -328,6 +349,12 @@ def una_riga(testo):
     return CTRL.sub(_escape, testo.replace("\\", "\\\\"))
 
 
+def errore_di_lettura(e):
+    """L'errore del sistema senza il path: `str(e)` di un `OSError` porta quello assoluto del clone,
+    che finirebbe in un log o in una segnalazione (#657). La stessa funzione sta negli altri audit."""
+    return "%s: %s" % (e.__class__.__name__, getattr(e, "strerror", None) or e)
+
+
 def esci_uso(messaggio):
     """Un errore d'uso esce 2, e lo esce davvero.
 
@@ -346,6 +373,11 @@ def ref_label(repo):
                         capture_output=True, text=True)
     sha = subprocess.run(["git", "-C", repo, "rev-parse", "--short", "HEAD"],
                          capture_output=True, text=True)
+    if sha.returncode:   # senza un commit `--abbrev-ref` fallisce, e stampa `HEAD` lo stesso (#372)
+        b = subprocess.run(["git", "-C", repo, "symbolic-ref", "--short", "-q", "HEAD"],
+                           capture_output=True, text=True).stdout.strip()
+        if b:
+            return "%s (nessun commit leggibile)" % b
     b = br.stdout.strip() or "?"
     s = sha.stdout.strip() or "?"
     return "%s (%s)" % ("HEAD staccato" if b == "HEAD" else b, s)
@@ -390,71 +422,25 @@ def risolve_nel_repo(repo, rel):
 # ---------------------------------------------------------------- le citazioni
 
 
-def bersagli_dei_link(riga):
-    """Le destinazioni dei link markdown di una riga, lette scandendo invece che con una regex.
+_LINK = []
 
-    Due forme valide che una regex semplice sbaglia, tutte e due misurate su un indice vero:
-    il TITOLO dopo la destinazione - `[x](a/b.md "titolo")` - e le parentesi BILANCIATE dentro
-    la destinazione - `[x](a/b(2).md)`. La prima stesura pretendeva la parentesi chiusa subito
-    dopo il bersaglio (rilievo del gate, giro 2); la seconda si fermava alla prima `)` e
-    consegnava un path troncato (giro 9). In tutti e due i casi il verso e' lo stesso e cattivo:
-    un link VALIDO non riconosciuto fa uscire ORFANA la pagina che nomina.
 
-    Un contatore di parentesi le conta tutte, non una sola annidata, e costa venti righe."""
-    out = []
-    i = 0
-    while True:
-        j = riga.find("](", i)
-        if j < 0:
-            return out
-        if riga.rfind("[", 0, j) < 0:
-            i = j + 2
-            continue
-        p = j + 2
-        while p < len(riga) and riga[p] in " \t":
-            p += 1
-        if p < len(riga) and riga[p] == "<":
-            # La forma fra parentesi angolari, che e' come si scrive un path con uno spazio.
-            q = riga.find(">", p + 1)
-            if q < 0:
-                i = j + 2
-                continue
-            dest, p = riga[p + 1:q], q + 1
-        else:
-            livello, inizio = 0, p
-            while p < len(riga):
-                c = riga[p]
-                if c == "(":
-                    livello += 1
-                elif c == ")":
-                    if livello == 0:
-                        break
-                    livello -= 1
-                elif c in " \t":
-                    break
-                p += 1
-            dest = riga[inizio:p]
-        # Dopo la destinazione ci sta un titolo, e poi la parentesi chiusa DEVE esserci: senza
-        # questa verifica un `[x](a.md` monco consegnerebbe un bersaglio, cioe' coprirebbe una
-        # pagina che nessun link raggiunge.
-        r = p
-        while r < len(riga) and riga[r] in " \t":
-            r += 1
-        if r < len(riga) and riga[r] in "\"'(":
-            chiudi = {'"': '"', "'": "'", "(": ")"}[riga[r]]
-            r = riga.find(chiudi, r + 1)
-            if r < 0:
-                i = j + 2
-                continue
-            r += 1
-            while r < len(riga) and riga[r] in " \t":
-                r += 1
-        if r >= len(riga) or riga[r] != ")":
-            i = j + 2
-            continue
-        if dest:
-            out.append(dest)
-        i = r + 1
+def lettore_dei_link():
+    """`refs-audit` come modulo, dal suo path accanto a questo file: le destinazioni dei link le
+    legge lui, con `link_della_riga` e `percorso_del_link`, e un lettore scritto anche qui darebbe
+    morta una voce che lui da' risolta (#1014). E' la stessa forma con cui `rules-audit` e
+    `curate-page` caricano gli altri audit."""
+    if not _LINK:
+        path = os.path.join(os.path.dirname(os.path.realpath(__file__)), "refs-audit")
+        if not os.path.exists(path):
+            esci_uso("index-audit: %s non esiste: questo strumento gira da dentro un clone del "
+                     "kit, accanto agli altri" % una_riga(path))
+        loader = importlib.machinery.SourceFileLoader("motore_refs_audit", path)
+        mod = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
+        loader.exec_module(mod)
+        _LINK.append(mod)
+    return _LINK[0]
+
 
 # Un `code span` apre con una corsa di N backtick e si chiude sulla PRIMA corsa di
 # esattamente N. La forma a un backtick solo non regge un esempio che un backtick lo
@@ -463,7 +449,7 @@ def bersagli_dei_link(riga):
 # cioe' la direzione che non si fa notare (rilievo del gate, giro 9, riprodotto).
 CODE = re.compile(r"(?<!`)(`+)(?!`)(.+?)(?<!`)\1(?!`)")
 # Un token fra backtick ha forma di path se contiene una barra e nessuno spazio. NON e' la
-# classe ASCII che usa `refs-audit`, e la divergenza e' voluta perche' la DIREZIONE
+# classe di caratteri che usa `refs-audit`, e la divergenza e' voluta perche' la DIREZIONE
 # DELL'ERRORE e' opposta nei due strumenti. La', un token che la classe non riconosce esce
 # semplicemente dai candidati: un avviso in meno. Qui, un token che non si riconosce non
 # copre la pagina che nomina, quindi quella pagina esce NON IN INDICE: un rilievo in PIU',
@@ -501,9 +487,9 @@ LETTERA_O_CIFRA = re.compile(r"[^\W_]", re.UNICODE)
 def citazioni(testo):
     """I bersagli citati da un testo, saltando cio' che un esempio lo dichiara tale.
 
-    Restituisce due liste tenute distinte perche' si risolvono in modo diverso: i path (link
-    markdown, definizioni per riferimento e token fra backtick, che si leggono relativi a due
-    origini) e i nomi di wikilink (che si risolvono anche per nome di file).
+    Restituisce due liste tenute distinte perche' si risolvono in modo diverso: i path, ognuno con
+    True se viene da un link (o da una definizione per riferimento) e False se e' un token fra
+    backtick, e i nomi di wikilink (che si risolvono anche per nome di file).
 
     **L'ordine dei due marcatori conta.** Prima il FENCE, che e' struttura di blocco: dentro un
     blocco di codice non c'e' niente di attivo. Poi i CODE SPAN, che sono testo letterale: si
@@ -536,18 +522,18 @@ def citazioni(testo):
             if len(dentro) > 2 and dentro[0] == " " and dentro[-1] == " " and dentro.strip():
                 dentro = dentro[1:-1]
             if HA_FORMA_DI_PATH.match(dentro):
-                paths.append(dentro)
+                paths.append((dentro, False))
         nudo = CODE.sub(" ", riga)
-        for bersaglio in bersagli_dei_link(nudo):
-            bersaglio = bersaglio.split("#")[0].strip()
-            if bersaglio:
-                paths.append(bersaglio)
+        # Solo cio' che per CommonMark e' un link: un `[x](a.md` monco consegnerebbe un
+        # bersaglio, cioe' coprirebbe una pagina che nessun link raggiunge.
+        scritte = [s for s, valido in lettore_dei_link().link_della_riga(nudo) if valido]
         d = DEFINIZIONE.match(nudo)
         if d:
-            bersaglio = (d.group(1) if d.group(1) is not None else d.group(2))
-            bersaglio = bersaglio.split("#")[0].strip()
-            if bersaglio:
-                paths.append(bersaglio)
+            scritte.append(d.group(1) if d.group(1) is not None else d.group(2))
+        for scritta in scritte:
+            letta = lettore_dei_link().percorso_del_link(scritta)
+            if letta and not letta[1]:
+                paths.append((letta[0], True))
         for m in WIKI.finditer(nudo):
             # `|alias` e `#sezione` non fanno parte del bersaglio: e' la sintassi di Obsidian,
             # che il kit nomina in `ontology/ontology.md`.
@@ -581,8 +567,8 @@ def leggi_righe(path):
         with open(path, encoding="utf-8") as fh:
             righe = fh.readlines()
     except (OSError, UnicodeDecodeError) as e:
-        esci_uso("index-audit: `.index-rules` non si legge: %s: %s"
-                 % (e.__class__.__name__, una_riga(str(e))))
+        esci_uso("index-audit: `.index-rules` non si legge: %s"
+                 % una_riga(errore_di_lettura(e)))
     regole, cataloghi = [], []
     for n, riga in enumerate(righe, 1):
         # Il commento si taglia a inizio riga o dopo uno spazio, come in `.frontmatter-rules`:
@@ -605,14 +591,19 @@ def leggi_righe(path):
             if pre.startswith("/") or ".." in pre.split("/"):
                 esci_uso("index-audit: .index-rules:%d: un prefisso e' relativo alla "
                          "radice del repo e non risale: %s" % (n, una_riga(pre)))
+            canonico = os.path.normpath(pre) + "/"
+            if canonico == "./":
+                esci_uso("index-audit: .index-rules:%d: `%s` e' la radice del repo, e non si "
+                         "dichiara: un prefisso nomina una cartella, per esempio `concepts/`"
+                         % (n, una_riga(pre)))
+            if canonico != pre:
+                esci_uso("index-audit: .index-rules:%d: il prefisso `%s` non e' in forma canonica "
+                         "e non selezionerebbe niente: scrivilo `%s`"
+                         % (n, una_riga(pre), una_riga(canonico)))
         (regole if direttiva == "pages" else cataloghi).append((indice, prefissi, n))
     for indice, prefissi, n in cataloghi:
-        for pre in prefissi:
-            if os.path.normpath(pre) + "/" != pre:
-                esci_uso("index-audit: .index-rules:%d: un prefisso ritirato si scrive in forma "
-                         "canonica, o non seleziona niente: %s" % (n, una_riga(pre)))
         for _ind_p, pref_p, n_p in regole:
-            comuni = set(prefissi) & {os.path.normpath(x) + "/" for x in pref_p}
+            comuni = set(prefissi) & set(pref_p)
             if comuni:
                 esci_uso("index-audit: .index-rules:%d: `%s` e' ritirato qui e dichiarato di "
                          "pagine alla riga %d: una delle due e' falsa"
@@ -631,8 +622,22 @@ def chiave_del_filtro(repo, path):
     return (m.group(1) or b"-default")[1:].decode("utf-8", "replace")
 
 
+def in_un_altro_worktree(repo, nome):
+    """Se la chiave `nome`, che qui manca, sta in un altro worktree di questo clone, il principale compreso."""
+    out = subprocess.run(["git", "-C", repo, "rev-parse", "--git-common-dir"], capture_output=True)
+    if out.returncode != 0 or not nome:
+        return False
+    comune = os.path.join(repo, os.fsdecode(out.stdout).rstrip("\n"))
+    collegati = os.path.join(comune, "worktrees")
+    try:
+        dirs = [comune] + [os.path.join(collegati, x) for x in os.listdir(collegati)]
+    except OSError:   # nessun worktree collegato, o un elenco che non si legge: non e' un rilievo sull'indice
+        dirs = [comune]
+    return any(os.path.isfile(os.path.join(d, "git-crypt", "keys", nome)) for d in dirs)
+
+
 def ha_la_chiave(repo, nome):
-    """Se questo clone ha la chiave git-crypt `nome`: dopo `git-crypt unlock` sta in
+    """Se questo worktree ha la chiave git-crypt `nome`: dopo `git-crypt unlock` sta in
     `<git-dir>/git-crypt/keys/<nome>`, e `git-crypt lock` la toglie."""
     out = subprocess.run(["git", "-C", repo, "rev-parse", "--absolute-git-dir"],
                          capture_output=True)
@@ -664,8 +669,10 @@ def leggi_indice(repo, indice, n, versionati_set):
             dati = fh.read()
         chiave = chiave_del_filtro(repo, risolto) if dati.startswith(INTESTAZIONE_GITCRYPT) else None
         if chiave is not None and not ha_la_chiave(repo, chiave):
-            print("NON GUARDATO %s  cifrato con git-crypt, e questo clone non ha la chiave: "
-                  "l'indice si controlla da un clone sbloccato" % una_riga(indice_norm))
+            print("NON GUARDATO %s  cifrato con git-crypt, e %s" % (una_riga(indice_norm),
+                  "la chiave non e' in questo worktree ma in un altro di questo clone: l'indice di questo "
+                  "branch si controlla da un clone sbloccato che lo ha aperto" if in_un_altro_worktree(repo, chiave) else
+                  "questo clone non ha la chiave: l'indice si controlla da un clone sbloccato"))
             return CIFRATO
         if not dati.startswith(INTESTAZIONE_GITCRYPT):
             return dati.decode("utf-8")
@@ -688,14 +695,15 @@ def leggi_indice(repo, indice, n, versionati_set):
         # sistema ha dato: un avviso che attribuisce il problema a una condizione che
         # nessuno ha controllato e' un difetto, non un dettaglio di forma. Qui sopra la
         # causa «cifrato» si nomina solo perche' le sue condizioni sono state controllate.
-        perche = "%s: %s" % (e.__class__.__name__, una_riga(str(e)))
+        perche = una_riga(errore_di_lettura(e))
     print("RILIEVO %s  indice non letto su questo nodo: %s" % (una_riga(indice_norm), perche))
     return None
 
 
 def confronta_voci(testo, indice_norm, prefissi, pagine, versionati, versionati_set, pagine_md):
-    """(pagine che l'indice copre, voci morte stampate). Su una riga `catalog` `pagine` e' vuoto:
-    resta la domanda sulle voci che nominano una pagina che non c'e'."""
+    """(pagine che l'indice copre, voci morte stampate, pagine nominate da un link rotto che ci
+    arriverebbe solo dalla radice). Su una riga `catalog` `pagine` e' vuoto: resta la domanda sulle
+    voci che nominano una pagina che non c'e'."""
     morte = 0
     cit_path, cit_wiki = citazioni(testo)
     # Le citazioni si DEDUPLICANO, mantenendo l'ordine. Una riga come
@@ -706,25 +714,35 @@ def confronta_voci(testo, indice_norm, prefissi, pagine, versionati, versionati_
     # dichiara fonte del verdetto ne portava il conteggio gonfiato (rilievo del rigiro col
     # secondo provider, riprodotto). La domanda e' «l'indice nomina una pagina che non
     # esiste», non «quante volte la nomina».
-    cit_path = list(dict.fromkeys(cit_path))
+    # Si confrontano normalizzate: il lettore dei link consegna `./concepts/x.md`.
+    cit_path = list(dict.fromkeys((os.path.normpath(c), link) for c, link in cit_path))
     cit_wiki = list(dict.fromkeys(cit_wiki))
     base_indice = os.path.dirname(indice_norm)
-    coperte = set()
+    coperte, dalla_radice, gia_dette = set(), set(), set()
 
-    # I path: si leggono dalla radice del repo E dalla directory dell'indice, che e' la
-    # stessa doppia risoluzione di `refs-audit` e `frontmatter-audit`.
-    for c in cit_path:
-        candidati = [c] + ([os.path.join(base_indice, c)] if base_indice else [])
-        for cand in candidati:
-            p = os.path.normpath(cand)
-            if p in pagine:
-                coperte.add(p)
-                break
+    # Un link parte dalla cartella dell'indice e da nessun'altra parte, un token fra backtick si
+    # legge anche dalla radice: e' cio' che fa `refs-audit` sulle due forme (#1365).
+    # Se quel percorso e' scritto anche come link, il token fra backtick di solito e' il suo testo,
+    # `[`area/x.md`](area/x.md)`, e coprirebbe una pagina a cui il link non porta: conta il link.
+    linkati = {c for c, link in cit_path if link}
+    for c, link in cit_path:
+        if not link and c in linkati:
+            continue
+        da_qui = os.path.normpath(os.path.join(base_indice, c))
+        candidati = [da_qui] if link else [c, da_qui]
+        coperta = next((p for p in candidati if p in pagine), None)
+        if coperta is not None:
+            coperte.add(coperta)
         else:
+            if link and da_qui not in versionati_set:
+                # Il link e' rotto. Letto dalla radice dice quale pagina voleva: non la copre, ma
+                # se quella pagina non c'e' resta una voce morta, come prima della #1365.
+                candidati.append(c)
+                if c in pagine:
+                    dalla_radice.add(c)
             # Una citazione e' una VOCE solo se punta dentro un prefisso dichiarato:
             # tutto il resto che un indice nomina non e' affare di questo strumento.
-            for cand in candidati:
-                p = os.path.normpath(cand)
+            for p in candidati:
                 # `p not in versionati_set` e non solo «sta in un prefisso»: sotto un
                 # prefisso c'e' un file versionato che pagina non e', ed e' l'INDICE
                 # stesso quando vive li' dentro. Senza questa condizione un indice che
@@ -732,9 +750,12 @@ def confronta_voci(testo, indice_norm, prefissi, pagine, versionati, versionati_
                 # produceva una VOCE MORTA il cui messaggio dice «non e' un file
                 # versionato» di un file versionato. Stessa specie del rilievo del gate
                 # al giro 3, trovata cercandola nel resto del diff.
-                if p.endswith(".md") and p not in versionati_set and any(
+                if p.lower().endswith(".md") and p not in versionati_set and any(
                         p.startswith(pre) and "/" not in p[len(pre):]
                         for pre in prefissi):
+                    if p in gia_dette:   # la stessa pagina, nominata dal link e fra backtick
+                        break
+                    gia_dette.add(p)
                     print("VOCE MORTA %s  l'indice nomina una pagina che non e' un file "
                           "versionato: %s" % (una_riga(indice_norm), una_riga(p)))
                     morte += 1
@@ -742,8 +763,12 @@ def confronta_voci(testo, indice_norm, prefissi, pagine, versionati, versionati_
 
     # I wikilink: per path o per nome di file, e l'ambiguita' e' un rilievo.
     for nome in cit_wiki:
-        cand = {os.path.normpath(nome), os.path.normpath(nome + ".md")}
-        per_path = {p for p in versionati if p in cand}
+        # L'estensione si puo' scrivere o no, e come nel perimetro le maiuscole non contano:
+        # `[[NOTA]]`, `[[NOTA.md]]` e `[[NOTA.MD]]` cercano le stesse pagine.
+        nomi = {nome, nome[:-3] if nome.lower().endswith(".md") else nome}
+        paths = {os.path.normpath(n + ".md")[:-3] for n in nomi}
+        per_path = {p for p in versionati if p == os.path.normpath(nome)
+                    or (p[:-3] in paths and p[-3:].lower() == ".md")}
         # La risoluzione per NOME cerca ovunque per rispondere «risolve o no», e cerca
         # DENTRO IL PERIMETRO per rispondere «quale pagina copre» e «e' ambiguo». Le due
         # domande non hanno lo stesso insieme, e confonderle rimetteva dalla porta del
@@ -752,8 +777,7 @@ def confronta_voci(testo, indice_norm, prefissi, pagine, versionati, versionati_
         # `<area>/uno.md` - rendeva ambiguo un wikilink valido E faceva uscire orfana la
         # pagina che nominava. Due rilievi falsi da un file che l'ontologia tiene fuori
         # dal grafo (rilievo del gate, giro 3, riprodotto: il rilievo ne nominava uno).
-        per_nome_ovunque = {p for p in pagine_md
-                            if os.path.basename(p) in (nome, nome + ".md")}
+        per_nome_ovunque = {p for p in pagine_md if os.path.basename(p)[:-3] in nomi}
         trovati = per_path | per_nome_ovunque
         pagine_trovate = (per_path | (per_nome_ovunque & pagine)) & pagine
         if not trovati:
@@ -768,7 +792,7 @@ def confronta_voci(testo, indice_norm, prefissi, pagine, versionati, versionati_
             morte += 1
         else:
             coperte |= pagine_trovate
-    return coperte, morte
+    return coperte, morte, dalla_radice
 
 
 def main():
@@ -814,9 +838,10 @@ def main():
         sys.exit(3)
 
     versionati_set = set(versionati)
-    pagine_md = [p for p in versionati if p.endswith(".md")]
+    pagine_md = [p for p in versionati if p.lower().endswith(".md")]
 
-    orfane = morte = inutili = vuoti = non_letti = cifrati = 0
+    orfane = morte = inutili = vuoti = non_letti = 0
+    cifrati = set()   # gli INDICI, non le righe: lo stesso, con una riga `pages` e una `catalog`, contava due (#1305)
     # Un INSIEME e non un contatore, per due ragioni misurate. Sommare fra regole conta
     # due volte una pagina che due indici dichiarano entrambi, e la riga di riepilogo
     # dichiarava 2 su un repo che ha 1 pagina. E le pagine si aggiungono solo DOPO che
@@ -849,17 +874,23 @@ def main():
             non_letti += 1
             continue
         if testo is CIFRATO:
-            cifrati += 1
+            cifrati.add(indice_norm)
             continue
 
         perimetro |= pagine
-        coperte, m = confronta_voci(testo, indice_norm, prefissi, pagine, versionati,
-                                    versionati_set, pagine_md)
+        coperte, m, dalla_radice = confronta_voci(testo, indice_norm, prefissi, pagine,
+                                                  versionati, versionati_set, pagine_md)
         morte += m
 
         for p in sorted(pagine - coperte):
-            print("NON IN INDICE %s  pagina dell'overlay che l'indice non nomina: %s"
-                  % (una_riga(indice_norm), una_riga(p)))
+            print("NON IN INDICE %s  pagina dell'overlay che l'indice non nomina: %s%s"
+                  % (una_riga(indice_norm), una_riga(p),
+                     "" if p not in dalla_radice else
+                     " (il link c'e' ma e' rotto, perche' e' scritto dalla radice del repo: un link "
+                     "parte dalla cartella dell'indice, e da li' si scrive `%s`)"
+                     # i caratteri che in un link non stanno, come li codifica `curate-page`
+                     % re.sub(r"[^\w/.~-]", lambda m: urllib.parse.quote(m.group(), "", errors="surrogateescape"),
+                              os.path.relpath(p, os.path.dirname(indice_norm) or "."))))
             orfane += 1
 
         if not pagine:
@@ -888,7 +919,7 @@ def main():
         # Di un indice cifrato mancano le voci, non i nomi dei file: le pagine rientrate si
         # cercano lo stesso, o un clone senza chiave uscirebbe 0 sopra un rilievo.
         if testo is CIFRATO:
-            cifrati += 1
+            cifrati.add(indice_norm)
         else:
             morte += confronta_voci(testo, indice_norm, prefissi, set(), versionati,
                                     versionati_set, pagine_md)[1]
@@ -908,7 +939,7 @@ def main():
     if cataloghi:
         coda += "; %d cataloghi, %d pagine ritirate" % (len(cataloghi), len(ritirate))
     if cifrati:
-        coda += "; %d indici cifrati senza la chiave" % cifrati
+        coda += "; %d indici cifrati senza la chiave" % len(cifrati)
     print("-- index-audit: %d pagine non in indice, %d voci morte, %d prefissi inutili "
           "(%d pagine in perimetro, %d indici dichiarati, %d vuoti, %d non letti%s) --"
           % (orfane, morte, inutili, len(perimetro), len(regole), vuoti, non_letti, coda))

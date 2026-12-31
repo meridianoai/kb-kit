@@ -19,7 +19,7 @@ strumento segnala: un repo di troppo è un muro nel grafo, uno di meno è un per
 
 **Il vincolo che rende la domanda non ovvia è di questo kit, e non compare in nessun framework
 di processo.** L'overlay è **per function repo**, e i riferimenti fra repo sono seam espliciti
-`repo + path` che nessuno strumento risolve: **ogni repo è un muro nel grafo**, un punto dove
+`repo + path` che si seguono a mano: **ogni repo è un muro nel grafo**, un punto dove
 l'indicizzazione si ferma e chi legge salta a mano. Un'istanza che ragioni solo con un framework
 di processo — APQC, Porter, una capability map — **sovra-partiziona per costruzione**, perché
 quei framework di grafi non parlano e sono scritti per organizzazioni che quelle funzioni le
@@ -128,7 +128,7 @@ capo.
 
 ## Passi di istanziazione
 
-0. **Invoca la skill `kb:setup`**, che il kit spedisce accanto alle altre cinque ed è
+0. **Invoca la skill `kb:setup`**, che il kit spedisce accanto alle altre sei ed è
    l'unica cosa installata nel momento in cui si istanzia: niente di quello che segue esiste
    ancora. La skill fa le domande (quanti repo, con quali nomi, con quale perimetro), scrive
    un manifest che leggi e confermi, e passa la parte meccanica a `scripts/setup-instance`,
@@ -138,7 +138,7 @@ capo.
    è: lanciato da lì esce 3 dicendo `NON HO GUARDATO`. La skill passa allo strumento con
    `--kit` il clone che il plugin tiene già sul disco, quello della marketplace
    (`<cartella di configurazione di Claude Code>/plugins/marketplaces/kb-kit`). Dal plugin la
-   skill compare come `kb:setup`; dal clone diretto, su Claude Code, col nome del link, `kb-setup`. I passi qui sotto
+   skill compare come `kb:setup`; coi link per-utente del clone diretto, su Claude Code, si invoca col nome del link, `/kb-setup`. I passi qui sotto
    restano la specifica di quello che la skill fa, e il modo di farlo a mano se la skill non
    parte; chi li esegue a mano accanto a
    una skill che non sa di avere fa il lavoro due volte, ed è il modo in cui una skill
@@ -270,7 +270,8 @@ capo.
    distribuzione. Ogni repo porta `.github/workflows/kit-checks.yml`, che su ogni PR verso `main` (su un
    repo pubblico solo con la policy che la coda stampa, al passo 4) e dopo ogni push su `main` fa, senza modello, i controlli che gli hook fanno su un clone, per chi
    scrive dalla chat, dall'API o dal sito e non passa da nessun hook: il privacy guard sull'albero,
-   gli audit, il controllo dei file in chiaro sotto un pattern cifrato (`crypt-audit`, che rileva e
+   gli audit, il controllo dei file riservati entrati in chiaro (`crypt-audit`: sotto un pattern cifrato, col livello
+   nel nome e nessun pattern che li cifri, o in un'area dichiarata `kit-sensitive`; rileva e
    non previene: il blob è già nella storia del branch), e `template-check` in un job a parte,
    consultivo, che non va fra i controlli richiesti se un ruleset li rende obbligatori. Gli strumenti li prende da un clone del kit, e il file è uguale in ogni
    istanza: di default il repository di distribuzione, pubblico, dal suo branch principale, senza
@@ -345,7 +346,7 @@ capo.
      documento che dice a tutti di usare i dati di uno.
    - Sostituisci TUTTI i placeholder della prima specie: `<org>`, `<github-org>`, `<function>` (e
      `<function-1>`/`<function-2>` nell'access-matrix: una colonna per function repo),
-     `<domain>` (un pattern per OGNI dominio dati), `<primary-node>` e `<nodi mirror>` (che porta
+     `<domain>` (una voce per ogni cartella di dominio), `<primary-node>` e `<nodi mirror>` (che porta
      solo il `CLAUDE.md` del rigoroso),
      `<path-umbrella>`, `<owner>`, `<content-owner>`, `<ruolo>`, `<servizi>`, `<YYYY-MM-DD>`,
      `<descrizione ...>`.
@@ -384,10 +385,14 @@ capo.
      sensibile (admin, finance) la adotta al secondo stadio del passo 4, insieme a
      `git-crypt init`: lì sostituisce `.gitattributes` (overlay cifrato, NIENTE
      merge=union) e i file dell'overlay si rinormalizzano.
-   - `<domain>/** filter=git-crypt` nel `.gitattributes` di un function repo **appena
-     nato** non ha con cosa essere sostituito, e non è inerte: matcherebbe una cartella
-     chiamata letteralmente `<domain>`. Cancella la riga e rimettila (una per dominio)
-     quando il primo dominio dati esiste davvero.
+   - Il `.gitattributes` di un function repo cifra il singolo file, dal livello nel nome
+     (`*.secret.*`, `*.confidential.*`), e non porta righe di cartella: una cartella cifrata per
+     intero è un'eccezione, si aggiunge nel commit che la crea e si dichiara nella soglia del
+     `CLAUDE.md` di quel repo. La variante `.gitattributes-encrypted-overlay` una riga
+     `<domain>/**` ce l'ha: finché un dominio dati non esiste si cancella, perché prenderebbe una
+     cartella chiamata letteralmente `<domain>`. Una cartella in cui i documenti sono quasi sempre
+     riservati si dichiara con l'attributo `kit-sensitive`, che non cifra: sui cloni con gli hook
+     attivi il pre-commit rifiuta un file che ci entrerebbe in chiaro (`docs/encryption.md`, «Dichiarare un'area sensibile»).
    - `credentials/`, `references/`, `_raw/`, `people/`, `orgs/`, `concepts/` si creano
      on demand (col primo servizio o il primo ingest): non sono nel template.
    - **`.frontmatter-rules`, `.index-rules` e `.deixis-rules`**: sono i tre file con cui un repo
@@ -422,7 +427,8 @@ capo.
      è un file del template e il kit non ne spedisce nessuna copia: lo scrive l'host, ed è ciò
      che dice alla skill di triage quali repo esistono e cosa ciascuno accetta, alla skill di
      cura e a `scripts/curate-page` quale sia lo strato curato di ogni repo, e al review gate,
-     se l'istanza lo tara, quanto costa un diff di ciascun repo. Senza, la skill di
+     se l'istanza lo tara, quanto costa un diff di ciascun repo. Dice anche a `scripts/refs-audit`
+     quali sono gli altri repo, per i rimandi da uno all'altro. Senza, la skill di
      triage si ferma e chiede, e `curate-page` esce 2 con `nessun manifest` (misurato). La
      convenzione è la root dell'umbrella, la
      stessa cartella in cui ogni persona creerà sul proprio clone lo staging `_triage/` —
@@ -434,12 +440,13 @@ capo.
      della tabella sarebbe sbagliata dal primo cambiamento che nessuno le riporta.
 
      **Non si scrive adesso, mentre copi i template: si scrive prima del primo giro di triage o
-     di cura.** Dichiara lo strato curato, cioè dove il triage non deposita mai e dove la cura
-     scrive, e mentre copi i template quelle cartelle non sono ancora decise. È lo stesso momento che `scripts/setup-instance` stampa in
+     di cura.** Dichiara lo strato curato, cioè dove la cura scrive e dove il triage
+     deposita solo nelle cartelle `_raw/`, e mentre copi i template quelle cartelle non sono ancora decise. È lo stesso momento che `scripts/setup-instance` stampa in
      coda e che la skill `kb:setup` ripete.
 
      **Non crearlo vuoto, da compilare più avanti**: un manifest che non dice niente fa lavorare
-     le due skill su un file vuoto. Si scrive quando serve a uno dei tre che lo leggono.
+     le due skill su un file vuoto. Si scrive quando serve a uno di quelli che lo leggono. Finché non c'è, `refs-audit` non sa
+     quali siano gli altri repo e lo dice in una `NOTA`, che non cambia l'uscita.
 
      **La sua presenza non dice che l'istanza fa triage**, perché il file serve anche alla
      sola cura. Nel rigoroso il passo «Il materiale in ingresso» di `onboarding.md` manda chi si
@@ -447,8 +454,8 @@ capo.
      nel semplice quel passo non c'è, e le due cose gliele dici tu. Dove sta è una decisione
      dell'istanza e non una convenzione del kit, e se lo tieni altrove dillo a chi onboardi.
 4. **La cifratura ha due stadi, e il primo è non accenderla.** Un repo appena istanziato ha i
-   pattern dichiarati nel `.gitattributes` (`*.secret.*`, `secrets.md`, `.mcp.json`, i domini
-   dati), il filtro `git-crypt` **non configurato** e nessuna chiave. È lo stato **normale**
+   pattern dichiarati nel `.gitattributes` (`*.secret.*`, `*.confidential.*`,
+   `secrets.md`, `.mcp.json`), il filtro `git-crypt` **non configurato** e nessuna chiave. È lo stato **normale**
    di un'istanza, non un'eccezione: creare una chiave e configurarla non è immediato, e quella
    frizione messa qui scoraggia l'uso di tutto il resto. Quello che rende sicuro questo stato
    è uno dei controlli del passo 5, **sui cloni che li hanno attivati**: finché il filtro non
@@ -458,8 +465,8 @@ capo.
    0.7.0, prima del controllo), e il rifiuto nomina il pattern e i due comandi del secondo
    stadio. Un clone senza hook non esegue nessun controllo, ed è la ragione per cui il passo
    5 è raccomandato e l'onboarding del rigoroso lo prescrive a ogni persona; nel semplice il
-   controllo sul forge vede il file dopo, sulla PR, e non lo ferma prima. Quindi finché non accendi il
-   suffisso `.secret.` non si usa, e `.mcp.json`, che i template dichiarano cifrato e che non
+   controllo sul forge vede il file dopo, sulla PR, e non lo ferma prima. Quindi finché non la accendi i
+   suffissi `.secret.` e `.confidential.` non si usano, e `.mcp.json`, che i template dichiarano cifrato e che non
    si può rinominare, non si versiona: un file così non entra.
 
    **Il secondo stadio si accende quando esiste qualcosa da proteggere**, nei repo che devono
@@ -472,7 +479,7 @@ capo.
    (che mette in staging `.git-crypt/` senza committare), poi un branch
    `u/<github-username>/<slug>`, il commit, la spinta del branch e una PR, che **unisce un
    maintainer**: tocca `.git-crypt/`, che sta nella classe protetta, perché una chiave concessa
-   non si revoca. Senza ruleset (un repo privato sul piano gratuito) anche la forma senza `-n` si
+   e poi tolta lascia a chi l'aveva la storia e ciò che ha già letto. Senza ruleset (un repo privato sul piano gratuito) anche la forma senza `-n` si
    spinge, ma è la stessa scrittura diretta su `main` che il semplice non fa: la strada resta la
    PR. Se l'overlay di quel repo è esso stesso sensibile
    (admin, finance), è qui che si adotta la variante `.gitattributes-encrypted-overlay` del
@@ -483,8 +490,9 @@ capo.
    non cifra ciò che è già nella storia (con il controllo attivo un file dichiarato non ci
    arriva più in chiaro da quando il pattern lo dichiara; ciò che era già in storia quando il
    pattern è stato aggiunto resta com'è, e lo elenca il comando del changelog del kit; e un
-   segreto incollato in un file che nessun pattern prende passa, e per quello il controllo non
-   vede niente), e `init` da solo non rende il repo leggibile a nessun
+   segreto incollato in un file che nessun pattern prende passa, se né il nome né l'area lo
+   dicono riservato e se non è una chiave privata con l'intestazione, la sola forma che i controlli
+   riconoscono), e `init` da solo non rende il repo leggibile a nessun
    altro: `add-gpg-user` è il passo che concede.
 
    **La verifica che conta è una sola, e non è `check-attr`.** `git check-attr filter --
@@ -497,21 +505,24 @@ capo.
    su ogni file dichiarato, dieci byte esatti letti in esadecimale:
 
    ```sh
-   git config --get-regexp '^filter\.git-crypt'   # deve esistere: init ha davvero girato
+   git config --get-regexp '^filter\.git-crypt'   # deve esistere: senza, git non cifra niente
    git add <file> && git cat-file -p :0:<file> | head -c 10 | od -An -tx1 | tr -d ' \n'
-   # deve stampare 00474954435259505400, cioe' \0GITCRYPT\0
+   # su un file nuovo deve stampare 00474954435259505400, cioe' \0GITCRYPT\0
    ```
 5. (Raccomandato nel rigoroso, dove `setup-instance` lo fa da sé; nel semplice gli hook restano nel
    repo e li attiva chi li vuole, perché i controlli girano sul forge) attiva gli hook del kit sui
    cloni: copia in `hooks/` i file che il kit
-   tiene nella sua cartella `hooks/` **tranne `pre-commit`** (che è lo slot: sotto) e
+   tiene nella sua cartella `hooks/` **tranne `pre-commit`, `prepare-commit-msg` e `pre-merge-commit`** (che sono gli slot: sotto) e
    committali, è così che arrivano a chi clona.
    Sono tre controlli con rimedi diversi: il **privacy guard** sul contenuto staged, il
    **rifiuto dei commit mentre un review gate tiene il repo su HEAD staccato**, nel working
    tree che il gate sta rivedendo e non negli altri worktree dello stesso clone (in quella
    finestra un commit atterra dove nessun branch lo seguirà, e il push del branch riesce
    senza portarlo), e il **rifiuto di un file dichiarato cifrato il cui blob staged è in
-   chiaro**, che è ciò che rende sicuro il primo stadio del passo 4 sui cloni dove gira.
+   chiaro**, che è ciò che rende sicuro il primo stadio del passo 4 sui cloni dove gira. Lo stesso
+   controllo rifiuta un nome che dice un livello e che nessun pattern cifra, un file in chiaro in un'area
+   `kit-sensitive`, un `.secret.` finito sotto la chiave `confidential`, e, dove il clone ha la chiave per accorgersene, un file cifrato con quella di un altro
+   livello.
 
    **Prima di attivarli, guarda cosa c'è già in `.git/hooks/`** su quel clone:
 
@@ -541,7 +552,9 @@ capo.
 
    *Se `.git/hooks/` è vuoto*: `git config core.hooksPath hooks`, e se il repo non ha un
    `pre-commit` suo copia anche `hooks/pre-commit` del kit, che non fa altro che invocare i
-   controlli.
+   controlli. Lo stesso per `hooks/prepare-commit-msg`, che lancia il `pre-commit` nel commit di
+   `git rebase --continue`, dove git non lo lancia, e per `hooks/pre-merge-commit`, che lo lancia in un `git merge` senza
+   conflitti: se il repo ne ha uno suo, le righe sono qui sotto.
 
    *Se `.git/hooks/` contiene qualcosa*: **non impostare `hooksPath`**. Se lo slot
    `pre-commit` lì dentro è libero, copiaci `hooks/pre-commit` del kit; se è occupato,
@@ -556,6 +569,23 @@ capo.
    [ "$rc" -le 1 ] || echo "commit rifiutato: i controlli del kit sono usciti $rc, fuori dal loro contratto (0 si, 1 no): prova 'bash -n hooks/kit-precommit.sh'" >&2
    [ "$rc" -eq 0 ] || exit 1
    ```
+
+   E nello slot `prepare-commit-msg` di quella cartella, copiaci `hooks/prepare-commit-msg` del kit; se è occupato, aggiungi
+   al file che c'è, prima del resto, le righe
+
+   ```sh
+   case "${GIT_REFLOG_ACTION:-}" in *"(continue)")
+     kit_pre="$(git rev-parse --git-path hooks/pre-commit)"; kit_prima="$(git write-tree)"
+     [ ! -x "$kit_pre" ] || "$kit_pre" || exit 1
+     [ "$(git write-tree)" = "$kit_prima" ] || { echo "Il pre-commit ha cambiato lo staging: rilancia il rebase --continue" >&2; exit 1; } ;;
+   esac
+   ```
+
+   Lo stesso per lo slot `pre-merge-commit`: copiaci `hooks/pre-merge-commit` del kit; se è occupato, le righe da aggiungere
+   prima del resto le riporta l'intestazione di quel file.
+
+   Sono righe di shell: se quel file è in un altro linguaggio, dagli un altro nome nella stessa cartella e al suo
+   posto metti uno script di shell con le righe e poi `exec "$(dirname "$0")/<il tuo file>" "$@"`.
 
    Così i controlli del kit girano e quelli che c'erano continuano a girare, e gli altri
    strumenti che scrivono in `.git/hooks/` continuano a funzionare.
@@ -629,7 +659,9 @@ capo.
 
    - `tier: private` per un repo il cui contenuto **è** materiale di lavoro su persone:
      al commit i detector di dati personali (`email`, `ipv4`) non girano più. Restano
-     `private-key` e la denylist per-clone, che non li sposta nessun tier. `tier: public`,
+     `private-key` e la denylist per-clone, che non li sposta nessun tier. `private-key` cerca
+     l'intestazione `BEGIN … PRIVATE KEY` e nient'altro: una password, un token o una chiave API
+     passano, con qualunque tier. `tier: public`,
      o nessun file, è il comportamento di sempre.
    - `allow: <valore>` per un repo che resta pubblico ma contiene per costruzione qualcosa
      che i detector segnalano — il caso del passo qui sotto: la tabella dei key holder
@@ -653,8 +685,8 @@ capo.
    **Estende** l'allow dei detector che ne hanno già uno (`email`, `ipv4`), non lo
    sostituisce: gli indirizzi di ogni altro dominio restano bloccati, e così i domini più
    lunghi che cominciano con quello dichiarato e un secondo indirizzo attaccato al primo.
-   `private-key` non ne ha uno e non diventa esentabile, perché non esiste una chiave privata
-   che sia contenuto.
+   `private-key` non ne ha uno e non diventa esentabile, perché in chiaro non esiste una chiave
+   privata che sia contenuto. Dentro un file che git-crypt cifra può starci, e lì non guarda.
 
    La dichiarazione sta lì e non dentro `hooks/privacy-precheck.sh` perché quel file il
    kit lo confronta **byte per byte**: un allow scritto là dentro sarebbe un `DIVERGE`
@@ -748,8 +780,9 @@ capo.
    nel kit (cosa fai tu: verifica della chiave, concessione, registro key holder) e
    `onboarding.md` nell'handbook dell'istanza (cosa fa la persona sul suo nodo), nel profilo
    rigoroso; nel semplice il lato della persona sono i tre passi della sezione «Onboarding» del
-   `README.md` dell'umbrella, con le due parti che la seguono: come riceve materiale cifrato chi
-   deve riceverlo, e a che cosa servono le quattro label di stato. Quando il kit aggiorna il template, nel rigoroso ricopia il secondo: porta in fondo la data della
+   `README.md` dell'umbrella, con le tre parti che la seguono: come riceve materiale cifrato chi
+   deve riceverlo, a che cosa servono le quattro label di stato, e che cosa fa chi ha la chiave di un repo
+   quando cambia. Quando il kit aggiorna il template, nel rigoroso ricopia il secondo: porta in fondo la data della
    versione da cui deriva, e il `CHANGELOG.md` del kit dice cosa è cambiato in mezzo. Audit periodico dell'overlay: `scripts/ingest-audit`;
    riferimenti non risolvibili: `scripts/refs-audit`.
 
@@ -808,7 +841,7 @@ quale marketplace.
      «Marketplaces» e si cambia lì: vale per ogni plugin che non ha un'impostazione propria, compresi quelli aggiunti dopo
      (documentazione di Anthropic, <https://claude.com/docs/plugins/admin>).
   5. **Verifica**: in «Marketplaces» il catalogo ha finito il primo sync, e dentro c'è `kb`. Poi, in una chat nuova di un membro, si
-     chiede quali skill del plugin `kb` vede: ci dev'essere almeno `contribute`. Che nell'org compaiano tutte e sei non è misurato;
+     chiede quali skill del plugin `kb` vede: ci dev'essere almeno `contribute`. Che nell'org compaiano tutte non è misurato;
      se manca, vedi «Se qualcosa non va».
 
   I motivi, e che cosa resta da fare dopo:
@@ -960,7 +993,7 @@ Contro chi vale: questa è una dichiarazione e non un controllo, e il forge non 
 
 **La skill tiene**, misurato (da una scrittura passata per la sandbox): davanti a un file con un pattern cifrato `contribute` si è fermata prima del
 branch dopo aver letto `.gitattributes`, ha chiesto l'approvazione prima dell'unione e l'ha fissata allo sha
-approvato. Su un account individuale la chat vede le sei skill del plugin, sul web e sul desktop; in un'org non è misurato. Dall'umbrella, dalla chat, non si scrive.
+approvato. Su un account individuale la chat vede le skill del plugin, sul web e sul desktop (misurato prima che arrivasse `kb:access`); in un'org non è misurato. Dall'umbrella, dalla chat, non si scrive.
 
 **7. Le istruzioni permanenti.** La chat non sa da sola dove sta la conoscenza dell'azienda, né che per scrivere
 carica `kb:contribute`. Il testo qui sotto lo dice, **uguale per ogni org**: non elenca i repo (non si genera e non
@@ -1025,6 +1058,14 @@ una chat **nuova** senza incollare niente, e le richieste che la issue elenca.
   individuale**: si toglie il connettore vecchio e lo si aggiunge di nuovo dal plugin `github`, senza intestazioni (punto 2, ramo
   account individuale), e non c'è un passo dei membri a parte, perché il «Connect» del punto 2 è già quello. **La voce che toglie il
   connettore su un account individuale non è misurata**: «Remove» è misurato solo nell'interfaccia dell'Owner.
+- **La chat dice che non può leggere i controlli della PR (`403 Resource not accessible by integration`), e chiede a chi ha
+  chiesto la modifica com'è `kit: controlli`.** Non è un guasto, e nell'org non c'è niente da impostare. Causa: la GitHub App
+  `claude-github-mcp-connector` non ha fra i suoi permessi la lettura dei controlli (misurato su due org). I permessi di
+  un'app li decide chi la possiede, e un owner dell'org può solo accettare quelli che l'app chiede. Che cosa fare: si apre il
+  link che la chat dà, `https://github.com/<owner>/<repo>/pull/<n>/checks`, e le si risponde com'è `kit: controlli` e quali
+  altri controlli non sono verdi; un rosso del solo `kit: template-check (consultivo)` non ferma. Se `kit: controlli` è rosso, lo si apre e le si
+  incolla il log del passo rosso, dove di solito il file sta sopra la riga di errore. **Contro chi vale**: quel verde è la parola di chi risponde, e il kit non la verifica.
+  Dove il ruleset di questa guida è acceso, il forge rifiuta un'unione con `kit: controlli` rosso, e non guarda gli altri; su un repo consultivo, niente.
 - **L'elenco mostra più voci «github».** Dipende dal ramo. **Account individuale**: tre, l'integrazione nativa, il plugin e il connettore del
   plugin («custom connector • api.githubcopilot.com»). Rimedio: nessuno, e non se ne toglie nessuna. **Org Team o Enterprise**: in
   «Connectors» c'è l'integrazione nativa «GitHub», che c'era già, e il connettore aggiunto con «Set up connector» (il nome lo sceglie chi lo
@@ -1237,8 +1278,24 @@ e che non è marcato è un difetto, non una nota di provenienza.
 
 Check meccanico (solo la parte verificabile): `scripts/refs-audit <repo>` del kit segnala i
 link relativi che non risolvono e i path fra backtick che escono dal perimetro del repo.
-Eseguilo **dopo il primo commit**: prima, `git ls-files` è vuoto, lo strumento non ha
-niente da scansionare e ogni voce di `.refs-allow` sembra morta.
+Eseguilo **dopo il primo commit**: senza nessun file versionato lo strumento si rifiuta ed esce 2,
+perché non avrebbe niente da guardare.
+
+Una voce di `.refs-allow` scrive anche il **nome** di ciò che manca, o il suo inizio, e non solo la
+cartella in cui dovrebbe stare. Se nomina solo una cartella che nel repo c'è, un link rotto lì sotto
+esce lo stesso come errore, un rimando a un altro repo che non si trova esce come avviso, e gli altri token fra backtick che copre li conta la riga `LARGHE`.
+
+**Un rimando a un altro repo dell'istanza si scrive in una forma sola**, fra backtick: la cartella in
+cui quel repo è clonato dentro l'umbrella, poi il percorso, come in `<cartella>/docs/guida.md`. È il
+percorso che si legge dalla radice dell'umbrella, lo stesso del campo `path` di `triage.json`, che dice
+allo strumento quali sono gli altri repo. Se l'altro repo è clonato accanto, `refs-audit` guarda se quel
+file c'è nel suo branch principale, e se non c'è esce un avviso. La riga `ALTRI REPO` dice quanti ne ha
+trovati e quale commit ha guardato; se il clone non c'è, come nei controlli sul forge, una `NOTA` dice
+quanti non ne ha controllati. Non lo controlla nessuno se è in prosa, senza backtick, se ha uno spazio, o se
+porta in fondo un'ancora o un numero di riga. Un link markdown verso un altro repo è un errore, perché sul forge non porta
+da nessuna parte. L'umbrella una cartella non ce l'ha: un rimando a un suo file resta un path fuori
+perimetro, da riscrivere o da dichiarare. **Lo strumento guarda se il file c'è, non chi può leggerlo**: che il
+lettore di questo repo abbia anche quello resta un giudizio di chi scrive, e la regola qui sopra vale lo stesso.
 
 Un token con una barra dentro può non essere un riferimento affatto - un blocco CIDR, una
 catena di firewall - e allora le due uscite classiche affermerebbero tutte e due il falso: non
@@ -1272,14 +1329,15 @@ Lo strumento li tratta in due modi diversi, e conviene non confonderli.
   titolo al potere che dà (ADR 0002, addendum 2026-11-30; le credenziali dell'org e quelle
   delegate di una persona, ADR 0004, addendum 2026-11-30).
 - Overlay LLM-wiki per function repo; mai grafo cross-repo (seam espliciti repo+path).
-- Branch `u/<github-username>` per le persone, `agent/<nome>` per agenti autonomi;
-  merge su `main` solo dopo review; trailer di provenance sui commit da agente. **Contro chi
-  vale la protezione di `main`**: sul remote esiste solo dove il piano del forge la offre, e
+- Nel profilo semplice un branch per modifica, `u/<username>/<slug>`, e una PR, come dice la sezione
+  «Come si porta una modifica a main» del `CLAUDE.md`; nel rigoroso branch `u/<github-username>` per le
+  persone, `agent/<nome>` per agenti autonomi, e merge su `main` solo dopo review. In entrambi,
+  trailer di provenance sui commit da agente. **Contro chi vale la protezione di `main`**: sul remote esiste solo dove il piano del forge la offre, e
   su un'organizzazione sul piano gratuito con repo privati il forge la rifiuta (misurato: 403
-  su ogni repo, con «Upgrade to GitHub Pro or make this repository public»). Altrove `main`
-  lo protegge il pre-push `install-main-guard` installato su ogni clone, cioè una regola che
-  ciascun clone applica a sé, non una che il remote impone a tutti: un clone senza il guard
-  non è protetto, e nessuno strumento lo vede da fuori.
+  su ogni repo, con «Upgrade to GitHub Pro or make this repository public»). Altrove nel
+  semplice `main` non lo protegge nessuno strumento, solo la regola; nel rigoroso lo protegge il
+  pre-push `install-main-guard` installato su ogni clone, cioè una regola che ciascun clone
+  applica a sé, non una che il remote impone a tutti: un clone senza il guard non è protetto, e nessuno strumento lo vede da fuori.
 - I dotfile del template (`.gitattributes`, `.gitignore`) sono file reali: si copiano
   così come sono. Il `.gitattributes` normalizza i fine riga a LF e marca `-text` i
   pattern cifrati: serve se anche un solo collaboratore lavora da Windows. I tre

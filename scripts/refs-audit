@@ -9,12 +9,15 @@ il giudizio di audience resta umano.
 
 Cosa segnala:
   ERRORE  link markdown relativo a un file che non esiste nel repo (la destinazione
-          e' un URL: `%28` vale `(`, quindi il file `a%41.png` si linka `a%2541.png`)
+          e' un URL: `%28` vale `(`, quindi il file `a%41.png` si linka `a%2541.png`, e
+          `?` apre una query, quindi il file `a?.md` si linka `a%3F.md`)
   AVVISO  token fra backtick che sembra un path e non risolve nel repo
           (candidato riferimento fuori perimetro: o lo riscrivi sul posto,
            o lo dichiari in `.refs-allow`, o - se path non e' - in `.refs-ignore`)
+  AVVISO  rimando a un altro repo dell'istanza, `<cartella del repo>/<percorso>` fra backtick,
+          che in quel repo non c'e' (#977, qui sotto)
   AVVISO  occorrenza di un pattern elencato in `.refs-external` (uno per riga,
-          '#' commento): i nomi dei contesti esterni noti a questo repo
+          `# ` commento): i nomi dei contesti esterni noti a questo repo
 
 Tre file opzionali nella radice del repo, con ruoli distinti:
   `.refs-external`  AMPLIA i controlli: un pattern per riga, ogni occorrenza
@@ -25,8 +28,8 @@ Tre file opzionali nella radice del repo, con ruoli distinti:
                     Il motivo NON e' decorativo: e' la marcatura che la regola
                     di audience richiede, e trasforma un avviso implicito in una
                     scelta esplicita e rivedibile. Le voci che non coprono nessun
-                    riferimento reale vengono segnalate come INUTILE: un'allowlist
-                    piu' larga del necessario silenzia in anticipo.
+                    riferimento reale vengono segnalate come INUTILE, con la ragione
+                    (#400): un'allowlist piu' larga del necessario silenzia in anticipo.
   `.refs-ignore`    CORREGGE i candidati: `<token>  # <perche' non e' un path>`, un
                     token per riga. Dice "questo non e' un path", che e' un'altra
                     cosa da "questo path esce dal perimetro" (#377). Serve ai token
@@ -40,35 +43,120 @@ rilievi veri, e una voce che vale solo per la grafia esatta che nomina non puo' 
 oltre quella. Vale per i soli token fra backtick: il bersaglio di un link markdown e' un
 path per sintassi, non per euristica, quindi li' non si applica.
 
+Una voce di `.refs-allow` combacia per sottostringa, con due confini:
+  - scrive qualcosa di cio' che MANCA. Se nel riferimento nomina solo una cartella che nel repo
+    c'e' (`ops/` in `skills/team-ops/manca.md`), un link rotto resta un ERRORE; un token fra
+    backtick resta dichiarato, e la voce esce sulla riga LARGHE con quanti ne copre cosi' (#851).
+    Non e' un errore e nessuna cifra la conta: si aggiunge una voce piu' precisa, o si corregge
+    il riferimento. Una voce che scrive il nome del file (`guida.md`) copre invece anche un
+    `docs/guida.md` rotto: che si volesse l'altro, questo strumento non lo sa;
+  - per un pattern di `.refs-external` vale sul punto della riga che nomina, non sulla riga (#60).
+Una voce che nomina un path che nel repo c'e' esce RIDONDANTE: non serve, e non e' contata fra le
+inutili (#968).
+
+In tutti e tre i file il commento comincia da un `#` in testa alla riga o dopo uno spazio (#399).
+
+Quali token fra backtick sembrano un path: quelli con una barra e, per il resto, lettere (anche
+accentate), cifre, `.`, `_` e `-`; e quelli con altro dentro, per esempio uno spazio o un trattino
+lungo, se cominciano da una cartella che nel repo c'e' e finiscono con un'estensione o una barra
+(#373). Gli altri tacciono, perche' di solito sono comandi.
+
 Una quarta via di silenziamento non e' dichiarata da nessun file ed e' automatica: i token
 che hanno la forma di un blocco CIDR. Proprio perche' nessuno la sceglie, quello che esclude
 esce in coda su una riga `ESCLUSI PER FORMA`, con quante occorrenze copre ciascuno.
 
+I rimandi a un altro repo della stessa istanza si scrivono in una forma sola, fra backtick: la cartella
+in cui quel repo e' clonato dentro l'umbrella, poi il percorso (`product/docs/guida.md`). In prosa, senza
+backtick, non li legge nessuno. Un `../product/docs/guida.md` fra backtick si controlla lo stesso, se
+contato da questo file o dalla radice di questo repo porta li'; un link markdown che esce dal repo resta un ERRORE.
+Quali sono gli altri repo lo dice il `path` di ogni voce di `triage.json`, il manifest dell'umbrella: il primo che
+si trova partendo dalla radice di questo clone e salendo. Da un worktree si parte dal clone da cui viene, salvo quello
+di un sottomodulo. Un rimando con uno spazio, un'ancora o un numero di riga in fondo non si controlla, come dentro il repo.
+  - Se qui c'e' una cartella col nome dell'altro repo, il rimando conta come verso di lui solo se li' si trova. Se no
+    e' un file che manca qui.
+  - Si guarda il branch principale dell'altro clone com'era all'ultimo fetch, `origin/main` o `origin/HEAD`, non i suoi
+    file sul disco: e' cio' che riceve chi legge, qualunque branch sia aperto la'. Solo se nessuno dei due c'e' si
+    guarda il suo `main`, e per ultimo cio' che c'e' in `HEAD`. L'AVVISO dice quale repo, quale ref, quale commit e di che giorno, perche' quel clone puo' essere indietro.
+  - Cio' che si trova non e' un avviso. Quanti sono, e quanti no, lo dice la riga `ALTRI REPO`. Cio' che non si
+    trova e' un AVVISO e non un ERRORE: puo' essere un file spostato, ma anche una cartella ancora da fare.
+  - Una voce di `.refs-allow` che tocca un rimando cosi' non esce mai `INUTILE`, perche' quale serva dipende da che cloni
+    ci sono. Se il rimando non si trova, la voce lo dichiara solo se scrive qualcosa di cio' che manca.
+  - Se un clone manca, se non ha commit o se non e' un repo git, i suoi rimandi non sono avvisi: li conta una `NOTA`,
+    col nome della cartella. Lo stesso per cio' che di la' passa da un link o da un sottomodulo. Se `triage.json` manca, non si legge o non elenca questo repo, quali siano gli altri non si
+    sa: quei token restano come prima, avvisi o dichiarati, e la `NOTA` dice perche'. Cosi' e' sul forge, dove il repo e' uno.
+Si guarda se il file c'e', e basta. Se chi legge questo repo legge anche quello non lo sa nessuno strumento.
+
 I blocchi di codice fenced sono saltati: quello che c'e' dentro e' un esempio o
-un'evidenza, non un rimando che il lettore deve poter seguire.
+un'evidenza, non un rimando che il lettore deve poter seguire. Dove un blocco comincia e finisce lo
+dice la regola di CommonMark (#1366), quindi un esempio che ne contiene un altro si apre con un
+backtick in piu'. Un blocco mai chiuso arriva in fondo alla pagina, o alla voce di lista o alla
+citazione che lo contiene: una `NOTA` dice quale e da che riga, perche' cio' che segue non e'
+controllato. Due limiti. Tre backtick rientrati di quattro o piu' spazi, che CommonMark non legge come
+un blocco, si saltano lo stesso, fino alla chiusura o alla prima riga meno rientrata di cosi'. E l'HTML
+non e' modellato: tre backtick dentro un tag, che per CommonMark sono testo, qui aprono un blocco, e
+se li' sono dispari il resto della pagina si legge al rovescio.
+
+Quali link si leggono. La destinazione si legge come la scrive CommonMark: con un titolo
+dopo, fra parentesi angolari, con le parentesi bilanciate, con un frammento o una query, che
+si tolgono. Si controlla lo stesso, come prima, cio' che ha la forma `[testo](percorso)` o
+`[testo](percorso#frammento con spazi)` e che CommonMark non legge come link per una
+parentesi, uno spazio o un escape di troppo; non cio' che sta dentro il titolo di un altro
+link, che e' testo. Fra backtick si controlla anche: un esempio va in un blocco fenced. Tre
+confini:
+  - una destinazione che apre con uno SCHEMA (`https:`, `tel:`, `<schema>:<id>`, da due a
+    32 caratteri come negli autolink di CommonMark, maiuscole comprese) non e' un file e non si
+    controlla; un nome piu' lungo si'. Si controlla lo stesso, e se il file non c'e' e' un
+    errore, anche quando puo' essere un nome di file coi due punti dentro: se finisce per `.md`, se dopo i due punti c'e' uno spazio, se prima c'e' un punto
+    (`foglio.py:12`); e con `file:`, che porta su una macchina sola. Con `//` dopo i
+    due punti (e uno schema che `file` non e') e con `mailto:` non si controlla mai. Il prezzo:
+    `[x](foto:mare.png)` e `[x](Makefile:12)` hanno la forma di uno schema e tacciono anche se
+    volevano un file, che si linka `./foto:mare.png`;
+  - `[x](/a.md)` esce rotto anche col file `a.md` alla radice del repo: dove porti la barra in
+    testa dipende da chi mostra il markdown (un forge, un sito, un editor). Si scrive relativo;
+  - non si leggono un link spezzato su due righe (salvo dentro il titolo), uno che ha nel testo
+    una `]` spaiata fra backtick, la definizione di un link per riferimento, `[id]: percorso`, e
+    un link in HTML.
+
+Si leggono i `.md` versionati, anche con l'estensione in maiuscolo.
 
 Limite dichiarato: i file cifrati sono leggibili solo su un nodo che ha la chiave.
-Altrove restano blob e non vengono controllati; lo script lo conta e lo dice, perche'
-"zero avvisi" significa cose diverse a seconda di chi lo esegue.
+Altrove restano blob e non vengono controllati; lo script li conta e dice perche' ogni file
+non si e' letto, perche' "zero avvisi" significa cose diverse a seconda di chi lo esegue. Se ce
+n'e', la riga di riepilogo finisce con `di cui N non letti`, e una voce INUTILE puo' servire a
+uno di quelli: allora la sua riga dice che si toglie solo se esce INUTILE anche quando si leggono (non lo dice se
+i non letti sono solo pagine di un sottomodulo, che da qui non si leggono mai).
+
+Uno dei tre file qui sopra che c'e' e non si legge (una cartella al suo posto, un testo che
+non e' UTF-8) fa uscire 2 prima di guardare qualunque pagina: senza le sue voci il giro
+direbbe un'altra cosa.
 
 Un path versionato che e' un link simbolico si apre solo se risolve a un file versionato di
 questo repo: altrimenti non si legge, ed e' un ERRORE, che `.refs-allow` non dichiara
 (#1200). Uno dei tre file qui sopra che e' un link si legge solo se non esce dal repo e non
 risolve a un file non versionato, o si esce 2; quello che link non e' si legge anche prima
-del commit. Due confini di questa regola. Guarda il bersaglio CHE C'E': dove il file non
-versionato manca, cioe' in un clone nuovo e sul forge, quel link e' un link rotto, e conta
-fra i file non letti (per uno dei tre file qui sopra, come un file che non c'e'), non fra
-gli errori. E il repo e' il path dato: lanciato su una sottocartella, un link che porta
-fuori da quella esce dal repo, anche se resta nello stesso repository.
+del commit. Tre confini di questa regola. Guarda il bersaglio CHE C'E': dove il file non
+versionato manca, cioe' in un clone nuovo e sul forge, quel link e' un link rotto, uguale su
+ogni clone: la pagina non si controlla e non e' un errore, e la dice una `NOTA` a parte (se e' uno
+dei tre file qui sopra, si esce 2). Una pagina che e' un link a un file di un sottomodulo la dice
+un'altra `NOTA`, che il clone abbia scaricato il sottomodulo o no: e' contenuto di un altro repo, e
+si controlla la' (#1295). E il repo e' il path dato: lanciato su una sottocartella, un link che
+porta fuori da quella, simbolico o markdown, esce dal repo anche se resta nello stesso repository.
+Si lancia sulla radice.
 
-Exit: 0 pulito, 1 almeno un errore, 2 uso.
+Exit: 0 pulito, 1 almeno un errore, 2 uso, o uno dei tre file qui sopra che non si legge, o un
+repo senza nessun file versionato, dove non c'e' niente da guardare (#372).
 """
-import os, re, subprocess, sys
+import bisect, errno, html.entities, json, os, re, subprocess, sys
 from urllib.parse import unquote
 
-LINK = re.compile(r"\[[^\]]*\]\(([^)\s#]+)(?:#[^)]*)?\)")
 CODE = re.compile(r"`([^`\n]+)`")
-PATHY = re.compile(r"^(?:\.{1,2}/|[A-Za-z0-9_.-]+/)[A-Za-z0-9_./-]+$")
+# `\w` e non `A-Za-z0-9_`: un nome con una lettera accentata taceva, rotto o no (#373).
+PATHY = re.compile(r"^(?:\.{1,2}/|[\w.-]+/)[\w./-]+$")
+# Un nome con uno spazio, un trattino lungo o una parentesi: la forma non lo distingue da un comando, e prendere
+# tutto cio' che non e' uno spazio dava 1.314 avvisi in piu' sui repo veri. `sembra_un_nome_largo` chiede il resto.
+LARGO = re.compile(r"^[^/<>*{}\[\]$|=:;%…\"\\]+/[^<>*{}\[\]$|=:;%…\"\\]*(?:\.[A-Za-z][A-Za-z0-9]{0,4}|/)$")
+MAX_PERCORSO = 4096   # PATH_MAX di Linux; sul Mac sono 1024
+FINISCE_QUI = re.compile(r"(?:\.[A-Za-z][A-Za-z0-9]{0,4}|/)$")
 # Un blocco CIDR ha una barra e non e' un path: senza questa riga usciva "fuori perimetro",
 # e nessuna delle due uscite prescritte era vera - riscriverlo sul posto non si puo' perche'
 # quello E' il testo, e dichiararlo in `.refs-allow` afferma che e' un riferimento che esce
@@ -138,6 +226,269 @@ def _escape(m):
     return ("\\x%02x" % c) if c <= 0xFF else ("\\u%04x" % c)
 
 
+# ---------------------------------------------------------------- la destinazione di un link
+#
+# Un lettore solo per i tre strumenti che leggono link: `index-audit` e `curate-page` caricano
+# queste due funzioni da qui. Con una regex per strumento la stessa pagina usciva risolta in uno
+# e morta nell'altro (#1014, #1015). Sta in questo file e non in un modulo a parte perche'
+# questo e' lo strumento dei link, e non ne carica altri.
+#
+# Il tempo resta lineare anche su una riga scritta per farlo esplodere: ogni regex qui sotto si
+# ancora a una posizione e non torna indietro, e dentro una destinazione si contano al piu' 32
+# parentesi annidate, il tetto di `cmark` (la specifica chiede di reggerne almeno tre).
+SPAZI = re.compile(r"[ \t]*")
+PUNTEGGIATURA = re.compile(r"[!-/:-@\[-`{-~]")
+FERMA_LA_NUDA = re.compile(r"[\\()\x00-\x20\x7f]")
+ANGOLARE = re.compile(r"<[^<>\\]*(?:\\.[^<>\\]*)*>")
+# Il titolo nelle tre forme; il gruppo e' vuoto se la riga finisce prima della chiusa.
+TITOLO = re.compile(r"""\"[^"\\]*(?:\\.[^"\\]*)*(\"|\Z)"""
+                    r"""|'[^'\\]*(?:\\.[^'\\]*)*('|\Z)"""
+                    r"""|\([^()\\]*(?:\\.[^()\\]*)*(\)|\Z)""")
+QUADRA = re.compile(r"\\[\[\]\\!]|!?\[|\]")   # con l'escape davanti, o il `!` di un'immagine
+FERMA_LA_VECCHIA = re.compile(r"[)\s#]")
+MAX_PARENTESI = 32
+ESCAPE = re.compile(r"\\([!-/:-@\[-`{-~])|(&(?:#[0-9]{1,7}|#[xX][0-9a-fA-F]{1,6}|[A-Za-z][A-Za-z0-9]{1,31});)")
+# Uno schema ha da due a 32 caratteri, come negli autolink di CommonMark: `C:` e' un disco, e
+# senza il tetto un nome di file lungo, coi due punti in fondo, smetterebbe di uscire.
+SCHEMA = re.compile(r"([A-Za-z][A-Za-z0-9+.-]{1,31}):(//|\s|%20)?")
+
+
+def _link_di_commonmark(riga, p):
+    """(destinazione com'e' scritta, posizione dopo la `)`) del link la cui parentesi tonda apre
+    subito prima di `p`; la posizione e' None se la riga finisce dentro il titolo, che puo'
+    andare a capo; None se li' un link non c'e'."""
+    p = fine = SPAZI.match(riga, p).end()
+    if riga.startswith("<", p):
+        m = ANGOLARE.match(riga, p)
+        if not m:
+            return None
+        fine = m.end()
+    else:
+        livello = 0
+        while True:
+            m = FERMA_LA_NUDA.search(riga, fine)
+            if not m:
+                return None
+            fine = m.start()
+            if m.group() == "\\":
+                fine += 2 if PUNTEGGIATURA.match(riga, fine + 1) else 1
+            elif m.group() == "(" and livello < MAX_PARENTESI:
+                livello += 1
+                fine += 1
+            elif m.group() == ")" and livello:
+                livello -= 1
+                fine += 1
+            else:
+                break
+        if livello:
+            return None
+    q = SPAZI.match(riga, fine).end()
+    titolo = TITOLO.match(riga, q) if q > fine else None
+    if titolo:
+        if not titolo.group(titolo.lastindex):
+            return riga[p:fine], None
+        q = SPAZI.match(riga, titolo.end()).end()
+    return (riga[p:fine], q + 1) if riga.startswith(")", q) else None
+
+
+def link_della_riga(riga):
+    """I link markdown inline di una riga: (destinazione com'e' scritta, `<` e `>` comprese,
+    True se per CommonMark quello e' un link). Un link che nel testo ne ha un altro non e' un
+    link, e non esce; uno attorno a un'immagine si', e un'immagine puo' avere un link nel testo.
+
+    Il False e' cio' che lo strumento leggeva gia' prima di seguire la grammatica, cioe'
+    `[^)\\s#]+` piu' un frammento qualunque fino alla prima `)`: `[x](manca.md#due parole)` e
+    `[x](a(2.md)` per CommonMark sono testo, e smettere di guardarli toglierebbe un errore
+    vero. E' anche il titolo che va a capo, di cui questa riga non mostra la chiusa. Chi chiede
+    se un link COPRE una pagina guarda i soli True."""
+    tonda = riga.rfind(")")
+    # le `[` da chiudere (True se di un'immagine), quante delle prime sono spente perche' dopo
+    # di loro c'e' gia' un link, e se l'ultima quadra era una `[`
+    aperte, spente, subito = [], 0, False
+    ferma = detta = -1
+    m = QUADRA.search(riga)
+    while m:
+        dopo = m.end()
+        if m.group().endswith("["):
+            if m.group()[0] != "\\":
+                aperte.append(m.group() == "![")
+            subito = True
+        elif m.group().endswith("]"):
+            vera = m.group() == "]" and bool(aperte)
+            immagine = vera and aperte.pop()
+            if vera and len(aperte) < spente:
+                spente = len(aperte)
+                if not immagine:
+                    vera = subito = False
+            p = dopo + 1
+            letto = _link_di_commonmark(riga, p) if vera and riga.startswith("(", dopo) else None
+            if letto:
+                yield letto[0], letto[1] is not None
+                dopo = letto[1] or p
+                if letto[1] and not immagine:
+                    spente = len(aperte)
+            elif (vera or subito) and riga.startswith("(", dopo):
+                if ferma < p:   # si ricorda fra un `](` e l'altro, o costerebbe il quadrato
+                    stop = FERMA_LA_VECCHIA.search(riga, p)
+                    ferma = stop.start() if stop else len(riga)
+                if p < ferma <= tonda and ferma != detta and riga[ferma] in ")#":
+                    yield riga[p:ferma], False
+                    detta = ferma   # una volta per chiusa: le altre sono code della stessa
+            subito = False
+        m = QUADRA.search(riga, dopo)
+
+
+def percorso_del_link(scritta):
+    """(percorso da cercare, se esce rotto comunque) di una destinazione com'e' scritta, o None
+    se non nomina un file: vuota, un solo frammento, una sola query, uno schema (le condizioni
+    sono nella docstring dello strumento). Il percorso e' relativo al documento, o assoluto se
+    la destinazione e' SCRITTA con la `/` in testa.
+
+    Prima si tolgono gli escape e le entita' di markdown, poi si legge un URL, quindi `%28` e'
+    `(`: il file `a(2).png` si linka anche `a%282%29.png` (#694). Le regole:
+    - si decodifica solo il link, per SEGMENTI: la cartella del documento e' gia' un nome di
+      file, e decodificarla faceva cercare `d x/` a un documento in `d%20x/`;
+    - un `..` scritto consuma per intero il segmento prima, anche se decodificato porta una
+      barra: e' un segmento solo anche quando nella ricerca vale due cartelle (`x%2Fy`) o
+      nessuna (`%2F`, `%2e%2F`, o niente fra due barre, `sub//`, #1021), come per un browser;
+    - un `%2e` vale `.`, come per un browser, e si salta come un `.` scritto (#1017);
+    - un `..` che compare solo decodificando non risale mai, e il link non risolve. Scelta di
+      questo strumento, piu' prudente di un browser, in due forme. Un segmento che decodificato
+      E' `..` (`%2e%2e`, `.%2e`) il browser lo segue, e qui il link esce rotto anche se un `..`
+      scritto viene dopo: consumato come un nome, `sub/%2e%2e/../file.md` portava a
+      `sub/file.md` e il browser a `file.md`. Un `..` accanto a una barra codificata (`a%2F..`,
+      `..%2Fx`) per il browser sta dentro un nome: qui da solo esce rotto, e un `..` scritto
+      che consuma quel segmento si porta via anche il segnale, come il browser il nome;
+    - il path si compone senza `os.path.join` sulle parti, che scartava tutto cio' che precede
+      una parte decodificata con la `/` in testa (`sub/%2Ffile.md` cercava `/file.md`);
+    - un byte che non e' UTF-8 si decodifica come git consegna i nomi (`os.fsdecode`), non col
+      carattere di sostituzione, che faceva trovare a `%FF.png` un file di nome U+FFFD.
+    Un token fra backtick e' testo, non un URL, e non passa di qui."""
+    if scritta.startswith("<") and scritta.endswith(">"):
+        scritta = scritta[1:-1]
+    # un'entita' che non esiste resta com'e': `html.unescape` ne tradurrebbe la testa
+    url = ESCAPE.sub(lambda m: m.group(1) or (html.unescape(m.group(2)) if m.group(2)[1] == "#" or
+                                              m.group(2)[1:] in html.entities.html5 else m.group(2)), scritta)
+    percorso = url.split("#", 1)[0].split("?", 1)[0]
+    m = SCHEMA.match(url)
+    if not percorso or m and (m.group(1).lower() == "mailto" or m.group(1).lower() != "file" and (
+            m.group(2) == "//" or not (m.group(2) or "." in m.group(1) or percorso.lower().endswith(".md")))):
+        return None
+    parti = []
+    punto_punto = False
+    for n, seg in enumerate(percorso.split("/")):
+        if seg == "." or n == 0 and not seg:
+            continue
+        if seg == "..":
+            if parti and parti[-1] != ("..", False):
+                parti.pop()
+            else:
+                parti.append(("..", False))
+            continue
+        nome = unquote(seg, errors="surrogateescape")
+        if nome == ".":
+            continue
+        if nome == "..":
+            punto_punto = True
+        parti.append((nome, ".." in nome.split("/")))
+    naviga = punto_punto or any(sale for _, sale in parti)
+    testa = "/" if percorso.startswith("/") else ""
+    return testa + "./" + "/".join(nome for nome, _ in parti), naviga
+
+
+APRE_BLOCCO = re.compile(r"( *)(`{3,}(?=[^`]*$)|~{3,})")
+CITA = re.compile(r" {0,3}> ?")
+VOCE = re.compile(r" {0,3}(?:[-+*]|[0-9]{1,9}[.)])(?: {1,4}(?=[^ ])| |$)")
+RIGA_ORIZZONTALE = re.compile(r" {0,3}([-*_])(?: *\1){2,} *$")
+INTERROMPE = re.compile(r" *(?:[-+*]|0*1[.)]) +[^ ]")
+NON_CONTINUA = re.compile(r" {0,3}(?:#{1,6}(?: |$)|<|`{3,}[^`]*$|~{3,})")
+
+
+def fuori_dai_blocchi(testo):
+    """([(numero, riga)] fuori dai blocchi di codice, [riga che ne apre uno che nessuno chiude]).
+    Lo usa anche `deixis-audit`. Un blocco rientrato di quattro o piu' spazi non sta fra quelli mai
+    chiusi: per CommonMark e' codice per il rientro, e una chiusura non la vuole.
+
+    La regola e' quella di CommonMark (#1366). Apre una riga con almeno tre backtick, e nessun altro
+    backtick dopo, o con almeno tre tilde. Chiude una riga con lo stesso carattere, almeno altrettanti,
+    rientrata al piu' di tre spazi, e nient'altro. Un blocco dentro una voce di lista o una citazione
+    finisce anche dove finisce quella, percio' di quelle si tiene il conto; e la riga che continua un
+    paragrafo puo' stare piu' a sinistra, o senza `>`, e non le chiude. Sotto un paragrafo un elenco
+    numerato comincia solo da 1. In un punto si va oltre: un blocco rientrato di quattro o piu' spazi,
+    che per CommonMark e' codice per il rientro, si salta fino alla sua chiusura o alla prima riga
+    rientrata di meno di quattro."""
+    dentro = []      # i contenitori aperti: None per una citazione, il rientro del testo per una voce
+    blocco = None    # (segno, quanti, numero della riga, rientro massimo di chi lo chiude)
+    fuori, mai_chiusi, codice, paragrafo = [], [], False, False
+    for n, vera in enumerate(testo.split("\n"), 1):
+        riga = vera.expandtabs(4)
+        tenuti = 0
+        for c in dentro:
+            if c is None:
+                m = CITA.match(riga)
+                if not m:
+                    break
+                riga = riga[m.end():]
+            elif riga[:c].strip():
+                break
+            else:
+                riga = riga[c:]
+            tenuti += 1
+        if blocco and tenuti == len(dentro):
+            nuda = riga.strip()
+            if (len(nuda) >= blocco[1] and nuda == blocco[0] * len(nuda)
+                    and len(riga) - len(riga.lstrip()) <= blocco[3]):
+                blocco = None
+            codice = codice or bool(nuda)
+            continue
+        if (paragrafo and tenuti < len(dentro) and riga.strip()
+                and not any(x.match(riga) for x in (CITA, VOCE, RIGA_ORIZZONTALE, NON_CONTINUA))):
+            fuori.append((n, vera))
+            continue
+        if blocco and codice and blocco[3] == 3:
+            mai_chiusi.append(blocco[2])
+        blocco = None
+        paragrafo = paragrafo and tenuti == len(dentro)
+        del dentro[tenuti:]
+        while True:
+            m = CITA.match(riga)
+            if m:
+                dentro.append(None)
+            else:
+                m = None if RIGA_ORIZZONTALE.match(riga) else VOCE.match(riga)
+                if not m or paragrafo and not INTERROMPE.match(riga):
+                    break
+                dentro.append(max(m.end(), len(m.group().rstrip()) + 1))
+            riga, paragrafo = riga[m.end():], False
+        m = APRE_BLOCCO.match(riga)
+        if m and not (paragrafo and len(m.group(1)) > 3):
+            rientrato = len(m.group(1)) > 3
+            if rientrato:
+                dentro.append(4)
+            blocco, codice = (m.group(2)[0], len(m.group(2)), n, len(riga) if rientrato else 3), False
+            paragrafo = False
+            continue
+        paragrafo = bool(riga.strip() and (paragrafo or not riga.startswith("    "))
+                         and not RIGA_ORIZZONTALE.match(riga) and not NON_CONTINUA.match(riga))
+        fuori.append((n, vera))
+    if blocco and codice and blocco[3] == 3:
+        mai_chiusi.append(blocco[2])
+    return fuori, mai_chiusi
+
+
+def errore_di_lettura(e):
+    """L'errore del sistema senza il path: `str(e)` di un `OSError` porta quello assoluto del clone,
+    che finirebbe in un log o in una segnalazione (#657). La stessa funzione sta negli altri audit."""
+    return "%s: %s" % (e.__class__.__name__, getattr(e, "strerror", None) or e)
+
+
+def esci_uso(messaggio):
+    """Un errore d'uso esce 2, e lo esce davvero: `sys.exit("<messaggio>")` esce 1, che qui vuol dire
+    «ho trovato dei riferimenti rotti» (#457)."""
+    print(messaggio, file=sys.stderr)
+    sys.exit(2)
+
+
 def ref_label(repo):
     """Ref su cui si sta misurando. Senza, un risultato letto da qualcun altro non e'
     interpretabile: e' successo due volte in due giorni, su due strumenti diversi."""
@@ -145,6 +496,11 @@ def ref_label(repo):
                         capture_output=True, text=True)
     sha = subprocess.run(["git", "-C", repo, "rev-parse", "--short", "HEAD"],
                          capture_output=True, text=True)
+    if sha.returncode:   # senza un commit `--abbrev-ref` fallisce, e stampa `HEAD` lo stesso (#372)
+        b = subprocess.run(["git", "-C", repo, "symbolic-ref", "--short", "-q", "HEAD"],
+                           capture_output=True, text=True).stdout.strip()
+        if b:
+            return "%s (nessun commit leggibile)" % b
     b = br.stdout.strip() or "?"
     s = sha.stdout.strip() or "?"
     return "%s (%s)" % ("HEAD staccato" if b == "HEAD" else b, s)
@@ -166,7 +522,7 @@ def tracked_all(repo):
     un path: un NUL in un nome di file non e' rappresentabile."""
     out = subprocess.run(["git", "-C", repo, "ls-files", "-z"], capture_output=True)
     if out.returncode != 0:
-        sys.exit("refs-audit: non e' un repo git: %s" % repo)
+        esci_uso("refs-audit: non e' un repo git: %s" % una_riga(repo))
     # BYTE, e `os.fsdecode` invece di `text=True`: `-z` consegna il nome grezzo, e un nome
     # di file puo' non essere UTF-8 (e' legale, git lo accetta). Con `text=True` quel byte
     # faceva morire lo script con una traceback - la specie della #320, spostata dal
@@ -203,8 +559,286 @@ def fuori_confine(repo, rel, versionati):
     return None
 
 
+def sottomoduli(repo):
+    """Le cartelle che nell'indice sono un sottomodulo (modo 160000). Lo si chiede a git e non al disco:
+    un file versionato con una cartella al suo posto non lo e'."""
+    out = subprocess.run(["git", "-C", repo, "ls-files", "-s", "-z"], capture_output=True).stdout
+    return {os.fsdecode(v.split(b"\t", 1)[1]) for v in out.split(b"\0") if v.startswith(b"160000 ")}
+
+
+def nel_sottomodulo(repo, rel, moduli):
+    """Il sottomodulo da cui passa il link `rel` per arrivare al suo file, o None. Nell'indice un
+    sottomodulo e' una voce sola, la sua cartella: cio' che c'e' dentro e' di un altro repo, e si vede
+    solo se il clone lo ha scaricato. Una pagina cosi' non si apre mai, o l'esito dipenderebbe da come
+    si e' clonato (#1295). Percio' la strada si segue un pezzo alla volta e ci si ferma alla sua porta:
+    `realpath` la seguirebbe anche dentro, e solo dove dentro c'e' qualcosa."""
+    radice = os.path.realpath(repo)
+    qui, resto, link = "", rel.split("/"), 0
+    while resto:
+        nome = resto.pop(0)
+        if nome == ".." and not qui:
+            return None   # esce dal repo: lo dice `fuori_confine`
+        if nome in ("", ".", ".."):
+            qui = os.path.dirname(qui) if nome == ".." else qui
+            continue
+        path = os.path.join(radice, qui, nome)
+        if os.path.islink(path):
+            link += 1
+            verso = os.readlink(path)
+            if link > 40 or os.path.isabs(verso) and not verso.startswith(radice + os.sep):
+                return None
+            if os.path.isabs(verso):
+                qui, verso = "", verso[len(radice):]
+            resto = verso.split("/") + resto
+            continue
+        qui = os.path.join(qui, nome)
+        if resto and qui in moduli:
+            return qui
+    return None
+
+
+def regole_non_lette(repo, nome):
+    """Perche' `nome`, un file di regole che e' un link, non si legge; None se si legge o se link non e'.
+    Il link rotto si leggeva come un file che non c'e', e il giro diceva «niente da controllare» di un
+    repo che delle regole le dichiara (#1295). Il rimedio non dice di togliere il link: senza
+    `.frontmatter-rules`, `.deixis-rules` o `.index-rules` il loro audit esce 3, e il controllo sul forge
+    si ferma."""
+    path = os.path.join(repo, nome)
+    if not os.path.islink(path):
+        return None
+    altrove = nel_sottomodulo(repo, nome, sottomoduli(repo))
+    rimedio = "al posto del link si mette un file vero con quelle dichiarazioni"
+    if altrove:
+        causa = "porta in `%s`, un sottomodulo, cioe' un altro repo" % una_riga(altrove)
+    elif os.path.exists(path):
+        return None
+    else:
+        verso = risolve_nel_repo(repo, nome)
+        if verso is None:
+            return None
+        if os.path.islink(os.path.join(repo, verso)):
+            causa = "gira su se' stesso"
+        else:
+            causa = "porta a `%s`, che qui non c'e'" % una_riga(verso)
+            rimedio = "si rimette e si versiona quel file, o " + rimedio
+    return ("`%s` e' un link che %s, quindi quello che dichiara non si legge e il repo non e' stato "
+            "controllato: %s" % (nome, causa, rimedio))
+
+
+def link_rotto(repo, rel, errore, versionati):
+    """Perche' il link versionato `rel`, che non si e' aperto per `errore`, e' rotto su ogni clone; None
+    se non lo e'. Un bersaglio versionato che manca dal solo disco, o che c'e' e non si raggiunge, non
+    e' un link rotto: altrove si legge, e qui resta un file non letto (#657, come la #650)."""
+    if not os.path.islink(os.path.join(repo, rel)):
+        return None
+    causa = getattr(errore, "errno", None)
+    if causa == errno.ELOOP:
+        return "e' un link che gira su se' stesso"
+    if causa not in (errno.ENOENT, errno.ENOTDIR, errno.ENAMETOOLONG):
+        return None
+    risolto = risolve_nel_repo(repo, rel)
+    if risolto is None or any(v == risolto or v.startswith(risolto + "/") for v in versionati):
+        return None
+    return "e' un link a `%s`, che nel repo non c'e'" % una_riga(risolto)
+
+
 def tracked(repo):
-    return [f for f in tracked_all(repo) if f.endswith(".md")]
+    return [f for f in tracked_all(repo) if f.lower().endswith(".md")]
+
+
+CIFRATO = "cifrati con git-crypt"
+NEL_REPO = "nel repo ci sono, quindi non si dichiarano"
+
+
+def perche_non_letto(path, e):
+    """La causa di un file che non si e' letto. «Cifrato» si dice solo di un file che comincia con
+    l'intestazione di git-crypt; di ogni altro si dice l'errore che il sistema ha dato (#657)."""
+    if isinstance(e, UnicodeDecodeError):
+        with open(path, "rb") as fh:
+            if fh.read(10) == b"\x00GITCRYPT\x00":
+                return CIFRATO
+        return "non UTF-8"   # la posizione del byte cambia a ogni file: qui si raggruppa
+    return una_riga(errore_di_lettura(e))
+
+
+def parte_che_esiste(testo, esiste):
+    """Quanti caratteri di `testo`, la destinazione com'e' scritta, nominano una cartella che nel repo
+    c'e': fino alla barra compresa, 0 se nessuna. `esiste` risponde di un prefisso, e None vuol dire che di
+    cio' che sta sotto non si sa niente: allora non manca niente, e si torna a 0. Un path piu' lungo di
+    cosi' non lo apre nessun sistema, e guardarlo tutto costerebbe il quadrato."""
+    fine = 0
+    for m in re.finditer("/", testo[:MAX_PERCORSO]):
+        c_e = esiste(testo[:m.start()])
+        if c_e is None:
+            return 0
+        if c_e:
+            fine = m.end()
+    return fine
+
+
+def sembra_un_nome_largo(tok, esiste):
+    """Un token che `PATHY` non legge e che un path lo e' lo stesso (#373): finisce con un'estensione o
+    una barra, e comincia da una cartella che nel repo c'e'. Non lo sono un comando e un elenco, cioe' un
+    token il cui primo pezzo e' gia' un path intero (`scripts/strumento docs/a.md`, `docs/a.md, docs/b.md`)."""
+    if len(tok) > MAX_PERCORSO or not LARGO.match(tok) or not parte_che_esiste(tok, esiste):
+        return False
+    return not any("/" in tok[:m.start()] and (FINISCE_QUI.search(tok[:m.start()]) or esiste(tok[:m.start()]))
+                   for m in re.finditer(r"[\s,→#]+", tok))
+
+
+def dove(voce, testo):
+    """Le posizioni in cui `voce` compare in `testo`, in ordine."""
+    trovate, i = [], testo.find(voce)
+    while i >= 0:
+        trovate.append(i)
+        i = testo.find(voce, i + 1)
+    return trovate
+
+
+def si_toccano(posizioni, lunga, inizio, fine):
+    """Uno dei pezzi lunghi `lunga` che cominciano in `posizioni` ha un carattere fra `inizio` e `fine`?"""
+    n = bisect.bisect_right(posizioni, inizio - lunga)
+    return n < len(posizioni) and posizioni[n] < fine
+
+
+# ---------------------------------------------------------------- i rimandi a un altro repo dell'istanza (#977)
+
+def leggi_manifest(path):
+    """(l'elenco `repos` del manifest `triage.json`, None), o (None, perche' non si ha). Lo usa anche `curate-page`."""
+    try:
+        with open(path, encoding="utf-8") as fh:
+            dati = json.load(fh)
+    except (OSError, ValueError, RecursionError) as e:   # troppe parentesi annidate non sono un ValueError
+        return None, "non si legge (%s)" % errore_di_lettura(e)
+    repos = dati.get("repos") if isinstance(dati, dict) else None
+    if not isinstance(repos, list):
+        return None, "non ha un elenco «repos»"
+    return repos, None
+
+
+def git_li(cartella, *argomenti):
+    """git in un'altra cartella: senza le variabili con cui un hook o un alias la farebbero passare per questo repo."""
+    ambiente = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+    return subprocess.run(["git", "-C", cartella, *argomenti], capture_output=True, env=ambiente)
+
+
+class AltriRepo:
+    """Gli altri repo dell'istanza, e che cosa c'e' dentro. Le condizioni sono nella docstring dello strumento."""
+
+    def __init__(self, repo):
+        self.voci = []       # le cartelle dei repo contate dall'umbrella, le piu' lunghe prima; `qui` e' questo
+        self.qui = self.perche = None
+        self.senza_path = 0
+        self.letti = {}
+        su, self.sotto = self.casa(repo)
+        self.manifest = "triage.json"
+        while not os.path.lexists(os.path.join(su, "triage.json")):
+            if os.path.dirname(su) == su:
+                self.perche = "non c'e' un `triage.json` nella radice del clone ne' in una cartella sopra"
+                return
+            su, self.manifest = os.path.dirname(su), "../" + self.manifest
+        self.base = su
+        repos, perche = leggi_manifest(os.path.join(su, "triage.json"))
+        if perche:
+            self.perche = "`%s` %s" % (self.manifest, perche)
+            return
+        voci = {}
+        for v in repos:
+            p = v.get("path") if isinstance(v, dict) else None
+            p = os.path.normpath(p) if isinstance(p, str) and p.strip() and "\0" not in p else ".."
+            if p == ".":
+                continue   # la cartella che tiene il manifest: una in cui e' clonata non ce l'ha
+            if os.path.isabs(p) or p.split("/")[0] == "..":
+                self.senza_path += 1
+            else:
+                voci[p] = os.path.join(su, p)
+        self.qui = "." if os.path.samefile(su, self.radice) else next(
+            (p for p, d in voci.items() if os.path.exists(d) and os.path.samefile(d, self.radice)), None)
+        if self.qui is None:
+            self.perche = "`%s` non elenca questo repo" % self.manifest
+            return
+        self.voci = sorted(voci, key=len, reverse=True)
+
+    def casa(self, repo):
+        """(la radice del clone, dove sta `repo` li' sotto). Di un worktree collegato e' il clone da cui viene: gli altri
+        repo stanno accanto a quello."""
+        righe = os.fsdecode(git_li(repo, "rev-parse", "--show-toplevel", "--git-dir", "--git-common-dir").stdout).split("\n")
+        if len(righe) != 4:
+            self.radice = os.path.realpath(repo)
+            return self.radice, "."
+        cima, sua, comune = (os.path.realpath(os.path.join(repo, r)) for r in righe[:3])
+        self.radice = os.path.dirname(comune) if sua != comune and os.path.basename(comune) == ".git" else cima
+        return self.radice, os.path.relpath(os.path.realpath(repo), cima)
+
+    def di_chi(self, cartella, tok):
+        """(la cartella del repo, il path li' dentro) se `tok`, scritto in un file di `cartella`, nomina un altro repo; o None.
+        Un `../` si conta da due posti, che possono portare a due repo diversi: vince quello in cui il file c'e'."""
+        chi = None
+        relativo = tok.startswith(("./", "../"))
+        for base in ([os.path.join(self.qui or "", self.sotto, cartella), os.path.join(self.qui or "", self.sotto)]
+                     if relativo else [""]):
+            dove = os.path.normpath(os.path.join(base, tok))
+            voce = next((v for v in self.voci if dove == v or dove.startswith(v + "/")), None)
+            if voce not in (None, self.qui):
+                qui = voce, dove[len(voce) + 1:]
+                if self.c_e(*qui):
+                    return qui
+                chi = chi or qui
+        return chi
+
+    def leggi(self, voce):
+        """(i path del suo branch principale, i link e i sottomoduli fra quelli, che cosa si e' guardato), o
+        (None, None, perche' non si e' guardato)."""
+        if voce not in self.letti:
+            self.letti[voce] = self._leggi(os.path.join(self.base, voce))
+        return self.letti[voce]
+
+    def _leggi(self, cartella):
+        if not os.path.isdir(cartella):
+            return None, None, "qui quel clone non c'e'"
+        # dentro una cartella che repo non e' git risale all'umbrella, e risponderebbe di quella
+        cima = git_li(cartella, "rev-parse", "--show-prefix")
+        if cima.returncode or cima.stdout.strip():
+            return None, None, "la cartella c'e', ma git non la legge come un clone"
+        # `origin/main` prima di `origin/HEAD`: un fetch non sposta il secondo, che resta sul nome di prima se il branch lo cambia
+        for ref, quale in (("refs/remotes/origin/main", "origin/main"), ("refs/remotes/origin/HEAD", "origin/HEAD"),
+                           ("refs/heads/main", "main"), ("HEAD", "HEAD")):
+            sha = git_li(cartella, "rev-parse", "--verify", ref)
+            if not sha.returncode:
+                break
+        else:
+            return None, None, "non ha nessun commit"
+        sha = sha.stdout.decode().strip()
+        elenco = git_li(cartella, "ls-tree", "-r", "-z", sha)
+        if elenco.returncode:
+            return None, None, "git non ne sa elencare i file"
+        paths, link = set(), set()
+        for v in elenco.stdout.split(b"\0"):
+            if v:
+                modo, p = v.split(b"\t", 1)
+                p = os.fsdecode(p)
+                if modo[:6] in (b"120000", b"160000"):
+                    link.add(p)
+                while p and p not in paths:
+                    paths.add(p)
+                    p = os.path.dirname(p)
+        # `rev-list` e non `log`, che con le firme accese stampa anche quelle; la prima riga e' lo sha
+        detto = git_li(cartella, "rev-list", "-1", "--date=short", "--format=%h del %cd", sha).stdout.decode().split("\n")
+        return paths, link, "guardato %s a %s" % (quale, detto[1])
+
+    def c_e(self, voce, dentro):
+        """True se nell'altro repo c'e', False se non c'e', None se non si puo' sapere: il clone non si legge, o la strada
+        passa da un link o da un sottomodulo di la'."""
+        paths, link, _ = self.leggi(voce)
+        if paths is None:
+            return None
+        if not dentro or dentro in paths:
+            return True
+        while dentro:
+            dentro = os.path.dirname(dentro)
+            if dentro in link:
+                return None
+        return False
 
 
 def in_repo(repo):
@@ -230,52 +864,128 @@ def main():
     sys.stdout.reconfigure(errors="backslashreplace")
     repo = sys.argv[1] if len(sys.argv) > 1 else "."
     if len(sys.argv) > 2:
-        sys.exit(__doc__)
+        esci_uso("refs-audit: argomento di troppo: %s (l'uso e' `refs-audit [<repo-path>]`)"
+                 % una_riga(sys.argv[2]))
     def load(name):
         out = []
         f = os.path.join(repo, name)
         if os.path.lexists(f) and risolve_nel_repo(repo, name) is None:
-            print("refs-audit: `%s` esce dal repo attraverso un link: quello che dichiara non "
-                  "e' la dichiarazione di questo repo" % name, file=sys.stderr)
-            sys.exit(2)
+            esci_uso("refs-audit: `%s` esce dal repo attraverso un link: quello che dichiara non "
+                     "e' la dichiarazione di questo repo" % name)
+        perche = regole_non_lette(repo, name)
+        if perche:
+            esci_uso("refs-audit: " + perche)
         if os.path.islink(f) and fuori_confine(repo, name, set(tracked_all(repo))):
-            print("refs-audit: `%s` e' un link a un file che versionato non e' (%s): quello che "
-                  "dichiara non sta nel branch"
-                  % (name, una_riga(risolve_nel_repo(repo, name))), file=sys.stderr)
-            sys.exit(2)
+            esci_uso("refs-audit: `%s` e' un link a un file che versionato non e' (%s): quello che "
+                     "dichiara non sta nel branch"
+                     % (name, una_riga(risolve_nel_repo(repo, name))))
+        if os.path.isdir(f):
+            esci_uso("refs-audit: %s, quindi il repo non e' stato controllato: dev'essere un file "
+                     "di testo UTF-8, una voce per riga. %s"
+                     % (("`%s` e' un link a una cartella" % name, "Si toglie il link, non la cartella")
+                        if os.path.islink(f) else
+                        ("al posto del file `%s` c'e' una cartella" % name,
+                         "Si sposta la cartella, e se il repo aveva quel file si rimette")))
         if os.path.exists(f):
-            for line in open(f, encoding="utf-8"):
-                body = line.split("#", 1)
-                pat = body[0].strip()
+            try:
+                with open(f, encoding="utf-8-sig") as fh:   # col BOM davanti la prima voce non combaciava mai
+                    righe = fh.readlines()
+            except (OSError, UnicodeDecodeError) as e:
+                causa = perche_non_letto(f, e)
+                rimedio = ("si rilancia da un clone sbloccato, e se questo lo e' gia' il file e' "
+                           "stato cifrato due volte e si rimette in chiaro" if causa == CIFRATO else
+                           "si salva in UTF-8, una voce per riga"
+                           if isinstance(e, UnicodeDecodeError) else
+                           "si rilancia dopo averlo reso leggibile")
+                esci_uso("refs-audit: `%s` non si legge (%s), quindi il repo non e' stato "
+                         "controllato: %s"
+                         % (name, "cifrato con git-crypt" if causa == CIFRATO else causa, rimedio))
+            for n, line in enumerate(righe, 1):
+                # Il commento comincia da un `#` in testa o dopo uno spazio. Tagliando a ogni `#`, `ADR#0002`
+                # cercava `ADR`, che sta su piu' righe (#399).
+                pat = re.split(r"(?:^|\s)#", line, maxsplit=1)[0].strip()
                 if pat:
-                    out.append((pat, body[1].strip() if len(body) > 1 else ""))
+                    out.append((n, pat))
         return out
 
-    externals = [p for p, _ in load(".refs-external")]
-    allows = load(".refs-allow")
-    ignores = load(".refs-ignore")
+    externals = load(".refs-external")
+    allows = [voce for _, voce in load(".refs-allow")]
+    ignores = [voce for _, voce in load(".refs-ignore")]
 
-    used = {}
+    used, used_link = {}, {}   # voce -> quanti riferimenti copre, e quanti di quelli sono link
     used_ign = {}
     per_forma = {}
+    larghe = {}   # voce -> [token, link rotti] che tocca solo per una cartella che nel repo c'e'
+    presi = {}    # (riferimento, True se e' un link) -> perche' una voce non gli serve, o quale lo copre gia': per le INUTILE
+    prese = {}    # riga -> {(inizio, fine, voce)} dei contesti esterni dichiarati: idem
+    # Una voce `manca.md#sezione` senza il suo `#`: un link si confronta senza il frammento, quindi vale se il path finisce li'.
+    # `altro/#motivo` no: li' il `#` e' un commento attaccato, e la voce deve uscire INUTILE, che dice il rimedio.
+    nude = {v: re.split(r"(?<!&)#", v, maxsplit=1)[0] for v in allows if re.search(r"[^/]#", v)}
 
     def not_a_path(token):
         """Token dichiarato "non e' un path" in `.refs-ignore` (#377).
 
         Si chiama DOPO `resolves()`, come `allowed()`: un token che risolve non deve
         contare come uso, o una voce morta continuerebbe a sembrare viva."""
-        for pat, _ in ignores:
-            if pat == token:
-                used_ign[pat] = used_ign.get(pat, 0) + 1
-                return True
+        if token in ignores:
+            used_ign[token] = used_ign.get(token, 0) + 1
+            return True
         return False
 
-    def allowed(token):
-        for pat, reason in allows:
-            if pat in token:
-                used[pat] = used.get(pat, 0) + 1
-                return reason or "dichiarato in .refs-allow"
-        return None
+    def preso(testo, link, perche):
+        presi.setdefault((testo, link), set()).add(perche)
+
+    def tocca(voce, testo, link, esistente):
+        """None se `voce` non compare in `testo`; True se nomina qualcosa di cio' che manca; False se
+        sta tutta nei primi `esistente` caratteri, cioe' in una cartella che nel repo c'e' (#851)."""
+        ultima = testo.rfind(voce)
+        if ultima >= 0:
+            return ultima + len(voce) > esistente
+        nuda = nude.get(voce, voce)
+        return True if link and nuda != voce and testo.endswith(nuda) else None
+
+    def allowed(testo, esistente, link, di_la=False):
+        """Il riferimento e' dichiarato? Una voce che nomina solo la cartella che c'e' non dice niente del
+        file che manca. A un link rotto non basta, ed esce l'errore; un token fra backtick resta dichiarato,
+        perche' da avvisi sarebbero 279 righe sui repo veri, e la voce si legge fra le LARGHE. Non un rimando a un altro
+        repo (`di_la`), dove sono 5: resta un avviso. E nessuna voce che lo tocca diventa INUTILE: quale serva dipende da
+        che cloni ci sono, e tolta dove non serve mancherebbe dove serve (#977)."""
+        come = [(voce, tocca(voce, testo, link, esistente)) for voce in allows]
+        if di_la:
+            for v in [v for v, c in come if c is not None]:
+                used.setdefault(v, 0)
+        voce = next((v for v, c in come if c), None)
+        if voce is None:
+            solo_cartella = list(dict.fromkeys(v for v, c in come if c is False))
+            if di_la:
+                return False
+            for v in solo_cartella:   # tutte: commentandone una sola, le altre lo nasconderebbero ancora
+                larghe.setdefault(v, [0, 0])[link] += 1
+            if link or not solo_cartella:
+                return False
+            voce = solo_cartella[0]
+        used[voce] = used.get(voce, 0) + 1
+        if link:
+            used_link[voce] = used_link.get(voce, 0) + 1
+        preso(testo, link, "li copre gia' `%s` di .refs-allow" % una_riga(voce))
+        return True
+
+    def contesto_dichiarato(pat, line):
+        """Ogni punto di `line` in cui compare `pat` sta sotto una voce di `.refs-allow`? Si guarda il
+        punto e non la riga intera, o un riferimento dichiarato dichiarava anche il vicino (#60)."""
+        tutti, usate = True, set()
+        qui = [(v, dove(v, line)) for v in allows if v in line]
+        for inizio in dove(pat, line):
+            fine = inizio + len(pat)
+            voce = next((v for v, punti in qui if si_toccano(punti, len(v), inizio, fine)), None)
+            if voce is None:
+                tutti = False
+            else:
+                usate.add(voce)
+                prese.setdefault(line, set()).add((inizio, fine, voce))
+        for voce in usate:
+            used[voce] = used.get(voce, 0) + 1
+        return tutti
 
     versioned = in_repo(repo)
 
@@ -283,138 +993,211 @@ def main():
         p = os.path.normpath(path_from_root).rstrip("/")
         return p in versioned or p == "."
 
+    if not versioned:
+        esci_uso("refs-audit: qui git non ha nessun file versionato, quindi non e' stato controllato niente: si "
+                 "aggiungono i file con `git add`, si committa e si rilancia")
+
     print("== refs-audit: %s @ %s ==" % (una_riga(os.path.basename(os.path.abspath(repo))),
                                         una_riga(ref_label(repo))))
-    errors = warnings = declared = unreadable = 0
+    errors = warnings = declared = fuori = 0
+    non_letti, rotti = {}, []   # causa -> file; e i link rotti, che sono pagine che mancano
+    in_altri_repo, mai_chiusi = [], []
+    altri = AltriRepo(repo)
+    rimandi = {}   # altro repo -> [rimandi trovati, che mancano, che mancano ma sono dichiarati, non controllati]
+    forse = 0      # se non si sa quali siano gli altri repo, o non tutti, i token che potrebbero nominarne uno
+    interi, monchi = set(), set()   # righe di .refs-external che compaiono intere, o solo fino al `#`
     file_versionati = set(tracked_all(repo))
+    moduli = sottomoduli(repo)
     for rel in tracked(repo):
         path = os.path.join(repo, rel)
+        altrove = nel_sottomodulo(repo, rel, moduli)
+        if altrove:
+            in_altri_repo.append("%s in `%s`" % (una_riga(rel), una_riga(altrove)))
+            continue
         perche = fuori_confine(repo, rel, file_versionati)
         if perche:
             print("ERRORE  %s  %s" % (una_riga(rel), perche))
             errors += 1
+            fuori += 1
             continue
         try:
             text = open(path, encoding="utf-8").read()
-        except (OSError, UnicodeDecodeError):
-            unreadable += 1  # binario o cifrato: non e' materia di questo check
+        except (OSError, UnicodeDecodeError) as e:
+            rotto = link_rotto(repo, rel, e, file_versionati)
+            if rotto:
+                rotti.append("%s %s" % (una_riga(rel), rotto))
+            else:
+                non_letti.setdefault(perche_non_letto(path, e), []).append(una_riga(rel))
             continue
-        fenced = False
-        for n, line in enumerate(text.splitlines(), 1):
-            if line.lstrip().startswith("```"):
-                fenced = not fenced
-                continue
-            if fenced:
-                continue  # dentro un blocco di codice: e' evidenza o esempio, non un rimando
-            for target in LINK.findall(line):
-                if target.startswith(("http://", "https://", "mailto:")):
+        cartella = os.path.dirname(rel)
+
+        def esiste(prefisso):
+            """Una cartella o un file versionato, e non la radice, che c'e' sempre."""
+            return any(os.path.normpath(p) != "." and resolves(p)
+                       for p in (os.path.join(cartella, prefisso), prefisso))
+
+        def e_cartella(p):
+            """E' una cartella di questo repo? Un sottomodulo e un link a una cartella git li versiona come una
+            voce sola: che cosa c'e' sotto da qui non si sa (None), e una voce che ci arriva continua a valere."""
+            p = os.path.normpath(p)
+            return None if p in file_versionati else p != "." and p in versioned
+
+        def cartella_del_token(prefisso):
+            da_qui, dalla_radice = e_cartella(os.path.join(cartella, prefisso)), e_cartella(prefisso)
+            return None if None in (da_qui, dalla_radice) else da_qui or dalla_radice
+
+        def cartella_del_link(prefisso):
+            letta = percorso_del_link(prefisso.lstrip("<"))
+            return letta is not None and not letta[1] and e_cartella(os.path.join(cartella, letta[0]))
+
+        # dentro un blocco di codice c'e' un'evidenza o un esempio, non un rimando
+        righe, aperti = fuori_dai_blocchi(text)
+        mai_chiusi += ["%s:%d" % (una_riga(rel), n) for n in aperti]
+        for n, line in righe:
+            for scritta, _ in link_della_riga(line):
+                letta = percorso_del_link(scritta)
+                if letta is None:
                     continue
-                # La destinazione di un link e' un URL (CommonMark), quindi `%28` e' `(`: il
-                # file `a(2).png` si linka come `a%282%29.png`, e confrontata senza decodifica
-                # quella forma usciva rotta anche col file accanto (#694). Le regole, dalla
-                # rilettura del blocco e dai giri del gate:
-                # - si decodifica solo il link, per SEGMENTI: la cartella del documento e' gia'
-                #   un nome di file, e decodificarla faceva cercare `d x/` a un documento in
-                #   `d%20x/`;
-                # - un `..` scritto consuma per intero il segmento prima, anche se decodificato
-                #   porta una barra: e' un segmento solo anche quando nella ricerca vale due
-                #   cartelle (`x%2Fy`) o nessuna (`%2F`, `%2e%2F`), come per un browser, per cui
-                #   `%2F` non e' un separatore. Un segmento vuoto SCRITTO (`sub//`) invece si
-                #   salta, come faceva `os.path.normpath` prima della #694, e li' un browser lo
-                #   conterebbe (#1021);
-                # - un `%2e` vale `.`, come per un browser, e si salta come un `.` scritto:
-                #   sul branch della #694, che lo trattava come un nome, `%2e/file.md` si
-                #   risolveva e `sub/%2e/../file.md` no, perche' il `..` consumava lui invece
-                #   di `sub` (#1017);
-                # - un `..` che compare solo decodificando non risale mai, e il link non
-                #   risolve. Scelta di questo strumento, piu' prudente di un browser, in due
-                #   forme. Un segmento che decodificato E' `..` (`%2e%2e`, `.%2e`) il browser
-                #   lo segue, e qui il link esce rotto anche se un `..` scritto viene dopo:
-                #   consumato come un nome, `sub/%2e%2e/../file.md` portava a `sub/file.md` e
-                #   il browser a `file.md` (giro 2 del gate della #1017). Un `..` accanto a una
-                #   barra codificata (`a%2F..`, `..%2Fx`) per il browser sta dentro un nome:
-                #   qui da solo esce rotto, e un `..` scritto che consuma quel segmento si
-                #   porta via anche il segnale, come il browser si porta via il nome;
-                # - il path si compone senza `os.path.join` sulle parti, che scartava tutto
-                #   cio' che precede una parte decodificata con la `/` in testa
-                #   (`sub/%2Ffile.md` cercava `/file.md`): assoluto e' solo un link SCRITTO con
-                #   la `/` in testa;
-                # - un byte che non e' UTF-8 si decodifica come git consegna i nomi
-                #   (`os.fsdecode`), non col carattere di sostituzione, che faceva trovare a
-                #   `%FF.png` un file di nome U+FFFD.
-                # Solo qui: un token fra backtick e' testo, non un URL, e resta com'e'. E solo
-                # per la ricerca: la riga d'errore stampa il link scritto, e una voce di
-                # `.refs-allow` si confronta con quella forma, che e' quella che si copia.
-                parti = []
-                punto_punto = False
-                for seg in target.split("/"):
-                    if seg in ("", "."):
-                        continue
-                    if seg == "..":
-                        if parti and parti[-1] != ("..", False):
-                            parti.pop()
-                        else:
-                            parti.append(("..", False))
-                        continue
-                    nome = unquote(seg, errors="surrogateescape")
-                    if nome == ".":
-                        continue
-                    if nome == "..":
-                        punto_punto = True
-                    parti.append((nome, ".." in nome.split("/")))
-                naviga = punto_punto or any(sale for _, sale in parti)
-                base = "/" if target.startswith("/") else os.path.dirname(rel)
-                cerca = os.path.join(base, "./" + "/".join(nome for nome, _ in parti))
-                if naviga or not resolves(cerca):
-                    if allowed(target):
+                cerca, naviga = letta
+                # Qui la destinazione e' com'e' scritta, senza il frammento: e' la forma che si
+                # copia dalla riga d'errore in `.refs-allow`.
+                target = re.split(r"(?<!&)#", scritta, maxsplit=1)[0]   # `&#38;` e' un'entita'
+                if naviga or not resolves(os.path.join(cartella, cerca)):
+                    if allowed(target, parte_che_esiste(target, cartella_del_link), True):
                         declared += 1
                         continue
+                    preso(target, True, "escono fra gli errori, perche' la voce non scrive il nome di cio' che manca")
                     print("ERRORE  %s:%d  link non risolvibile: %s" % (una_riga(rel), n, una_riga(target)))
                     errors += 1
+                else:
+                    preso(target, True, NEL_REPO)
             for tok in CODE.findall(line):
-                if not PATHY.match(tok) or tok.startswith(("http", "urn:")):
+                if tok.startswith(("http", "urn:")) or not (PATHY.match(tok) or sembra_un_nome_largo(tok, esiste)):
                     continue
                 if CIDR.match(tok):
                     # un blocco CIDR non e' un path (#377), e cio' che si esclude si dichiara
                     per_forma[tok] = per_forma.get(tok, 0) + 1
+                    preso(tok, False, "hanno la forma di un blocco CIDR, che non si controlla")
                     continue
-                if resolves(os.path.join(os.path.dirname(rel), tok)) or resolves(tok):
+                if resolves(os.path.join(cartella, tok)) or resolves(tok):
+                    preso(tok, False, NEL_REPO)
                     continue
                 if "<" in tok or ">" in tok or "*" in tok:
                     continue  # placeholder o glob di un template
                 if not_a_path(tok):
+                    preso(tok, False, "li copre gia' `%s` di .refs-ignore" % una_riga(tok))
                     continue
-                if allowed(tok):
+                relativo = tok.startswith(("./", "../"))
+                altro = altri.di_chi(cartella, tok)
+                if altro:
+                    voce, dentro = altro
+                    trovato = altri.c_e(voce, dentro)
+                    # una cartella di qui che si chiama come quel repo: se la' non c'e', e' un file che manca qui
+                    omonima = os.path.normpath(os.path.join(cartella, tok))
+                    omonima = omonima[:len(omonima) - len(dentro)].rstrip("/")
+                    if not trovato and voce not in moduli and (omonima in versioned or not relativo and voce in versioned):
+                        altro = None
+                if altro:
+                    def c_e_di_la(prefisso):
+                        chi = altri.di_chi(cartella, prefisso)
+                        return not chi or altri.c_e(*chi)
+
+                    coperto = allowed(tok, parte_che_esiste(tok, c_e_di_la) if trovato is False else 0, False, di_la=True)
+                    declared += coperto
+                    rimandi.setdefault(voce, [0, 0, 0, 0])[0 if trovato else 3 if trovato is None else 1 + coperto] += 1
+                    if trovato is False and not coperto:
+                        print("AVVISO  %s:%d  nell'altro repo non c'e' (%s, %s): `%s`"
+                              % (una_riga(rel), n, una_riga(voce), altri.leggi(voce)[2], una_riga(tok)))
+                        warnings += 1
+                    continue
+                if altri.perche or altri.senza_path:
+                    dove_porta = os.path.normpath(os.path.join(cartella, tok)) if relativo else tok
+                    primo, barra, _ = dove_porta.partition("/")
+                    forse += primo == ".." or bool(barra) and not primo.startswith(".") and not esiste(primo)
+                if allowed(tok, parte_che_esiste(tok, cartella_del_token), False):
                     declared += 1
                     continue
                 print("AVVISO  %s:%d  path fuori perimetro: `%s`" % (una_riga(rel), n, una_riga(tok)))
                 warnings += 1
-            for pat in externals:
+            for voce, pat in externals:
                 if pat in line:
-                    # si confronta la RIGA, non il pattern: una voce di .refs-allow
-                    # dichiara un riferimento specifico, non la classe che lo intercetta
-                    if allowed(line):
+                    interi.add(voce)
+                    if contesto_dichiarato(pat, line):
                         declared += 1
                         continue
                     print("AVVISO  %s:%d  contesto esterno: %s" % (una_riga(rel), n, una_riga(pat)))
                     warnings += 1
-    if unreadable:
-        print("NOTA    %d file non leggibili (cifrati senza chiave, o binari): su questo nodo"
-              % unreadable)
-        print("        non sono stati controllati. Lo stesso repo su un nodo con la chiave puo'")
-        print("        produrre avvisi in piu': 'zero avvisi' non e' un dato assoluto.")
+                elif "#" in pat and pat.split("#", 1)[0].strip() in line:
+                    monchi.add(voce)
+    # Una riga per specie e non una per file: il gate queste righe le passa al revisore tutte, senza un
+    # tetto, e devono restare poche. I cifrati si contano e basta.
+    if non_letti:
+        print("NOTA    %d file non leggibili su questo nodo, quindi non controllati: %s."
+              % (sum(map(len, non_letti.values())), "; ".join(
+                  "%d %s%s" % (len(f), causa, "" if causa == CIFRATO else " (%s)" % ", ".join(f))
+                  for causa, f in sorted(non_letti.items()))))
+        print("        Lo stesso repo dove si leggono puo' produrre errori e avvisi in piu': 'zero")
+        print("        avvisi' non e' un dato assoluto.")
+    if rotti:
+        print("NOTA    %d link rotti, quindi pagine che mancano e non sono controllate (si rimette e si "
+              "versiona il file, o si toglie il link): %s" % (len(rotti), "; ".join(rotti)))
+    if in_altri_repo:
+        print("NOTA    %d pagine sono link a un file di un sottomodulo, che e' un altro repo, quindi qui non "
+              "sono controllate: %s" % (len(in_altri_repo), ", ".join(in_altri_repo)))
+    if mai_chiusi:
+        print("NOTA    %d blocchi di codice che nessuna riga chiude: quello che segue, fino in fondo alla "
+              "pagina (o alla voce di elenco o alla citazione che li contiene), e' codice e non e' controllato. "
+              "Si chiude con una riga che porta solo gli stessi segni, nella stessa colonna di quelli che lo "
+              "aprono, e con lo stesso `>` davanti se c'e': %s" % (len(mai_chiusi), ", ".join(mai_chiusi)))
+    # Quanti e non dove: il gate queste righe le passa intere, e il posto direbbe che cosa cita una pagina riservata.
+    guardati, saltati = [], []
+    for v, (trovati, no, voluti, non_visti) in sorted(rimandi.items()):
+        conti = ["%d %s" % (n, che) for n, che in ((trovati, "trovati"), (no, "no"), (voluti, "no ma dichiarati")) if n]
+        if conti:
+            guardati.append("%s (%s, %s)" % (una_riga(v), ", ".join(conti), altri.leggi(v)[2]))
+        if non_visti:
+            saltati.append("%s (%d, %s)" % (una_riga(v), non_visti, altri.leggi(v)[2] if altri.leggi(v)[0] is None else
+                                            "passano da un link o da un sottomodulo di quel repo"))
+    if guardati:
+        print("ALTRI REPO " + ", ".join(guardati)
+              + ": dei rimandi a un altro repo si guarda solo se quel file c'e', non se chi legge questo repo legge anche quello"
+              + (". Prima di correggerne uno che non si trova, `git fetch` in quel clone, che puo' essere indietro. Se e' voluto, si "
+                 "aggiunge a .refs-allow una voce che scriva anche il nome di cio' che manca, non solo la cartella che la' c'e'"
+                 if any(no for _, no, _, _ in rimandi.values()) else ""))
+    if forse:
+        saltati.append(altri.perche + ", quindi quali siano gli altri repo non si sa" if altri.perche else
+                       "quelli verso %d repo di `%s` senza un «path» che stia sotto quella cartella" % (altri.senza_path, altri.manifest))
+    if saltati:
+        print("NOTA    rimandi ad altri repo dell'istanza non controllati: %s.%s" % (
+            ", ".join(saltati), " Fra gli avvisi e i dichiarati, %d possono esserlo." % forse if forse else ""))
+    if monchi - interi:
+        # Il numero di riga e non la voce: una `NOTA` il gate la passa anche se la lista e' riservata.
+        print("NOTA    .refs-external, riga %s: nelle righe controllate la voce intera non compare, e il pezzo prima del "
+              "`#` si'. Se da li' in poi era un commento, ci vuole uno spazio prima del `#`: senza, si cerca tutto."
+              % ", ".join(map(str, sorted(monchi - interi))))
     if per_forma:
         # L'unica esclusione che nessuno ha dichiarato: senza questa riga sparirebbe in
         # silenzio, e un repo dove un riferimento rotto ha per caso la forma di un blocco
         # CIDR stamperebbe lo stesso riepilogo di un repo pulito.
         forme = sorted(per_forma.items(), key=lambda kv: -kv[1])
         print("ESCLUSI PER FORMA " + ", ".join("%s (%d)" % (una_riga(p), n) for p, n in forme))
-    if used:
+    if any(used.values()):
         # Una voce che copre molte occorrenze e' larga: da li' in poi dichiara in silenzio
         # anche cio' che non hai ancora scritto. INUTILE intercetta le voci morte, questo
         # elenco serve a vedere le voci vive che si allargano.
         wide = sorted(used.items(), key=lambda kv: -kv[1])
-        print("DICHIARATE " + ", ".join("%s (%d)" % (una_riga(p), n) for p, n in wide))
+        print("DICHIARATE " + ", ".join(
+            "%s (%d%s)" % (una_riga(p), n, ", di cui %d link" % used_link[p] if p in used_link else "") for p, n in wide if n))
+    if larghe:
+        # Quanti e non dove: nel gate la riga passa intera, e direbbe che cosa cita una pagina riservata.
+        print("LARGHE " + ", ".join(
+            "%s (%s)" % (una_riga(v), " e ".join((["%d dichiarati" % t] if t else [])
+                                                 + (["%d link rotti che non copre" % link] if link else [])))
+            for v, (t, link) in sorted(larghe.items(), key=lambda kv: -sum(kv[1])))
+              + ": di questi riferimenti la voce nomina solo la cartella, che nel repo c'e', e non il file, che manca. "
+                "Per vedere dove sono si mette `# ` davanti a tutte queste voci e si rilancia. Se il file dovrebbe esserci, il rimando "
+                "e' rotto e si corregge; se sta altrove, si aggiunge una voce che ne scriva anche il nome, o l'inizio "
+                "(`cartella/nome`)")
     if used_ign:
         # Non e' il gemello di DICHIARATE: li' l'elenco serve a vedere le voci che si
         # ALLARGANO, e una voce di `.refs-ignore` non puo' allargarsi perche' combacia sul
@@ -423,12 +1206,48 @@ def main():
         # #377 nomina per questa strada.
         vive = sorted(used_ign.items(), key=lambda kv: -kv[1])
         print("IGNORATE " + ", ".join("%s (%d)" % (una_riga(p), n) for p, n in vive))
-    unused = ([(p, ".refs-allow", "nessun riferimento") for p, _ in allows if p not in used]
-              + [(p, ".refs-ignore", "nessun token") for p, _ in ignores if p not in used_ign])
+    def perche_inutile(voce, lista):
+        """Che cosa ne e' dei riferimenti che `voce` toccherebbe; vuoto se non ne tocca nessuno (#400)."""
+        if lista == ".refs-ignore":
+            return sorted(presi.get((voce, False), ()))
+        return sorted({p for (testo, link), perche in presi.items() if tocca(voce, testo, link, 0) for p in perche}
+                      | {"li copre gia' `%s` di .refs-allow" % una_riga(altra)
+                         for line, punti in prese.items() if voce in line for qui in [dove(voce, line)]
+                         for inizio, fine, altra in punti if si_toccano(qui, len(voce), inizio, fine)})
+
+    unused = ([(p, ".refs-allow", "nessun riferimento") for p in allows if p not in used]
+              + [(p, ".refs-ignore", "nessun token") for p in ignores if p not in used_ign])
+    # Una voce che nomina un path di questo repo non copre niente finche' il path c'e', e non e' un errore: il template
+    # dell'umbrella ne porta una, che serve fino al primo key holder (#968). Si dice, e fra le inutili non si conta.
+    ridondanti = [p for p, lista, _ in unused
+                  if lista == ".refs-allow" and os.path.normpath(p) != "." and resolves(p)]
+    unused = [v for v in unused if v[1] != ".refs-allow" or v[0] not in ridondanti]
+    # Di una pagina non letta non si sa quali voci usa: da un clone bloccato «toglila» faceva togliere quella che
+    # serve solo a una pagina cifrata (#1034). Resta contata, perche' fra cio' che si e' letto non copre niente.
+    # Una pagina di un sottomodulo non la legge nessun clone: si conta, ma aspettarla terrebbe viva la voce per sempre.
+    leggibili = fuori + sum(map(len, non_letti.values())) + len(rotti)
+    saltati = leggibili + len(in_altri_repo)
+    if ridondanti:
+        print("RIDONDANTI " + ", ".join(una_riga(p) for p in ridondanti)
+              + ": voci di .refs-allow che nominano un path che nel repo adesso c'e', e non sono contate fra le inutili. "
+              + ("Non servono piu' e si possono togliere: se quel path un giorno sparisse, nasconderebbero i rimandi rotti"
+                 if not leggibili else
+                 "Fra i file letti non servono, ma %d non si sono letti (il perche' e' in un ERRORE o in una NOTA): si "
+                 "tolgono solo se escono qui anche quando si leggono" % leggibili))
     for p, f, cosa in unused:
-        print("INUTILE %s  voce di %s che non copre %s: toglila" % (una_riga(p), f, cosa))
-    print("-- refs-audit: %d errori, %d avvisi, %d dichiarati, %d voci inutili (%d file) --"
-          % (errors, warnings, declared, len(unused), len(tracked(repo))))
+        perche = perche_inutile(p, f)
+        print("INUTILE %s  voce di %s %s%s%s"
+              % (una_riga(p), f, "che non serve, perche' i riferimenti che coprirebbe %s" % " o ".join(perche) if perche
+                 else "che non copre " + cosa,
+                 " (il `#` attaccato fa parte della voce: se era un commento, si mette uno spazio prima del `#` e la voce "
+                 "resta)" if "#" in p else "",
+                 ": toglila" if not leggibili and "#" not in p else ": se non lo era, toglila" if not leggibili else
+                 " fra i file letti, e %d non si sono letti (il perche' e' in un ERRORE o in una NOTA): si "
+                 "toglie solo se esce INUTILE anche quando si leggono" % leggibili))
+    # I file non letti stanno in coda, dopo le cifre che gli altri strumenti cercano, e solo se ce ne sono.
+    print("-- refs-audit: %d errori, %d avvisi, %d dichiarati, %d voci inutili (%d file)%s --"
+          % (errors, warnings, declared, len(unused), len(tracked(repo)),
+             ", di cui %d non letti" % saltati if saltati else ""))
     print("Gli avvisi non sono difetti: sono riferimenti da riscrivere sul posto, oppure da")
     print("dichiarare in .refs-allow con il motivo, che e' la marcatura richiesta dalla")
     print("regola di audience. Se il token non e' un path - una catena, un identificatore")

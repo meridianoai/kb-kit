@@ -23,12 +23,12 @@ Claude porta la modifica fino a `main`: non si ferma alla PR.
    quei file, o se non sai correggerlo, ti fermi: una PR con un controllo rosso diverso da
    `template-check` non si unisce mai.
 
-La PR resta aperta, assegnata a chi decide, se: il file sta sotto un pattern cifrato (dalla chat
-mai); tocca `.gitattributes`, `.git-crypt/`, `.github/`, `hooks/`, `.claude/`, `.agents/`, `tools/`,
-`credentials/`, `.mcp.json`, `.kit-tier`, `.kit-profile`, i file di regole e `.refs-*`, un `CLAUDE.md`
-o un blocco del kit (la unisce un maintainer); cambia o toglie righe di un curato di cui chi chiede
-non è content owner, o le chiede dalla chat (la unisce il content owner); un altro controllo resta
-rosso e non si sa correggerlo. I commit di Claude portano il trailer `Co-Authored-By`. Un difetto del
+La PR resta aperta, assegnata a chi decide, se: il file sta sotto un pattern cifrato (dalla chat mai); tocca `.git-crypt/`,
+`.github/`, `hooks/`, `tools/`, `credentials/`, `.kit-tier`, `.kit-profile`, i file di regole, `.refs-allow`,
+`.refs-ignore`, `.refs-external`, un blocco del kit o, in ogni cartella, `.gitattributes`, `.claude/`, `.agents/`,
+`.codex/`, `.mcp.json`, `CLAUDE.md`, `CLAUDE.local.md`, `AGENTS.md`, `AGENTS.override.md` (la unisce un maintainer); cambia
+o toglie righe di un curato di cui chi chiede non è content owner, o le chiede dalla chat (la unisce il content owner); un
+altro controllo resta rosso e non si sa correggerlo. I commit di Claude portano il trailer `Co-Authored-By`. Un difetto del
 kit non si corregge qui: va nelle issue del suo repository, per meccanica e senza nominare l'istanza.
 <!-- /kit:normativo -->
 
@@ -36,12 +36,13 @@ kit non si corregge qui: va nelle issue del suo repository, per meccanica e senz
 
 - Nuovo function repo: `<github-org>/kb-<function>`, clonato in `<path-umbrella>/<function>/`.
 - Materiale sensibile: git-crypt nel repo pertinente (pattern `.gitattributes`:
-  `*.secret.*`, `secrets.md`, cartelle di dominio). Il suffisso `.secret.` conserva
-  l'estensione vera, quindi il rimedio per-file vale anche su un binario. La cifratura si
+  `*.secret.*` e `secrets.md` per chi ha la chiave di default del repo, `*.confidential.*` per chi
+  riceve la chiave `confidential`, dove il repo l'ha creata). Il suffisso conserva l'estensione vera, quindi vale anche su un binario; cifrare una
+  cartella intera è un'eccezione, che il function repo dichiara nella propria soglia. La cifratura si
   accende repo per repo, in un secondo stadio: finché un repo non l'ha accesa, un file che un
   pattern prende viene **rifiutato** al commit sui cloni che hanno attivato gli hook del kit
-  (un clone senza hook non esegue nessun controllo), perché entrerebbe in chiaro. Quindi il
-  suffisso si usa solo nei repo che cifrano. Un repo cifra se `git ls-files .git-crypt`
+  (un clone senza hook non esegue nessun controllo), perché entrerebbe in chiaro. Quindi i due
+  suffissi si usano solo nei repo che cifrano. Un repo cifra se `git ls-files .git-crypt`
   risponde qualcosa; un repo cifrato con la sola chiave simmetrica quella cartella non ce
   l'ha, e lo dice chi lo ha impostato. Che il tuo ruolo riceva la chiave lo dice
   `access-matrix.md`, non il repo.
@@ -52,4 +53,5 @@ kit non si corregge qui: va nelle issue del suo repository, per meccanica e senz
   rifiuto al commit sui cloni che hanno attivato gli hook, non la cifratura); tiene convenzioni, repo map, profilo org e `access-matrix.md`.
 - LLM-wiki overlay: **per function repo** (`index.md` + il journal in `log/` + entity page nel
   repo che li possiede); mai un grafo cross-repo (i riferimenti tra repo sono seam
-  espliciti `repo + path`).
+  espliciti `repo + path`: fra backtick, la cartella del repo, una barra, il percorso, che è la forma
+  che `refs-audit` controlla).

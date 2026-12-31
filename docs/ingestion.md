@@ -194,9 +194,9 @@ motore lo dichiara di sé. `wiki-pipeline.py` esegue **un** giro quando qualcosa
 cosa lo invochi, ogni quanto, e che cosa impedisca a due giri di sovrapporsi è di chi ospita
 l'istanza. Chi vuole farlo girare da solo su un server: `docs/hosting.md`.
 
-**Il clone su cui gira deve essere sbloccato**, e non è un consiglio di igiene. I domini dati di
-un function repo sono dichiarati cifrati e, dove la cifratura è accesa, cifrati: su un clone non
-sbloccato di un repo che cifra il primo file del dominio è un blob
+**Il clone su cui gira deve essere sbloccato**, e non è un consiglio di igiene. I file col livello
+nel nome (`.secret.`, `.confidential.`), e le cartelle che il repo cifra per intero, dove la cifratura è
+accesa sono cifrati: su un clone non sbloccato il primo di loro che il giro legge è un blob
 binario, e il giro muore con un `UnicodeDecodeError` e un traceback, uscita 1. Sullo stesso clone,
 dopo `git-crypt unlock`, lo stesso comando risponde `WIKI-PIPELINE-OK` ed esce 0.
 

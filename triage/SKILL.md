@@ -5,7 +5,7 @@ description: >-
   umbrella, tre decisioni in ordine (se il materiale debba entrare affatto, per quale audience,
   con quale sensibilità), deposito nello strato 0 del function repo giusto, una voce di journal,
   una PR. Engine multi-tenant installato per-utente, che non conosce nessuna istanza: i repo di
-  destinazione, lo strato curato, i domini di scrittura, il branch e il journal li inietta un
+  destinazione, lo strato curato, i domini di scrittura e il journal li inietta un
   manifest `triage.json` scritto dall'host. Propose-first, con un umano che conferma prima di ogni
   scrittura.
 when_to_use: Quando qualcuno ha un file in mano e non sa dove va; quando serve decidere se un materiale debba entrare affatto, prima ancora di dove; quando una cartella di staging va smaltita dentro i repo di un'istanza costruita su questo kit; quando serve decidere l'audience di un documento prima ancora della sua collocazione. NON per costruire relazioni tipizzate da materiale già entrato (quella è la pipeline di ingestion) né per misurare cosa non è ancora stato indicizzato.
@@ -123,7 +123,9 @@ Sulla sensibilità, le due precisazioni che tengono la regola dalla parte giusta
   «nel dubbio cifra» applicato dopo aver classificato scarta il risultato della propria misura,
   e cifrare uno strato intero per proteggere un file su undici è successo davvero.
 
-Il rimedio per-file è il suffisso `.secret.`, e vale anche sui binari. Se stai per proporre un
+Il rimedio per-file è il livello nel nome, e vale anche sui binari: `.secret.` per la cerchia più
+stretta, `.confidential.` per ciò che può leggere anche chi viene autorizzato, dove il
+`.gitattributes` del repo porta quel pattern (`git check-attr filter -- <path>` lo dice). Se stai per proporre un
 pattern di cartella, fermati: quello è il pattern largo, e costa a tutti quelli che quella
 cartella devono leggerla.
 
@@ -144,7 +146,17 @@ l'audience più larga.
 
 ## 5. Leggi la destinazione, e solo dopo scrivi
 
-Per **ciascun** repo in cui atterri, prima di scrivere: il suo `CLAUDE.md`, il suo
+Per **ciascun** repo in cui atterri, prima di tutto il suo `.kit-profile`, quello di `main`: se la sua
+dichiarazione, cioè la sola riga che non è vuota né un commento `#`, è `profile: simple` (gli spazi non
+contano), il repo è nel **profilo semplice**, e la strada fino a
+`main` è la sezione «Come si porta una modifica a main» del suo `CLAUDE.md`. Comincia qui, con un
+branch nuovo da `main` di adesso, `u/<username>/<slug>`, aperto **prima** di leggere il resto. In ogni
+altro caso, file assente compreso, il repo non è nel semplice: si lavora sul branch di persona, il cui
+nome comincia col prefisso che `branch` del manifest dichiara, come dice la sezione «`branch`: come si
+compone il nome» di `references/manifest.md`. Se la chiave manca, o il valore non finisce con `/` o ha un
+carattere jolly, proponi un nome e chiedilo, prima di scrivere il primo file.
+
+Poi, prima di scrivere: il suo `CLAUDE.md`, il suo
 `.claude/rules/intake.md` se c'è, e la sua skill operativa. La regola con `paths:` si carica da sola
 solo **dopo** la prima scrittura in `_raw/`, quindi qui si legge a mano. Non è cerimonia — è la condizione a cui l'eccezione di «Prima di cominciare» esiste.
 Una sessione
@@ -158,8 +170,13 @@ una chiave con nome. Funzionano su un path che non esiste ancora, ed è la propr
 una porta invece che un rilevatore a cose fatte:
 
 ```sh
-f=$(git check-attr filter -- "$dest" | sed 's/.*: //')
-[ "$f" = unspecified ] || git config --get "filter.$f.clean" >/dev/null
+f=$(git check-attr filter -- "$dest" | sed 's/.*: //'); k=${f#git-crypt}; k=${k#-}
+case "$f" in
+  unspecified|unset) ;;
+  git-crypt|git-crypt-*) [ -f "$(git rev-parse --git-dir)/git-crypt/keys/${k:-default}" ] &&
+    git config --get "filter.$f.clean" | grep -q . ;;
+  *) git config --get "filter.$f.clean" | grep -q . ;;
+esac
 ```
 
 Se il secondo passo fallisce, **non depositare**: il rifiuto è sul deposito, non sulla
@@ -171,7 +188,10 @@ la prima.
 Il materiale che viene da fuori atterra in `_raw/`, **sempre**, mai direttamente nello strato
 curato. La cura — estratto, sintesi, scheda — è un file **nuovo** che linka
 l'originale: il confronto con lo strato 0 è il criterio principale di ogni review di fedeltà, e
-se l'originale non entra non c'è contro cosa verificare.
+se l'originale non entra non c'è contro cosa verificare. Una cartella `_raw/` dentro un'area curata,
+`<area>/_raw/`, è strato 0 e non curato: fra `curated` e `agent_writable` del manifest decide la voce
+che si incontra per prima risalendo dal file (`references/manifest.md`, «Chi vince fra `curated` e
+`agent_writable`»).
 
 **Con una deroga, per il materiale che non è versionabile**, e per l'audio è il caso normale
 perché l'audio è grande: lì in `_raw/` entra il **manifest del lotto** — somma di controllo,
@@ -211,7 +231,7 @@ Una voce nel journal del repo di destinazione (`journal` del manifest), `op` `se
 sessione e per repo**, con l'elenco dei file. Col journal in `log/` la voce è un file nuovo,
 `log/YYYY-MM-DD-<username>--<slug>.md`, e se quel path c'è già sul branch cambia slug (la regola per
 intero, link compresi, sta in testa a `log.md`, e vale su questa); col journal in `log.md` va in coda. Sono le due
-sole forme: un `journal` che nomina un'altra cartella non è un journal che il gate e `ingest-audit` leggano, e la voce
+sole forme: un `journal` che nomina un'altra cartella o un altro file non è un journal che il gate e `ingest-audit` leggano, e la voce
 lì non la vedrebbe nessuno, quindi ti fermi e lo dici, invece di scriverla. Non una per file: il dettaglio per file sta nel
 diff del commit, e git è la fonte della provenienza, che non si duplica. Se un giro atterra in
 due repo, sono due voci, una per repo.
@@ -228,7 +248,12 @@ La voce dice anche di aver letto le regole di quel repo (passo «Leggi la destin
 una **dichiarazione, non una misura** — la scrive la stessa sessione che doveva leggere — e vale
 perché lascia una traccia dove non ce n'era nessuna.
 
-Commit sul branch di persona (`branch` del manifest) e PR. `main` non si tocca.
+Commit sul branch del passo «Leggi la destinazione», e PR. Su `main` non si committa. **Nel profilo
+semplice il giro non finisce alla PR**: chi la unisce, e quando resta aperta a qualcuno, lo dice la
+sezione «Come si porta una modifica a main» del `CLAUDE.md` di quel repo, e si segue da lì. **In
+un'organizzazione che non è nel semplice** la PR passa dal review gate, che questa skill non lancia.
+**Un tier di una kb personale**, che il suo `CLAUDE.md` dichiara in apertura, di norma non ha né PR né gate: se è così, il branch lo porta su
+`main` chi possiede la kb, com'è sua abitudine.
 
 ## Cosa fare quando il flusso incontra un caso non deciso
 

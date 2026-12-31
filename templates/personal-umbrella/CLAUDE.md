@@ -26,8 +26,9 @@ sui soli lavori che sanno prima di cominciare quali repo toccano e li attraversa
 il triage del materiale in ingresso, che ha lo staging lì, e l'aggiornamento della kb a una versione
 nuova del kit.
 
-**Da un tier o da un'organizzazione a un altro repo si apre una sessione nuova, non si usa `/cd`**:
-dopo `/cd` il `CLAUDE.md` e le skill del repo di partenza restano in contesto, e le regole di un tier
-finiscono così in una sessione di un'organizzazione, o in quella di un altro tier. Una sessione aperta
+**Da un tier, o da un repo di un'organizzazione, a un repo che non sta dentro la sua cartella si apre
+una sessione nuova, non si usa `/cd`**: dopo `/cd` il `CLAUDE.md` e le skill del repo di partenza restano
+in contesto, e le regole di un tier finiscono così in una sessione di un'organizzazione, o in quella di
+un altro tier. Una sessione aperta
 nella radice riceve invece dall'hook di avvio come si arriva a un tier o a un'organizzazione.
 <!-- /kit:normativo -->

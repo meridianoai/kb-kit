@@ -1,0 +1,174 @@
+#!/bin/sh
+# update-notifier - all'avvio di una sessione di Claude Code dice se la kb aperta e' indietro rispetto al plugin
+# installato, e che si puo' proporre `kb:update` (#1244). Lo lancia l'hook `SessionStart` che il plugin registra nel suo
+# manifesto; non si lancia a mano. Il nome e' quello del pacchetto npm `update-notifier`, che fa la stessa cosa per una
+# riga di comando: un avviso, al massimo una volta al giorno.
+#
+# Gira in OGNI sessione di chi ha il plugin, quasi sempre fuori da una kb. Quindi: niente rete, niente Python, nessun
+# processo dove non c'e' nessun segno di una kb, nessuna scrittura nella kb, sempre uscita 0 e niente su stderr.
+# Qualunque cosa non riesca a sapere, tace. E la cartella puo' averla preparata qualcun altro: si leggono solo file
+# regolari (un link a un dispositivo fermerebbe l'avvio), e git non esegue ne' scarica niente per conto della sua config.
+#
+# COME CONFRONTA. La copia installata non ha una `.git`, e un commit diverso non dice chi dei due viene prima. Lo sa chi
+# genera kb-kit, che la storia ce l'ha: `.kb-kit-source` porta una riga per ogni rilascio precedente,
+#     outdated-release: <commit> <versione> <tipo> <tipo> ...
+# coi tipi di repo i cui file da allora sono cambiati. Un repo e' indietro se la sua ancora, il commit che l'ultimo
+# oggetto `... kit (<commit>)` di HEAD nomina, sta in una riga che porta il suo tipo, e cosi' quella di ogni altro
+# branch che dopo HEAD ne ha una sua. Un'ancora uguale al kit installato, piu'
+# nuova, di un altro kit o assente non sta in nessuna riga: silenzio.
+#
+# CHE COSA STAMPA. Lo stdout entra nel contesto del modello, quindi non porta niente che venga dalla kb: ne' nomi, ne'
+# oggetti di commit, ne' il commit dell'ancora. Le versioni vengono da `.kb-kit-source`, il resto sono conteggi.
+#
+# I segni di una radice sono quelli di `_umbrella` e `guess` di `template-check`, piu' stretti: qui un falso si' costa un
+# `git log` su un repo qualunque, a ogni avvio.
+
+exec 2>/dev/null
+LC_ALL=C
+export LC_ALL
+unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR GIT_OBJECT_DIRECTORY GIT_NAMESPACE CDPATH
+# Nessun protocollo: in un clone parziale un `git log` puo' andare a prendere un oggetto che manca, coi comandi che la
+# `.git/config` nomina. `GIT_ALLOW_PROTOCOL` vince su ogni `protocol.*.allow`.
+GIT_ALLOW_PROTOCOL=
+export GIT_ALLOW_PROTOCOL
+# `core.fsmonitor` e' un comando che `check-ignore` lancerebbe
+g() { git -c core.fsmonitor=false -c log.showSignature=false "$@"; }
+
+cd "${CLAUDE_PROJECT_DIR:-.}" >/dev/null || exit 0
+# una `.git` vera e non un file: un worktree collegato e' il posto di un lavoro solo, e da li' non si aggiorna una kb
+[ -e .git/HEAD ] || exit 0
+
+# u = org | personal | "" : quale radice e' $1
+radice() {
+  u=
+  if [ -f "$1/access-matrix.md" ]; then
+    if [ -f "$1/onboarding.md" ] || [ -f "$1/clone-update.md" ]; then u=org
+    elif [ -f "$1/.kit-profile" ] && [ ! -e "$1/index.md" ]; then u=org; fi
+  fi
+  [ -f "$1/.claude/hooks/session-routing.py" ] && u=${u}personal
+  # i segni di tutte e due: `template-check` si ferma, qui si tace
+  [ "$u" = orgpersonal ] && u=
+}
+di_un_org() { [ -e "$1/.kit-profile" ] || [ -f "$1/.claude/rules/repo-declarations.md" ]; }
+
+radice .
+qui=$u
+if [ -z "$qui" ]; then
+  # un tier senza una radice sopra; con una radice sopra, l'avviso lo da' la sessione aperta li'. Con un `index.md` non si
+  # distingue da un function repo di prima di `repo-declarations.md`: li' si ferma anche `template-check`
+  [ -d .claude/skills ] && [ ! -e index.md ] || exit 0
+  [ -d templates/personal-tier ] && exit 0   # il clone del kit, o di kb-kit
+  di_un_org . && exit 0
+  radice ..
+  [ -z "$u" ] || exit 0
+  [ -f CLAUDE.md ] && grep -q 'kit:normativo' CLAUDE.md || exit 0
+fi
+
+# Da qui la cartella e' quasi certamente una kb, e un processo si puo' spendere.
+fonte=${CLAUDE_PLUGIN_ROOT:-}/.kb-kit-source
+[ -n "${CLAUDE_PLUGIN_ROOT:-}" ] && [ -r "$fonte" ] && [ -n "${CLAUDE_PLUGIN_DATA:-}" ] || exit 0
+# in una sessione senza una persona nessuno puo' rispondere alla proposta, e consumerebbe l'avviso del giorno; nel cloud
+# la cartella dei dati nasce con la sessione, e «una volta al giorno» non si puo' mantenere
+case ${CLAUDE_CODE_ENTRYPOINT:-} in sdk-*) exit 0 ;; esac
+[ "${CLAUDE_CODE_REMOTE:-}" = true ] && exit 0
+
+oggi=$(date +%Y-%m-%d)
+chiave=$(pwd -P | cksum | tr ' ' '-')
+[ -n "$oggi" ] && [ -n "$chiave" ] || exit 0
+detti=$CLAUDE_PLUGIN_DATA/update-notifier
+[ -e "$detti/$chiave.$oggi" ] && exit 0
+
+tot=0 indietro=0 riga=0 versione=
+ancora() {   # ancora <repo> <revisioni>: a = il commit del kit nominato dall'oggetto piu' recente che ne nomina uno
+  a=$(g -C "$1" log --format=%s "$2" -- |
+      sed -nE 's/.*kit \(([0-9a-f]{7,40})\)( \(#[0-9]+\))?$/\1/p' | head -n 1)
+}
+cerca() {   # cerca <repo> <tipo> <ancora>: r = la sua riga e la versione, se da allora i file di quel repo sono cambiati
+  # gli hook git del kit sono un tipo a se': un repo di una kb personale puo' non averli
+  h=
+  [ -d "$1/hooks" ] && h=hooks
+  r=$(awk -v a="$3" -v t="$2" -v h="$h" '$1 == "outdated-release:" && index($2, a) == 1 {
+        for (i = 4; i <= NF; i++) if ($i == t || $i == h) { print NR, $3; exit }
+        exit }' "$fonte")
+}
+esamina() {   # esamina <repo> <tipo>
+  ancora "$1" HEAD
+  # senza un'ancora non si conta: non si sa, e una cartella ignorata puo' anche essere un clone che non c'entra
+  [ -n "$a" ] || return 0
+  tot=$((tot + 1))
+  cerca "$1" "$2" "$a"
+  [ -n "$r" ] || return 0
+  # indietro qui; ma se l'ultima ancora di un altro branch, anche del remote com'e' in questo clone, non lo e',
+  # l'aggiornamento e' gia' preparato, o unito mentre qui e' aperto un branch vecchio: non va proposto un'altra volta.
+  # Tace anche se quell'ancora non e' in elenco: di solito e' un collega che ha aggiornato con un plugin piu' nuovo
+  qui_r=$r
+  for b in $(g -C "$1" for-each-ref --no-merged HEAD --format='%(objectname)' refs/heads refs/remotes | sort -u); do
+    ancora "$1" "HEAD..$b"
+    [ -n "$a" ] || continue
+    cerca "$1" "$2" "$a"
+    [ -n "$r" ] || return 0
+  done
+  r=$qui_r
+  indietro=$((indietro + 1))
+  # le righe vanno dal rilascio piu' recente al piu' vecchio
+  [ "${r%% *}" -gt "$riga" ] && riga=${r%% *} versione=${r#* }
+  return 0
+}
+di_org() {   # di_org <repo> <template>: il tipo porta il profilo d'uso, e se cifra l'overlay. Senza `.kit-profile` e' il
+  # rigoroso, e con un valore che non si legge non e' nessuno dei due (restano gli hook, che spettano a tutti)
+  p=strict
+  [ -e "$1/.kit-profile" ] && p= && [ -f "$1/.kit-profile" ] &&
+    p=$(sed -nE 's/^[[:space:]]*profile[[:space:]]*:[[:space:]]*(simple|strict)[[:space:]]*$/\1/p' "$1/.kit-profile")
+  if [ "$2" = function-repo ]; then   # chiesto a git come fa `update-instance`
+    case $(g -C "$1" check-attr filter -- index.md log.md) in *": git-crypt"*) p=$p:encrypted ;; esac
+  fi
+  esamina "$1" "$2:$p"
+}
+
+case $qui in
+  org) di_org . umbrella ;;
+  personal) esamina . personal-umbrella ;;
+  *) esamina . personal-tier ;;
+esac
+# I repo sotto la radice sono quelli che lei dichiara: un'org nel `.gitignore`, una kb personale in `triage.json`.
+# Si guardano solo le cartelle subito sotto, come fanno il ciclo di `docs/updating.md` e quindi `kb:update`: di un repo piu'
+# in basso si proporrebbe un aggiornamento che poi non lo toccherebbe.
+tier() {   # le cartelle che `triage.json` dichiara, una per riga. Le sequenze con `\` non si decodificano: quel tier non si trova
+  [ -f triage.json ] && tr '\n' ' ' < triage.json |
+    awk '{ while (match($0, /"path"[ \t]*:[ \t]*"[^"]*"/)) {
+             v = substr($0, RSTART, RLENGTH); $0 = substr($0, RSTART + RLENGTH)
+             sub(/^"path"[ \t]*:[ \t]*"/, "", v); sub(/\/?"$/, "", v); print v } }'
+}
+if [ -n "$qui" ]; then
+  [ "$qui" = personal ] && suoi=$(tier)
+  for d in */; do
+    d=${d%/}
+    [ -e "$d/.git/HEAD" ] || continue
+    if [ "$qui" = org ]; then
+      # il `.gitignore` della radice, e non le esclusioni di chi lavora qui; su un link git fallisce, e non si conta
+      case $(g check-ignore -v -- "$d/") in .gitignore:*:!*) continue ;; .gitignore:*) ;; *) continue ;; esac
+    else printf '%s\n' "$suoi" | grep -Fxq -e "$d" || continue; fi
+    radice "./$d"
+    [ -z "$u" ] || continue   # un'altra kb clonata qui sotto: l'aggiornamento di questa non la tocca
+    if [ "$qui" = org ]; then di_org "./$d" function-repo
+    elif ! di_un_org "./$d"; then esamina "./$d" personal-tier; fi
+  done
+fi
+[ "$indietro" -gt 0 ] || exit 0
+installata=$(sed -nE 's/^version: ([0-9.]+)$/\1/p' "$fonte")
+[ -n "$installata" ] || exit 0
+
+# Il segno prima dell'avviso, e se non si puo' lasciare si tace: `mkdir` riesce a uno solo di due avvii insieme.
+mkdir -p "$detti" && mkdir "$detti/$chiave.$oggi" || exit 0
+for v in "$detti/$chiave".*; do [ "$v" = "$detti/$chiave.$oggi" ] || rmdir "$v"; done
+
+if [ "$tot" -gt 1 ]; then
+  quanti="Repository indietro: $indietro su $tot fra quelli clonati qui che dicono da quale kit vengono; il più vecchio viene dal kit $versione."
+else
+  quanti="Viene dal kit $versione."
+fi
+cat <<FINE
+Avviso del plugin kb: i file di questa kb sono indietro rispetto al kit installato su questa macchina, che è alla $installata. $quanti
+La skill kb:update porta la kb alla versione installata. Chi lavora qui non vede questo avviso, che esce al massimo una volta al giorno: è utile proporgli l'aggiornamento, e farlo solo se dice di sì.
+FINE
+exit 0

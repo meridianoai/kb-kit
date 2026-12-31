@@ -27,10 +27,11 @@ sotto dicono il resto:
 |---|---|---|
 | da dove si scrive | dai cloni con i controlli attivi; il sito, l'API e una chat servono a leggere, e una scrittura da lì non incontra i controlli del clone | anche dalla chat e dall'API, dove l'org abilita la scrittura, e dal sito: la modifica arriva a `main` da una PR, e i controlli sono quelli del forge |
 | che cosa guarda la modifica prima di `main` | gli hook del clone, il guard su `main` e il gate, dove sono attivi; poi il workflow sul forge, come nel semplice | il workflow sul forge, su ogni PR e dopo ogni push su `main` (su un repository pubblico, sulle PR solo con la policy degli eventi di Actions, sezione «Che cosa fa il workflow sul forge»); gli hook restano nel repo, e li ha chi li attiva |
-| chiave privata in un commit | **impedita** sui cloni con gli hook attivi, fuori da `hooks/`, che il guard salta; su un altro clone, o da una scrittura che non passa da un clone, non è fermata | **rilevata**, non fermata prima (salvo su un clone che ha gli hook attivi, dove vale la riga rigorosa): dal workflow, quando c'è una PR verso `main` o un push su `main`, e solo fuori da `hooks/`, che il guard salta; un push su un altro branch senza PR non lo guarda nessuno |
-| file in chiaro sotto un pattern cifrato | **impedito** sui cloni con gli hook attivi; una scrittura che non passa da un clone (l'API, il sito) lo porta in chiaro, e il workflow lo **rileva** dopo, come nel semplice | **rilevato**, non fermato prima: «dalla chat mai» è una regola del `CLAUDE.md` del profilo semplice che il kit spedisce e della skill di contributo del plugin, `kb:contribute`, e vale solo se il modello le legge: in chat la skill si carica quando il modello giudica che il compito la richiede, e il `CLAUDE.md` lo legge perché la skill glielo fa leggere; una scrittura dall'API lo porta in chiaro, e il workflow esce rosso sulla PR verso `main` e sul push su `main` che lo portano, ma il blob è già nella storia del branch, e un segreto entrato così va ruotato; un push su un altro branch senza PR non lo guarda nessuno |
-| chi unisce in `main` | una persona, dopo il gate, per ciò a cui la politica del gate assegna livello 2 o 3 e per ogni file tier human | chi ha chiesto la modifica, quando i controlli sono verdi; una persona per la classe protetta (`.gitattributes`, `.git-crypt/`, `.github/`, `hooks/`, `.claude/`, `.agents/`, `tools/`, `credentials/`, `.mcp.json`, `.kit-tier`, `.kit-profile`, i tre file di regole, i `.refs-*`, i `CLAUDE.md`, i blocchi normativi); il content owner per le righe cambiate o tolte in un documento curato che non è suo; e non da sola un file sotto un pattern cifrato |
-| branch del job di ingestion | lo unisce una persona, dal gate | lo unisce una persona; **il job** solo dove l'istanza ha aggiunto il passo che unisce (il kit non lo spedisce), e solo se il diff sta nei domini di scrittura degli agenti, i controlli sul forge sono verdi e il repo non cifra |
+| chiave privata in un commit | **impedita** sui cloni con gli hook attivi, fuori da `hooks/`, che il guard salta, e salvo che il commit la scriva dentro un file cifrato con git-crypt; su un altro clone, o da una scrittura che non passa da un clone, non è fermata | **rilevata**, non fermata prima (salvo su un clone che ha gli hook attivi, dove vale la riga rigorosa, eccezione dei file cifrati compresa): dal workflow, che un file cifrato non lo legge, quando c'è una PR verso `main` o un push su `main`, e solo fuori da `hooks/`, che il guard salta; un push su un altro branch senza PR non lo guarda nessuno |
+| una password, un token o una chiave API scritti in un file in chiaro | **né impediti né rilevati** dai controlli al commit e sul forge (sotto, «Quali segreti riconosce»); solo un valore già scritto nella denylist di quel clone è fermato, e il review gate, che è un modello, può accorgersene dopo il commit | né impediti né rilevati: solo la denylist, come nel rigoroso, su un clone con gli hook attivi |
+| file in chiaro sotto un pattern cifrato, o riservato dal nome o dall'area dichiarata | **impedito** sui cloni con gli hook attivi; una scrittura che non passa da un clone (l'API, il sito) lo porta in chiaro, e il workflow lo **rileva** dopo, come nel semplice | **rilevato**, non fermato prima: «dalla chat mai» è, per un file riservato dal nome o dall'area, una regola della sola skill di contributo, e per uno sotto un pattern cifrato una regola del `CLAUDE.md` del profilo semplice che il kit spedisce e della skill di contributo del plugin, `kb:contribute`, e vale solo se il modello le legge: in chat la skill si carica quando il modello giudica che il compito la richiede, e il `CLAUDE.md` lo legge perché la skill glielo fa leggere; una scrittura dall'API lo porta in chiaro, e il workflow esce rosso sulla PR verso `main` e sul push su `main` che lo portano, ma il blob è già nella storia del branch, e un segreto entrato così va ruotato; un push su un altro branch senza PR non lo guarda nessuno |
+| chi unisce in `main` | una persona, dopo il gate, per ciò a cui la politica del gate assegna livello 2 o 3 e per ogni file tier human | chi ha chiesto la modifica, quando i controlli sono verdi; una persona per la classe protetta (`.git-crypt/`, `.github/`, `hooks/`, `tools/`, `credentials/`, `.kit-tier`, `.kit-profile`, i tre file di regole, `.refs-allow`, `.refs-ignore`, `.refs-external`, i blocchi normativi e, in ogni cartella, `.gitattributes`, `.claude/`, `.agents/`, `.codex/`, `.mcp.json`, `CLAUDE.md`, `CLAUDE.local.md`, `AGENTS.md`, `AGENTS.override.md`); il content owner per le righe cambiate o tolte in un documento curato che non è suo; e non da sola un file sotto un pattern cifrato |
+| branch del job di ingestion | lo unisce una persona, dal gate | lo unisce una persona; **il job** solo dove l'istanza ha aggiunto il passo che unisce (il kit non lo spedisce), e solo se il diff sta nei domini di scrittura degli agenti e non tocca la classe protetta, i controlli sul forge sono verdi e il repo non cifra |
 
 **Contro chi vale ciascuna riga, per gradi**, perché una garanzia che si riafferma senza dire contro
 chi vale copre proprio i casi che ha appena regalato:
@@ -52,11 +53,19 @@ chi vale copre proprio i casi che ha appena regalato:
   `maintainers`), e **contro chi non è fra i maintainer**: misurato con un code owner solo, una PR aperta da lui si è unita senza
   review, e con più nomi non è provato se la PR di un maintainer chieda la review di un altro;
   su un repository privato del piano gratuito è **solo dichiarata**.
-- **«Un segreto non entra in chiaro»** vale come prevenzione solo contro un clone con gli hook
-  attivi. Contro la chat e l'API il kit **non lo impedisce**: lo dichiara, come regola del `CLAUDE.md` del
+- **«Un segreto non entra in chiaro»** vale solo per un file che il repo dichiara cifrato, riservato dal nome o in un'area
+  dichiarata, e per una chiave privata con l'intestazione; una password dentro una nota qualunque passa. E vale come
+  prevenzione solo contro un clone con gli hook attivi. Contro la chat e l'API il kit **non lo impedisce**: lo dichiara, come regola del `CLAUDE.md` del
   profilo semplice e della skill `kb:contribute` che vale se il modello le legge, e il workflow sul forge lo **rileva** dopo, sulla PR e sul
   push su `main` che lo portano. Un file entrato così resta nella storia del branch, e git-crypt non sa
   revocare: il segreto si ruota.
+- **Quali segreti riconosce, in un file in chiaro**: le chiavi private con l'intestazione `BEGIN … PRIVATE KEY`, cioè quelle in
+  formato PEM, OpenSSH e PGP e quella nel JSON di un account di servizio. **Non riconosce** una password, un token di accesso, una
+  chiave API, una chiave privata in un altro formato (age, WireGuard, PuTTY, la chiave esportata di git-crypt): su quelli il
+  controllo stampa `clean` ed esce 0, sul clone e sul forge, e `clean`
+  vuol dire che non c'è ciò che sa cercare, non che non ci sono segreti. Nemmeno la password dentro l'indirizzo di un database: lì, in un
+  repo che non è `tier: private`, può fermarsi sul nome o sull'IP del server, che scambia per un dato personale. In un'istanza di
+  org dove si mettono lo dice «Dove va una credenziale» di `access-matrix.md`, in una kb personale la soglia del tier; se uno è entrato in chiaro ed è stato spinto, si cambia presso il servizio.
 - **Nel profilo semplice la scrittura dalla chat ha un raggio**: materiale non fidato letto nella
   stessa chat può far scrivere al modello, su ogni repository su cui la persona ha il permesso di
   scrittura, e su ogni PR aperta che l'account può unire. Un danno dentro la kb si disfa con un
@@ -81,10 +90,11 @@ la prima:
 | il triage | no | lo strato 0 e il journal | è propose-first, e le due decisioni che non prende da sola sono se il materiale debba entrare affatto e per quale audience |
 | la cura | no | lo strato curato, l'indice, il journal | è propose-first come il triage: l'ammissione e il nome li conferma una persona, e lo strumento che scrive non committa; `docs/curation.md` |
 | il review gate | a richiesta, ed è del profilo rigoroso: nel semplice restano gli audit sul forge | niente, salvo quando lo si invoca per mergiare | il merge di un file **tier human**, o di un diff a cui la politica del gate assegna livello 2 o 3, resta di una persona, ed è la ragione vera; `docs/gate.md` |
-| i controlli al commit: il privacy guard, il rifiuto di un file dichiarato cifrato che entrerebbe in chiaro, il rifiuto di un commit durante una review | sì, a ogni commit, **ma solo sul clone che li ha attivati** con `git config core.hooksPath hooks` | niente: rifiutano il commit | sono hook di git, e la configurazione che li attiva non viaggia col clone: un clone fresco ha la cartella `hooks/` e non ne esegue nessuno. Vedi la sezione «Che cosa salta i controlli» qui sotto |
+| i controlli al commit: il privacy guard, il rifiuto di un file dichiarato cifrato, o riservato dal nome o dall'area, che entrerebbe in chiaro o, dove il clone ha la chiave per accorgersene, sotto quella sbagliata, il rifiuto di un commit durante una review | sì, a ogni commit fatto con `git commit`, a ogni `git rebase --continue` e a ogni `git merge` che crea un commit con qualcosa che né `main` né il ramo remoto del proprio hanno ancora, **ma solo sul clone che li ha attivati** con `git config core.hooksPath hooks` | niente: rifiutano il commit | sono hook di git, e la configurazione che li attiva non viaggia col clone: un clone fresco ha la cartella `hooks/` e non ne esegue nessuno. Vedi la sezione «Che cosa salta i controlli» qui sotto |
 | il guard su `main` al push (profilo rigoroso) | sì, a ogni push, **sul solo clone dove è girato `scripts/install-main-guard`** | niente: rifiuta il push su `main` | il file che lo implementa lo genera lo strumento sul clone, ed è ignorato da git: non arriva col clone, e attivare gli hook del commit non lo installa |
-| i controlli sul forge: privacy guard sull'albero, cinque audit, il file in chiaro sotto un pattern cifrato, `template-check` | sì, su ogni PR verso `main` e dopo ogni push su `main`, in tutti e due i profili; su un repository pubblico, sulle PR solo con la policy degli eventi di Actions | niente: segnalano, e fermano il merge solo dove un ruleset li rende obbligatori (sezione «Che cosa fa il workflow sul forge») | è un workflow di GitHub Actions, `.github/workflows/kit-checks.yml`, che l'istanza riceve col template; gira sul forge e non su un clone, quindi vede anche una scrittura dal sito o dall'API, ma **dopo** che il file è sul branch |
+| i controlli sul forge: privacy guard sull'albero, cinque audit, i file riservati entrati in chiaro, `template-check` | sì, su ogni PR verso `main` e dopo ogni push su `main`, in tutti e due i profili; su un repository pubblico, sulle PR solo con la policy degli eventi di Actions | niente: segnalano, e fermano il merge solo dove un ruleset li rende obbligatori (sezione «Che cosa fa il workflow sul forge») | è un workflow di GitHub Actions, `.github/workflows/kit-checks.yml`, che l'istanza riceve col template; gira sul forge e non su un clone, quindi vede anche una scrittura dal sito o dall'API, ma **dopo** che il file è sul branch |
 | il controllo «leggi prima di scrivere» | sì, in ogni sessione di Claude Code che sulla tua macchina sta nella **radice** di un repo dell'istanza, aperta lì o arrivata lì con `/cd`, dopo che ne hai accettato la fiducia; una sessione che sta in una sua sottocartella che non sia a sua volta la radice di un repo dell'istanza, aperta lì o portata lì da `/cd`, non lo ha, e scrive senza; per una sessione cloud, la sezione qui sotto | niente: nega la scrittura | è un hook di Claude Code registrato nel `.claude/settings.json` del repo, e Claude Code legge quel file dalla cartella in cui la sessione sta, non da quelle sopra (misurato con la CLI 2.1.322: aperta in una sottocartella dell'umbrella, una sessione ha scritto in un function repo senza averne letto niente, e dalla radice la stessa scrittura è stata negata; aperta nella radice e spostata con `/cd` in una sottocartella, la scrittura è passata); guarda le sole scritture fatte con gli strumenti Write, Edit e NotebookEdit: una scrittura da shell non la guarda |
+| l'avviso «questa kb è indietro» | sì, all'avvio di ogni sessione nuova e interattiva di Claude Code su una macchina che ha il plugin; nel cloud e in `claude -p` tace | un segno nella cartella dei dati del plugin, niente nella kb | è un hook del plugin, e propone soltanto: ad aggiornare è `kb:update`; `docs/updating.md`, «Come si viene a sapere che c'è da aggiornare» |
 | l'aggiornamento del plugin `kb@kb-kit` | no, finché non lo accendi | la copia installata del plugin | per una marketplace aggiunta da un repository, come questa, Claude Code lo tiene spento di default; senza, si aggiorna con `claude plugin update kb@kb-kit` |
 
 ## Che cosa salta i controlli: ogni scrittura che non passa da un clone configurato
@@ -100,6 +110,12 @@ evitare; nel semplice è il caso d'uso, e a guardare la scrittura c'è il workfl
   che la fa per conto di un modello;
 - un commit da un clone su cui nessuno ha attivato gli hook: un clone appena fatto, quello di un
   collega che non ha finito l'onboarding, quello di un job su un server configurato a metà.
+
+Anche su un clone che gli hook li ha attivi qualcosa passa senza controllo: `git commit --no-verify`, `git am` e `git rebase
+--apply`, che non li lanciano; e un rebase, un cherry-pick o un revert senza conflitti, che riportano ciò che un commit ha già, senza
+riguardarlo. Un `git merge` senza conflitti li lancia, con git 2.24 o successivo, se porta commit che non stanno ancora in `main`,
+né nel ramo remoto del proprio, e guardano il risultato, non ogni commit del ramo; non li lanciano un fast-forward, che non crea nessun commit, `git merge --no-verify` e
+un'unione fatta sul forge.
 
 È misurato su un'istanza di prova costruita con `scripts/setup-instance`, con un repository nudo
 al posto del forge. Dal clone che lo strumento configura, un commit che porta una chiave privata
@@ -135,19 +151,21 @@ cerca soltanto la chiave privata. Un
 file che git tratta da binario lo legge per intero se è testo: un file che un attributo dichiara
 binario, un testo in una codifica a due byte come UTF-16, un testo coi campi separati da byte NUL.
 Degli altri binari legge le sole sequenze di caratteri stampabili, e lì cerca soltanto la chiave
-privata. Un link simbolico non lo segue né ne legge il bersaglio, e un file che non riesce ad aprire
-lo salta senza dirlo. Esce **1** su ciò che
-bloccherebbe anche un commit, nominando file e riga (di un binario il solo file, fra parentesi quadre
-dopo `binary:`): una chiave privata sempre, i dati personali
+privata. Un link simbolico non lo segue: legge il testo del suo bersaglio, che è ciò che il repo versiona.
+Se un file versionato è sul disco e non si apre, rifiuta (uscita 3) e lo nomina; quelli che sul disco non ci
+sono, perché tolti o fuori da una sparse checkout, li conta nell'ultima riga. Esce **1** su ciò che
+bloccherebbe anche un commit, nominando file e riga (di un binario e di un link il solo file, fra parentesi
+quadre dopo `binary:` o `link:`) e mai il contenuto: una chiave privata sempre, tranne dentro un file che il repo
+tiene cifrato con git-crypt, i dati personali
 (indirizzi email, indirizzi IPv4) solo su un repo dichiarato `tier: public`, o senza nessuna
 dichiarazione, che vale come `public`. Su un repo
 `tier: private`, che è il default con cui `setup-instance` dichiara i repo che costruisce se il
 manifest non chiede `public`, i dati personali li
-stampa sotto una riga `report:` per rilevatore, fino a venti righe trovate ciascuno, ed **esce 0**: si leggono le righe, non
+elenca allo stesso modo sotto una riga `report:` per rilevatore, fino a venti posti ciascuno, ed **esce 0**: si leggono quelle righe, non
 l'uscita. **3** vuol dire che
-non ha guardato, perché ha rifiutato la propria configurazione o non è riuscito a leggere ciò che
-doveva guardare: è un controllo che non è avvenuto. Ristampa ciò che
-trova, quindi l'output eredita la sensibilità del repo. **Non rilegge la denylist per-clone**, il
+non ha guardato, perché ha rifiutato la propria configurazione o non è riuscito a leggere tutto ciò che
+doveva guardare: è un controllo che non è avvenuto. L'output porta i nomi dei file, che
+possono dire qualcosa anche loro. **Non rilegge la denylist per-clone**, il
 file `.local/privacy-denylist.txt` che al commit fa girare `hooks/kit-precommit.sh`, cioè l'elenco
 dei termini che chi ha il clone ha dichiarato da non far uscire: per quelli serve una ricerca a
 parte con quella lista. Gli altri controlli del clone guardano un commit o un push mentre succedono, e
@@ -178,7 +196,9 @@ due i profili, che `template-check` confronta byte per byte. Letto dal file:
   nome (vedi sopra).
 - **Che cosa esegue**, senza modello e senza chiave: `privacy-precheck.sh tree`, i cinque audit
   (`refs-audit`, `frontmatter-audit`, `index-audit`, `deixis-audit`, `rules-audit`) e `crypt-audit`,
-  che guarda ogni commit dell'intervallo e rende rosso un file in chiaro sotto un pattern cifrato, in un
+  che guarda ogni commit dell'intervallo e rende rosso un file in chiaro sotto un pattern cifrato, uno il
+  cui nome dice un livello che niente cifra, uno in chiaro in un'area dichiarata `kit-sensitive`, e un
+  `.secret.` sotto la chiave `confidential`, in un
   job che si chiama «kit: controlli»; e `template-check`, in un job a parte, «kit: template-check
   (consultivo)», che dice se il repo è indietro rispetto al kit e il cui rosso nessuno step apre da
   solo come issue: lo apre chi mantiene l'istanza.
@@ -195,19 +215,30 @@ due i profili, che `template-check` confronta byte per byte. Letto dal file:
 
 **Che cosa non fa, e contro chi non vale**:
 
-- **Non impedisce un file in chiaro sotto un pattern cifrato: lo rileva.** Chi scrive dal sito,
+- **Non impedisce a un file riservato di entrare in chiaro: lo rileva.** Chi scrive dal sito,
   dall'API o dalla chat non passa dagli hook del clone, e un file scritto dall'API sotto un pattern
   cifrato resta il testo in chiaro (misurato). Il workflow lo vede dopo, su ogni PR verso `main` e
-  dopo ogni push su `main`, e il controllo esce rosso sulla PR e sul push che lo portano. È
+  dopo ogni push su `main`, e il controllo esce rosso sulla PR e sul push che lo portano. Vede anche del testo
+  aggiunto in fondo a un file già cifrato, tranne nelle forme che senza chiave non si riconoscono, elencate in testa a
+  `scripts/crypt-audit`. Il controllo è
   rilevazione, non prevenzione: il blob è già nella storia del branch quando il controllo lo vede, e
   un segreto entrato così va ruotato. Un file che la base della PR porta già in chiaro è un avviso
   che dice come riparare `main`, non un rosso; e il controllo guarda i file, non le regole: un
-  `.gitattributes` indebolito lo unisce una persona.
+  `.gitattributes` indebolito lo unisce una persona. Che cosa fare davanti a un rosso:
+  `docs/troubleshooting.md`, «`crypt-audit: uscita 1`».
+- **Non riconosce un documento riservato fuori da un'area dichiarata e con un nome qualunque**, e senza chiave
+  non sa dire con quale chiave è cifrato un file: quello lo prova `crypt-audit --index` da un clone sbloccato.
+- **Non nasconde i nomi dei file che segnala.** Finiscono nel log del run, che legge chi legge il
+  repository, cioè chi quei nomi li vede già nella PR e nella storia: per questo si stampano, e senza il
+  nome il rosso non si saprebbe correggere. Il contenuto non si stampa mai. Se è il nome stesso a dire
+  troppo, quando si ripulisce la storia si cancella anche il log del run.
 - **Non guarda `hooks/`** per il privacy guard, che la salta, e sotto `.github/` cerca soltanto la
   chiave privata: una PR può scrivere in `hooks/` senza che il guard la veda, e in `.github/` un
   indirizzo o un IP. Sono nella classe protetta, che unisce una persona: come regola dove la
   impone solo il `CLAUDE.md`, e con GitHub Team o su un repository pubblico solo se `CODEOWNERS` la assegna a chi mantiene
   l'istanza, e contro chi non ne è maintainer.
+- **Non riconosce una password, un token o una chiave API** scritti in un file in chiaro: dei segreti cerca solo l'intestazione di
+  una chiave privata (sopra, «Quali segreti riconosce»).
 - **Non legge la denylist per-clone**, che sul forge non c'è.
 - **Non ferma niente su un repository privato del piano gratuito**, perché lì branch protection e
   ruleset non ci sono.
@@ -229,14 +260,24 @@ da invocare.
    da sé**.
 1. **Un clone dell'umbrella e dei function repo** che servono al job, nella stessa forma annidata
    che ha sul portatile di una persona.
-2. **Una chiave git-crypt esportata** per il job, con il file leggibile solo dall'utente del job.
-   La ragione è che un processo senza terminale non può usare una keyring GPG con passphrase. Il
+2. **Una chiave git-crypt esportata** per il job, con il file leggibile solo dall'utente del job. Dove il
+   repo ha acceso il secondo livello le chiavi sono due, quella di default e quella dei `.confidential.`
+   (`docs/encryption.md`), e il clone si sblocca con tutte e due: `git-crypt unlock <file> <file>`.
+   La ragione è che `git-crypt unlock` con una chiave GPG che ha una passphrase la chiede a un
+   terminale, e un processo non ce l'ha. Il
    costo va scritto insieme alla scelta: quella chiave sblocca il repo a chiunque legga quel file,
    e **non si ritira**; la sola revoca è ruotare la chiave del repo, con la ricifratura dei file
-   (`docs/encryption.md`, sezione «Revocare», passo 4) e il rientro del clone del job, sul suo
-   branch `agent/<nome>`, con la sequenza del passo 7 di `templates/org-annex/umbrella/clone-update.md`
-   (nel profilo rigoroso; un'istanza semplice quel file non lo riceve, ed è una segnalazione aperta del kit) e la chiave
-   esportata nuova.
+   (`docs/encryption.md`, sezione «Revocare», passo 4) e il rientro del clone del job, con la chiave
+   esportata nuova. Il job resta fermo dall'annuncio alla fine del rientro. **Nel profilo semplice** il
+   clone si rifà, come dice il `README.md` dell'umbrella, «Se cambia la chiave di un repo che cifra»: il
+   suo branch `agent/<nome>` si unisce prima della rotazione e si cancella dal remoto, e il clone nuovo si
+   fa solo quando `git ls-remote --exit-code --heads origin refs/heads/agent/<nome>` esce 2, cioè il remoto
+   risponde e il branch non c'è: ogni altra uscita non lo dice. Un clone fatto prima si ricorda di quel
+   branch anche dopo che è stato cancellato, e il giro dopo lo riprende a metà, senza che lo script qui sotto
+   lo dica: ciò che committa può togliere da `main` righe del registry. Nel clone nuovo si rimettono
+   l'identità git del punto 3 qui sotto, le altre impostazioni del clone vecchio e la cartella
+   `.ingest-state`, o il motore ripassa tutto il materiale. **Nel rigoroso** il clone rientra sul suo branch, con
+   la sequenza del passo 7 di `templates/org-annex/umbrella/clone-update.md`.
    È l'unica eccezione
    dichiarata alla regola del passo 6 di `docs/onboarding-owner.md`, e vale perché l'attore è un
    processo e non una persona — il resto sta in `docs/encryption.md`, sezione «I due casi della
@@ -259,16 +300,22 @@ Sono alternative, non consigli, e ognuna ha un costo che vale la pena leggere pr
 |---|---|
 | giri a mano, dal portatile di qualcuno | funziona finché quella persona se ne ricorda, e il registry avanza solo quando quel portatile è acceso |
 | uno scheduler di integrazione continua | la chiave di cifratura va consegnata al sistema di CI, cioè a un terzo host: è lo stesso vincolo che la sezione «Le chiavi e le identità sul server» pone per un tier personale, e il ragionamento vale identico per un repo d'org con materiale sensibile |
-| un'istanza ospitata da terzi, con un agente residente | l'ambiente è globale all'istanza, quindi **l'istanza è il confine delle credenziali**, non l'agente: consegnarle una chiave dichiara quell'host parte del tier |
+| un'istanza ospitata da terzi, con un agente residente | l'ambiente è globale all'istanza, quindi **l'istanza è il confine delle credenziali**, non l'agente: consegnarle la chiave di default, o quella di una cartella cifrata per intero, dichiara quell'host parte del tier; la sola eccezione è la chiave `confidential`, qui sotto |
 
 ## Le chiavi e le identità sul server
 
-**Dove il repo cifra, il clone del job va sbloccato**, ed è il secondo controllo che il job fa di sé (il primo è che il clone di kb-kit ci sia): su un clone
-non sbloccato il giro si ferma sul primo file di un dominio cifrato, con un traceback e uscita 1.
-Il perché sta in `docs/ingestion.md`.
+**Dove il repo cifra, il clone del job va sbloccato**: su un clone non sbloccato, o a cui manca una delle due
+chiavi, la pipeline si ferma sul primo file rimasto cifrato che deve leggere, con un traceback e uscita 1. Il
+perché sta in `docs/ingestion.md`. Il job lo controlla prima di lanciarla, ed esce 3: pretende la chiave di
+default, ogni chiave `confidential` sotto cui il `.gitattributes` mette un file del repo, e quella del registry, qualunque sia: con la sola
+`confidential` questo script non gira. Per gli altri file una named key con un altro nome non la chiede: se il job non ce l'ha, tocca a chi lo configura tenere i
+file che cifra fuori dai suoi `globs`. Lo guarda dopo aver unito `main`, perché la riga che chiede una chiave nuova, quando
+si accende il secondo livello o dopo una revoca, arriva da lì.
 
 **Il vincolo sul tier personale non cambia perché il server è tuo**: non si consegna la chiave di
-cifratura di un tier personale a un'istanza ospitata, e gli accessi previsti sono tre, in ordine
+default di un tier personale, né quella di una cartella cifrata per intero, a un'istanza ospitata. Chi possiede la kb può concederle la sola chiave
+`confidential`, che apre i file `.confidential.` e nient'altro (`docs/encryption.md`, «Dare,
+provare e togliere la chiave `confidential`»); la riceve l'istanza intera, non un suo agente. Per il resto gli accessi previsti sono tre, in ordine
 di preferenza — una vista derivata e depurata prodotta dal nodo che detiene le chiavi, un tool
 eseguito su quel nodo e invocato dall'istanza, e il clone completo con la chiave solo su un host
 la cui superficie è consapevolmente accettata come parte del tier.
@@ -303,10 +350,11 @@ nessun bypass** anche con il guard installato. Chi lo unisce in `main` dipende d
   `docs/maintenance.md` porta nella tabella del ritmo.
 - **Nel profilo semplice lo unisce il job**, dove l'istanza ha aggiunto il passo (vedi sotto), ma solo se sono vere **tutte e tre** le cose: il diff
   sta nei domini di scrittura degli agenti (`index.md`, `log.md`, le voci di `log/`, `people/`, `orgs/`, `concepts/`,
-  `_raw/`), i controlli sul forge sono verdi, e il repo non cifra niente. **Se il repo cifra, cioè se
+  `_raw/`) e non tocca un file della classe protetta, che lì dentro resta tale (un `_raw/CLAUDE.md` lo carica chi legge un file accanto),
+  i controlli sul forge sono verdi, e il repo non cifra niente. **Se il repo cifra, cioè se
   il clone del job è sbloccato, lo unisce una persona**, anche con i controlli verdi. Lo script qui
   sotto pretende un clone sbloccato (esce 3 senza), quindi **com'è scritto non gira su un repo che non
-  cifra**: per quel caso il suo primo controllo si adatta. Un clone sbloccato vede
+  cifra**: per quel caso il controllo delle chiavi si adatta. Un clone sbloccato vede
   il testo decifrato, e un testo decifrato copiato in un file in chiaro finirebbe unito senza
   nessuno che lo guardi. Lo stesso vale se il diff esce dai domini: nel caso di default il registry
   **non** è in quell'elenco, quindi anche nel semplice il branch che porta solo il registry lo
@@ -348,7 +396,7 @@ commit lo deve fare davvero.
 
 **Nel profilo rigoroso il branch non lo cancella nessuno.** Il gate non tocca i branch, e l'unico
 che crea è un branch di soccorso, che è un'altra cosa. Dopo che una persona ha mergiato con
-`--no-ff`, il giro successivo del job riparte da lì: il `git merge origin/main` dentro il branch è un
+`--no-ff`, il giro successivo del job riparte da lì: il `git merge refs/remotes/origin/main` dentro il branch è un
 fast-forward, e il branch riprende ad avanzare di un commit per giro. Nel semplice l'istanza accende
 l'impostazione del forge che cancella il branch dopo il merge: che cosa faccia il job quando il
 branch remoto sparisce dopo ogni merge **non è stato misurato**.
@@ -362,8 +410,8 @@ entrambe.
 ## Il job, per intero
 
 Lo script fa **sei** cose, in quest'ordine, e ognuna ha la propria uscita: verifica che il clone
-di kb-kit ci sia (**2** se manca); verifica che il clone sia sbloccato (**3**); porta a casa
-`main` dentro il proprio branch (**4** sul conflitto); esegue il giro (**5** se la pipeline
+di kb-kit ci sia (**2** se manca); porta a casa `main` dentro il proprio branch (**4** sul
+conflitto); verifica che il clone abbia le chiavi che quel `main` chiede (**3**); esegue il giro (**5** se la pipeline
 fallisce); committa il solo registry (**6** se il commit è rifiutato); spinge il branch (**7** se
 il push è rifiutato). E scrive tutto in un file di log, con l'ora di inizio e una riga `ESITO:` per
 ognuna di queste uscite; l'ora di fine la scrive solo chi arriva in fondo (le due uscite a 0). Escono
@@ -377,13 +425,13 @@ sappia**. Un job che guardasse solo `WIKI-PIPELINE-OK` scriverebbe nel log che �
 bene mentre il registry ha smesso di crescere.
 
 **Perché non `git pull --ff-only`**: dopo il primo commit del job il branch è avanti a `main`,
-quindi un fast-forward fallirebbe a ogni giro. La forma che regge è `git merge origin/main`
+quindi un fast-forward fallirebbe a ogni giro. La forma che regge è `git merge refs/remotes/origin/main`
 dentro il branch.
 
 ```sh
 #!/bin/sh
 # Un giro di ingestion su un clone di server, che lavora su un branch proprio.
-# Invocato da cron. Uscite: 0 ok, 2 nessun clone di kb-kit, 3 clone non sbloccato,
+# Invocato da cron. Uscite: 0 ok, 2 nessun clone di kb-kit, 3 clone senza una delle chiavi,
 # 4 conflitto sul registry, 5 la pipeline e' fallita, 6 il commit e' stato rifiutato,
 # 7 il push e' stato rifiutato.
 set -eu
@@ -402,18 +450,27 @@ echo "== $(date -Iseconds) inizio =="
 
 cd "$REPO"
 
-# 1. la chiave: senza, la pipeline morirebbe sul primo file di un dominio cifrato
-[ -d .git/git-crypt/keys ] || { echo "ESITO: clone non sbloccato: fermo qui"; exit 3; }
-
-# 2. il branch del job, e i curati che le persone hanno scritto su main
+# 1. il branch del job, e i curati che le persone hanno scritto su main
 git checkout -q "$BRANCH" 2>/dev/null || git checkout -q -b "$BRANCH"
 git fetch -q origin
-if ! git merge -q --no-edit origin/main; then
+if ! git merge -q --no-edit refs/remotes/origin/main; then
   git merge --abort
   echo "ESITO: conflitto fra origin/main e $BRANCH; merge annullato, clone intatto."
   echo "       Lo risolve una persona: il registry e' append-only, quindi le due meta' si tengono entrambe."
   exit 4
 fi
+
+# 2. le chiavi: quella di default, ogni chiave `confidential` sotto cui sta un file del repo, e quella del registry. Senza
+#    le prime la pipeline morirebbe sul primo file cifrato che deve leggere; senza l'ultima un registry nuovo entrerebbe
+#    in chiaro. Dopo il merge, perche' e' main a portare una chiave nuova. La cartella delle chiavi non basta:
+#    `git-crypt lock` la lascia, vuota
+dei_file=$(git ls-files | git check-attr --stdin filter |
+  sed -n -e 's/.*: filter: git-crypt-\(confidential\)$/\1/p' -e 's/.*: filter: git-crypt-\(confidential-[0-9]*\)$/\1/p' | sort -u)
+del_registry=$(git check-attr filter -- "$STORE" | sed -n 's/.*: filter: git-crypt-//p')
+for chiave in default $dei_file $del_registry; do
+  [ -e ".git/git-crypt/keys/$chiave" ] || {
+    echo "ESITO: clone non sbloccato, manca la chiave $chiave: fermo qui"; exit 3; }
+done
 
 # 3. il giro
 if ! python3 "$KIT/ingestion/scripts/wiki-pipeline.py" --config wiki-pipeline.json run; then
@@ -452,8 +509,9 @@ portata a un minuto, e due giri fatti partire da cron hanno prodotto i due esiti
 dichiara: il primo ha promosso, committato e spinto sul branch del job, il secondo ha risposto
 `novel=0` e `ESITO: niente di nuovo nel registry`. Quello che non è stato eseguito da chi ha
 scritto questa pagina è il timer systemd, e la sezione «Che cosa consigliamo» lo dice. **Dopo quella
-prova lo script è cambiato in un solo punto**, il testo dell'ultima riga di `ESITO:`, che non
-dichiara più chi unisce il branch; nessun comando è cambiato.
+prova lo script è cambiato in due punti**: il testo dell'ultima riga di `ESITO:`, che non
+dichiara più chi unisce il branch, e il controllo delle chiavi, riscritto e spostato dopo il merge. Quel controllo è stato eseguito a mano, non da cron, dove il secondo livello è acceso, su cloni senza
+chiavi, con una sola delle due, con tutte e due e dopo `git-crypt lock -a`: solo quello con tutte e due fa il giro.
 
 ## Come si rivede che cosa il cron ha fatto
 
@@ -474,10 +532,11 @@ affatto. Quindi `ingest-audit` continuerà a elencare le stesse pendenze anche c
 e non è un segno che il job sia fermo — che stia girando lo dicono il `git log` del registry e il
 branch. `docs/maintenance.md` porta la metà simmetrica di questa riga.
 
-**Il file di log eredita la sensibilità del repo, e va dove va il repo.** Quando il privacy guard
-rifiuta il commit del job, **ristampa la riga che lo ha fermato** — fino a venti righe di contesto
-— e quella riga finisce nel file di log. Non c'è nessuna variabile d'ambiente che lo sopprima,
-quindi non c'è nessun flag da prescrivere: la prescrizione è sul **dove**. Quel file sta in una
+**Il file di log eredita la sensibilità del repo, e va dove va il repo.** Quando il privacy guard del
+kit rifiuta il commit del job, scrive il file e il numero di riga, non il contenuto: ma i nomi dei file
+ci sono, e il contenuto può arrivarci da altre strade, cioè gli hook di una versione del kit precedente,
+che ristampavano la riga trovata, un guard personale su quell'host, l'uscita degli altri passi del giro.
+La prescrizione è sul **dove**. Quel file sta in una
 directory dell'utente del job, leggibile da lui e basta, non in una directory di log condivisa e
 non dentro un sistema di raccolta che lo spedisce altrove.
 
@@ -520,7 +579,7 @@ compare solo nelle note di cablaggio del motore sotto `ingestion/` e nella riga 
 riparazione dopo il merge**: il kit spedisce la regola (le tre condizioni, il clone senza chiave) e
 non il comando che le esegue.
 
-**Nessuna prevenzione sul forge dei file in chiaro sotto un pattern cifrato**: il workflow li rileva
+**Nessuna prevenzione sul forge dei file riservati che entrano in chiaro**: il workflow li rileva
 dopo, e non li ferma prima (lo dice la sezione sul workflow); vale in tutti e due i profili.
 
 **Nessuno strumento verifica che il job sia impiantato bene.** Se il cron non gira, niente lo dice

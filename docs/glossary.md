@@ -27,6 +27,12 @@ se chi lo esegue la apre: la skill di triage non dice ancora di aprirla.
 sotto una chiave che hanno tutte. Da sola non sceglie: fra le chiavi che coprono decide il
 **contenimento**. *Dove vive nel kit*: `templates/org-annex/umbrella/access-matrix.md`.
 
+**area sensibile** (`kit-sensitive`) — una cartella in cui i documenti sono quasi sempre riservati, e che
+il repo dichiara tale con quell'attributo nel `.gitattributes`. L'attributo non cifra: fa rifiutare al
+pre-commit, sui cloni con gli hook attivi, un file che lì entrerebbe in chiaro, e lo fa segnalare al controllo sul forge, quando è
+già entrato, e a `crypt-audit --index`. *Dove vive nel kit*:
+`docs/encryption.md`.
+
 **audience** — l'insieme di persone che può vedere un materiale. È l'unica delle tre condizioni che
 **obbliga** ad aprire un repo a parte, un function repo in un'org o un tier in una kb personale,
 perché git concede il clone per repo (per i soli segreti basta una named key). *Dove vive nel kit*: `templates/org-annex/README.md`,
@@ -73,12 +79,12 @@ registry è il file append-only in cui gli archi promossi vivono, ed è la fonte
 *Dove vive nel kit*: `ingestion/references/pipeline-contract.md`.
 
 **engine skill** — una skill multi-tenant, che opera su più istanze e vive fuori dai repo su cui
-lavora, ed esegue comandi e strumenti su un clone. Le cinque del kit sono quella di istanziazione,
-quella di aggiornamento, quella di triage, quella di cura e quella di ingest. Il plugin ne porta
-una sesta che vive fuori dai repo come loro ma non è una engine, quella di contributo
+lavora, ed esegue comandi e strumenti su un clone. Le sei del kit sono quella di istanziazione,
+quella di aggiornamento, quella di triage, quella di cura, quella di ingest e quella degli accessi. Il plugin ne porta
+una settima che vive fuori dai repo come loro ma non è una engine, quella di contributo
 (`kb:contribute`): non esegue niente, porta in una chat le regole con cui una modifica arriva a
 `main`, e per questo in chat è la sola che serve. *Dove vive nel kit*: `setup/README.md`,
-`update/README.md`, `triage/README.md`, `curation/README.md`, `ingestion/README.md`, e per quella di
+`update/README.md`, `triage/README.md`, `curation/README.md`, `ingestion/README.md`, `access/README.md`, e per quella di
 contributo `contribute/README.md`.
 
 **fold** — la lettura del registry che riduce la storia di un arco al suo stato corrente: per ogni
@@ -123,12 +129,13 @@ vive nel kit*: `ingestion/README.md`, `ingestion/references/pipeline-contract.md
 **manifest** (`triage.json`) — il file che l'istanza scrive per sé e che il kit non spedisce
 compilato (il template dell'umbrella personale ne porta lo scheletro): dice
 alla skill di triage quali repo esistono e che cosa ciascuno accetta, e alla skill di cura quale sia
-lo strato curato di ogni repo. *Dove vive nel kit*:
+lo strato curato di ogni repo. Lo leggono anche il review gate e `scripts/refs-audit`. *Dove vive nel kit*:
 `triage/references/manifest.md`.
 
 **named key** — una chiave di cifratura **con un nome**, distinta da quella di default, che copre
 un sottoinsieme dei file cifrati di un repo: serve quando un repo con segreti ha key holder che non
-devono vederli tutti. *Dove vive nel kit*: `templates/org-annex/umbrella/access-matrix.md`, e
+devono vederli tutti. Quella di nome `confidential` è il secondo livello di cifratura, per i file
+`*.confidential.*`. *Dove vive nel kit*: `templates/org-annex/umbrella/access-matrix.md`, e
 `docs/encryption.md`.
 
 **novelty** — la fase deterministica che sta **davanti** al linker: confronta l'impronta di ogni
@@ -163,12 +170,14 @@ vive nel kit*: `templates/org-annex/README.md`.
 successivo lo fa riapparire con la sua data di creazione originale. *Dove vive nel kit*:
 `ingestion/references/pipeline-contract.md`.
 
-**review gate** — il controllo che sta fra un branch e `main`: uno stadio deterministico che
+**review gate** — il controllo che nel profilo rigoroso sta fra un branch e `main` (nel semplice ci
+stanno i controlli del kit sul forge): uno stadio deterministico che
 classifica i file toccati dal diff, e una review fatta da un modello. *Dove vive nel kit*:
 `docs/gate.md`.
 
 **seam** (fra repo) — il punto in cui un riferimento esce dal repo, nella forma `repo + percorso`, e
-nessuno strumento lo risolve: lo segue una persona. Non è un link rotto, è un confine dichiarato.
+nessuno strumento lo segue: lo segue una persona. Se è scritto fra backtick, cartella del repo e
+percorso, `scripts/refs-audit` controlla che il file ci sia, dove l'altro repo è clonato e `triage.json` lo elenca. Non è un link rotto, è un confine dichiarato.
 **La stessa parola ha altri due usi nel kit, che non sono questo**: nel motore di ingestion il
 «extraction seam» è il punto in cui un host inietta il proprio vocabolario, e negli strumenti di
 audit il «seam» di un banco è il punto in cui un test sostituisce una dipendenza. *Dove vive nel
@@ -188,7 +197,8 @@ quel repo possiede. È l'altra specie rispetto alla engine skill. *Dove vive nel
 `templates/org-annex/README.md`.
 
 **soglia** (di sensibilità) — il confine, dichiarato da ciascun function repo o tier nel proprio
-`CLAUDE.md`, fra ciò che quel repo tiene in chiaro e ciò che tiene sotto un pattern cifrato. Non è
+`CLAUDE.md`, fra ciò che quel repo tiene in chiaro e ciò che tiene sotto un pattern cifrato, e a quale
+dei due livelli (`.secret.`, `.confidential.`). Non è
 universale: dipende dall'audience di quel repo. *Dove vive nel kit*:
 `templates/org-annex/function-repo/CLAUDE.md` e `templates/personal-tier/CLAUDE.md`.
 

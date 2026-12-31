@@ -27,8 +27,8 @@ kit_main() {
 # branch poi riesce senza portarlo, quindi il lavoro sembra salvo e non lo e'. Il gate
 # recupera quei commit su un branch di rescue, ma questo li evita prima.
 #
-# Non blocca il gate stesso: il lock viene rilasciato prima del merge finale, e un merge
-# automatico non passa comunque da questo hook (git usa `pre-merge-commit`).
+# Non blocca il gate stesso: il lock viene rilasciato prima del merge finale, che il gate fa con
+# gli hook spenti. Un merge fatto a mano su HEAD staccato passa di qui, da `hooks/pre-merge-commit`.
 #
 # Uscita: 0 si puo' committare, 1 no.
 set -uo pipefail
@@ -84,9 +84,13 @@ fi
 # Lock abbandonato: il gate che l'aveva preso non c'e' piu' (kill -9, riavvio). Il trap
 # del gate copre TERM/HUP/INT, quindi qui si e' rotto qualcosa di piu' brusco, e il
 # ripristino del branch potrebbe non essere avvenuto.
-if git symbolic-ref -q HEAD >/dev/null; then
+#
+# Un rebase stacca HEAD da se', e finendo riporta il branch da cui e' partito: li' HEAD staccato non e' il segno
+# lasciato dal gate, e il rimedio «torna sul tuo branch» a meta' rebase fallisce (#1299).
+if git symbolic-ref -q HEAD >/dev/null \
+   || grep -q '^refs/heads/' "$(git rev-parse --git-path rebase-merge/head-name)" 2>/dev/null; then
   echo "avviso: c'e' un lock di review gate abbandonato ($quando), il processo che lo" >&2
-  echo "        teneva non esiste piu'. Sei su un branch, quindi il commit passa." >&2
+  echo "        teneva non esiste piu'. Sei su un branch, o in un rebase partito da un branch: il commit passa." >&2
   echo "        Rimuovilo:  $rimedio" >&2
   exit 0
 fi

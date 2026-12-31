@@ -55,10 +55,10 @@ a chi porta sul template una radice che c'è già.
    `.gitignore` e `writing/`.
 2. Per ogni tier: una riga in `.gitignore` uguale alla cartella del tier, e una voce in
    `triage.json` con `name` e `path` (la cartella del tier dentro la radice). `branch` è il
-   prefisso del branch di lavoro (il contratto del manifest lo chiama branch di persona), e il
-   triage committa su un branch con quel prefisso: va dichiarato finché il kit non dice che cosa fa
-   quando manca; la cura procede anche senza, e lo chiede al momento del commit. `curated` lo usano
-   tutti e due: il triage non ci deposita mai, la cura ci scrive. `archetypes` serve solo alla
+   prefisso del branch di lavoro, per esempio `u/`, e il resto del nome lo sceglie chi lavora (dove
+   si usa il review gate è lo username): è facoltativo, e quando manca triage e cura propongono un nome e lo chiedono prima di scrivere.
+   `curated` lo usano tutti e due: la cura ci scrive, il triage ci deposita solo nelle cartelle
+   `_raw/` che ha dentro. `archetypes` serve solo alla
    cura, che presuppone l'overlay (`index.md`) e su un tier senza overlay si rifiuta. `journal`
    serve anche al triage, che ci scrive la voce `seed` di ogni deposito: anche un tier senza
    overlay lo dichiara, e il file di registro (`log.md`) c'è prima del primo deposito. `gate` è
@@ -89,23 +89,24 @@ template dedotto va letta, e dove conta si passa `--template`.
 
 Il lavoro su un repo si fa da una sessione aperta in quel repo. Dalla radice si lavora sui file
 dell'umbrella, sul triage, che ha lo staging nella radice, e sull'aggiornamento della kb al kit.
-Dalla radice a un tier l'instradamento dice `/cd <tier>`: misurato con questi template (CLI
-2.1.332), dopo `/cd` il `CLAUDE.md` del tier arriva e una scrittura senza lettura passa, perché il
-tier non registra il guard e quello della radice smette di valere. Un tier che registra il guard,
-perché ospita repo annidati, incontra invece il falso rifiuto che il guard dà dopo `/cd` in un
-repo che lo registra, e per lui si apre una sessione nella sua cartella finché il guard non è
-corretto. Per un'organizzazione si apre sempre una sessione nella cartella del repo: il guard lo
-registrano i repo che portano i template attuali delle org, e un'organizzazione nata prima, o mai
-aggiornata, può non averlo. Fra due repo si riapre la sessione, perché dopo `/cd` il `CLAUDE.md` e le skill del repo di
-partenza restano in contesto.
+Dalla radice a un tier o a un'organizzazione l'instradamento dice `/cd <cartella del repo>`, o una
+sessione nuova là: dopo `/cd` arrivano il `CLAUDE.md`, gli hook e le skill della destinazione, e una
+scrittura passa, che la destinazione registri il guard oppure no. Vale se la sessione non ha letto le
+regole di un altro repo, che dopo `/cd` resterebbero in contesto, e vuole Claude Code 2.1.348 o
+successivo. Con una versione prima della 2.1.345, dopo `/cd` in un repo che registra il guard la prima
+scrittura è negata a torto (misurato con la CLI 2.1.341, e passa con la 2.1.355): lì si apre una
+sessione nella sua cartella. Da un repo a uno che non sta dentro la sua cartella si apre sempre una
+sessione nuova, perché dopo `/cd` il `CLAUDE.md` e le skill del repo di partenza restano in contesto.
 
 Questi gesti li dà l'hook di avvio, alla sola sessione aperta nella radice. Il `CLAUDE.md` porta ciò
 che serve a ogni sessione sotto la radice: dove si fa il lavoro su un repo, che cosa si fa dalla
-radice, e la riapertura fra due repo. Dove l'hook non gira resta la regola di fondo, aprire una
+radice, e la sessione nuova fra due repo. Dove l'hook non gira resta la regola di fondo, aprire una
 sessione nel repo: misurato con la CLI 2.1.355, una sessione aperta in una sottocartella
 dell'umbrella (`_triage/`, `writing/`) riceve il `CLAUDE.md` della radice e non il testo dell'hook.
 
 ## Audience dei riferimenti
 
 Come per l'org-annex: ciò che viaggia dentro la kb cita solo documenti che chi la legge possiede.
-Check meccanico: `scripts/refs-audit <repo>`.
+Check meccanico: `scripts/refs-audit <repo>`. Un rimando a un tier si scrive fra backtick, la sua
+cartella in questa radice e poi il percorso (`<tier>/docs/guida.md`): se il tier è clonato e `triage.json`
+lo elenca, lo strumento guarda se il file c'è, non chi può leggerlo.

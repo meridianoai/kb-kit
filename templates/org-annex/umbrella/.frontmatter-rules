@@ -7,29 +7,31 @@
 #   <glob>  required  <chiave>...            ognuna presente e non vuota
 #   <glob>  resolve   <chiave>...            ogni valore risolve a un path versionato
 #   <glob>  enum      <chiave> <valore>...   ogni valore fra quelli elencati
-#   <glob>  fresh     <chiave>...            ogni valore e' una data, e non e' piu' vecchia
+#   <glob>  fresh     <chiave>...            ogni valore è una data, e non è più vecchia
 #                                            dell'ultima modifica del file
+#   !<glob>                                  i file che combaciano escono da ogni regola,
+#                                            ovunque stia la riga
 #
 # SI ESEGUE DOPO IL PRIMO COMMIT, come `refs-audit`: lo strumento chiede a git quali file
 # esistono, quindi su un repo senza commit la regola qui sotto esce `INUTILE` pur presidiando
-# benissimo. Non c'e' niente da correggere in quello stato.
+# benissimo. Non c'è niente da correggere in quello stato.
 #
-# LA REGOLA E' MARCATA per `template-check`, che confronta le righe fra i marcatori e ignora
+# LA REGOLA È MARCATA per `template-check`, che confronta le righe fra i marcatori e ignora
 # il resto del file: senza, un'istanza che non l'avesse non avrebbe nessun segnale. Copiando
 # questo file come sta i marcatori arrivano nella tua copia e restano commenti; non sono
 # pretesi, quindi toglierli non cambia niente. Le tue regole le scrivi fuori dal blocco.
 #
-# QUI C'E' UNA REGOLA SOLA, e la ragione e' che l'umbrella e' un handbook: non ha overlay,
-# quindi non ha frontmatter di ontologia, e i suoi markdown sono prosa senza intestazione. Cio'
-# che puo' avere e' una skill (nel profilo rigoroso quella di blocco del kit, nel semplice solo
+# QUI C'È UNA REGOLA SOLA, e la ragione è che l'umbrella è un handbook: non ha overlay,
+# quindi non ha frontmatter di ontologia, e i suoi markdown sono prosa senza intestazione. Ciò
+# che può avere è una skill (nel profilo rigoroso quella di blocco del kit, nel semplice solo
 # quelle che l'org aggiunge), e una `SKILL.md` senza `name` o senza `description` non viene
-# scoperta dall'harness e non lo dice: e' l'unico frontmatter di questo repo che, sbagliato, fa
-# sparire qualcosa in silenzio. Finche' l'umbrella non ha una skill la regola esce `INUTILE`, ed
-# e' lo stato atteso: presidia quella che verra'.
+# scoperta dall'harness e non lo dice: è l'unico frontmatter di questo repo che, sbagliato, fa
+# sparire qualcosa in silenzio. Finché l'umbrella non ha una skill la regola esce `INUTILE`, ed
+# è lo stato atteso: presidia quella che verrà.
 #
 # Per la stessa ragione l'umbrella non ha un `.index-rules`, mentre i function repo ce l'hanno:
-# senza overlay non c'e' nessun indice da confrontare con nessuna pagina, e li' `index-audit`
-# esce 3 a ragione. Non e' un'asimmetria da pareggiare.
+# senza overlay non c'è nessun indice da confrontare con nessuna pagina, e lì `index-audit`
+# esce 3 a ragione. Non è un'asimmetria da pareggiare.
 # kit:normativo
 **/SKILL.md  required  name description
 # /kit:normativo

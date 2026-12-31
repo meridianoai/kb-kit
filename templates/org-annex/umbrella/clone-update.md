@@ -507,7 +507,8 @@ Tieni a schermo questo output: serve anche ai passi 6 e 10.
 - **`hooksPath` non risponde niente**: sei sulla strada della copia in `.git/hooks/`, e la copia
   **non** si aggiorna da sola.
 
-  **Verifica** in quel caso: `diff .git/hooks/pre-commit hooks/pre-commit`, **eseguito dentro
+  **Verifica** in quel caso: `diff .git/hooks/pre-commit hooks/pre-commit`, e lo stesso con
+  `prepare-commit-msg` e con `pre-merge-commit` al posto di `pre-commit`, **eseguiti dentro
   quel repo**, perché i due path sono relativi alla sua radice. Lanciato dalla cartella
   dell'umbrella confronta gli hook dell'umbrella, che è un altro repo e spesso è sull'altra
   strada: risponde `No such file or directory` e non ha misurato niente. Se i due file
@@ -521,7 +522,11 @@ Tieni a schermo questo output: serve anche ai passi 6 e 10.
   `.git/hooks/pre-commit`: con `hooksPath` vuoto quel repo al commit non esegue niente, ed è il
   passo 8 di `onboarding.md` da fare lì. Manca `hooks/pre-commit`: quel repo non porta gli hook
   del kit, il confronto non si può fare, e quello che c'è nello slot **gira lo stesso** — è roba
-  tua o di un altro strumento, e non c'è niente da riallineare a un template.
+  tua o di un altro strumento, e non c'è niente da riallineare a un template. Manca solo
+  `.git/hooks/prepare-commit-msg`: i controlli girano a ogni `git commit`, e non quando un `git rebase
+  --continue` crea un commit; si copia lì `hooks/prepare-commit-msg` del repo. Manca solo
+  `.git/hooks/pre-merge-commit`: i controlli non girano quando un `git merge` senza conflitti crea il
+  commit; si copia lì `hooks/pre-merge-commit` del repo.
 
 ## 5. Lancia la catena una volta e **leggi l'exit code**
 
@@ -532,22 +537,28 @@ guardandone l'uscita. Il modo `tree` è di sola lettura e non tocca niente:
 ```sh
 find . -maxdepth 2 -name .git | sed 's|/\.git$||' | sort | while IFS= read -r d; do
   out=$( cd "$d" && bash hooks/privacy-precheck.sh tree 2>&1 ); rc=$?
-  printf '%s exit=%s | %s\n' "$d" "$rc" "$(printf '%s\n' "$out" | head -1)"
+  printf '%s exit=%s\n' "$d" "$rc"
+  printf '%s\n' "$out" | grep -e '^OK: ' -e '^!!! ' -e '^report: ' -e 'not blocked, because' \
+    -e 'versioned file(s)' -e 'hooks/privacy-precheck\.sh: '
 done
 ```
 
 **Verifica**, e i codici vogliono dire cose diverse:
 
-- **0**: la passata è andata. La riga accanto dice **cosa** ha risposto: se dice che non c'era
-  niente da scansionare, quello 0 non ha guardato niente e non è un verde;
-- **1**: un detector ha parlato. Non è un guasto del clone: è materiale da sistemare, e il
-  messaggio dice quale layer;
-- **3**: **il guard ha rifiutato la propria esecuzione.** È il caso che questo passo esiste per
-  trovare: un'utility di sistema che si comporta diversamente su questo nodo, oppure una
-  dichiarazione del repo che non torna, e da quel momento su quel repo non passa nessun commit.
-  Il rifiuto parla dello strumento, non di un leak. Rilancia quel solo comando senza redirezione
-  per leggere la diagnosi per intero, e segnalala a chi ti ha onboardato: è materia di chi
-  mantiene gli hook, non di questo clone;
+- **0**: la passata è andata. Le righe sotto dicono **cosa** ha risposto: se dicono che non c'era
+  niente da scansionare, quello 0 non ha guardato niente e non è un verde; se dicono
+  `versioned file(s) are not on disk here and were not read`, quei file mancano da questo clone e
+  non li ha letti: `git status` li elenca, salvo quelli esclusi da una sparse checkout;
+- **1**: un detector ha parlato. Non è un guasto del clone: è materiale da sistemare, e le
+  righe `!!! leak:` dicono quale; dove sta lo dice lo stesso comando lanciato in quel repo;
+- **3**: **il guard ha rifiutato la propria esecuzione**, e il rifiuto non parla di un leak.
+  Rilancia quel solo comando, `bash hooks/privacy-precheck.sh tree`, dentro quel repo per leggere la
+  diagnosi per intero. Se dice `versioned file(s) on disk cannot be opened`, è di questo clone: un
+  file che nomina non si legge, si correggono i permessi e si rilancia. Altrimenti è il caso che
+  questo passo esiste per trovare: un'utility di sistema che si comporta diversamente su questo
+  nodo, oppure una dichiarazione del repo che non torna, e allora di solito su quel repo non passa
+  nemmeno un commit. Segnala la diagnosi a chi ti ha onboardato: è materia di chi mantiene gli hook, non
+  di questo clone;
 - **127 o «file non trovato»**: quel repo non ha `hooks/`, cioè non ha mai eseguito il passo 8 di
   `onboarding.md`. Non è un guasto arrivato col pull, ma nemmeno un via libera.
 
@@ -752,7 +763,8 @@ Quelle che non elenca, su quel branch non le sblocchi, e la catena rifatta da so
 di nuovo sullo stesso `FERMO` finché il tuo branch locale porta quella `.gpg`, anche dopo che l'owner
 l'ha tolta dal branch sul remoto. Dopo la sua risposta, anche quando ti dice di averla tolta, la
 catena su quel branch la rifai solo come ti dice lui, e se non te lo dice glielo chiedi.
-Se la catena si ferma sull'`unlock` con l'albero a metà, per
+Prima di ogni `git-crypt lock -a --force` di questo passo si esportano le named key, come dice il
+paragrafo prima della catena, più sotto. Se la catena si ferma sull'`unlock` con l'albero a metà, per
 esempio perché su `main` c'è ancora una concessione per te fatta prima della rotazione, il clone
 torna pulito e bloccato con `git-crypt lock -a --force` e poi `git reset --hard`, e lo dici
 all'owner; anche lì il `lock -a --force` ha bloccato le named key, e per riaverle aspetti che l'owner
@@ -789,13 +801,22 @@ con file che risultano cancellati (` D`). **Quella cancellazione non si committa
 prima del secondo messaggio, la rotazione è arrivata: vale «Se il pull si è già fermato a metà», qui
 sotto, e lo sha per la verifica lo chiedi all'owner.
 
+**Prima si esportano le named key di quel clone, tutte.** Alcune uscite qui sotto bloccano con `git-crypt
+lock -a --force`, che le cancella dal clone, e `unlock` non le ridà per forza: una nata in quel clone e mai
+registrata è l'unica copia, e una registrata può essere un'altra chiave con lo stesso nome. Per ogni nome che
+`ls "$(git rev-parse --git-dir)/git-crypt/keys/"` elenca, tranne `default`: `git-crypt export-key -k <nome>
+<file>`, con il file fuori dal repo. Se dopo un `unlock` i file di una named key non si leggono, si rimette
+la sua con `git-crypt unlock <file>`, ad albero pulito: se l'`unlock` l'ha lasciato a metà, prima
+`git-crypt lock -a --force` e `git reset --hard`, come dicono i casi qui sotto. A rientro finito e verificato
+quei file si cancellano: sono chiavi.
+
 Il rientro è questa catena, la stessa su `main` e su qualunque altro branch, e si fa su ogni repo
 ruotato dalla radice di quel repo e col clone pulito:
 
 ```sh
 { [ ! -f "$(git rev-parse --git-dir)/git-crypt/keys/default" ] || git-crypt lock; } &&
   git fetch origin '+refs/heads/main:refs/remotes/origin/main' &&
-  m=$(git rev-parse --verify origin/main) &&
+  m=$(git rev-parse --verify refs/remotes/origin/main) &&
   d=$(git diff --no-renames --name-only --diff-filter=D HEAD..."$m" -- ':/.claude/settings.local.json') &&
   if [ -n "$d" ] && git cat-file -e HEAD:.claude/settings.local.json 2>/dev/null; then
     echo "FERMO: il merge toglierebbe .claude/settings.local.json"; false
@@ -906,7 +927,7 @@ Blocca la chiave di default se non lo è già, con la stessa guardia della caten
 ```sh
 { [ ! -f "$(git rev-parse --git-dir)/git-crypt/keys/default" ] || git-crypt lock; } &&
   git fetch origin '+refs/heads/main:refs/remotes/origin/main' &&
-  git restore --source=origin/main --staged --worktree -- .git-crypt/keys/default/ &&
+  git restore --source=refs/remotes/origin/main --staged --worktree -- .git-crypt/keys/default/ &&
   { git diff --cached --quiet || git commit -m "chiavi della chiave di default come sul main del remoto"; }
 ```
 
@@ -962,7 +983,8 @@ altri. A chi il rientro non lo fa, e la catena la lancia per le sue named key, u
 default aggiunto prima della rotazione non la ferma: sul branch quel file resta cifrato con la chiave
 vecchia, che ha anche chi è uscito. Quel branch non lo spingi, e lo dici all'owner.
 
-**Se il pull si è già fermato a metà**, `git-crypt unlock` rifiuta l'albero non pulito, e `git reset
+**Se il pull si è già fermato a metà**, prima si esportano le named key, come
+sopra la catena; da qui `git-crypt unlock` rifiuta l'albero non pulito, e `git reset
 --hard` da solo non basta: toglie i file cambiati e cancellati, ma non quelli nuovi che il pull
 aveva già scritto, come la `.gpg` di un key holder che la rotazione aggiunge, e la catena si ferma
 di nuovo su di loro. Il merge del passo 1 è un fast-forward, quindi si ferma a metà solo su un
@@ -1024,12 +1046,12 @@ indietro. Per questo il blocco si lancia solo dalla cartella del repo che si è 
 Il blocco arriva a `@{upstream}`, dove arrivano il passo 1 e un `git pull` senza argomenti. Se il
 pull fermato l'hai lanciato tu nominando un branch, per esempio `git pull origin main` da un tuo
 `u/<nome>`, prima del blocco porti quel branch del remoto con `git fetch origin
-'+refs/heads/main:refs/remotes/origin/main'`, e nel blocco scrivi `--verify origin/main` al posto di
-`--verify '@{upstream}'`; per un altro branch, il suo nome al posto di `main` in tutti e tre i
-punti. Il `fetch` porta il commit che il remoto ha adesso: se dopo il pull fermato è avanzato, il
-blocco arriva lì, più avanti di dove il pull voleva arrivare. Senza la sostituzione il blocco guarda
+'+refs/heads/main:refs/remotes/origin/main'`, e nel blocco scrivi
+`--verify refs/remotes/origin/main` al posto di `--verify '@{upstream}'`; per un altro branch, il
+suo nome al posto di `main` in tutti e tre i punti. Il `fetch` porta il commit che il remoto ha
+adesso: se dopo il pull fermato è avanzato, il blocco arriva lì, più avanti di dove il pull voleva arrivare. Senza la sostituzione il blocco guarda
 l'upstream, e senza il `fetch`, in un clone fatto con `--single-branch` su un altro branch, dove
-quel pull non aggiorna ciò che `git rev-parse origin/main` legge, guarda il `main` di prima, o non lo
+quel pull non aggiorna ciò che `git rev-parse refs/remotes/origin/main` legge, guarda il `main` di prima, o non lo
 trova: in tutti e due i casi non
 arriva dove il pull voleva arrivare, e o si ferma senza toccare il clone, o torna a un commit
 vecchio e lascia i file nuovi che quel pull aveva scritto, e la catena si ferma di nuovo su di loro.
@@ -1083,7 +1105,7 @@ zsh:
     { echo "NON CONCLUSIVA: ROTAZIONE non indica un commit che questo clone ha"; exit; }
   git merge-base --is-ancestor "$ROTAZIONE" HEAD ||
     { echo "NON CONCLUSIVA: questo branch non contiene il commit della rotazione"; exit; }
-  git merge-base --is-ancestor origin/main HEAD ||
+  git merge-base --is-ancestor refs/remotes/origin/main HEAD ||
     { echo "NON CONCLUSIVA: questo branch non contiene origin/main"; exit; }
   out=$(git ls-files -z | git check-attr -z --stdin filter | {
     n=0; no=0
@@ -1371,7 +1393,7 @@ niente, sopra l'umbrella non c'è niente da escludere.
 ---
 Questo documento è la copia, dentro questo repo, del template
 `org-annex/umbrella/clone-update.md` del kit di architettura dell'org, che è documentazione
-interna e non viaggia con questi repo. Versione **2026-12-07.1**: la data è quella della revisione
+interna e non viaggia con questi repo. Versione **2026-12-30**: la data è quella della revisione
 del template, il suffisso distingue più revisioni nello stesso giorno.
 
 Serve a chi mantiene la copia per sapere da dove viene; a te che leggi non chiede niente.

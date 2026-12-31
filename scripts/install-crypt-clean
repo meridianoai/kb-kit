@@ -1,0 +1,94 @@
+#!/usr/bin/env bash
+# install-crypt-clean - in un clone SENZA la chiave di git-crypt, ferma `git add` sui file dichiarati cifrati.
+#
+# Uso: install-crypt-clean <clone>
+#
+# Senza un filtro configurato git ignora `filter=git-crypt` del `.gitattributes`, e committa in chiaro cio'
+# che si scrive sotto un path cifrato. Per ogni filtro git-crypt dichiarato (`git-crypt`, e un
+# `git-crypt-<nome>` per ogni chiave con un nome) questo script configura nel clone:
+#   smudge   = cat    i file cifrati arrivano sul disco come sono, illeggibili
+#   required = true   se il `clean` fallisce, o il suo file sparisce, git si ferma invece di proseguire
+#   clean    = un programma che accetta SOLO un contenuto che la storia del repo ha gia'
+# Il nome: `clean` e' quello che git da' al filtro (gitattributes(5)); `install-` come `install-main-guard`.
+#
+# Il programma si scrive nella cartella git del clone, non si lancia da qui: la cartella del plugin cambia a
+# ogni versione. La cartella si chiede a git a ogni giro, quindi il clone si puo' spostare, e vale anche per i
+# worktree collegati. Rilanciarlo riscrive tutto: serve quando il `.gitattributes` nomina una chiave nuova, e
+# dopo un `git-crypt lock`, che i filtri li toglie.
+#
+# «Gia' nella storia» e' «raggiungibile da un ref, da un HEAD, o dalla testa di un merge, un cherry-pick, un revert o
+# un rebase a meta'», la stessa domanda del pre-commit. Non «fra gli oggetti di git»: li' resta anche cio' che un
+# `git add` di prima ha scritto in chiaro. `refs/stash` resta fuori per la stessa ragione. Che sia cifrato non lo
+# chiede: un file in chiaro da prima della cifratura e' gia' nella storia, e rifiutarlo fermerebbe anche `git status`.
+#
+# CONTRO CHI: contro chi scrive per sbaglio sotto un path cifrato e passa da `git add`, `commit -a` o `stash`, anche
+# dove il pre-commit non gira (`--no-verify`, `rebase --continue` senza `hooks/prepare-commit-msg`, un merge senza conflitti senza `hooks/pre-merge-commit`). Non contro chi toglie la configurazione. Non
+# vede cio' che non passa da un `clean`: un link simbolico, `git am`, `git apply --index`; ne' una chiave dichiarata dopo;
+# ne' le impostazioni di chi lancia che valgono per un solo altro worktree (`includeIf`).
+#
+# Uscite: 0 fatto; 2 non fatto, col motivo. Un clone che ha una chiave si rifiuta: il suo
+# `clean` e' git-crypt.
+set -uo pipefail
+no() { echo "install-crypt-clean: $*" >&2; exit 2; }
+case "${1:-}" in -h|--help) sed -n '2,/^set /p' "$0" | sed '$d; s/^# \{0,1\}//'; exit 0 ;; esac
+[ "$#" -eq 1 ] && [ -n "$1" ] || no "vuole un clone, e uno solo: install-crypt-clean <clone>"
+case "$1" in -*) no "opzione sconosciuta: $1" ;; esac
+# Il clone lo dice l'argomento, non l'ambiente di chi lancia.
+unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR CDPATH
+cd -- "$1" 2>/dev/null || no "non entro in $1"
+# La radice, non una cartella dentro: li' git risponderebbe del repo che la contiene.
+su="$(git rev-parse --show-prefix 2>/dev/null)" && [ -z "$su" ] && [ "$(git rev-parse --is-inside-work-tree)" = true ] \
+  || no "$1 non e' la radice di un clone git coi suoi file"
+comune="$(git rev-parse --git-common-dir)" && comune="$(cd "$comune" && pwd)" || no "git non dice dov'e' la sua cartella"
+
+for d in "$comune" "$comune"/worktrees/*; do
+  # La configurazione propria di un worktree vince su quella del clone, che e' l'unica che qui si scrive.
+  ! git config --file "$d/config.worktree" --get-regexp '^filter\.git-crypt' >/dev/null 2>&1 \
+    || no "un worktree di questo clone ha un filtro git-crypt suo, in $d/config.worktree, che vincerebbe su questo: prima si toglie da li'"
+  [ -d "$d/git-crypt/keys" ] || continue
+  k="$(ls -A "$d/git-crypt/keys")" || no "non leggo la cartella delle chiavi di questo clone"
+  [ -z "$k" ] || no "questo clone, o un suo worktree, ha una chiave di git-crypt ($(printf '%s' "$k" | tr '\n' ' ')): il suo filtro e' git-crypt, e non lo cambio. Serve un clone che la chiave non l'ha mai avuta"
+done
+
+# I nomi, dai `.gitattributes` dell'indice e da quelli sul disco: uno appena cambiato vale gia' per `git add`.
+# La configurazione di chi lancia (`grep.lineNumber`, i colori) non deve entrare nel nome.
+cerca() { git grep -hoaE --no-line-number --no-column --no-color --no-recurse-submodules "$@" 'filter=git-crypt(-[^[:space:]]+)?' -- ':(glob)**/.gitattributes' || [ "$?" -eq 1 ]; }   # 1: niente
+indice="$(cerca --cached)" && disco="$(cerca --untracked --no-exclude-standard)" || no "git non legge i .gitattributes di questo clone"
+nomi="$(printf '%s\n%s\n' "$indice" "$disco" | grep . | sort -u)"
+[ -n "$nomi" ] || no "nessun .gitattributes di questo repo dichiara un filtro git-crypt: non c'e' niente da fermare"
+
+cat > "$comune/kit-crypt-clean.$$" <<'CLEAN' && mv -f "$comune/kit-crypt-clean.$$" "$comune/kit-crypt-clean" || no "non scrivo in $comune"
+# Il `clean` di un clone senza chiave: lo scrive e lo spiega `install-crypt-clean` del kit. $1 = il path.
+# Legge il contenuto da stdin. Lo restituisce solo se la storia del repo lo ha gia'.
+f="$1"
+h="$(git hash-object --stdin)" || exit 1
+set -- --exclude=refs/stash --all
+for t in MERGE_HEAD CHERRY_PICK_HEAD REVERT_HEAD REBASE_HEAD; do
+  # REBASE_HEAD resta anche dopo `git rebase --quit`: vale solo col rebase a meta'.
+  if [ "$t" = REBASE_HEAD ] && [ ! -d "$(git rev-parse --git-path rebase-merge)" ] \
+     && [ ! -d "$(git rev-parse --git-path rebase-apply)" ]; then continue; fi
+  t="$(git rev-parse --git-path "$t")"
+  [ -f "$t" ] || continue
+  while IFS= read -r c; do [ -z "$c" ] || set -- "$@" "$c"; done < "$t"
+done
+if git rev-list --objects "$@" | grep "^$h" >/dev/null; then
+  exec git cat-file blob "$h"
+fi
+echo "kit: $f e' dichiarato cifrato, e questo clone non ha la chiave: entra solo un contenuto che la storia" >&2
+echo "  ha gia'. La modifica si fa da un clone sbloccato. Per scartarla qui, 'rm' su quel file, e solo dopo il" >&2
+echo "  comando che si e' fermato; se git lo conosceva, 'git checkout -- <file>' lo rimette." >&2
+exit 1
+CLEAN
+
+clean='sh "$(git rev-parse --git-common-dir)/kit-crypt-clean" %f'
+printf '%s\n' "$nomi" | while IFS= read -r n; do
+  n="${n#filter=}"
+  git config "filter.$n.smudge" cat && git config "filter.$n.required" true && git config "filter.$n.clean" "$clean" || exit 1
+  # Un `process` vince sul `clean`, e vuoto li spegne tutti e due: si toglie (5: non c'era).
+  git config --unset-all "filter.$n.process" || [ "$?" -eq 5 ] || exit 1
+  # Cio' che git usera' davvero, valore per valore: un `process` nelle impostazioni di chi lancia resterebbe sopra.
+  [ "$(git config --get "filter.$n.clean")" = "$clean" ] && [ "$(git config --get "filter.$n.smudge")" = cat ] \
+    && [ "$(git config --type=bool --get "filter.$n.required")" = true ] \
+    && ! git config --get "filter.$n.process" >/dev/null || exit 1
+  echo "configurato: $n"
+done || no "git non scrive la configurazione del clone, o un'altra vince su quella (git config --show-origin --get-regexp '^filter[.]git-crypt'): non e' protetto finche' questo comando non esce 0"

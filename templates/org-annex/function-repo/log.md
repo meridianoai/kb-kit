@@ -11,8 +11,10 @@ corregge una voce nuova (`correction`).
 
 Si legge in ordine: questo file, poi le voci di `log/` nell'ordine in cui sono arrivate su `main`, che da
 `main` dà `git log --first-parent --reverse --diff-filter=A --name-only --format= -- ':(glob)log/[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]-*.md'`.
-Il nome dice il giorno della voce, non l'ordine fra due voci dello stesso giorno. Il comando prende anche un file di
-dati col prefisso di data: voce è solo un file col nome intero.
+Il nome dice il giorno della voce, non l'ordine fra due voci dello stesso giorno. Le voci arrivate con lo stesso
+commit, per esempio con una PR sola, escono in ordine di nome: fra due dello stesso giorno il comando non dice
+quale viene dopo. Una voce rinominata può non uscire, e una tolta e rimessa esce due volte. Il comando prende anche un
+file di dati col prefisso di data: voce è solo un file col nome intero.
 
 ## [<YYYY-MM-DD>] init | Overlay LLM-wiki inizializzato
 Overlay per function repo: layout tier-root (index.md, log.md,

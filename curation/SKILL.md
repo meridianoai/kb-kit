@@ -5,7 +5,7 @@ description: >-
   repo di un'istanza LLM-wiki: ammissione che può rifiutare, nome, frontmatter, voce di indice,
   voce di journal, e le righe di regole senza le quali la pagina nuova non è presidiata da
   nessun controllo. Engine multi-tenant installato per-utente, che non conosce nessuna istanza:
-  lo strato curato, gli archetipi, il branch e il journal li legge dal manifest `triage.json`
+  lo strato curato, gli archetipi e il journal li legge dal manifest `triage.json`
   che scrive l'host. Propose-first: un umano conferma il piano prima di ogni scrittura, e lo
   strumento scrive solo con il gesto esplicito.
 when_to_use: Quando c'è un originale in `_raw/` e serve il documento curato che lo linka; quando `ingest-audit` ha elencato delle pendenze e se ne vuole promuovere una; quando una pagina curata esiste e nessun controllo la guarda perché il repo non ha dichiarato la sua area. NON per far entrare materiale da fuori (quella è la skill di triage) né per costruire relazioni tipizzate da materiale già entrato (quella è la pipeline di ingestion).
@@ -54,7 +54,11 @@ Tre passi, in quest'ordine, e non c'è un quarto posto in cui cercare:
 
 Trovato il manifest, identifica **la propria voce** confrontando `repos[].path` con il nome
 della cartella in cui ti trovi. Se nessuna voce combacia, fermati: un repo che il manifest non
-conosce non ha uno strato curato dichiarato.
+conosce non ha uno strato curato dichiarato. **In un worktree, o in un clone in una cartella con un
+altro nome, la voce c'è e non combacia**: proponi un secondo file fuori dal repo, con la voce intera e
+`path` uguale al nome della cartella, da passare con `--manifest` (`docs/adoption.md`, passo 7, che ne
+dice il prezzo); per un clone nell'umbrella, se quel nome è libero, basta rinominare la cartella. `path`
+in `triage.json` non si tocca: lo usa il triage.
 
 ### Come trova il kit, cioè lo strumento
 
@@ -73,27 +77,28 @@ raggiunta attraverso un symlink che punta dentro l'albero del kit:
 ```
 
 Risolto il link, la cartella degli strumenti è la stessa in tutti e due i casi, e ci stanno
-dentro anche i quattro audit del passo 7.
+dentro anche i cinque audit del passo 7.
 
 Se quel file non esiste, **fermati e chiedi** il percorso di un clone del kit: senza lo
 strumento questa skill non ha nessun percorso di scrittura.
 
 ## Che cosa legge, e che cosa fa quando manca
 
-Dal manifest, sei chiavi. Il contratto completo di `triage.json` è la reference della skill di
+Dal manifest, sette chiavi. Il contratto completo di `triage.json` è la reference della skill di
 triage (`triage/references/manifest.md`), e non si duplica qui: qui c'è solo che cosa **questa**
-skill fa quando una di quelle sei manca.
+skill fa quando una di quelle sette manca.
 
 | chiave | a che cosa serve qui | se manca |
 |---|---|---|
 | `repos[].name` | come chiamare il repo parlando con una persona | procedi, e usa il nome della cartella |
 | `repos[].path` | è così che riconosci la tua voce nel manifest | **fermati**: un repo che il manifest non conosce non ha uno strato curato dichiarato |
-| `repos[].curated` | i path in cui una pagina curata può atterrare | **fermati e chiedi**: è l'unico posto in cui quel fatto è dichiarato |
+| `repos[].curated` | i path in cui una pagina curata può atterrare; mai in una cartella `_raw/` che sta lì dentro | **fermati e chiedi**: è l'unico posto in cui quel fatto è dichiarato |
 | `repos[].archetypes` | come si nomina e si struttura ciò che sta in ciascun path curato | procedi, **e dillo**: la proposta di nome e struttura non ha nessun vincolo dell'istanza dietro |
-| `repos[].branch` | il prefisso del branch di persona | procedi fino al commit, poi chiedi il branch |
-| `repos[].journal` | dove va la voce: la cartella `log/`, una voce per file, o il file append-only `log.md`; un'altra cartella `curate-page` la rifiuta | assumi `log/` se il repo versiona `log/.gitkeep` o una voce di `log/`, che è il layout che il kit spedisce, altrimenti `log.md`, **e dillo** |
+| `repos[].agent_writable` | i path degli agenti: dove la sua voce è più vicina al file di quella di `curated`, una pagina curata non ci va | procedi: decide `curated` da solo |
+| `repos[].branch` | il prefisso del branch di persona, che serve dove il repo non è nel profilo semplice (passo 0) | proponi un nome e chiedilo, prima di scrivere il primo file; lo stesso se il valore non finisce con `/` o ha un carattere jolly |
+| `repos[].journal` | dove va la voce: la cartella `log/`, una voce per file, o il file append-only `log.md`; un'altra cartella o un altro file `curate-page` li rifiuta | assumi `log/` se il repo versiona `log/.gitkeep` o una voce di `log/`, che è il layout che il kit spedisce, altrimenti `log.md`, **e dillo** |
 
-Dal repo, sette file. Il `CLAUDE.md` e `.claude/rules/curated-layer.md`: senza il primo fermati,
+Dal repo, otto file. `.kit-profile`, che dice per quale strada il giro arriva a `main` e che può mancare (passo 0). Il `CLAUDE.md` e `.claude/rules/curated-layer.md`: senza il primo fermati,
 e fermati anche se il primo nomina il secondo e il secondo manca, perché lì stanno le regole di
 merito (un repo che non ha assorbito quel giro del kit il secondo non lo nomina, e le ha nel primo); i tre
 dotfile di regole `.frontmatter-rules`, `.index-rules`, `.deixis-rules`; `index.md` e il journal,
@@ -106,8 +111,7 @@ kit può scriverli al posto suo. È la ragione per cui le righe che li dichiaran
 separata del piano, e non un consiglio.
 
 **E qui sta il fatto che regge tutto il resto.** Un giro di cura eseguito alla lettera — pagina,
-voce di indice, voce di journal — e nient'altro lascia i quattro controlli del passo 7 che lo
-strumento esegue (il quinto, `rules-audit`, si lancia a mano dopo il giro) in questo
+voce di indice, voce di journal — e nient'altro lascia i cinque controlli del passo 7 in questo
 stato, misurato su un function repo costruito dal template:
 
 | controllo | prima | dopo la pagina, regole non dichiarate | dopo, con le righe di regole |
@@ -115,9 +119,10 @@ stato, misurato su un function repo costruito dal template:
 | `frontmatter-audit` | `(2 file in perimetro)`, 0 | **identico** | `(3 file in perimetro)`, 0 |
 | `index-audit` | `VUOTO index.md` + `0 pagine in perimetro`, 0 | **identico byte per byte** | `0 pagine non in indice, 0 voci morte, 0 prefissi inutili (1 pagine in perimetro, 2 indici dichiarati, 1 vuoti)`, 0 |
 | `deixis-audit` | `NON HO GUARDATO`, **3** | **identico, 3** | `0 rilievi, 0 voci inutili (1 file in perimetro)`, 0 |
+| `rules-audit` | `0 rilievi (0 curati, 0 pagine, 2 con regole di frontmatter)`, 0 | **identico** | `0 rilievi (1 curati, 1 pagine, 3 con regole di frontmatter)`, 0 |
 | `refs-audit` | `(6 file)`, 0 | `(8 file)`, 0 | `(8 file)`, 0 |
 
-**Tre controlli su quattro non hanno guardato la pagina nuova, e nessuna cifra della loro riga
+**Quattro controlli su cinque non hanno guardato la pagina nuova, e nessuna cifra della loro riga
 di riepilogo lo dice.** L'unico che se ne accorge è `refs-audit`, che un perimetro dichiarato
 non ce l'ha e guarda ogni markdown; e il 3 di `deixis-audit` c'era già prima, quindi nemmeno lui
 distingue i due stati. Questa tabella è la giustificazione della voce 4 del piano, e va mostrata
@@ -139,12 +144,23 @@ e in particolare il codice 2 vuol dire «non c'è niente da misurare» mentre il
 
 ### 0. Prima di cominciare, leggi la destinazione
 
-Leggi il manifest, il `CLAUDE.md` del repo, il suo `.claude/rules/curated-layer.md` se c'è, i tre dotfile di regole, `index.md` e il journal. Una
+**Per primo `.kit-profile`, quello di `main`**, perché decide il branch adesso e il passo 8 alla
+fine. Se la sua dichiarazione, cioè la sola riga che non è vuota né un commento `#`, è
+`profile: simple` (gli spazi non contano), il repo è nel **profilo semplice**: la strada è la
+sezione «Come si porta una modifica a main» del suo `CLAUDE.md`, e comincia qui, con un branch nuovo
+da `main` di adesso, `u/<username>/<slug>`, aperto **prima** di leggere gli altri file. In ogni altro
+caso, file assente compreso, il repo non è nel semplice: si lavora sul branch di persona, il cui nome
+comincia col prefisso che `repos[].branch` del manifest dichiara. Come si compone, e che cosa cambia in
+una kb personale, lo dice la sezione «`branch`: come si compone il nome» di
+`triage/references/manifest.md`; se la chiave manca, o il valore non finisce con `/` o
+ha un carattere jolly, proponi un nome e chiedilo adesso.
+
+Poi il manifest, il `CLAUDE.md` del repo, il suo `.claude/rules/curated-layer.md` se c'è, i tre dotfile di regole, `index.md` e il journal. Una
 sessione che scrive in un repo senza averne caricato le direttive applica solo quelle che si
 ricorda di andare a cercare, e dall'interno non ha modo di accorgersi di quali le mancano.
 
-**Mostra**: quale voce del manifest hai riconosciuto, dove hai trovato lo strumento, e quali dei
-tre dotfile dichiarano qualcosa e quali no. **Fermati** se manca il manifest, una delle regole di merito o
+**Mostra**: quale voce del manifest hai riconosciuto, dove hai trovato lo strumento, il profilo e il
+branch, e quali dei tre dotfile dichiarano qualcosa e quali no. **Fermati** se manca il manifest, una delle regole di merito o
 lo strumento.
 
 ### 1. Ammissione, il passo che può dire di no
@@ -213,7 +229,9 @@ pagina curata dichiara da dove viene, e ciò da cui viene spesso non è un perco
 ### 4. La voce di indice
 
 **Mostra** la riga nella forma esatta — un trattino, il titolo come link alla pagina, la sintesi
-dopo un trattino — **e mostra dove finisce**. L'`index.md` che il template spedisce ha due
+dopo un trattino — **e mostra dove finisce**. Il link parte dalla cartella dell'indice: in
+`<area>/index.md` la destinazione di `<area>/x.md` è `x.md`, e lo strumento rifiuta la forma dalla
+radice. L'`index.md` che il template spedisce ha due
 sezioni, quella delle pagine e quella dello strato 0/1, più un segnaposto letterale che dichiara
 l'overlay vuoto. Una riga appesa in coda al file finisce sotto la sezione dello strato 0, la
 sezione delle pagine continua a dichiararsi vuota, e `index-audit` esce **0** con `0 pagine non
@@ -254,8 +272,8 @@ scritto. La forma sta in `references/plan.md`. Contiene, in quest'ordine:
    segnaposto quando è l'unica riga di quella sezione;
 3. **la voce di journal** — il file e la voce: un file nuovo in `log/`, o in coda a `log.md`;
 4. **le righe di regole**, come voce **separata e confermabile a sé**, con accanto le cifre
-   della tabella qui sopra: è l'unico modo di far vedere che senza di loro tre controlli su
-   quattro non guardano la pagina;
+   della tabella qui sopra: è l'unico modo di far vedere che senza di loro quattro controlli su
+   cinque non guardano la pagina;
 5. **gli originali considerati e non entrati**, con il motivo. Sono la parte del piano che
    l'umano è più in grado di smentire, perché sa cose sul materiale che tu non sai; e se restano
    fuori dal piano non le vede finché non compaiono nel journal, cioè dopo.
@@ -303,26 +321,33 @@ Dopo la conferma, in quest'ordine.
    non la nomina, che è esattamente il difetto che il passo 4 presidia. **Lo strumento scrive i
    file, li mette in staging e si ferma**: non committa.
 
-2. **I quattro controlli** (`rules-audit`, il quinto del passo 7, non ancora: si lancia a mano
-   dopo il giro), che lo strumento invoca da sé e di cui riporta riga di riepilogo e
+2. **I cinque controlli**, che lo strumento invoca da sé e di cui riporta riga di riepilogo e
    codice. Si leggono come il passo 7 di `docs/curation.md` prescrive: la riga di riepilogo ha
    più di una cifra e servono tutte, un perimetro a zero è un giro che non ha guardato niente, e
    una regola o un prefisso dichiarati `INUTILE` accanto a zero rilievi sono una dichiarazione
    da correggere. **Un codice 3 non è un pass**, con i due casi noti in cui invece è lo stato
-   giusto; e se la voce 4 portava un rinvio, `deixis-audit` esce 3 anche adesso — **dillo nel
+   giusto; e se la voce 4 portava un rinvio, `deixis-audit` esce 3 anche adesso (se il repo non dichiara
+   altre aree) e `rules-audit` esce 1 sulle pagine di quell'area, pure nei controlli sul forge — **dillo nel
    riepilogo insieme al numero di file della passata che manca** — che è quello del rinvio, e
-   lo strumento lo ha già verificato contro l'area — perché è un 3 atteso e dichiarato, non un
+   lo strumento lo ha già verificato contro l'area — perché è uno stato atteso e dichiarato, non un
    giro pulito.
 
-3. **Il commit sul branch di persona** (`repos[].branch` del manifest), che lo fai **tu**, non
-   lo strumento.
+3. **Il commit**, che lo fai **tu**, non lo strumento: nel profilo semplice sul branch aperto al
+   passo 0, altrimenti sul branch di persona del passo 0.
 
-### 8. Il gate, e qui ti fermi
+### 8. Fino a `main`, per la strada del repo
 
-**Mostra il comando e non eseguirlo**:
+**Nel profilo semplice il gate non c'è**, e la strada è la sezione «Come si porta una modifica a
+main» del `CLAUDE.md` del repo: la PR, chi approva il diff, chi unisce, e quando la PR resta aperta. La
+segui da lì e non da un riassunto. Una cosa è di questa skill e la dici aprendo la PR: **se il piano
+portava delle righe di regole (la voce 4, quando non è un rinvio), il diff tocca i file di regole**, che quella sezione fa
+unire a un maintainer, quindi la PR resta aperta e la chiude lui.
+
+**In un'organizzazione che non è nel semplice c'è il gate, e qui ti fermi.** Mostra il comando e non
+eseguirlo:
 
 ```sh
-<kit>/scripts/review-gate --branch u/<github-username> <percorso-del-function-repo>
+<kit>/scripts/review-gate --branch <branch del passo 0> <percorso-del-function-repo>
 ```
 
 **Di' la riga che serve sapere**: una pagina curata nuova è **tier human**, quindi il gate può
@@ -332,9 +357,14 @@ curata non ci sta dentro. **La conseguenza che vale la pena scrivere**: il commi
 cura tocca tre file di due tier diversi — la pagina è human, `index.md` e la voce di journal sono auto — e
 un diff che contiene un file tier human è tier human.
 
+**Un tier di una kb personale**, che il suo `CLAUDE.md` dichiara in apertura, non ha `.kit-profile` e di
+norma nemmeno il gate, perché scrive una persona sola: se lì il gate non si usa, il branch lo porta su
+`main` quella persona, com'è sua abitudine. Il file assente da solo non basta a dirlo: manca anche in un
+repo d'organizzazione nato prima dei profili, e lì il gate c'è.
+
 ## Che cosa questa skill NON fa
 
-- **Non lancia il gate.** Stampa il comando e si ferma.
+- **Non lancia il gate.** Dove il gate c'è, stampa il comando e si ferma.
 - **Non scrive il watermark.** `coverage:` è di una voce `ingest`, non di un giro di cura, e la
   misura lo conferma: le pendenze di `ingest-audit` escono identiche prima e dopo. Cambiano solo
   i numeri di riga dell'indice, perché la voce nuova sta sopra le righe dei domini pendenti.
@@ -343,11 +373,12 @@ un diff che contiene un file tier human è tier human.
 - **Non deposita.** Far entrare materiale da fuori è la skill di triage, e le due si incontrano
   solo nella voce di journal che quella chiude con `seed` e questa non scrive mai.
 - **Non è la casa dello standard editoriale.** Una skill non è il posto, perché uno standard
-  editoriale è ciò che si deve sapere **prima** di sapere che serve; il presidio resta il review
-  gate più il blocco normativo di `.claude/rules/curated-layer.md` di ogni repo, e questa skill non ne sposta niente.
-  **E la promessa vale per gradi**: sui commit che produce, il gate presidia il **registro** — il
+  editoriale è ciò che si deve sapere **prima** di sapere che serve; il presidio resta il blocco
+  normativo di `.claude/rules/curated-layer.md` di ogni repo, più il review gate dove c'è e, nel profilo semplice, chi approva
+  il diff della PR. Questa skill non ne sposta niente.
+  **E la promessa del gate vale per gradi**: sui commit che la skill produce, il gate presidia il **registro** — il
   reviewer ha il testo della pagina, e il path gli dice da che lato del confine sta — e **non il
   nome**, il cui criterio è inerte senza l'originale nel diff.
-- **Non enumera i tenant e non si annuncia da sola.** Come le altre quattro skill engine del kit,
+- **Non enumera i tenant e non si annuncia da sola.** Come le altre skill engine del kit,
   arriva a chi si onboarda per una via che nessun documento dichiara, e i tenant su cui opera
   non sono enumerati da nessuna parte.

@@ -14,6 +14,7 @@ sceglie: non vuole manifest ne' istanza, e non legge niente. `--forge` stampa so
 che lo strumento non ricostruisce (un repo nato senza `setup-instance`, fuso file per file): non ricostruisce niente,
 non scrive niente, ed esce 0 (3, senza la coda, se nessun repo dichiara un profilo e manca `--profile`). Il manifest li' e' facoltativo: senza, i repo sono quelli del clone e i loro nomi sul forge
 quelli che ciascuno dichiara per `origin`; con, quei nomi si confrontano col manifest, e se non coincidono si ferma.
+Senza manifest, un remoto `upstream` che nomina un altro repo esce in una nota: `origin` puo' essere un fork.
 Legge il `CODEOWNERS` dall'indice, cioe' com'e' dopo `git add`, e non dall'ultimo commit (#1246, punti 13 e 14).
 
 `--status` dice, senza manifest e senza scrivere, come e' nato ogni repo dell'istanza (da `setup-instance` o a mano),
@@ -36,7 +37,9 @@ ricostruisce l'istanza com'era quando il kit l'ha toccata l'ultima volta (la **b
 nascerebbe oggi nel profilo scelto (il **kit**), e per ogni file si applica alla copia dell'istanza la differenza fra
 le due, con una fusione a tre vie. Le due costruzioni le fa `setup-instance` stesso, ciascuno alla propria versione,
 dallo stesso manifest: quindi un'istanza che non ha scritto niente di suo arriva **byte per byte** allo stato di una
-nuova, compresi i segnaposto sostituiti e le righe ricomposte, e una che ha scritto qualcosa lo tiene.
+nuova, compresi i segnaposto sostituiti e le righe ricomposte, e una che ha scritto qualcosa lo tiene. Fa eccezione
+la voce di nascita in `log.md`, che resta com'era, perche' una voce scritta non si riscrive (#1300), e
+`.gitattributes`, che si propone e non si scrive.
 
 - **La base** e' l'istanza costruita dal kit al commit che il repo nomina per ultimo nell'oggetto di un suo commit,
   `kit (<commit>)` (la stessa ancora della skill), nel profilo che il repo dichiarava a quel commit: senza `.kit-profile`
@@ -61,6 +64,8 @@ Per ogni path della base, del kit e dell'istanza (i file che git versiona, link 
 - uguale nel kit e nell'istanza: niente;
 - l'istanza e' la base (non ci ha scritto niente): prende il kit, cioe' lo scrive, lo aggiunge o lo toglie;
 - il kit e' la base (il kit non l'ha cambiato): resta quello dell'istanza;
+- `log.md`: del kit e' la sola testa, fino alla prima voce, cioe' al primo titolo `##` che non e' del template, e per lei valgono le altre regole; le voci
+  dell'istanza restano byte per byte com'erano, anche quella nata dall'esempio del template, che il kit puo' aver cambiato;
 - cambiati tutti e due, file regolari: fusione a tre vie (`git merge-file --diff3`); dove resta un conflitto il file
   porta i marcatori, e lo strumento esce 1;
 - un file che il kit toglie (un file del solo rigoroso, verso il semplice) e che l'istanza ha cambiato: si tiene il solo
@@ -68,7 +73,9 @@ Per ogni path della base, del kit e dell'istanza (i file che git versiona, link 
   testo va riletto da una persona e messo dove serve;
 - `.gitattributes` non si scrive mai: il testo proposto va in un file a parte, da mostrare a chi aggiorna (esce 1);
   anche quando il kit non l'ha cambiato, se cifra `log.md` e non le voci di `log/` (la variante a overlay cifrato): le
-  voci nuove del journal vanno in `log/`, e la proposta aggiunge la riga che le cifra, `log/*.md` (#1193);
+  voci nuove del journal vanno in `log/`, e la proposta aggiunge la riga che le cifra, `log/*.md` (#1193). Una riga che
+  cifra e che il template non porta (la cartella dell'istanza al posto di `<dominio>/**`) resta nella proposta, e la
+  nota la nomina, anche quando sta dentro un conflitto: senza, i file nuovi di quella cartella entrerebbero in chiaro (#1307);
 - `.kit-profile` che l'istanza ha gia' e che dichiara il profilo scelto resta com'e';
 - nel semplice, `.github/CODEOWNERS` scritto dall'istanza e che non finisce col blocco della classe protetta: col manifest che porta
   `maintainers` il blocco si aggiunge in coda (vince l'ultima regola che combacia); senza, lo si dice;
@@ -77,7 +84,13 @@ Per ogni path della base, del kit e dell'istanza (i file che git versiona, link 
   esce 1 per la sola riga `manca la riga 'log.md merge=union'`, che la variante a overlay cifrato toglie: lo strumento la riconosce,
   lo dice, e non la conta fra le cose da rileggere;
 - ogni altro caso (un file tolto dall'istanza che il kit spedisce ancora, un file dell'istanza con lo stesso nome di
-  uno nuovo del kit, un link cambiato da tutti e due) si dice, e il file resta com'e'.
+  uno nuovo del kit, una cartella sua dove il kit vuole un link, un link cambiato da tutti e due) si dice, e il file
+  resta com'e'.
+
+Un file che non si potrebbe scrivere (`ostacolo`: una cartella o un file ignorato al suo posto, un link nel percorso, una
+cartella senza il permesso) esce gia' nel piano, e finche' ce n'e' uno `--apply` si ferma prima di scrivere (#1305).
+Lo strumento si ferma anche, sulle due strade, se un repo nomina come ancora un commit del kit piu' nuovo di quello
+installato; se la storia di `--kit` non basta a dirlo, lo dice, e con `--apply` esce 1.
 
 Dopo `--apply`, `template-check` del kit installato su ogni repo, con la riga di riepilogo.
 
@@ -104,6 +117,9 @@ e' lo stesso piano, con le stesse parole (`scrivi`, `conflitto`, `tieni`, `mostr
 - **La base**: il template al commit dell'ancora, nel profilo che il repo dichiarava allora. Senza un'ancora, o con
   un'ancora che la storia di `--kit` non ha, e' per ogni file la versione piu' vicina alla copia fra quelle che la
   storia del template ha avuto, sul suo path e su quelli delle sue varianti.
+- **Da dove leggere il changelog, senza un'ancora** (#1301): la riga `changelog:` sotto l'intestazione del repo. E' il
+  commit piu' recente a cui un file uguale al template arriva, fra quelli prima del primo cambio del kit che nella copia
+  manca. E' un limite inferiore dei file, e non prova che le voci di prima siano state lette.
 - **I segnaposto**: la base e il kit arrivano coi segnaposto che l'istanza ha sostituito. Una riga dell'istanza che e'
   una riga della base coi segnaposto sostituiti si riporta nella base, e nel kit dove il kit non l'ha cambiata: cosi'
   non e' ne' testo dell'istanza ne' un conflitto. Dove il kit ha cambiato quella riga arriva la riga nuova, coi suoi
@@ -112,7 +128,8 @@ e' lo stesso piano, con le stesse parole (`scrivi`, `conflitto`, `tieni`, `mostr
   riga ricomposta in righe diverse non si riconosce, e resta un conflitto.
 - **Le copie verbatim** (`hooks/`, `.claude/hooks/`, `.github/workflows/`) si scrivono come il kit le spedisce: li'
   niente e' dell'istanza. Se la copia non e' nessuna delle versioni che il kit ha avuto, cioe' portava righe
-  dell'istanza, una `nota` dice che vanno via.
+  dell'istanza, una `nota` dice che vanno via. Fanno eccezione gli slot, `hooks/pre-commit`,
+  `hooks/prepare-commit-msg` e `hooks/pre-merge-commit`: con righe dell'istanza restano com'erano, e li guarda `template-check`.
 - **`.github/CODEOWNERS`**, nel semplice: con `--maintainers` lo scrive, o completa quello che l'istanza ha in
   `.github/`, come fa la strada col manifest; senza, lo dice (punto 12). Nel rigoroso l'opzione si rifiuta.
 - **`--kit` vuole la storia intera**: con un clone superficiale del kit la sola versione di ogni file sarebbe quella
@@ -125,21 +142,24 @@ che dica che c'era, quindi esce `scrivi` come un file nuovo del kit, con una not
 clonato non si vede**: senza manifest l'elenco dei repo e' il clone, e a nominarlo resta solo il `.gitignore`
 dell'umbrella; le cartelle che quello nomina con la barra finale (`<nome>/`) e che qui non ci sono, o sono vuote, o
 hanno un `CLAUDE.md` senza essere un repo, si stampano, e con `--apply` l'uscita e' 1. Una cartella nominata che c'e',
-non e' un repo e non ha un `CLAUDE.md` non si nomina (e' una cartella ignorata qualunque), e non si vedono un function
-repo un livello piu' sotto ne' uno tenuto come link.
+non e' un repo e non ha un `CLAUDE.md` non si nomina (e' una cartella ignorata qualunque). Un function repo un livello
+piu' sotto (`repos/dev`), o tenuto come link, si nomina fra i repo lasciati fuori, se ne porta i segni (#1305); un link
+che il `.gitignore` nomina con la barra finale esce con le cartelle che mancano («c'e', ed e' un link»).
 
 ## Uscite
 
 0 piano stampato (anche se il piano porta un conflitto: lo dice la riga, e lo dira' l'uscita di `--apply`), o file
-scritti e `template-check` a zero divergenze su ogni repo; 1 file scritti, e resta qualcosa a una persona (un conflitto, un testo da rileggere, `.gitattributes`, un `template-check` non a zero, nel semplice un
-repo senza il `CODEOWNERS` della classe protetta, un kit installato con modifiche locali, un function repo non
-clonato, un repo sotto l'umbrella lasciato fuori); 2 fermo prima di scrivere (uso, repo sporco o superficiale, profili
+scritti e `template-check` a zero divergenze su ogni repo, salvo la riga attesa di un function repo che cifra `log.md`; 1 file scritti, e resta qualcosa a una persona (un conflitto, un testo da rileggere, `.gitattributes`, un `template-check` non a zero, nel semplice un
+repo senza il `CODEOWNERS` della classe protetta, un kit installato con modifiche locali o che non si sa se piu' vecchio
+dell'ancora, un function repo non clonato, un repo sotto l'umbrella lasciato fuori), o una scrittura rifiutata dal sistema
+a meta', che dice dove si e' arrivati; 2 fermo prima di scrivere (uso, repo sporco o superficiale, profili
 diversi, manifest che non riproduce la nascita o che nomina una funzione mai aperta, storia del kit che manca o `--kit`
 che non e' la radice di un clone, un'ancora piu' nuova del kit installato, due repo con lo stesso nome, un file da
-scrivere che passa da un link); 3 nessun profilo scelto, niente scritto.
+scrivere che passa da un link o che il disco non lascia scrivere); 3 nessun profilo scelto, niente scritto.
 """
 
 import difflib
+import functools
 import importlib.machinery
 import importlib.util
 import json
@@ -282,13 +302,81 @@ ORIGINE = re.compile(r"^(?:(?:https?|ssh|git)://(?:[^/@\s]+@)?(?:(?:ssh|www)\.)?
                      r"([A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?)/([A-Za-z0-9._-]+?)(?:\.git)?/?$", re.I)
 
 
-def sul_forge(radice):
-    """(org, nome) del repo sul forge, dall'URL che il clone dichiara per `origin` (`remote.origin.url`, com'e' scritto,
+def sul_forge(radice, remoto="origin"):
+    """(org, nome) del repo sul forge, dall'URL che il clone dichiara per `remoto` (`remote.<remoto>.url`, com'e' scritto,
     senza le riscritture di `insteadOf`), o None se non lo dichiara o non e' un URL di GitHub. Con piu' URL vale il
     primo, che e' quello da cui git scarica: `--get` risponderebbe l'ultimo, cioe' il mirror aggiunto dopo."""
-    r = git("-C", radice, "config", "--get-all", "remote.origin.url", check=False)
+    r = git("-C", radice, "config", "--get-all", "remote.%s.url" % remoto, check=False)
     m = ORIGINE.search(testo(r).split("\n")[0].strip()) if r.returncode == 0 else None
     return (m.group(1), m.group(2)) if m else None
+
+
+def stesso_repo(a, b):
+    """Se due risposte di `sul_forge` nominano lo stesso repo: GitHub non distingue le maiuscole."""
+    return a is not None and b is not None and [x.lower() for x in a] == [x.lower() for x in b]
+
+
+def stampa_upstream(repi):
+    """Senza manifest i nomi dei comandi vengono da `origin`, che nel clone di un fork e' il fork: `gh repo clone` chiama
+    `upstream` il repo da cui il fork viene (#1305). Che `origin` sia un fork non si puo' sapere da qui (`upstream` puo'
+    essere il template da cui il repo e' nato), quindi si dice e non si decide. Di un URL che non e' di GitHub si dice solo
+    quello, perche' puo' portare un token."""
+    for nome, radice, _ in repi:
+        mio, altro = sul_forge(radice), sul_forge(radice, "upstream")
+        if mio is None or stesso_repo(mio, altro) or git("-C", radice, "config", "--get-all", "remote.upstream.url",
+                                                         check=False).returncode != 0:
+            continue
+        print("Nota: %s ha anche un remoto `upstream`, %s. Se `origin` (%s/%s) e' un fork, i comandi del forge qui sotto"
+              " vanno scritti per il repo dell'istanza, che non e' il fork."
+              % ((una_riga(nome), "%s/%s" % altro if altro else "che non e' un URL di GitHub") + mio))
+
+
+def senza_commit(radice):
+    """Se `radice` sta in un repo il cui HEAD non nomina un commit: ogni domanda sulla storia muore li' con l'errore di git."""
+    return git("-C", radice, "rev-parse", "--git-dir", check=False).returncode == 0 and \
+        git("-C", radice, "rev-parse", "-q", "--verify", "HEAD^{commit}", check=False).returncode != 0
+
+
+SENZA_COMMIT = ("in %s HEAD non nomina un commit, e lo strumento lavora su cio' che e' committato. O il branch aperto non"
+                " ne ha ancora nessuno, e si committa o si apre il branch giusto, o la storia non si legge: quale dei due lo"
+                " dice `git log` lanciato li'")
+
+
+def function_repo_altrove(umbrella, repi, mancanti):
+    """[(path, perche')]: i repo coi segni di un function repo che stanno un livello piu' sotto (`repos/dev`) o dietro un
+    link che `mancanti` non nomina gia'. Restavano fuori senza una riga (#1305). Non si contano un worktree o la copia
+    (stesso `origin` su GitHub) di un repo gia' visto, le cartelle nascoste, e un umbrella o il kit stesso, che portano
+    anche loro i blocchi normativi. Uno che git non legge non si riconosce, e resta fuori in silenzio."""
+    def comune(radice):
+        r = git("-C", radice, "rev-parse", "--git-common-dir", check=False)
+        return os.path.realpath(os.path.join(radice, os.fsdecode(r.stdout).rstrip("\n"))) if r.returncode == 0 else None
+
+    visti = {comune(radice) for _, radice, _ in repi}   # la cartella di git: e' una per un repo e i suoi worktree
+    noti = [sul_forge(radice) for _, radice, _ in repi]
+    out = []
+    for d in sorted(os.listdir(umbrella)):
+        p = os.path.join(umbrella, d)
+        if d.startswith(".") or not os.path.isdir(p):
+            continue
+        if os.path.lexists(os.path.join(p, ".git")):
+            candidati = [d] if os.path.islink(p) and "%s (c'e', ed e' un link)" % d not in mancanti else []
+        else:   # una cartella che non e' un repo, o un link a una cosi': si guarda dentro
+            try:
+                candidati = ["%s/%s" % (d, x) for x in sorted(os.listdir(p)) if not x.startswith(".")]
+            except OSError:
+                continue
+        for c in candidati:
+            q = os.path.join(umbrella, c)
+            if not os.path.lexists(os.path.join(q, ".git")):
+                continue
+            # con un `.git` vuoto git risale all'umbrella, che e' fra i visti
+            if TC._umbrella(q) or os.path.isdir(os.path.join(q, "templates", "org-annex")) or comune(q) in visti \
+                    or any(stesso_repo(sul_forge(q), x) for x in noti) or not segni_di_function_repo(q):
+                continue
+            out.append((c, "%s i segni di un function repo del kit, e questo strumento aggiorna solo quelli clonati nella"
+                           " radice dell'umbrella: se e' dell'istanza, si clona li', e il `.gitignore` dell'umbrella deve nominarlo"
+                           % ("e' un link a un repo con" if os.path.islink(q) else "e' un repo un livello piu' sotto, con")))
+    return out
 
 
 def repi_dal_clone(umbrella):
@@ -353,6 +441,7 @@ def repi_dal_clone(umbrella):
             and os.path.isfile(os.path.join(p, "CLAUDE.md")) else None
         if voce and voce not in mancanti:
             mancanti.append(voce)
+    fuori += function_repo_altrove(umbrella, repi, mancanti)
     visti = {}
     for nome, radice, _ in repi:
         visti.setdefault(nome.lower(), []).append("." if radice == umbrella else os.path.basename(radice))
@@ -401,6 +490,36 @@ def commit_installato():
     return testo(r).strip() if r.returncode == 0 else ""
 
 
+def ancora_piu_nuova(kit_k, ancora):
+    """Il commit dell'ancora se e' di un kit piu' nuovo di quello installato, "" se non lo e', None se la storia di `kit_k`
+    non basta a dirlo: non ha uno dei due commit, o li ha su due rami diversi. Il kit installato ci sta col suo commit o, se e' il repository di distribuzione e `kit_k` quello di
+    sviluppo, col commit da cui e' stato generato, che `.kb-kit-source` nomina."""
+    def ha(commit):
+        return bool(commit) and git("-C", kit_k, "cat-file", "-e", commit + "^{commit}", check=False).returncode == 0
+
+    try:
+        with open(os.path.join(KIT_N, ".kb-kit-source"), encoding="utf-8") as fh:
+            sorgente = re.search(r"^source-commit: ([0-9a-f]{7,40})$", fh.read(), re.M)
+    except (OSError, UnicodeDecodeError):
+        sorgente = None
+    if not ha(ancora):
+        return None
+
+    def discende(a, b):
+        return git("-C", kit_k, "merge-base", "--is-ancestor", a, b, check=False).returncode == 0
+
+    pieno = testo(git("-C", kit_k, "rev-parse", ancora + "^{commit}")).strip()
+    # tutti e due i commit, non il primo che c'e': in un clone con le due storie quello di distribuzione non ha parentela
+    # con un'ancora di sviluppo, e a rispondere e' l'altro
+    for n in filter(ha, (commit_installato(), sorgente and sorgente.group(1))):
+        # `--is-ancestor` dice 1 anche di due rami divisi: «non e' piu' nuovo» vuole la prova nell'altro verso
+        if discende(pieno, n):
+            return ""
+        if discende(n, pieno):
+            return pieno
+    return None
+
+
 def stampa_mancanti(mancanti):
     if mancanti:
         print("Il `.gitignore` dell'umbrella nomina cartelle che qui non ci sono: %s. Se sono function repo, non sono"
@@ -434,26 +553,31 @@ def stampa_stato(umbrella):
     """`--status`: come e' nato ogni repo, da quale kit vengono i suoi file, che profilo dichiara, e quale strada vale."""
     repi, fuori, mancanti = repi_dal_clone(umbrella)
     n = commit_installato()
-    a_mano, profili = [], {}
+    a_mano, corti, profili = [], [], {}
     for nome, radice, tipo in repi:
         nascita, ancora, _ = storia(radice)
         oggetti = testo(git("-C", radice, "log", "--format=%s")).split("\n")
         print("== %s (org-annex/%s) ==" % (una_riga(nome), tipo))
+        corto = testo(git("-C", radice, "rev-parse", "--is-shallow-repository")).strip() == "true"
+        if corto:
+            corti.append(radice)
         if nascita:
             print("   nascita: da setup-instance, dal kit %s" % nascita[0][:12])
         elif any(NASCITA_SPORCA.match(x) for x in oggetti):
             a_mano.append(nome)
             print("   nascita: da setup-instance, ma da un kit con modifiche locali non committate: i suoi file non"
                   " vengono da un commit del kit, e non si ricostruiscono")
+        elif corto:
+            print("   nascita: non si sa: il clone e' superficiale, e il commit di nascita puo' mancare per questo")
         else:
             a_mano.append(nome)
-            print("   nascita: a mano (nessun commit `Istanza dal template ... del kit (<commit>)`)%s"
-                  % (": il clone e' superficiale, e quel commit puo' mancare per questo"
-                     if testo(git("-C", radice, "rev-parse", "--is-shallow-repository")).strip() == "true" else ""))
+            print("   nascita: a mano (nessun commit `Istanza dal template ... del kit (<commit>)`)")
         if ancora:
             print("   ancora: kit %s%s" % (ancora[:12], "" if not n else ", che e' il kit installato"
                                            if n.startswith(ancora) or ancora.startswith(n)
                                            else "; il kit installato e' %s" % n[:12]))
+        elif corto:
+            print("   ancora: non si sa: il clone e' superficiale")
         else:
             print("   ancora: nessuna (nessun oggetto che finisce con `kit (<commit>)`): la base si cerca file per file")
         valore, perche = profilo_di_head(radice)
@@ -469,7 +593,12 @@ def stampa_stato(umbrella):
     if len(dichiarati) > 1:
         print("\nATTENZIONE: i repo dichiarano profili d'uso diversi, e il valore e' uno per istanza: si sceglie e si"
               " scrive uguale in `.kit-profile` di ogni repo, prima di aggiornare.")
-    if a_mano:
+    if corti:
+        # diceva «non sono nati da setup-instance» anche di questi, cioe' cio' che la riga sopra dichiara di non sapere (#1305)
+        print("\nStrada: prima si scarica la storia che manca, e poi si rilancia --status:")
+        for radice in corti:
+            print("   git -C %s fetch --unshallow" % shlex.quote(una_riga(radice)))
+    elif a_mano:
         print("\nStrada: file per file, senza manifest:")
         print("   update-instance %s --file-by-file [--profile simple|strict] [--kit <clone con la storia>]"
               " [--maintainers @a,@b]" % shlex.quote(una_riga(umbrella)))
@@ -521,6 +650,7 @@ def segue_la_variante_cifrata(repo):
     return r.returncode == 0 and any(filtro_git_crypt(x.rsplit(": ", 1)[-1]) for x in testo(r).splitlines())
 
 
+@functools.lru_cache(maxsize=None)
 def righe_della_skill(kit_k, n, tname):
     """Le righe lunghe e senza segnaposto che la `SKILL.md` della skill del template ha avuto nella storia fino a `n`:
     cio' da cui si riconosce, in un'istanza, la skill che viene dal template e non una dell'istanza col nome simile."""
@@ -597,6 +727,12 @@ def voci_del_kit(kit_k, commit, tname, profilo, cifrato):
     return out
 
 
+@functools.lru_cache(maxsize=None)
+def blob(kit_k, sha):
+    return git("-C", kit_k, "cat-file", "blob", sha).stdout
+
+
+@functools.lru_cache(maxsize=None)
 def distanza(a, b):
     """Quante righe separano due testi: quelle che un diff toglie piu' quelle che aggiunge."""
     sa, sb = a.splitlines(), b.splitlines()
@@ -688,6 +824,16 @@ def allinea_segnaposto(base, kit, ist, riempite=None):
     return "".join(nb).encode("utf-8"), "".join(nk).encode("utf-8") if nk is not None else None
 
 
+def nella_copia(rel, tname, skill, i):
+    """Il path che un file del template ha nell'istanza: la cartella della skill col nome che l'istanza le ha dato, e
+    `community-profile.md` dove c'e' quello. None se quale sia la skill non si deduce."""
+    generico = ".claude/skills/%s/" % SKILL_DEL_TEMPLATE[tname][0]
+    if rel.startswith(generico):
+        return ".claude/skills/%s/%s" % (skill, rel[len(generico):]) if skill else None
+    comunita = tname == "umbrella" and "community-profile.md" in i and "company-profile.md" not in i
+    return "community-profile.md" if comunita and rel == "company-profile.md" else rel
+
+
 def alberi_file_per_file(kit_k, n, radice, tname, profilo, ancora, commit_ancora, i):
     """(base, kit, note) per un repo che non si ricostruisce da un manifest: gli alberi {path nell'istanza: (modo, byte)}
     del template alla base e al commit `n` del kit, da dare a `piano_del_repo`, e le `nota` che questa strada aggiunge."""
@@ -695,22 +841,17 @@ def alberi_file_per_file(kit_k, n, radice, tname, profilo, ancora, commit_ancora
     cifrato = tname == "function-repo" and segue_la_variante_cifrata(radice)
     skill, troppe = skill_dell_istanza(tname, i, righe_della_skill(kit_k, n, tname))
     generico = ".claude/skills/%s/" % SKILL_DEL_TEMPLATE[tname][0]
-    comunita = tname == "umbrella" and "community-profile.md" in i and "company-profile.md" not in i
-
-    def nella_copia(rel):
-        if rel.startswith(generico):
-            return ".claude/skills/%s/%s" % (skill, rel[len(generico):])
-        return "community-profile.md" if comunita and rel == "company-profile.md" else rel
 
     def carica(voci, del_profilo):
         out = {}
         for rel, (_, modo, sha) in voci.items():
-            if troppe and rel.startswith(generico):
+            path = nella_copia(rel, tname, skill, i)
+            if path is None:
                 continue
-            dati = git("-C", kit_k, "cat-file", "blob", sha).stdout
+            dati = blob(kit_k, sha)
             if rel == TC.PROFILO and del_profilo != "simple" and modo != "120000":
                 dati = dati.replace(b"\nprofile: simple\n", ("\nprofile: %s\n" % del_profilo).encode("utf-8"))
-            out[nella_copia(rel)] = (modo, dati)
+            out[path] = (modo, dati)
         return out
 
     if troppe:
@@ -729,11 +870,11 @@ def alberi_file_per_file(kit_k, n, radice, tname, profilo, ancora, commit_ancora
         voci.update(voci_k)
         b = {}
         for rel, (nel_kit, modo, sha) in sorted(voci.items()):
-            path = nella_copia(rel)
-            if (troppe and rel.startswith(generico)) or path not in i:
+            path = nella_copia(rel, tname, skill, i)
+            if path not in i:
                 continue
             if modo == "120000" or i[path][0] == "120000":
-                b[path] = (modo, git("-C", kit_k, "cat-file", "blob", sha).stdout)
+                b[path] = (modo, blob(kit_k, sha))
                 if modo != i[path][0]:
                     # la base e' il kit, quindi il piano non lo nomina: senza questa riga un `CLAUDE.md` che
                     # l'istanza tiene come link restava indietro, e lo diceva solo template-check dopo `--apply`
@@ -764,6 +905,14 @@ def alberi_file_per_file(kit_k, n, radice, tname, profilo, ancora, commit_ancora
         if path.startswith(VERBATIM) and path in i:
             if i[path][1] != k[path][1] and "120000" not in (i[path][0], k[path][0]) and path in voci_k \
                     and base_piu_vicina(kit_k, n, [voci_k[path][0]], i[path][1]) != i[path][1]:
+                if path[len("hooks/"):] in TC.HOOK_SLOTS:
+                    # uno slot e' uno per evento, e l'istanza puo' averci il suo: scriverci sopra spegneva il suo
+                    # controllo. Il kit chiede che lanci i suoi, e lo guarda template-check (#1299)
+                    note.append(("nota", path, None, "uno slot che porta righe vostre: resta il vostro. Se non lancia i"
+                                 " controlli del kit lo dice template-check, con le righe da aggiungere"))
+                    del k[path]
+                    b.pop(path, None)
+                    continue
                 # un controllo che l'org ha aggiunto a un hook smetteva di girare, e il piano diceva `scrivi` come
                 # per un file mai toccato
                 note.append(("nota", path, None, "la copia dell'istanza non e' nessuna delle versioni che il kit ha"
@@ -789,6 +938,107 @@ def alberi_file_per_file(kit_k, n, radice, tname, profilo, ancora, commit_ancora
         if nk is not None:
             k[path] = (vk[0], nk)
     return b, k, note, con_ancora, riempite
+
+
+@functools.lru_cache(maxsize=None)
+def stati_del_template(kit_k, n, tname, profilo, cifrato):
+    """([commit], {path: [(posizione, sha o None)]}): per ogni file che il kit da' a un repo cosi', i testi che ha avuto
+    lungo i commit di `main` fino a `n`, ciascuno col posto del commit che l'ha portato; None dove il kit non lo spedisce."""
+    commits = [c for c in testo(git("-C", kit_k, "log", "--first-parent", "--reverse", "--format=%H", n, "--",
+                                    TPL[tname], "hooks")).split("\n") if c]
+    stati = {}
+    for j, c in enumerate(commits):
+        voci = voci_del_kit(kit_k, c, tname, profilo, cifrato)
+        for rel in set(stati) | set(voci):
+            sha = voci[rel][2] if rel in voci else None
+            if stati.setdefault(rel, [(j, sha)])[-1][1] != sha:
+                stati[rel].append((j, sha))
+    return commits, stati
+
+
+def e_la_versione(versione, copia):
+    """Se `copia` e' `versione` byte per byte, o coi soli segnaposto sostituiti, riga per riga."""
+    if versione == copia:
+        return True
+    a, b = _righe(versione), _righe(copia)
+    if a is None or b is None or len(a) != len(b):
+        return False
+    for x, y in zip(a, b):
+        pezzi = TC.SEGNAPOSTO.split(x.strip())
+        if x != y and not (len(pezzi) > 1 and any(c.isalnum() for c in "".join(pezzi)) and TC._combacia(pezzi, y.strip())):
+            return False
+    return True
+
+
+def limite_del_changelog(kit_k, n, radice, tname, i):
+    """(commit, quanti file lo provano, che cosa lo ferma): da dove leggere il changelog in un repo senza un'ancora (#1301).
+    Il commit e' None se nessun file prova niente; il terzo e' il testo che dice quale cambio manca, e che cosa non si e' letto.
+
+    Il commit piu' vecchio fra quelli dei file identici sarebbe sicuro e inutile: un file che il template non ha mai
+    cambiato lo porta all'inizio della storia. Il piu' recente da solo sarebbe sbagliato: un file ricopiato ieri, accanto a
+    file di un anno fa, farebbe saltare un anno di voci. Quindi: il piu' recente FRA QUELLI PRIMA DEL PRIMO CAMBIO CHE QUI
+    MANCA. Un cambio manca se la copia e' il testo di prima, se il file non c'e', o se un file con testo dell'istanza e'
+    piu' vicino al testo di prima (una stima: quel file puo' solo abbassare il limite, mai provarlo). Un file che c'era dalla
+    nascita del template e che qui manca non abbassa il limite: l'istanza l'ha tolto, o spostato. Cio' che si stima e cio' che non si puo'
+    confrontare si conta e si dice: un file che nessuno ha portato a mano ha un testo che il kit aveva gia' quando
+    l'istanza e' nata, quindi troppo avanti il limite ci va con un file portato a mano, se quelli rimasti indietro sono
+    fra questi."""
+    cifrato = tname == "function-repo" and segue_la_variante_cifrata(radice)
+    commits, stati = stati_del_template(kit_k, n, tname, profilo_al_commit(radice, "HEAD"), cifrato)
+    skill, _ = skill_dell_istanza(tname, i, righe_della_skill(kit_k, n, tname))
+    nascita = min((s[0][0] for rel, s in stati.items() if not rel.startswith("hooks/")), default=0)
+    provati, mancano, stimati, cifrati, senza_path, assenti = [], [], 0, 0, 0, 0
+    for rel, s in sorted(stati.items()):
+        path = nella_copia(rel, tname, skill, i)
+        if path is None:
+            senza_path += 1
+            continue
+        if path not in i:
+            if s[-1][1] is not None and s[0][0] > nascita:
+                mancano.append((s[0][0], path, ""))
+            elif s[-1][1] is not None:
+                assenti += 1
+            continue
+        if path == TC.PROFILO:
+            continue   # il template spedisce il semplice, e un repo rigoroso lo dichiara: diverso non vuol dire vecchio
+        if i[path][1].startswith(CIFRATO):
+            cifrati += 1
+            continue
+        # di un link il testo e' il bersaglio, qui e nel template: si confronta come ogni altro file
+        copia, s = i[path][1], [(j, None if sha is None else blob(kit_k, sha)) for j, sha in s]
+        if path == JOURNAL:   # del kit e' la sola testa, e un cambio della sola voce d'esempio non e' un cambio
+            copia = dividi_il_journal(copia, titoli_della_testa([t for _, t in s]))[0]
+            s = [(j, t and dividi_il_journal(t)[0]) for j, t in s]
+            s = [x for n_x, x in enumerate(s) if not n_x or x[1] != s[n_x - 1][1]]
+        testi = [t for _, t in s]
+        fine = [j for j, _ in s[1:]] + [None]   # il posto del commit che ha sostituito ciascun testo
+        stima = ""
+        uguale = next((x for x, t in enumerate(testi) if t is not None and e_la_versione(t, copia)), None)
+        if uguale is not None:
+            if not path.startswith(VERBATIM):
+                # un hook o il workflow dei controlli, uguali, non provano niente: il changelog chiede di ricopiarli a mano
+                provati.append((s[uguale][0], fine[uguale]))
+            if any(t is not None and e_la_versione(t, copia) for t in testi[uguale + 1:]):
+                stima = " (o forse no: il kit ha poi rimesso il testo che avete)"
+        else:
+            stima, stimati = " (una stima: quel file porta testo vostro)", stimati + 1
+            # la piu' vicina, coi segnaposto riempiti riportati nel testo del kit; a parita' la piu' vecchia
+            uguale = min((x for x, t in enumerate(testi) if t is not None),
+                         key=lambda x: distanza(allinea_segnaposto(testi[x], None, copia)[0], copia))
+        if fine[uguale] is not None:
+            mancano.append((fine[uguale], path, stima))
+    primo = min(mancano, default=(len(commits), None, ""))
+    da = max((c for c, _ in provati if c < primo[0]), default=None)
+    return (None if da is None else commits[da], 0 if da is None else
+            sum(1 for c, f in provati if c <= da and (f is None or da < f)),
+            ("il primo cambio del kit che qui manca e' del %s, in %s%s" % (commits[primo[0]][:12], una_riga(primo[1]), primo[2])
+             if primo[1] else "nei file che ho confrontato non manca nessun cambio del kit")
+            + ("; %d file portano testo vostro, e la loro versione e' una stima" % stimati if stimati else "")
+            + ("; %s non li ho confrontati, e possono essere piu' vecchi" % " e ".join(
+                x for n_x, x in ((cifrati, "%d file cifrati" % cifrati),
+                                 (senza_path, "%d file di una skill del kit che qui non riconosco" % senza_path),
+                                 (assenti, "%d file del template che qui non trovo (tolti, o spostati)" % assenti)) if n_x)
+               if cifrati or senza_path or assenti else ""))
 
 
 ATTESA_COL_CIFRATO = "DIVERGE  .gitattributes: manca la riga 'log.md merge=union'"
@@ -963,6 +1213,57 @@ class Costruzioni:
 
 # --- il confronto e la fusione -------------------------------------------------------------------------------------
 
+JOURNAL = "log.md"
+# la prima riga di una voce: il prefisso che la testa di `log.md` prescrive, con la data o col segnaposto del template
+VOCE_DATATA = re.compile(rb"#{2,6} +\[?<?(?:[0-9]{4}-[0-9]{2}-[0-9]{2}|YYYY-MM-DD)\b")
+TITOLO = re.compile(rb"#{2,6}[ \t]")
+SOLA_TESTA = "cambia la sola testa del journal: da «%s» in poi il file resta com'era"
+SENZA_VOCI = "non ci ho riconosciuto nessuna voce, cioe' nessun titolo `##`: se ce ne sono, stanno nel testo fuso e restano le vostre"
+RECINTO = re.compile(rb" {0,3}(`{3,}|~{3,})(.*)")
+
+
+def dividi_il_journal(dati, del_kit=None):
+    """(testa, voci) di un `log.md`: le voci cominciano alla prima intestazione che si apre con una data (`## [YYYY-MM-DD]`,
+    e le forme che un'istanza puo' aver scritto: senza quadre, con l'ora, `###`), e quelle righe non sono piu' del template da quando l'istanza e' nata, nemmeno la voce d'esempio (#1300). Una riga cosi' dentro un blocco di codice
+    e' un esempio e non una voce. Senza nessuna voce e' tutto testa.
+
+    Nel testo di un'istanza (`del_kit`, i titoli che la testa del template ha) le voci cominciano al primo titolo `##` che
+    del template non e', data o no: una voce senza data sopra la prima datata finiva fusa nella regola del kit."""
+    pos, aperto = 0, None
+    for riga in dati.splitlines(True):
+        m = RECINTO.match(riga)
+        if aperto:
+            if m and m.group(1).startswith(aperto) and not m.group(2).strip():
+                aperto = None
+        elif m and not (m.group(1).startswith(b"`") and b"`" in m.group(2)):
+            aperto = m.group(1)
+        elif VOCE_DATATA.match(riga) or (del_kit is not None and TITOLO.match(riga) and riga.strip() not in del_kit):
+            return dati[:pos], dati[pos:]
+        pos += len(riga)
+    return dati, b""
+
+
+def titoli_della_testa(testi):
+    """I titoli `##` che le teste di questi `log.md` del template hanno."""
+    return {r.strip() for t in testi if t is not None for r in dividi_il_journal(t)[0].splitlines() if TITOLO.match(r)}
+
+
+def che_cosa_resta(coda):
+    """La nota del piano su `log.md`: nomina la riga da cui il file resta com'era, o dice che non ne ha trovata una."""
+    voce = coda.strip().split(b"\n")[0].strip().decode("utf-8", "replace")
+    return SOLA_TESTA % una_riga(voce if len(voce) <= 70 else voce[:70] + "...") if voce else SENZA_VOCI
+
+
+def solo_la_testa(vb, vk, vi):
+    """(base, kit, istanza, coda) di un `log.md`, coi tre testi ridotti alla testa del journal, che e' la sola parte del
+    kit: alla testa fusa si riattacca `coda`, cioe' le righe vuote e le voci dell'istanza com'erano. Le righe vuote in
+    fondo alla testa non si confrontano: in un journal senza voci la loro mancanza era un conflitto col paragrafo nuovo.
+    Se ne lascia una uguale nei tre testi: senza, un titolo cambiato dall'istanza toccava il paragrafo nuovo del kit."""
+    testa_i, voci = dividi_il_journal(vi[1], titoli_della_testa([vb[1], vk[1]]))
+    nuda = testa_i.rstrip(b"\r\n")
+    tre = [(v[0], dividi_il_journal(v[1])[0].rstrip(b"\r\n") + b"\n\n") for v in (vb, vk)]
+    return tre[0], tre[1], (vi[0], nuda + b"\n\n"), (testa_i[len(nuda):] if nuda else b"\n" + testa_i) + voci or b"\n"
+
 def solo_dell_istanza(base, ist):
     """Le righe dell'istanza che la base non ha: cio' che resta di un file che il kit toglie e che l'istanza ha cambiato."""
     b, i = base.decode("utf-8", "replace").splitlines(True), ist.decode("utf-8", "replace").splitlines(True)
@@ -1059,6 +1360,78 @@ def journal_scoperto(repo):
             and any(v != valori[0] for v in valori[1:]))
 
 
+def riga_che_cifra(riga):
+    """(pattern, filtro) di una riga di `.gitattributes` che assegna un filtro di git-crypt; None per ogni altra riga."""
+    riga = riga.strip()
+    if riga.startswith(b"#"):
+        return None
+    m = re.match(rb'("(?:[^"\\]|\\.)*"|\S+)\s+(.*)', riga)
+    if m is None:
+        return None
+    filtri = [a[len(b"filter="):] for a in m.group(2).split() if a.startswith(b"filter=")]
+    return (m.group(1), filtri[-1]) if filtri and filtro_git_crypt(filtri[-1].decode("utf-8", "replace")) else None
+
+
+def righe_in_comune(a, b):
+    """{indice in a: indice in b} della piu' lunga sottosequenza comune, nell'ordine; un `None` non combacia con niente."""
+    lung = [[0] * (len(b) + 1) for _ in range(len(a) + 1)]
+    for x in reversed(range(len(a))):
+        for y in reversed(range(len(b))):
+            uguali = a[x] is not None and a[x] == b[y]
+            lung[x][y] = lung[x + 1][y + 1] + 1 if uguali else max(lung[x + 1][y], lung[x][y + 1])
+    x = y = 0
+    coppie = {}
+    while x < len(a) and y < len(b):
+        if a[x] is not None and a[x] == b[y]:
+            coppie[x] = y
+            x, y = x + 1, y + 1
+        elif lung[x + 1][y] >= lung[x][y + 1]:
+            x += 1
+        else:
+            y += 1
+    return coppie
+
+
+def tieni_le_righe_cifrate(istanza, proposta, kit):
+    """La proposta, con le righe che cifrano dell'istanza che la fusione ha tolto; e i pattern che cifra solo l'istanza.
+
+    Un repo nato quando il template portava `<dominio>/**` ha la sua cartella in quella riga: per la fusione e' testo del
+    kit, e il giro che la toglie dal template (#1307) la toglierebbe dalla proposta senza un conflitto, cioe' i file nuovi
+    di quella cartella entrerebbero in chiaro. Sono dell'istanza le righe il cui pattern il kit non cifra con lo stesso
+    filtro; il segnaposto mai riempito (`<domain>/**`) e' testo del kit, una cartella `<2026>/` no. In quel file
+    vince l'ultima riga che prende il path, quindi conta l'ordine: istanza e proposta si allineano riga per riga, e chi
+    manca torna sopra la prima riga che nell'istanza la seguiva e che la proposta ha. «Il pattern c'e' gia'» non basta: di
+    due righe uguali con una terza in mezzo, tolta l'ultima, la cartella cambierebbe chiave. E i pattern si nominano anche
+    quando la riga c'e' ancora, per esempio dentro un conflitto, che chi risolve chiuderebbe col lato del kit.
+
+    Una riga che arriva dal kit con lo stesso pattern di una dell'istanza, sotto la sua, vincerebbe: a chi ha gia' acceso il
+    secondo livello i `.confidential.` tornerebbero alla chiave di default. Sale sopra tutte quelle che cifrano, dove quella
+    dell'istanza la copre; a scendere fosse l'altra, scavalcherebbe righe dell'istanza e cambierebbe la chiave dei loro file."""
+    def chiavi(righe):
+        out, altrui = [], False   # dentro un conflitto, i lati della base e del kit non sono righe dell'istanza
+        for riga in map(bytes.strip, righe):
+            altrui = (altrui or riga.startswith(b"||||||| ")) and not riga.startswith(b">>>>>>> ")
+            out.append(None if altrui or not riga or riga.startswith(b"#") else riga_che_cifra(riga) or riga)
+        return out
+    righe, nuove = istanza.splitlines(), proposta.splitlines()
+    del_kit = {riga_che_cifra(r) for r in kit.splitlines()} | {None}
+    sue = [n for n, r in enumerate(righe) if riga_che_cifra(r) not in del_kit
+           and riga_che_cifra(r)[0] != b"<domain>/**"]
+    coppie = righe_in_comune(chiavi(righe), chiavi(nuove))
+    perse = [n for n in sue if n not in coppie]
+    fondo = len(nuove)   # misurato prima: dopo un inserimento in coda, la riga di sopra finirebbe sotto
+    for n in reversed(perse):   # dal fondo: gli indici di `coppie` sopra il punto di inserimento restano buoni
+        nuove.insert(min([y for x, y in coppie.items() if x > n], default=fondo), righe[n])
+    lette = chiavi(nuove)
+    tenute = righe_in_comune(chiavi(righe), lette).values()
+    sale = [y for y, c in enumerate(lette) if isinstance(c, tuple) and y not in tenute and c[0] in {lette[x][0] for x in tenute}]
+    if sale:
+        cima = next(y for y, r in enumerate(nuove) if riga_che_cifra(r) or r.startswith(b"<<<<<<< "))
+        nuove = nuove[:cima] + [nuove[y] for y in sale] + [r for y, r in enumerate(nuove) if y >= cima and y not in sale]
+    testo_p = b"\n".join(nuove) + b"\n" if perse or sale else proposta
+    return testo_p, list(dict.fromkeys(riga_che_cifra(righe[n])[0].decode("utf-8", "replace") for n in sue))
+
+
 def piano_del_repo(nome, b, k, i, profilo, manifest, lavoro):
     """Le azioni per un repo: (tipo, path, dati, nota). `tipo`: scrivi, togli, conflitto, tieni, mostra, nota."""
     azioni = []
@@ -1066,6 +1439,14 @@ def piano_del_repo(nome, b, k, i, profilo, manifest, lavoro):
         vb, vk, vi = b.get(path), k.get(path), i.get(path)
         if vk == vi:
             continue
+        coda = None
+        if path == JOURNAL and vi is None:   # un journal che qui non c'e' non riceve la voce di nascita di un altro repo
+            vb, vk = (v and (v[0], dividi_il_journal(v[1])[0].rstrip(b"\r\n") + b"\n") for v in (vb, vk))
+        if path == JOURNAL and None not in (vb, vk, vi) and "120000" not in (vb[0], vk[0], vi[0]):
+            if not vi[1].startswith(CIFRATO):
+                vb, vk, vi, coda = solo_la_testa(vb, vk, vi)
+            elif dividi_il_journal(vb[1])[0] == dividi_il_journal(vk[1])[0]:
+                continue   # il kit ha cambiato la sola voce d'esempio: a chi ha la chiave non resta niente da portare
         if path == ".gitattributes":
             nota = "decide che cosa si cifra: lo scrive chi aggiorna, dopo averlo confrontato con la copia"
             if vb == vk:
@@ -1080,6 +1461,12 @@ def piano_del_repo(nome, b, k, i, profilo, manifest, lavoro):
                     # che non lo sono (una chiave con nome contro quella di default della variante)
                     nota = ("la proposta porta %d conflitti (i marcatori `<<<<<<< istanza`): si risolvono PRIMA di"
                             " scriverla, non si copia com'e'. " % conflitti + nota)
+            if proposta is not None and vi is not None and "120000" not in (vi[0], proposta[0]):
+                testo_p, sue = tieni_le_righe_cifrate(vi[1], proposta[1], vk[1] if vk is not None else b"")
+                proposta = (proposta[0], testo_p)
+                if sue:
+                    nota = ("la proposta tiene le righe che cifrano %s: il template non le porta, e toglierne una e'"
+                            " una decisione vostra. " % ", ".join("`%s`" % una_riga(x) for x in sue) + nota)
             # #1193: le voci nuove del journal vanno in `log/`, e un repo che cifra `log.md` (la variante a overlay
             # cifrato) le metterebbe in chiaro. Si guarda il testo che resterebbe, proposto o dell'istanza. La riga
             # cifra le VOCI, `log/*.md`, e non la cartella: `log/.gitkeep` lo scrive questo stesso aggiornamento in
@@ -1133,7 +1520,17 @@ def piano_del_repo(nome, b, k, i, profilo, manifest, lavoro):
                                " stato dato (`maintainers` nel manifest, `--maintainers` sulla strada file per file): il"
                                " blocco, coi nomi di chi unisce, va aggiunto in coda"))
             continue
-        if vb == vi:
+        if vi is None and vk not in (None, vb) and any(p.startswith(path + "/") and p not in b for p in i):
+            azioni.append(("nota", path, None, "qui l'istanza ha una cartella sua, e il kit ci vuole %s: resta la vostra, e"
+                           " la differenza la dice template-check%s"
+                           % (("un link a `%s`" % una_riga(vk[1].decode("utf-8", "replace")), ". Se sono skill, stanno in"
+                               " `.claude/skills/`: spostate li', il link le mostra tutte, le vostre e quelle del kit")
+                              if vk[0] == "120000" else ("un file", ""))))
+            continue
+        if vb == vi and coda is not None:
+            if vk[1] != vi[1]:
+                azioni.append(("scrivi", path, (vk[0], vk[1].rstrip(b"\r\n") + coda), che_cosa_resta(coda)))
+        elif vb == vi:
             azioni.append(("togli" if vk is None else "scrivi", path, vk, None))
         elif vb == vk:
             continue
@@ -1156,8 +1553,12 @@ def piano_del_repo(nome, b, k, i, profilo, manifest, lavoro):
                 azioni.append(("nota", path, None, "cambiato dall'istanza e dal kit, e git non lo fonde (lo tratta come"
                                " binario): resta com'e', e la differenza la porta chi aggiorna"))
                 continue
-            azioni.append(("conflitto" if conflitti else "scrivi", path, (vk[0], dati),
-                           "%d conflitti da risolvere" % conflitti if conflitti else "fuso col testo dell'istanza"))
+            if coda is not None and not conflitti and (vk[0], dati) == vi:
+                continue   # la testa e' gia' quella del kit, riportata a mano: da scrivere non c'e' niente
+            nota = "%d conflitti da risolvere" % conflitti if conflitti else "fuso col testo dell'istanza"
+            if coda is not None:
+                dati, nota = dati.rstrip(b"\r\n") + coda, nota + ". " + che_cosa_resta(coda)
+            azioni.append(("conflitto" if conflitti else "scrivi", path, (vk[0], dati), nota))
         elif vb is not None and vk is None and vi is not None:
             if "120000" in (vb[0], vi[0]):
                 azioni.append(("nota", path, None, "il kit non lo spedisce piu' in questo profilo, e l'istanza l'ha"
@@ -1203,20 +1604,32 @@ def ostacolo(repo, path):
     if os.path.lexists(dst) and git("-C", repo, "ls-files", "--error-unmatch", "--", path,
                                     check=False).returncode != 0:
         return "c'e' sul disco e git non lo versiona (un file ignorato, o locale): il kit ci scriverebbe sopra"
+    # scrivere e togliere un file cambiano la cartella che lo contiene: la piu' profonda che c'e' gia'
+    d = os.path.dirname(dst)
+    while not os.path.isdir(d):
+        d = os.path.dirname(d)
+    if not os.access(d, os.W_OK | os.X_OK):
+        return "sta in una cartella su cui questo utente non puo' scrivere (%s)" % una_riga(os.path.relpath(d, repo))
     return None
 
 
-def applica(repo, azioni, lavoro_mostra, nome=None):
+def applica(repo, azioni, lavoro_mostra, nome=None, fatte=None):
     """`nome` e' il nome del repo sul forge (`kb-meta`, `kb-<funzione>`), unico nell'istanza: le proposte si chiamano
-    cosi', non col nome della cartella, che un umbrella e un function repo possono avere uguale (gate, giro 5)."""
+    cosi', non col nome della cartella, che un umbrella e un function repo possono avere uguale (gate, giro 5). In `fatte`,
+    se c'e', finisce il path di ogni file PRIMA di toccarlo, per dire dove si e' arrivati se il disco rifiuta il prossimo."""
     for tipo, path, valore, _ in azioni:
         dst = os.path.join(repo, path)
+        if fatte is not None and tipo in ("togli", "scrivi", "conflitto", "tieni"):
+            fatte.append(path)
         if tipo == "togli":
             if os.path.islink(dst) or os.path.isfile(dst):
                 os.unlink(dst)
             d = os.path.dirname(dst)
             while d != repo and os.path.isdir(d) and not os.listdir(d):
-                os.rmdir(d)
+                try:
+                    os.rmdir(d)
+                except OSError:
+                    break   # una cartella vuota che non si puo' togliere: per git non c'e'
                 d = os.path.dirname(d)
         elif tipo in ("scrivi", "conflitto", "tieni"):
             os.makedirs(os.path.dirname(dst), exist_ok=True)
@@ -1310,7 +1723,11 @@ def stampa_coda(manifest, repi, profilo, umbrella, senza_blocco=None, in_staging
     print("Il forge, un comando per riga, DOPO il merge di questo aggiornamento in ogni repo: prima, `main` non ha")
     print("ancora il workflow dei controlli, e un ruleset che lo chiede fermerebbe la PR dell'aggiornamento stesso.")
     if manifest.get("kb_kit_repo") or manifest.get("kb_kit_ref") or manifest.get("kb_kit_private"):
-        print("Le variabili del kit, per ogni repo:")
+        print("Le variabili del kit, per ogni repo. Dove KB_KIT_REF c'e' gia' e fissa una versione di prima di questa, si")
+        print("aggiorna invece PRIMA del merge: il workflow che arriva chiede strumenti almeno della sua versione, e senza")
+        print("ogni PR esce rossa.")
+        if manifest.get("kb_kit_ref"):
+            print("La versione qui sotto e' quella scritta nel manifest: si controlla che non sia vecchia.")
         for nome, _ in repi:
             if manifest.get("kb_kit_repo"):
                 print("   gh variable set KB_KIT_REPO -R %s/%s --body %s" % (gh, nome, manifest["kb_kit_repo"]))
@@ -1436,6 +1853,8 @@ def main(argv):
             if not maintainers or not all(SI.MAINTAINER.match(x) for x in maintainers):
                 raise Fermo("--maintainers vuole chi unisce la classe protetta, separati da virgole, ciascuno nella forma"
                             " @utente o @org/team")
+        elif a in ("--profile", "--kit") and argv.count(a) > 1:
+            raise Fermo("%s una volta sola: ripetuta, vinceva l'ultima" % a)
         elif a == "--profile":
             profilo_arg = next(it, None)
             if profilo_arg not in TC.PROFILI:
@@ -1464,6 +1883,8 @@ def main(argv):
                     " [--maintainers @a,@b] [--apply]"
                     "\n   o: update-instance [<manifest.json>] <umbrella> --forge [--profile simple|strict]")
     umbrella = os.path.realpath(args[-1])
+    if senza_commit(umbrella):
+        raise Fermo(SENZA_COMMIT % una_riga(umbrella))
     if stato:
         return stampa_stato(umbrella)
     if senza_manifest:
@@ -1540,31 +1961,42 @@ def main(argv):
                 assenti.append("kb-%s" % f["name"])
                 continue
             repi.append(("kb-%s" % f["name"], radice, "function-repo"))
-        if solo_forge:
-            # il manifest di un'istanza nata a mano e' scritto dai file, e niente lo verifica: almeno i nomi dei
-            # comandi si confrontano con quelli che i cloni dichiarano (#1246, punto 13)
-            for nome, radice, _ in repi:
-                vero = sul_forge(radice) if os.path.isdir(radice) else None
-                if vero is None and os.path.isdir(radice):
-                    print("Nota: `origin` di %s non si legge come un URL di GitHub: nei comandi il suo nome viene dal"
-                          " manifest (%s/%s), e non e' confrontato col clone."
-                          % (una_riga(nome), manifest["github_org"], nome))
-                if vero and (vero[0].lower(), vero[1].lower()) != (manifest["github_org"].lower(), nome.lower()):
-                    raise Fermo("il manifest dice %s/%s, e `origin` di %s dice %s/%s: i comandi del forge andrebbero"
-                                " sul repo sbagliato. Si corregge il manifest, o si rilancia senza: i nomi si leggono"
-                                " dai cloni" % (manifest["github_org"], nome, una_riga(radice), vero[0], vero[1]))
     for nome, radice, _ in repi:
         top = git("-C", radice, "rev-parse", "--show-toplevel", check=False)
         if top.returncode != 0 or os.path.realpath(testo(top).strip()) != radice:
             raise Fermo("%s non e' un repo clonato qui (%s): si aggiorna solo un'istanza coi suoi repo clonati"
                         % (nome, una_riga(radice)))
+        if senza_commit(radice):
+            raise Fermo(SENZA_COMMIT % nome)
         if solo_forge:
             continue
         if testo(git("-C", radice, "status", "--porcelain")).strip():
-            raise Fermo("%s non e' pulito: qualcuno ci sta lavorando, o c'e' lavoro non committato" % nome)
+            raise Fermo("%s non e' pulito: qualcuno ci sta lavorando, o c'e' lavoro non committato. Se e' un --apply interrotto"
+                        " non si committa per ripartire: come si riprende lo dice docs/updating.md, «Un giro interrotto dopo"
+                        " `--apply`»" % nome)
         if testo(git("-C", radice, "rev-parse", "--is-shallow-repository")).strip() == "true":
             raise Fermo("%s e' un clone superficiale, e il commit di nascita puo' mancare per questo: `git -C %s fetch"
                         " --unshallow`, e si rilancia" % (nome, una_riga(radice)))
+
+    if solo_forge and not senza_manifest:
+        # il manifest di un'istanza nata a mano e' scritto dai file, e niente lo verifica: almeno i nomi dei comandi si
+        # confrontano con quelli che i cloni dichiarano (#1246, punto 13). Dopo il giro qui sopra: una cartella che non e'
+        # un repo risponderebbe con l'`origin` dell'umbrella, e il manifest ne usciva sbagliato (#1305)
+        for nome, radice, _ in repi:
+            dal_m, vero = (manifest["github_org"], nome), sul_forge(radice)
+            if vero is None:
+                print("Nota: `origin` di %s non si legge come un URL di GitHub: nei comandi il suo nome viene dal"
+                      " manifest (%s/%s), e non e' confrontato col clone." % ((una_riga(nome),) + dal_m))
+            elif not stesso_repo(vero, dal_m) and stesso_repo(sul_forge(radice, "upstream"), dal_m):
+                # un fork e un'org migrata, col vecchio indirizzo in `upstream`, da qui sono uguali: non si sceglie (#1305)
+                raise Fermo("il manifest dice %s/%s, e `origin` di %s dice %s/%s: e' il remoto `upstream` a dire come il"
+                            " manifest. Se `origin` e' un tuo fork il manifest e' giusto, e si rilancia da un clone del"
+                            " repo dell'istanza, non senza manifest: i nomi verrebbero dal fork. Se il repo si e'"
+                            " spostato, si corregge il manifest" % (dal_m + (una_riga(radice),) + vero))
+            elif not stesso_repo(vero, dal_m):
+                raise Fermo("il manifest dice %s/%s, e `origin` di %s dice %s/%s: i comandi del forge andrebbero"
+                            " sul repo sbagliato. Si corregge il manifest, o si rilancia senza: i nomi si leggono"
+                            " dai cloni" % (dal_m + (una_riga(radice),) + vero))
 
     # il profilo: uno per istanza
     dichiarati = {}
@@ -1607,6 +2039,8 @@ def main(argv):
                 in_staging.append(nome)
         stampa_fuori(fuori, "Resta fuori dai comandi qui sotto.")
         stampa_mancanti(mancanti)
+        if senza_manifest:
+            stampa_upstream(repi)
         stampa_coda(manifest, [(n, r) for n, r, _ in repi], profilo, umbrella, senza, in_staging, assenti,
                     dal_manifest=not senza_manifest)
         return 0
@@ -1667,17 +2101,18 @@ def main(argv):
                             " quasi vuoto. Serve un clone con tutta la storia, in una cartella a parte (le prime righe"
                             " della ricetta del passo 3 di docs/updating.md lo fanno, senza toccare il clone del"
                             " plugin), passato con --kit" % una_riga(kit_k))
-            # (g) un repo gia' allineato a un kit piu' nuovo di quello installato: fonderlo da qui lo riporta indietro
-            for nome, _, _ in repi:
-                a = storie[nome][1]
-                if not a or git("-C", kit_k, "cat-file", "-e", a + "^{commit}", check=False).returncode != 0:
-                    continue
-                pieno = testo(git("-C", kit_k, "rev-parse", a + "^{commit}")).strip()
-                if pieno != n and git("-C", kit_k, "merge-base", "--is-ancestor", n, pieno, check=False).returncode == 0:
-                    raise Fermo("%s e' gia' allineato a un kit piu' nuovo (%s) di quello installato (%s): fonderlo da qui"
-                                " toglierebbe cio' che quel kit ha portato. Prima si aggiorna il kit installato (il passo"
-                                " 2 della skill), poi si rilancia" % (nome, pieno[:12], n[:12]))
             stampa_fuori(fuori, "Non lo tocco.")
+        # un repo gia' allineato a un kit piu' nuovo di quello installato: fonderlo da qui lo riporta indietro, sulle due
+        # strade (#1305, punto 8). Un'ancora che la storia non ha, col manifest, ferma poi la ricostruzione
+        non_so = []
+        for nome, _, _ in repi:
+            nuova = ancora_piu_nuova(kit_k, storie[nome][1]) if storie[nome][1] else ""
+            if nuova:
+                raise Fermo("%s e' gia' allineato a un kit piu' nuovo (%s) di quello installato (%s): fonderlo da qui"
+                            " toglierebbe cio' che quel kit ha portato. Prima si aggiorna il kit installato (il passo"
+                            " 2 della skill), poi si rilancia" % (nome, nuova[:12], commit_installato()[:12] or "generato dal commit che `.kb-kit-source` nomina"))
+            if nuova is None:
+                non_so.append(nome)
         cs = None if per_file else Costruzioni(manifest, kit_k, lavoro)
         # il manifest, verificato sulla nascita di ogni repo
         # senza `date` nel manifest setup-instance userebbe oggi: per ogni repo vale il giorno della sua nascita, in
@@ -1712,13 +2147,18 @@ def main(argv):
             print("   i file scritti non vengono da un commit del kit, e un oggetto `Allineamento al kit (<commit>)` li")
             print("   attribuirebbe a quel commit: al giro dopo quelle righe passerebbero per testo vostro. Si aggiorna")
             print("   da un kit pulito.")
+        if non_so:
+            print("ATTENZIONE: non so se il kit installato e' piu' vecchio di quello a cui sono allineati %s: la storia in"
+                  " %s non ha tutti e due i commit, o li ha su due rami diversi. Se lo e', --apply toglie cio' che quel kit ha"
+                  " portato: prima si aggiorna il kit installato, o si rilancia con --kit su un clone che ha tutti e due i commit."
+                  % (", ".join(una_riga(x) for x in non_so), una_riga(kit_k)))
         print("Profilo d'uso: %s." % ("semplice" if profilo == "simple" else "rigoroso"))
         if profilo == "simple":
             print("Prima di applicare, chi aggiorna ha letto che cosa cambia:\n")
             print(SPIEGAZIONE)
 
         da_rileggere, piani = 0, []
-        senza_blocco = []
+        senza_blocco, ostacoli = [], []
         for nome, radice, tipo in repi:
             _, ancora, commit_ancora = storie[nome]
             if per_file:
@@ -1758,6 +2198,15 @@ def main(argv):
             print("\n== %s (%s) ==" % (una_riga(nome), "dal kit %s" % ancora[:12] if ancora else
                                          "senza un'ancora che la storia del kit abbia: la base di ogni file e' la"
                                          " versione del template piu' vicina alla copia"))
+            if per_file and not ancora:
+                da, prove, manca = limite_del_changelog(kit_k, n, radice, tipo, i)
+                if da:
+                    print("   changelog: dal kit %s in poi. E' un limite, non un'ancora: lo provano %d file uguali al template"
+                          " di quel commit; %s. Dice fin dove arrivano i file, non che le voci di prima siano state lette."
+                          % (da[:12], prove, manca))
+                else:
+                    print("   changelog: tutte le voci. Nessun file uguale a una versione del template dice da dove partire"
+                          " (%s)." % manca)
             if not azioni:
                 print("   niente da cambiare")
                 if not apply:
@@ -1768,12 +2217,12 @@ def main(argv):
                               " un function repo che cifra `log.md`, e non si aggiunge")
                     elif r.returncode == 1:
                         print("   ma template-check esce 1: %s" % (
-                            "o l'istanza ha cambiato un testo che il kit fissa (le righe le dice template-check,"
-                            " rilanciato su questo repo), o i file non sono quelli che l'ancora %s dice (un commit"
+                            "o l'istanza ha cambiato un testo che il kit fissa, o un file porta ancora i marcatori di un"
+                            " conflitto (le righe le dice template-check, rilanciato su questo repo), o i file non sono quelli che l'ancora %s dice (un commit"
                             " d'allineamento disfatto, o parziale), e allora la base va cercata con la ricetta del passo"
                             " 3 di docs/updating.md" % ancora[:12] if ancora else
-                            "l'istanza ha cambiato un testo che il kit fissa (le righe le dice template-check,"
-                            " rilanciato su questo repo)"))
+                            "l'istanza ha cambiato un testo che il kit fissa, o un file porta ancora i marcatori di un"
+                            " conflitto (le righe le dice template-check, rilanciato su questo repo)"))
                     elif r.returncode != 0:
                         print("   ma template-check esce %d: i controlli non sono stati eseguiti, e lo dice"
                               " template-check, rilanciato su questo repo" % r.returncode)
@@ -1781,6 +2230,12 @@ def main(argv):
                 print("   %-9s %s%s" % (tipo_a, una_riga(path), " - " + nota if nota else ""))
                 if tipo_a in ("conflitto", "tieni", "mostra", "nota"):
                     da_rileggere += 1
+            # detti nel piano: un fermo che arriva dopo la conferma fa confermare un piano che non si puo' eseguire
+            for tipo_a, path, _, _ in azioni:
+                perche = ostacolo(radice, path) if tipo_a in ("scrivi", "conflitto", "tieni", "togli") else None
+                if perche:
+                    ostacoli.append("%s: %s %s" % (nome, una_riga(path), perche))
+                    print("   ostacolo  %s - %s" % (una_riga(path), perche))
             if tipo == "function-repo" and journal_scoperto(radice):
                 # la riga attesa di template-check non dice niente del journal: con o senza `log/*.md` il confronto
                 # esce uguale. Conta fra i punti: con un `.gitattributes` annidato il piano puo' non avere altro
@@ -1803,17 +2258,29 @@ def main(argv):
                             print("      | " + una_riga(r))
 
         if apply:
-            for nome, radice, azioni in piani:
-                for tipo_a, path, _, _ in azioni:
-                    if tipo_a not in ("scrivi", "conflitto", "tieni", "togli"):
-                        continue
-                    perche = ostacolo(radice, path)
-                    if perche:
-                        raise Fermo("%s: %s %s. Spostalo fuori dal repo e rilancia: non ho scritto niente in nessun repo"
-                                    % (nome, una_riga(path), perche))
+            if ostacoli:
+                raise Fermo("%s.%s Si toglie l'ostacolo (il file o la cartella si sposta fuori dal repo, il permesso si da')"
+                            " e si rilancia: non ho scritto niente in nessun repo"
+                            % (ostacoli[0], " E altri %d, nel piano." % (len(ostacoli) - 1) if ostacoli[1:] else ""))
             lavoro_mostra = tempfile.mkdtemp(prefix="update-instance-mostra-")
-            for nome, radice, azioni in piani:
-                applica(radice, azioni, lavoro_mostra, nome)
+            for x, (nome, radice, azioni) in enumerate(piani):
+                fatte = []
+                try:
+                    applica(radice, azioni, lavoro_mostra, nome, fatte)
+                except OSError as e:
+                    # il disco pieno, un file immutabile: gli ostacoli di prima non li vedono, e senza questo restava un
+                    # traceback, senza dire quali repo erano gia' cambiati
+                    print("\nupdate-instance: FERMO A META'. In %s il sistema ha rifiutato una scrittura (%s)."
+                          % (una_riga(nome), una_riga(str(e))))
+                    print("   Completi: %s. In %s: %d file toccati, l'ultimo %s, che puo' essere a meta'. Non toccati: %s."
+                          % (", ".join(una_riga(p[0]) for p in piani[:x]) or "nessuno", una_riga(nome), len(fatte),
+                             una_riga(fatte[-1]) if fatte else "nessuno",
+                             ", ".join(una_riga(p[0]) for p in piani[x + 1:]) or "nessuno"))
+                    print("   Niente e' committato, e non si committa per ripartire. Si toglie la causa, e si riprende come dice"
+                          " docs/updating.md, «Un giro interrotto dopo `--apply`»: prima si mette da parte tutto, perche' annullare"
+                          " cancella anche il lavoro arrivato nel frattempo.")
+                    shutil.rmtree(lavoro_mostra, True)
+                    return 1
             if any(t == "mostra" for _, _, a in piani for t, _, _, _ in a):
                 print("\nI testi proposti per `.gitattributes` sono in %s: confrontali con la copia prima di scriverli."
                       % una_riga(lavoro_mostra))
@@ -1845,15 +2312,22 @@ def main(argv):
             else:
                 print("\nNota: i repo dichiarano org diverse (%s): nei comandi qui sotto `<org>` va sostituito, repo per"
                       " repo, con quella che il suo `origin` dice." % ", ".join(org))
+        if per_file:
+            stampa_upstream(repi)
         stampa_coda(manifest, [(x, r) for x, r, _ in repi], profilo, umbrella, senza_blocco, assenti=assenti,
                     dal_manifest=not senza_manifest)
         if per_file:
             print("\nL'oggetto del commit di ogni repo finisce con `kit (%s)`, per esempio `Allineamento al kit (%s)`:"
                   " e' l'ancora che il prossimo aggiornamento legge." % (n[:12], n[:12]))
         if not apply:
+            if ostacoli:
+                print("\n--apply non scriverebbe niente finche' c'e' un `ostacolo` (qui sopra: %d): si tolgono prima."
+                      % len(ostacoli))
             print("\nupdate-instance: piano stampato, niente scritto (--apply per scrivere).")
             return 0
         if sporco_n:
+            da_rileggere += 1
+        if non_so:
             da_rileggere += 1
         if assenti or mancanti or fuori:
             da_rileggere += 1
@@ -1867,7 +2341,24 @@ def main(argv):
         shutil.rmtree(lavoro, ignore_errors=True)
 
 
+def togli_ambiente_di_git():
+    """Toglie dall'ambiente le variabili che fanno rispondere git per un altro repo: sotto un hook git le imposta, e
+    `git -C <repo>` le rispetta (#1305). I repo qui si nominano per path. Quali siano lo dice git, come in `ambiente_git`
+    di `template-check`, tranne la configurazione di `git -c`, che non cambia repo e resta. In piu' quelle che cambiano il
+    senso di un path o da dove si leggono gli attributi: con `GIT_LITERAL_PATHSPECS` l'umbrella non ignorava nessun
+    function repo, e il piano usciva 0 senza di loro."""
+    r = subprocess.run(["git", "rev-parse", "--local-env-vars"], capture_output=True)
+    for k in set(testo(r).split()) - {"GIT_CONFIG_PARAMETERS", "GIT_CONFIG_COUNT"} | {
+            "GIT_LITERAL_PATHSPECS", "GIT_GLOB_PATHSPECS", "GIT_NOGLOB_PATHSPECS", "GIT_ICASE_PATHSPECS",
+            "GIT_ATTR_SOURCE"}:
+        os.environ.pop(k, None)
+
+
 if __name__ == "__main__":
+    # un nome di file che non e' UTF-8 arriva come surrogato, e su uno stdout strict il `print` moriva a meta' del piano
+    if sys.stdout is not None:   # chiuso da chi lancia (`>&-`)
+        sys.stdout.reconfigure(errors="backslashreplace")
+    togli_ambiente_di_git()
     try:
         sys.exit(main(sys.argv[1:]))
     except Fermo as e:

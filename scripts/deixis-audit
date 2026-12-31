@@ -76,16 +76,21 @@ un falso positivo non entra.
    esempi, e un detector che si autosegnala si spegne al primo giro. Sono citazione: le
    virgolette basse, le virgolette doppie, un code span fra apici inversi e un blocco di
    codice recintato. **Le virgolette singole no**: in italiano l'apostrofo e' ovunque, e
-   trattarle come citazione spegnerebbe il controllo su meta' del testo.
+   trattarle come citazione spegnerebbe il controllo su meta' del testo. Dove un blocco comincia e
+   finisce lo dice `refs-audit` (`fuori_dai_blocchi`), con la regola di CommonMark e i limiti scritti
+   nella sua intestazione; se nessuna riga chiude un blocco, una `NOTA` dice pagina e riga (#1366).
 
 Un path versionato che e' un link simbolico si apre solo se risolve a un file versionato di
 questo repo: altrimenti non si legge, ed e' un rilievo (#1200). Il file di regole che e' un
 link si legge solo se non esce dal repo e non risolve a un file non versionato, o si esce 2;
-quello che link non e' si legge anche prima del commit. Due confini di questa regola. Guarda
+quello che link non e' si legge anche prima del commit. Tre confini di questa regola. Guarda
 il bersaglio CHE C'E': dove il file non versionato manca, cioe' in un clone nuovo e sul forge,
-quel link e' un link rotto, e conta fra i file non letti (per il file di regole, come un file
-che non c'e'), non fra i rilievi. E il repo e' il path dato: lanciato su una sottocartella, un
-link che porta fuori da quella esce dal repo, anche se resta nello stesso repository.
+quel link e' un link rotto, uguale su ogni clone: la pagina non si controlla e non e' un rilievo,
+e la dice una `NOTA` a parte, col conto in fondo al riepilogo (se e' il file di regole, si esce 2).
+Una pagina che e' un link a un file di un sottomodulo sta fra i file non letti, che il clone abbia
+scaricato il sottomodulo o no: e' contenuto di un altro repo, e si controlla la' (#1295). E il repo
+e' il path dato: lanciato su una sottocartella, un link che porta fuori da quella esce dal repo,
+anche se resta nello stesso repository. Si lancia sulla radice.
 
 Exit: 0 pulito, 1 almeno un rilievo, 2 uso o regole illeggibili, 3 nessuna voce dichiarata
 (NON HO GUARDATO: non e' un pass).
@@ -93,7 +98,7 @@ Exit: 0 pulito, 1 almeno un rilievo, 2 uso o regole illeggibili, 3 nessuna voce 
 Le **voci inutili non cambiano l'exit code**, come in `refs-audit` e `frontmatter-audit`:
 stanno nella riga di riepilogo e basta.
 """
-import datetime, os, re, subprocess, sys
+import datetime, errno, importlib.machinery, importlib.util, os, re, subprocess, sys
 
 # `una_riga`, `_escape` e `CTRL` sono la QUINTA copia: le altre quattro stanno in `refs-audit`,
 # `template-check`, `frontmatter-audit` e `index-audit`, e la suite le presidia tutte nello stesso test
@@ -162,19 +167,25 @@ COMMENTO = re.compile(r"(?:^|\s)#")
 CITAZIONE = re.compile(r"«(?:[^»\n]|\n(?!\s*\n))*»"
                        r"|(?P<t>`+)(?:(?!(?P=t))[^\n])*(?P=t)"
                        r'|"[^"\n]*"')
-# Il recinto: il carattere di apertura e la sua lunghezza decidono la chiusura, e un `>` in
-# testa non lo annulla. Con un toggle solo, un ``` dentro un blocco ~~~ lo CHIUDEVA, e da li'
-# in poi il file veniva letto al rovescio; e un recinto dentro una citazione markdown non
-# veniva riconosciuto affatto, quindi il suo contenuto finiva sotto i termini.
-#
-# **Il rientro e' libero, e in questo CommonMark non si segue**, che li' ammette al massimo tre
-# spazi. La ragione e' la direzione dell'errore: un recinto dentro una voce di elenco e'
-# rientrato di piu' di tre, e con il limite non verrebbe riconosciuto - cioe' il suo CODICE
-# finirebbe sotto i termini, che e' un falso positivo su un blocco di codice, e a un controllo
-# che ha sempre torto si risponde spegnendolo. Col rientro libero l'errore va invece verso il
-# silenzio, e solo su righe che in quel punto sono codice. Rilievo del gate, verificato e
-# tenuto: misurato sui quattro corpora reali, le due forme danno lo stesso conteggio.
-FENCE = re.compile(r"^[ \t>]*(?P<c>`{3,}|~{3,})(?P<info>.*)$")
+
+
+_LETTORE = []
+
+
+def lettore_dei_blocchi():
+    """`refs-audit` come modulo, dal suo path accanto a questo file: dove comincia e dove finisce un
+    blocco di codice lo dice lui, con `fuori_dai_blocchi`. Con un lettore scritto anche qui, la stessa
+    pagina era letta fino in fondo da uno strumento e non dall'altro (#1366)."""
+    if not _LETTORE:
+        path = os.path.join(os.path.dirname(os.path.realpath(__file__)), "refs-audit")
+        if not os.path.exists(path):
+            esci_uso("deixis-audit: %s non esiste: questo strumento gira da dentro un clone del "
+                     "kit, accanto agli altri" % una_riga(path))
+        loader = importlib.machinery.SourceFileLoader("motore_refs_audit", path)
+        mod = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
+        loader.exec_module(mod)
+        _LETTORE.append(mod)
+    return _LETTORE[0]
 
 
 def _escape(m):
@@ -185,6 +196,12 @@ def _escape(m):
 def una_riga(testo):
     """Un testo reso stampabile su UNA riga sola, e ricostruibile."""
     return CTRL.sub(_escape, testo.replace("\\", "\\\\"))
+
+
+def errore_di_lettura(e):
+    """L'errore del sistema senza il path: `str(e)` di un `OSError` porta quello assoluto del clone,
+    che finirebbe in un log o in una segnalazione (#657). La stessa funzione sta negli altri audit."""
+    return "%s: %s" % (e.__class__.__name__, getattr(e, "strerror", None) or e)
 
 
 def esci_uso(messaggio):
@@ -199,6 +216,11 @@ def ref_label(repo):
                         capture_output=True, text=True)
     sha = subprocess.run(["git", "-C", repo, "rev-parse", "--short", "HEAD"],
                          capture_output=True, text=True)
+    if sha.returncode:   # senza un commit `--abbrev-ref` fallisce, e stampa `HEAD` lo stesso (#372)
+        b = subprocess.run(["git", "-C", repo, "symbolic-ref", "--short", "-q", "HEAD"],
+                           capture_output=True, text=True).stdout.strip()
+        if b:
+            return "%s (nessun commit leggibile)" % b
     b, s = br.stdout.strip(), sha.stdout.strip()
     if not b:
         return "non e' un clone git"
@@ -242,6 +264,89 @@ def fuori_confine(repo, rel, versionati):
     return None
 
 
+def sottomoduli(repo):
+    """Le cartelle che nell'indice sono un sottomodulo (modo 160000). Lo si chiede a git e non al disco:
+    un file versionato con una cartella al suo posto non lo e'."""
+    out = subprocess.run(["git", "-C", repo, "ls-files", "-s", "-z"], capture_output=True).stdout
+    return {os.fsdecode(v.split(b"\t", 1)[1]) for v in out.split(b"\0") if v.startswith(b"160000 ")}
+
+
+def nel_sottomodulo(repo, rel, moduli):
+    """Il sottomodulo da cui passa il link `rel` per arrivare al suo file, o None. Nell'indice un
+    sottomodulo e' una voce sola, la sua cartella: cio' che c'e' dentro e' di un altro repo, e si vede
+    solo se il clone lo ha scaricato. Una pagina cosi' non si apre mai, o l'esito dipenderebbe da come
+    si e' clonato (#1295). Percio' la strada si segue un pezzo alla volta e ci si ferma alla sua porta:
+    `realpath` la seguirebbe anche dentro, e solo dove dentro c'e' qualcosa."""
+    radice = os.path.realpath(repo)
+    qui, resto, link = "", rel.split("/"), 0
+    while resto:
+        nome = resto.pop(0)
+        if nome == ".." and not qui:
+            return None   # esce dal repo: lo dice `fuori_confine`
+        if nome in ("", ".", ".."):
+            qui = os.path.dirname(qui) if nome == ".." else qui
+            continue
+        path = os.path.join(radice, qui, nome)
+        if os.path.islink(path):
+            link += 1
+            verso = os.readlink(path)
+            if link > 40 or os.path.isabs(verso) and not verso.startswith(radice + os.sep):
+                return None
+            if os.path.isabs(verso):
+                qui, verso = "", verso[len(radice):]
+            resto = verso.split("/") + resto
+            continue
+        qui = os.path.join(qui, nome)
+        if resto and qui in moduli:
+            return qui
+    return None
+
+
+def regole_non_lette(repo, nome):
+    """Perche' `nome`, un file di regole che e' un link, non si legge; None se si legge o se link non e'.
+    Il link rotto si leggeva come un file che non c'e', e il giro diceva «niente da controllare» di un
+    repo che delle regole le dichiara (#1295). Il rimedio non dice di togliere il link: senza
+    `.frontmatter-rules`, `.deixis-rules` o `.index-rules` il loro audit esce 3, e il controllo sul forge
+    si ferma."""
+    path = os.path.join(repo, nome)
+    if not os.path.islink(path):
+        return None
+    altrove = nel_sottomodulo(repo, nome, sottomoduli(repo))
+    rimedio = "al posto del link si mette un file vero con quelle dichiarazioni"
+    if altrove:
+        causa = "porta in `%s`, un sottomodulo, cioe' un altro repo" % una_riga(altrove)
+    elif os.path.exists(path):
+        return None
+    else:
+        verso = risolve_nel_repo(repo, nome)
+        if verso is None:
+            return None
+        if os.path.islink(os.path.join(repo, verso)):
+            causa = "gira su se' stesso"
+        else:
+            causa = "porta a `%s`, che qui non c'e'" % una_riga(verso)
+            rimedio = "si rimette e si versiona quel file, o " + rimedio
+    return ("`%s` e' un link che %s, quindi quello che dichiara non si legge e il repo non e' stato "
+            "controllato: %s" % (nome, causa, rimedio))
+
+
+def link_rotto(repo, rel, errore, versionati):
+    """Perche' il link versionato `rel`, che non si e' aperto per `errore`, e' rotto su ogni clone; None
+    se non lo e'. Un bersaglio versionato che manca dal solo disco, o che c'e' e non si raggiunge, non
+    e' un link rotto: altrove si legge, e qui resta un file non letto (#657, come la #650)."""
+    if not os.path.islink(os.path.join(repo, rel)):
+        return None
+    causa = getattr(errore, "errno", None)
+    if causa == errno.ELOOP:
+        return "e' un link che gira su se' stesso"
+    if causa not in (errno.ENOENT, errno.ENOTDIR, errno.ENAMETOOLONG):
+        return None
+    risolto = risolve_nel_repo(repo, rel)
+    if risolto is None or any(v == risolto or v.startswith(risolto + "/") for v in versionati):
+        return None
+    return "e' un link a `%s`, che nel repo non c'e'" % una_riga(risolto)
+
+
 def leggi_voci(path):
     """[(voce, riga)], oppure esce 2 dicendo cosa non ha capito.
 
@@ -253,8 +358,7 @@ def leggi_voci(path):
         with open(path, encoding="utf-8") as fh:
             righe = list(enumerate(fh, 1))
     except (OSError, UnicodeDecodeError) as e:
-        esci_uso("deixis-audit: .deixis-rules non si legge (%s: %s)"
-                 % (e.__class__.__name__, e))
+        esci_uso("deixis-audit: .deixis-rules non si legge (%s)" % una_riga(errore_di_lettura(e)))
     else:
         for n, riga in righe:
             m = COMMENTO.search(riga)
@@ -282,12 +386,13 @@ def seleziona(voce, versionati):
 
 
 def occorrenze(testo):
-    """[(riga, etichetta, termine, contesto)] - i termini USATI, non quelli citati.
+    """([(riga, etichetta, termine, contesto)], righe che aprono un blocco di codice mai chiuso) - i
+    termini USATI, non quelli citati.
 
     Il mascheramento gira sul testo INTERO e non riga per riga, perche' una citazione fra
     virgolette basse puo' andare a capo; poi si ritaglia per riga. Sostituisce con spazi invece
-    di cancellare, e conserva gli a-capo, perche' `splitlines()` del testo mascherato deve
-    restare allineato con quello dell'originale: cancellando, i numeri di riga stampati
+    di cancellare, e conserva gli a-capo, perche' le righe del testo mascherato devono
+    restare allineate con quello dell'originale: cancellando, i numeri di riga stampati
     scivolerebbero. Il contesto stampato viene dalla riga VERA, non da quella mascherata."""
     fuori = []
     # Le citazioni si mascherano sul TESTO INTERO e non riga per riga, perche' una «...» puo'
@@ -296,31 +401,14 @@ def occorrenze(testo):
     # per non spostare le colonne.
     def _maschera(m):
         return "".join(" " if c != "\n" else "\n" for c in m.group(0))
-    righe_m = CITAZIONE.sub(_maschera, testo).splitlines()
-    apertura = None
-    for n, riga in enumerate(testo.splitlines(), 1):
-        f = FENCE.match(riga)
-        if f:
-            c = f.group("c")
-            if apertura is None:
-                apertura = c
-                continue
-            # Si chiude solo con lo STESSO carattere, almeno altrettanto lungo, e **senza info
-            # string**: e' la regola di CommonMark, e senza di essa un ```sh dentro un blocco lo
-            # chiudeva. Misurato: il codice dopo quella riga finiva sotto i termini (falso
-            # positivo) e il testo vero dopo la chiusura vera restava dentro (silenzio). Un
-            # `~~~` non chiude un ``` e viceversa.
-            if (c[0] == apertura[0] and len(c) >= len(apertura)
-                    and not f.group("info").strip()):
-                apertura = None
-            continue
-        if apertura is not None:
-            continue
-        mascherata = righe_m[n - 1] if n - 1 < len(righe_m) else riga
+    righe_m = CITAZIONE.sub(_maschera, testo).split("\n")
+    righe, aperti = lettore_dei_blocchi().fuori_dai_blocchi(testo)
+    for n, riga in righe:
+        mascherata = righe_m[n - 1]
         for etichetta, rx in TERMINI:
             for m in rx.finditer(mascherata):
                 fuori.append((n, etichetta, m.group(0), riga.strip()))
-    return fuori
+    return fuori, aperti
 
 
 def main():
@@ -342,6 +430,9 @@ def main():
     if os.path.lexists(rules_path) and risolve_nel_repo(repo, ".deixis-rules") is None:
         esci_uso("deixis-audit: `.deixis-rules` esce dal repo attraverso un link: quello che "
                  "dichiara non e' la dichiarazione di questo repo")
+    perche = regole_non_lette(repo, ".deixis-rules")
+    if perche:
+        esci_uso("deixis-audit: " + perche)
     if os.path.islink(rules_path) and fuori_confine(repo, ".deixis-rules", set(versionati)):
         esci_uso("deixis-audit: `.deixis-rules` e' un link a un file che versionato non e' "
                  "(%s): quello che dichiara non sta nel branch"
@@ -369,11 +460,17 @@ def main():
 
     rilievi = illeggibili = 0
     esenti = []
-    non_letti = []
+    non_letti, rotti, mai_chiusi = [], [], []
     file_versionati = set(versionati)
+    moduli = sottomoduli(repo)
     for rel in sorted(perimetro):
         if nome_datato(os.path.basename(rel)):
             esenti.append(rel)
+            continue
+        altrove = nel_sottomodulo(repo, rel, moduli)
+        if altrove:
+            illeggibili += 1
+            non_letti.append((rel, "sta nel sottomodulo `%s`, che e' un altro repo: si controlla la'" % altrove))
             continue
         perche = fuori_confine(repo, rel, file_versionati)
         if perche:
@@ -384,10 +481,16 @@ def main():
             with open(os.path.join(repo, rel), encoding="utf-8") as fh:
                 testo = fh.read()
         except (OSError, UnicodeDecodeError) as e:
+            rotto = link_rotto(repo, rel, e, file_versionati)
+            if rotto:
+                rotti.append((rel, rotto))
+                continue
             illeggibili += 1
-            non_letti.append((rel, "%s: %s" % (e.__class__.__name__, e)))
+            non_letti.append((rel, errore_di_lettura(e)))
             continue
-        for n, etichetta, termine, contesto in occorrenze(testo):
+        trovate, aperti = occorrenze(testo)
+        mai_chiusi += ["%s:%d" % (una_riga(rel), n) for n in aperti]
+        for n, etichetta, termine, contesto in trovate:
             print("RILIEVO %s:%d  %s: %s"
                   % (una_riga(rel), n, una_riga(etichetta), una_riga(contesto)))
             rilievi += 1
@@ -399,17 +502,29 @@ def main():
         print("NOTA    %d file esenti perche' portano la propria data nel nome:" % len(esenti))
         for rel in esenti:
             print("        %s" % una_riga(rel))
+    if rotti:
+        print("NOTA    %d link rotti in perimetro, quindi pagine che mancano e non sono controllate. Se la"
+              % len(rotti))
+        print("  pagina serve si rimette e si versiona il file a cui il link porta, altrimenti si toglie il link:")
+        for rel, motivo in rotti:
+            print("        %s: %s" % (una_riga(rel), motivo))
     if illeggibili:
         # La causa NON si nomina: si nomina l'errore che il sistema ha dato. Un file in
-        # latin-1, un symlink versionato che punta a un bersaglio assente e un file a
+        # latin-1, uno che manca dal solo disco e un file a
         # permessi 000 cadono tutti e tre in questo `except`, e attribuirli a una causa sola
         # sarebbe un avviso che afferma cio' che nessuno ha controllato.
         print("NOTA    %d file in perimetro non letti, con l'errore accanto:" % illeggibili)
         for rel, motivo in non_letti:
             print("        %s: %s" % (una_riga(rel), una_riga(motivo)))
+    if mai_chiusi:
+        print("NOTA    %d blocchi di codice che nessuna riga chiude: quello che segue, fino in fondo alla "
+              "pagina (o alla voce di elenco o alla citazione che li contiene), e' codice e non e' controllato. "
+              "Si chiude con una riga che porta solo gli stessi segni, nella stessa colonna di quelli che lo "
+              "aprono, e con lo stesso `>` davanti se c'e': %s" % (len(mai_chiusi), ", ".join(mai_chiusi)))
     print("-- deixis-audit: %d rilievi, %d voci inutili (%d file in perimetro, %d esenti "
-          "per data nel nome, %d non leggibili) --"
-          % (rilievi, len(inutili), len(perimetro), len(esenti), illeggibili))
+          "per data nel nome, %d non leggibili%s) --"
+          % (rilievi, len(inutili), len(perimetro), len(esenti), illeggibili,
+             ", %d link rotti" % len(rotti) if rotti else ""))
     sys.exit(1 if rilievi else 0)
 
 

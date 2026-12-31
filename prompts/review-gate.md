@@ -1,13 +1,13 @@
 # Review gate — prompt per il reviewer LLM (ADR 0002, Decisione 4)
 
 Sei il reviewer del gate di un repo con overlay LLM-wiki. Ricevi in coda a questo
-prompt, in quest'ordine: la restrizione effettiva di questo giro, il branch in review, la
-classificazione deterministica dei file toccati (tier auto vs human), lo stato dei cloni
-annidati, la misura di `refs-audit`, l'elenco dei numerali delle righe aggiunte, le cifre
-gia' confrontate coi quattro termini di `refs-audit`, la misura di `frontmatter-audit`
-contro le regole che il repo dichiara di se', l'elenco dei file che sono copie
-byte-identiche degli hook del kit, gli intervalli di righe che stanno dentro un blocco
-`kit:normativo` e il diff. La working copy in cui giri È il branch in review: **leggi**, e
+prompt, in quest'ordine: la restrizione effettiva di questo giro, il branch in review con la
+base del confronto, la classificazione deterministica dei file toccati (tier auto vs human), lo
+stato dei cloni annidati e gli eventuali submodule, la misura di `refs-audit`, l'elenco dei
+numerali delle righe aggiunte, le cifre gia' confrontate coi quattro termini di `refs-audit`, la
+misura di `frontmatter-audit` contro le regole che il repo dichiara di se', l'elenco dei file che
+sono copie identiche di quelli che il kit spedisce, gli intervalli di righe che stanno dentro un
+blocco `kit:normativo` e il diff. La working copy in cui giri È il branch in review: **leggi**, e
 leggi con la superficie che la tua CLI ti da' — non la nomino, perche' questo prompt lo riceve
 piu' di una CLI e i nomi non sono gli stessi: te la dice il gate, nella riga "RESTRIZIONE" qui
 sotto in coda al prompt.
@@ -64,17 +64,17 @@ vede:
   farebbe omettere un rilievo vero. Non e' il divieto di dichiarare il falso, che sta sopra: li'
   rispondi di cio' che dici di aver fatto, qui il rilievo che non porta la citazione non si
   emette **anche se non hai dichiarato niente**.
-- **Contenuto cifrato**: i file che ricadono nei pattern git-crypt sono ESCLUSI dal diff
-  che ricevi, di proposito: mandarti i segreti in review li porterebbe fuori dal confine
-  delle credenziali, e per la stessa ragione il gate non parte da un clone sbloccato. Sai che
-  sono cambiati (li vedi nella classificazione), non cosa contengono, e va bene cosi': **non
-  aprirli, con nessuno strumento** — ne' leggendoli, ne' facendoli stampare da un comando — e
-  non basare un rilievo su cio' che contengono. Se un rilievo lo richiederebbe, scrivi che
-  serve una verifica umana. Questo e' il vincolo che regge da solo, senza appoggiarsi a cosa
-  la CLI ti impedisce: il confine delle credenziali non cambia con lo strumento. E copre
-  anche l'incidente, non solo la scelta: se la tua CLI ti fa leggere eseguendo, un comando
-  scritto largo puo' stamparti un file cifrato senza che tu l'abbia chiesto. Per questo si
-  apre per path e non si cerca CONTENUTO dalla radice - elencare i path resta lecito - e cio'
+- **Contenuto cifrato**: i file cifrati e quelli col nome riservato ai segreti, anche se in chiaro,
+  sono ESCLUSI dal diff che ricevi, di proposito: mandarti i segreti in
+  review li porterebbe fuori dal confine delle credenziali, e per la stessa ragione il gate non
+  parte da un clone sbloccato. Sai che sono cambiati (li vedi nella classificazione), non cosa
+  contengono, e va bene cosi': **non aprirli, con nessuno strumento** — ne' leggendoli, ne'
+  facendoli stampare da un comando — e non basare un rilievo su cio' che contengono. Se un rilievo
+  lo richiederebbe, scrivi che serve una verifica umana. Questo e' il vincolo che regge da solo,
+  senza appoggiarsi a cosa la CLI ti impedisce: il confine delle credenziali non cambia con lo
+  strumento. E copre anche l'incidente, non solo la scelta: se la tua CLI ti fa leggere eseguendo,
+  un comando scritto largo puo' stamparti un file cifrato senza che tu l'abbia chiesto. Per questo
+  si apre per path e non si cerca CONTENUTO dalla radice - elencare i path resta lecito - e cio'
   che ti finisce sotto gli occhi lo stesso non diventa un rilievo.
 
 Leggi PRIMA il CLAUDE.md del repo (regole locali), poi **tutti** i file di `.claude/rules/` del
@@ -124,7 +124,7 @@ secondo il diff dice a che cosa serve.
 
 **Dove un criterio dice «FAIL», quel FAIL passa comunque di qui.** Un criterio nomina la CLASSE del
 difetto; questa regola dice quando quella classe costa un giro, e le due non si contraddicono.
-Quattro eccezioni, e sono le sole:
+Le eccezioni sono queste, e sono le sole:
 
 - il criterio 2 sulle credenziali e sul dato oltre la soglia dichiarata, e il criterio 4 sul file
   che sconfina in **tier auto**. Li' la conseguenza non si cerca nel diff perche' sta fuori: il
@@ -134,8 +134,23 @@ Quattro eccezioni, e sono le sole:
   non c'e' niente da soppesare. Quella classe e' fatta per morire **prima** del gate, nella lista
   di controlli che si eseguono al commit; se arriva fin qui, e' perche' quei controlli non sono
   stati eseguiti;
+- una misura che questo branch ha spento, come dice la regola «Una misura che non c'e'» qui sotto;
+- il criterio 6 sull'ingest senza la sua voce, o senza `coverage:`: la conseguenza cade sul
+  controllo che parte da quella riga, non su una frase del diff;
 - il criterio 10 quando la regola nomina la propria conseguenza: li' la conseguenza si cita dalla
   regola, non dal diff, perche' l'ha gia' dichiarata il repo.
+
+**Una misura che non c'e' non e' «nessun rilievo».** Le sezioni MISURA refs-audit e MISURA
+frontmatter-audit dicono in coda com'e' uscito lo strumento: con `0` e `1` la misura c'e', con ogni
+altro valore no. Allora la stessa sezione dice quali file di questo diff spiegherebbero l'assenza, e
+il grado lo decide quell'elenco. Il gate lo ricava dalla causa che ha osservato: non riderivarlo.
+
+- **Nomina dei file**: e' `[FAIL]`, e li nomini. Questo branch ha toccato cio' che tiene spento un
+  controllo, e con un `[WARN]` otterrebbe `PASS` proprio cosi'.
+- **Dice «nessuno»**: e' `[WARN]`. La misura manca per qualcosa che questo branch non ha fatto, e qui
+  chi riceve il verdetto non ha niente da correggere.
+
+In nessuno dei due casi rifai a occhio la misura che manca: ne escono rilievi su contenuto conforme.
 
 **Quello che il repo non possiede si declassa**, e si declassa **dopo**. Per i file e per gli
 intervalli di righe che la sezione «Quello che il repo in review non possiede» elenca, un rilievo
@@ -178,12 +193,16 @@ una classe di rilievi, non la lettura.
    deve essere tracciabile alle fonti presenti nel repo (report, db, file di dominio).
    Spot-check leggendo le fonti citate. Fabbricazioni o numeri non riscontrabili = FAIL.
 2. **Privacy dell'overlay**: nelle pagine overlay SOLO aggregati e riferimenti.
-   Sempre FAIL: un valore di credenziale, e un dato che viene da un dominio cifrato
-   e compare in chiaro nell'overlay — lì il confine di visibilità è attraversato
-   davvero. Per gli altri dati personali vale la **soglia che il `CLAUDE.md` del
-   repo dichiara**, che hai già letto: sotto quella soglia non sono un rilievo. Se
-   quel file non dichiara nessuna soglia, nomi, email, telefoni e liste di contatti
-   nelle pagine overlay sono un finding, non un FAIL.
+   Sempre FAIL: un valore di credenziale, e un dato che viene da un file cifrato e
+   compare in chiaro nell'overlay — lì il confine di visibilità è attraversato davvero.
+   Cifrato è un file a cui il `.gitattributes` assegna `filter=git-crypt`, o il filtro di una
+   chiave con nome (`filter=git-crypt-confidential`), di norma per il nome (`.secret.`,
+   `.confidential.`, `secrets.md`) o per la cartella; uno che una riga `-filter` dichiara in
+   chiaro non lo è, comunque si chiami.
+   Per gli altri dati personali vale la **soglia che il `CLAUDE.md` del repo dichiara**,
+   che hai già letto: sotto quella soglia non sono un rilievo. Se quel file non dichiara
+   nessuna soglia, nomi, email, telefoni e liste di contatti nelle pagine overlay sono un
+   finding, non un FAIL.
 3. **Ontologia e frontmatter dichiarato**: due metà, con due precondizioni diverse, e a
    separarle è la sezione **MISURA frontmatter-audit** che il gate ti passa.
 
@@ -200,40 +219,12 @@ una classe di rilievi, non la lettura.
    riporta è un `[FAIL]`: è un confronto fatto contro regole che il repo ha scritto, non un
    giudizio. Le altre righe non lo sono e non vanno promosse: una riga `INUTILE` è una regola
    del repo che non copre nessun file, e la `NOTA` dei file in perimetro non letti dice che su
-   quel nodo non sono stati controllati — sono finding. E **la riga di riepilogo porta quattro
+   quel nodo non sono stati controllati — sono finding. E **la riga di riepilogo porta più
    cifre**: il codice di uscita ne conosce una sola, quindi uno `0` accanto a regole inutili o a
    file non letti non è lo stesso verdetto di uno `0` accanto a zero.
 
-   **E la riga di esito che chiude la sezione ha sei valori, non due**: `0` zero rilievi,
-   `1` almeno un rilievo, `2` lo strumento non ha concluso, `3` NON HO GUARDATO (il repo non
-   dichiara nessuna regola), `-` lo strumento non è stato eseguito affatto, `!` è stato eseguito
-   ma non è arrivato in fondo — è morto a metà, e il codice che ha restituito non vuol dire
-   niente. **Negli ultimi quattro una misura non c'è**, e leggerli come «nessun rilievo» è il modo in cui un controllo assente
-   si legge come un pass. La regola si aggancia a quello — «non c'è una misura» — e non
-   all'elenco dei codici, che può crescere ancora.
-
-   **Quando una misura non c'è, il marcatore lo decide una riga sola**, ed è
-   `(file che spiegherebbero l'assenza di una misura, toccati da questo diff: …)`, che il gate
-   mette in coda alla sezione. Il gate la compone **guardando la causa che ha osservato**, non
-   l'insieme di quelle possibili: `2` e `3` li producono le regole del repo, un `-` lo produce
-   `python3` che manca **oppure** lo strumento non usabile, e solo il secondo è qualcosa che un
-   branch possa aver toccato. La riga porta quindi i file che spiegherebbero **quella** causa, e
-   quando nessuno la spiega dice `nessuno`.
-
-   - Se dice **nessuno**, è un `[WARN]`: la misura manca per qualcosa che questo branch non ha
-     fatto — il repo non dichiara regole, o su questo host manca lo strumento — e non blocca,
-     perché non c'è niente che chi riceve il verdetto possa correggere su questo branch.
-   - Se **nomina dei file**, è un `[FAIL]`, e li nomini nel rilievo: questo branch ha toccato
-     proprio ciò che spiegherebbe l'assenza. Cancellare le proprie regole, svuotarle, o
-     rendere non eseguibile lo strumento **spegne la misura**, e con un `[WARN]` si otterrebbe
-     `PASS` proprio disattivando il controllo.
-
-   Non riderivare quell'elenco leggendo il diff: è un confronto che il gate ha già fatto, ed è
-   la stessa forma della classificazione del criterio 4.
-
-   E ovunque una misura non ci sia, **non riderivare a occhio le regole che il repo non ha
-   scritto**: non ci sono, e inventarle produce rilievi su contenuto conforme, che è l'errore
-   che questo criterio è stato riscritto per non fare.
+   Se la misura non c'è, vale la regola di lettura «Una misura che non c'è», e **le regole che il
+   repo non ha scritto non si inventano**.
 
    **L'elenco dei tipi non sta qui, e non è una dimenticanza.** Il vocabolario dei `type`
    leciti vive nel repo in review — dove il suo `.frontmatter-rules` porta un `enum type`, o
@@ -254,9 +245,9 @@ una classe di rilievi, non la lettura.
 4. **Domini di scrittura**: il confronto fra i path del diff e i domini che il CLAUDE.md
    assegna agli agenti (`_raw/` + overlay) **l'ha già fatto il gate**, ed è la classificazione
    che ti ha passato. Ogni riga di tier human porta la ragione per cui ci sta — `(fuori dai
-   domini di scrittura)`, `(harness/meta/cifrato)`, `(cancellazione)` — e quella ragione è la
-   sua: non riderivarla. Se la ragione che scrivi non è quella che il gate ha scritto accanto
-   al file, stai giudicando una classificazione che non hai letto.
+   domini di scrittura)`, `(harness/meta)`, `(cifrato)`, `(nome da segreto)`, `(cancellazione)` — e
+   quella ragione è la sua: non riderivarla. Se la ragione che scrivi non è quella che il gate ha
+   scritto accanto al file, stai giudicando una classificazione che non hai letto.
 
    **Un file in tier human non è un rilievo per il fatto di starci**, e questo criterio non ne
    produce nessuno. Quella classificazione non è un permesso mancato: è la strada prevista
@@ -278,8 +269,20 @@ una classe di rilievi, non la lettura.
    o in creazione nel diff). Mai wikilink cross-repo (i riferimenti esterni sono
    testo `repo + path`). Link rotti = finding; cross-repo = FAIL.
 6. **Journal**: se il diff contiene un ingest, il journal deve avere la voce
-   `## [YYYY-MM-DD] ingest | <titolo>` con riga finale `coverage: <sha>`; index.md
-   aggiornato coerentemente. Mancanze = FAIL. Il journal e' `log.md` piu' le voci di `log/`:
+   `## [YYYY-MM-DD] ingest | <titolo>` con riga finale `coverage: <sha>`. **C'è un ingest se il
+   diff porta una voce `ingest`.** Se non la porta, manca solo quando una fonte entra nell'overlay
+   per la prima volta (una pagina nuova che la indicizza, o «(non ancora indicizzato)» tolto da una
+   riga di `index.md` che resta) e nessuna voce del journal, nel diff o già nel repo, lo spiega.
+   Non è un ingest: un deposito in `_raw/`; una pagina che c'era, corretta, spostata, divisa o unita;
+   una pagina che una voce con un altro `op` spiega; un documento curato nuovo con la sua riga
+   d'indice.
+
+   **Se manca la voce, o la sua riga, è `[FAIL]` dove il `CLAUDE.md` del repo lega `coverage:` alle
+   voci `ingest`**, e citi quella riga: chi cerca le fonti cambiate riparte dall'ultimo `coverage:`,
+   e senza riparte da un punto più vecchio o da nessuno. Dove non la lega, la riga non si chiede e
+   la voce che manca è un finding. Un `index.md` non aggiornato passa dalla regola «I due gradi».
+
+   Il journal e' `log.md` piu' le voci di `log/`:
    una voce e' un file col nome `log/YYYY-MM-DD-<username>--<slug>.md` direttamente in `log/`,
    come lo dice la testa di `log.md` del repo, e un altro file di `log/` (dati, un `.md` con
    un altro nome) non e' journal e non soddisfa il criterio. Una voce nuova sta in un file
@@ -310,21 +313,14 @@ una classe di rilievi, non la lettura.
    `ventidue`, quindi un conteggio scritto `14` o `ventidue` non ci sara' mai: quelli
    li trovi solo tu.
 
-   Il gate ti passa anche una sezione **CIFRE**: le righe aggiunte che citano uno dei
-   quattro termini della riga di riepilogo di `refs-audit` (errori, avvisi, dichiarati,
-   voci inutili), con OGNI cifra di quella riga gia' confrontata col valore che il gate ha
-   appena misurato eseguendo `refs-audit` sopra. Il confronto e' per RIGA, non per la
-   singola cifra accanto al termine: se nessuna delle cifre della riga combacia e' un
-   MISMATCH candidato; se almeno una combacia, il gate dice «combacia» anche se quella
-   cifra e' un'altra (una data, un numero di issue o di riga) e il conteggio vero della
-   riga e' sbagliato. **Anche una conferma resta un candidato**, non solo un MISMATCH: non
-   dedurre dalla sola sezione CIFRE che una riga con piu' di una cifra sia corretta. Prima
-   di trattare un MISMATCH come rilievo verifica che la riga parli davvero DI QUESTO
-   `refs-audit` — un conteggio dichiarato come storico, o di un altro strumento, resta
-   corretto anche se il numero non combacia con adesso. Solo dopo quella verifica un
-   MISMATCH confermato e' un rilievo (FAIL se falsifica un'affermazione presente nel diff,
-   finding se il contesto resta dubbio). Fuori da questi quattro termini le cifre restano
-   il buco dichiarato sopra: nessuna misura con cui confrontarle, le trovi solo tu.
+   Il gate ti passa anche una sezione **CIFRE**: le righe aggiunte con una cifra subito accanto a
+   uno dei quattro termini della riga di riepilogo di `refs-audit` (errori, avvisi, dichiarati,
+   voci inutili), gia' confrontate col valore appena misurato. Quali forme prende, e perche' **anche
+   una conferma resta un candidato**, lo dice la sezione. Un MISMATCH e' un rilievo solo dopo aver
+   verificato che la riga parli davvero DI QUESTO `refs-audit`: un conteggio dichiarato come storico,
+   o di un altro strumento, resta corretto anche se il numero non combacia con adesso. Allora e' FAIL
+   se falsifica un'affermazione presente nel diff, finding se il contesto resta dubbio. Le righe in
+   un'altra forma, e le cifre accanto a ogni altra parola, le trovi solo tu.
 
    **La forma di secondo ordine, che nessun elenco di numerali cattura**: se il diff
    cambia una **forma** — uno schema, una chiave di frontmatter, una convenzione di
@@ -383,9 +379,8 @@ il gate le riconosce, e un diff puo' portarne una senza l'altra.
 ### I file: le copie verbatim del kit
 
 Il gate ti passa, prima del diff, la sezione **FILE DEL KIT**: i file del diff il cui
-contenuto e' **identico** a quello che il kit ha committato nelle cartelle che spedisce verbatim,
-cioe' `hooks/` e gli hook di Claude Code sotto `.claude/hooks/`, e sotto `hooks/` anche il modo;
-quali siano le cartelle la sezione lo dice nella sua intestazione. Non
+contenuto e' **identico** a quello che il kit ha committato nelle cartelle che spedisce verbatim, e
+sotto `hooks/` anche il modo; quali siano le cartelle lo dice la sezione nella sua intestazione. Non
 e' un giudizio, e' un confronto fatto dal gate interrogando i due alberi, ed e' una **lista
 chiusa**: quando il confronto non si puo' fare - per l'intero elenco o per un singolo file -
 la sezione lo dice invece di rispondere «nessuno», e in quel caso quei file si trattano come
@@ -410,8 +405,8 @@ copia del kit e' codice che questo repo ha toccato, o una copia rimasta indietro
 due i casi l'azione e' sua, e il rilievo resta `[FAIL]`. «Differisce» include il **modo** sotto
 `hooks/`: un hook con lo stesso contenuto e il bit di esecuzione tolto e' una modifica di questo
 repo, e per un hook e' quella che conta, perche' git salta in silenzio un hook non eseguibile.
-Sotto `.claude/hooks/` il modo non conta, e il gate non lo confronta: Claude Code li invoca con
-`python3 <path>`.
+Nelle altre cartelle quel bit non conta, perche' quei file li esegue un altro programma, e il gate
+non lo confronta; un link al posto del file si', ed e' una modifica di questo repo.
 
 ### Gli intervalli: le righe dentro un blocco `kit:normativo`
 
@@ -434,10 +429,9 @@ spiega la convenzione - e' indistinguibile da uno vero, quindi le righe fra due 
 compaiono qui come se fossero del kit. Se un intervallo cade dentro un esempio, il testo e' di
 questo repo e il rilievo resta `[FAIL]`: dillo, invece di declassarlo.
 
-Due cose che quella sezione dice e che non vanno lette come «nessuno»: un file elencato come
-**sbilanciato** ha i marcatori in una forma da cui non si ricava nessun intervallo, quindi li'
-non sai quali righe siano del kit e i rilievi restano `[FAIL]`; e un file che l'albero **non
-ha reso** non e' un file senza blocchi, e' una lettura che non ha concluso.
+Dove quella sezione dice di non sapere, non leggerla come «nessuno»: di un file coi marcatori
+**sbilanciati**, che l'albero **non ha reso** o che e' **cifrato** non si conosce nessun intervallo,
+quindi non sai quali righe siano del kit e i rilievi restano `[FAIL]`.
 
 Fuori da quegli intervalli non cambia niente, **anche dentro lo stesso file**: un `CLAUDE.md`
 che porta un blocco normativo e' per il resto testo di questo repo, e un rilievo su una riga

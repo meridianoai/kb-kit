@@ -85,7 +85,10 @@ quanto sono tenute aggiornate.
 
 ## Chiavi
 
-Una riga per chiave: la chiave di default di ogni repo che cifra, e ogni named key.
+Una riga per chiave: la chiave di default di ogni repo che cifra, e ogni named key. `confidential` è
+la named key del secondo livello: cifra i file `*.confidential.*` di quel repo, si crea quando serve a
+qualcuno, e va data anche a chi ha già la chiave di default, che altrimenti quei file non li legge più.
+Dopo una revoca al suo posto c'è `confidential-2`, e così via: la riga si aggiorna col nome nuovo.
 
 | Chiave | Repo | Che cosa cifra | Chi la ha (ruoli e host; le persone nella tabella dei key holder) | All'uscita si ruota |
 |---|---|---|---|---|

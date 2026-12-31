@@ -25,19 +25,25 @@ da lì vuol dire riscrivere la storia del repo e di ogni suo clone.
 ## Dove stanno gli originali
 
 Un originale (un documento ricevuto, un export, una registrazione trascritta) si conserva com'è,
-col nome e la forma con cui è arrivato. Il posto di default è `_raw/` alla radice del tier. Un
+col nome e la forma con cui è arrivato; se la soglia di questo tier lo vuole cifrato, al nome si
+aggiunge il livello e nient'altro (`referto.pdf` diventa `referto.confidential.pdf`). Se il nome
+d'arrivo dice già ciò che si cifra (una diagnosi, un importo), si sostituisce con uno che dice la
+categoria: il nome di un file cifrato si legge in chiaro, e quello d'arrivo, se serve, si annota in un
+file cifrato allo stesso livello. In una cartella cifrata per intero il livello non si aggiunge: il
+file è già cifrato, e il nome può spostarlo sotto un'altra chiave. Il posto di default è `_raw/` alla radice del tier. Un
 originale che appartiene a una sottocartella di lavoro o a un'area con un regime di cifratura suo
 sta invece dentro di lei, in un suo `_raw/`, e la ragione è la cifratura: la decide il path, quindi
-un originale di un'area cifrata depositato nel `_raw/` alla radice entra con il regime di quel
-`_raw/`, cioè in chiaro se quello è in chiaro. Un tier che tiene gli originali fuori dal default lo
+un originale di un'area cifrata per intero depositato nel `_raw/` alla radice entra con il regime di
+quel `_raw/`, cioè in chiaro se non porta un livello nel nome. Un tier che tiene gli originali fuori dal default lo
 dichiara in questo file, perché gli strumenti del kit li cercano in `_raw/`, e aggiunge a
 `.gitattributes`, con la conferma di chi possiede la kb, una riga `<area>/_raw/** -text` per
 ciascuno che `.gitattributes` non escluda già dalla normalizzazione dei fine riga: la riga del
-template per lo strato 0 vale solo per il `_raw/` alla radice, mentre un'area cifrata per intero
-(una riga `<domain>/**` del template) è già esclusa. Senza, un originale di testo arrivato con fine
-riga CRLF in un'area in chiaro viene riscritto al commit, cioè non si conserva com'è. Il `.gitignore` del template versiona solo testo: un
-originale binario (un PDF, una foto, un foglio di calcolo) resta sul nodo dove sta, e nel repo entra
-il testo che se ne estrae, salvo un'eccezione dichiarata in quel `.gitignore`.
+template per lo strato 0 vale solo per il `_raw/` alla radice, mentre un'area cifrata per intero e
+un file col livello nel nome sono già esclusi. Senza, un originale di testo arrivato con fine
+riga CRLF in un'area in chiaro viene riscritto al commit, cioè non si conserva com'è. Il `.gitignore` del template versiona solo testo e i
+file col livello nel nome, di qualunque tipo: un altro originale binario (un PDF, una foto, un foglio
+di calcolo) resta sul nodo dove sta, e nel repo entra il testo che se ne estrae, salvo un'eccezione
+dichiarata in quel `.gitignore`.
 <!-- /kit:normativo -->
 
 <!-- kit:normativo -->
@@ -48,21 +54,31 @@ l'intenzione di chi scrive. Prima di scrivere un materiale sensibile si chiede a
 
     git check-attr filter -- <path>
 
-`unspecified` vuol dire in chiaro. `filter: git-crypt` vuol dire che il path sta sotto un pattern
-cifrato, ed è cifrato davvero solo se valgono insieme due condizioni. La prima: il tier ha acceso
+`unspecified` vuol dire in chiaro. `git-crypt`, o `git-crypt-<nome>` per una chiave con un nome, vuol
+dire che il path sta sotto un pattern cifrato, ed è cifrato davvero solo se valgono insieme due condizioni. La prima: il tier ha acceso
 git-crypt, e lo ha acceso se `git ls-files .git-crypt` risponde qualcosa, o se lo dice chi l'ha
 impostato (un tier cifrato con la sola chiave simmetrica quella cartella non ce l'ha). La seconda:
-il clone su cui scrivi è sbloccato, cioè ha il filtro configurato, e lo ha se
-`git config --get filter.git-crypt.clean` risponde qualcosa. Se ne manca una, quel file entra in
+il clone su cui scrivi è sbloccato, cioè ha la chiave e il filtro: la chiave, se
+`ls "$(git rev-parse --git-dir)/git-crypt/keys/"` elenca `default`, o il `<nome>` per una chiave con un
+nome (chi ha una chiave sola non scrive i file dell'altra); il filtro, se `git config --get
+filter.git-crypt.clean`, o `filter.git-crypt-<nome>.clean`, risponde qualcosa. Il filtro senza la chiave
+c'è anche in un clone che non cifra. Se ne manca una, quel file entra in
 chiaro, salvo che i controlli del kit, dove sono attivi, lo rifiutino al commit.
 
-**In un tier che ha acceso git-crypt, da un clone sbloccato**, i due modi di mettere un file sotto
-cifratura senza toccare `.gitattributes` sono il suffisso `.secret.` nel nome, che conserva
-l'estensione vera (`contratto.secret.pdf` è coperto, `contratto.secret` no), e il file `secrets.md`
-di un'area. **In un tier che non l'ha acceso, o da un clone non sbloccato,** nessuno dei due cifra
-niente: aggiungono solo un pattern, e un materiale che la soglia vuole cifrato non entra finché le
-due condizioni non valgono. `.gitattributes` non si modifica senza la conferma di chi possiede la
-kb.
+**In un tier che ha acceso git-crypt, da un clone sbloccato**, un file si mette sotto cifratura dal
+nome, senza toccare `.gitattributes`. Il nome conserva l'estensione vera (`contratto.secret.pdf` è
+coperto, `contratto.secret` no) e dice uno di due livelli:
+
+- **`.secret.`**, e il file `secrets.md` di un'area: la cerchia più stretta, chi ha la chiave di
+  default del tier, di norma solo chi possiede la kb. Una credenziale sta qui, mai nell'altro;
+- **`.confidential.`**: in più, chi viene autorizzato, agenti compresi, con una chiave separata di
+  nome `confidential`. Finché quella chiave non esiste, il file sta sotto la chiave di default come
+  un `.secret.`; da quando esiste, va data anche a chi ha già la default.
+
+**In un tier che non ha acceso git-crypt, o da un clone non sbloccato,** nessuno di questi nomi cifra
+niente: fanno solo corrispondere un pattern, e un materiale che la soglia vuole cifrato non entra
+finché le due condizioni non valgono. `.gitattributes` non si modifica senza la conferma di chi
+possiede la kb.
 
 **Un valore discreto non si scrive in un file in chiaro.** Una credenziale, un numero di serie, un
 token, un identificativo che non deve uscire va, in un tier cifrato e da un clone sbloccato, nel
@@ -86,14 +102,23 @@ in un file versionato. In un file cifrato resta al più un valore iniziale.
 <!-- kit:normativo -->
 ## La chiave di questo tier
 
-**La chiave di cifratura di questo tier non si consegna a un'istanza ospitata**, come un gateway
-agente, né a uno dei suoi agenti. Su un host del genere l'ambiente è comune a tutta l'istanza,
+**La chiave di cifratura di default di questo tier non si consegna a un'istanza ospitata**, come un
+gateway agente, né a uno dei suoi agenti. Su un host del genere l'ambiente è comune a tutta l'istanza,
 quindi il confine delle credenziali è l'istanza e non il singolo agente: consegnare la chiave a uno
 dei suoi agenti la consegna all'istanza, e dichiara quell'host parte del tier. La sessione di chi
 scrive, su un nodo che la chiave la detiene già, non riceve niente: sta già dentro il tier. Un'istanza
 ospitata che gira su quel nodo non ci sta per questo: la chiave non le si passa nemmeno lì.
 
-Quando un'istanza ospitata deve usare questo tier, gli accessi sono tre, in ordine di preferenza:
+**Il divieto vale per la chiave di default**, e per una chiave che cifra una cartella intera.
+L'eccezione è una sola, e la concede chi possiede la kb: la chiave `confidential`, che apre soltanto i
+file `.confidential.`. Chi la concede sa tre cose: la riceve l'istanza intera e non un suo agente;
+apre tutti i file di quel livello del repo, comprese le versioni passate cifrate con quella chiave; e
+per toglierla si cambia la chiave e si ricifrano i file: da lì l'istanza non apre ciò che è cifrato con
+quella nuova, ma tiene ciò che ha già letto e le versioni passate, quindi un valore che si può cambiare
+si cambia.
+
+Quando un'istanza ospitata deve usare tutto il resto di ciò che è cifrato, gli accessi sono tre,
+in ordine di preferenza:
 una vista derivata e depurata, prodotta dal nodo che ha la chiave; uno strumento eseguito su quel
 nodo e invocato dall'istanza; un clone con la chiave solo su un host la cui superficie è accettata
 consapevolmente come parte del tier.
@@ -112,10 +137,30 @@ o da un clone non sbloccato, ciò che la soglia vuole cifrato non entra nel repo
 La soglia di questo tier (adattala quando istanzi; se la cambi, cambia questa lista e non il
 blocco qui sopra):
 
-- si cifra **sempre**: credenziali, chiavi, token, documenti d'identità;
-- si cifra **per area**: <le aree del tier che stanno cifrate per intero, per esempio finanza e
-  salute>;
+- si cifra **sempre**, come `.secret.`: credenziali, chiavi, token, documenti d'identità. **In una nota in
+  chiaro nessun controllo li riconosce**, salvo una chiave privata con l'intestazione: la regola la applica chi scrive;
+- si cifra come `.confidential.`: <il materiale che chi legge il repo non deve vedere, ma chi viene
+  autorizzato sì, per esempio un referto o un estratto conto>;
+- si cifra **per cartella intera**: <nessuna; è un'eccezione, e si scrive qui col motivo>;
 - **non** si cifra: <il materiale che chi legge il tier tratta in chiaro>.
+
+**Il default consigliato è cifrare il singolo file**, e lasciare in chiaro tutto il resto: chi aiuta
+in questo tier senza avere la chiave, una persona o un agente, vede così il contesto e sa che cosa non
+può aprire. Una cartella cifrata per intero nasconde anche ciò che riservato non è. Il prezzo: quello
+che è in chiaro lo legge chiunque arrivi al repo, chi ospita il remote e il fornitore del modello
+compresi, e un file sensibile senza il livello nel nome entra in chiaro. Dove il
+`.gitattributes` dichiara l'area sensibile (`finance/** kit-sensitive`) il pre-commit lo rifiuta, sui cloni
+con gli hook attivi, tranne i tipi di file che la dichiarazione lascia fuori, di solito
+le pagine `.md`. Un PDF o un foglio di calcolo nuovo, senza livello nel nome, non arriva nemmeno lì:
+il `.gitignore` di questo tier, se non gli hai aggiunto un'eccezione, lo lascia fuori dal repo, e resta solo
+sul disco. Uno che il repo traccia già, invece, il `.gitignore` non lo ferma. Il file si divide quando solo
+una parte è riservata.
+
+**Ciò che è cifrato si dichiara in chiaro.** Una cosa che dura (una persona, una pratica, un
+contratto) ha una scheda in chiaro che dice quale file riservato esiste, a che livello, che cosa
+contiene per categoria e quando serve, mai il contenuto. Anche il nome di un file cifrato si legge in
+chiaro: dice la categoria (`visita-specialistica.confidential.pdf`), mai il fatto. Chi ha bisogno di un
+dato riservato che non può aprire lo chiede, non lo stima.
 
 <!-- kit:normativo -->
 ## Come si nomina ciò che nasce
@@ -138,7 +183,7 @@ Per un file o una cartella che nasce in questo tier:
   per un ramo intero e mai per un file, nel `CLAUDE.md` di quel ramo, col motivo: un nome in
   un'altra lingua fuori da un ramo dichiarato è un errore, non un precedente;
 - **un artefatto esterno conserva il titolo dell'originale**, nella sua lingua: un preventivo, una
-  fattura, un contratto ricevuto. Lo stesso vale per la cartella che li raccoglie quando il suo
+  fattura, un contratto ricevuto. Di uno cifrato dice «Dove stanno gli originali». Lo stesso vale per la cartella che li raccoglie quando il suo
   nome è un tipo di documento ricevuto; una cartella di struttura resta in inglese.
 
 **Ciò che c'era già non si rinomina** per somigliare a queste regole. Dove l'albero usa un nome
@@ -189,7 +234,8 @@ un motore fa rispettare i vincoli, e un foglio di calcolo è una presentazione, 
 
 Un foglio ricevuto da qualcun altro è un originale e si conserva intatto fra gli originali; un dato
 che si scrive e si mantiene qui segue la tabella. Il `.gitignore` del template versiona solo
-markdown, `.txt` e `.rst`: un CSV o un database che fa da fonte entra nel repo solo con un'eccezione
+markdown, `.txt`, `.rst` e i file col livello nel nome: un CSV o un database in chiaro che fa da
+fonte entra nel repo solo con un'eccezione
 dichiarata in quel `.gitignore` (per esempio `!*.csv`), altrimenti resta sul nodo.
 <!-- /kit:normativo -->
 
@@ -198,4 +244,4 @@ dichiarata in quel `.gitignore` (per esempio `!*.csv`), altrimenti resta sul nod
 Le regole di questo tier che il triage del kit non conosce, e le sue divergenze dal triage, stanno
 qui o in una regola `intake.md` fra le regole di Claude Code del tier: il triage le legge prima di
 scrivere, e su questo tier hanno ragione loro. Per esempio: <un documento fiscale o legale
-ricevuto va in una cartella cifrata, non fra gli originali in chiaro>.
+ricevuto prende il livello nel nome prima di entrare fra gli originali>.

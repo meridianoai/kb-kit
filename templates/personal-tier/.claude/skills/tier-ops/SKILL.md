@@ -47,7 +47,7 @@ Quando una nuova app entra nello stack: aggiungi una riga, colloca il segreto se
   bisogno di invocarla, invece di riscriverla: mai due implementazioni della stessa capability;
 - se per un servizio esiste già un server MCP ospitato, non si riscrive il client: si aggiunge una
   riga al registry con transport `MCP`. Il server gira fuori dal tier, quindi la riga dice anche
-  quale credenziale gli si dà, e la chiave di cifratura del tier non è fra queste.
+  quale credenziale gli si dà, e la chiave di cifratura di default del tier non è fra queste.
 
 ## Candidati non ancora nel registry
 
@@ -72,7 +72,7 @@ kb possiede il contratto di atterraggio, non una seconda implementazione.
 
 Gli agenti scrivono solo `_raw/` e l'overlay (se esiste). Lo strato curato lo scrive l'umano.
 Convenzioni dell'overlay: quelle dell'ontologia adottata dal tier (index-first, l'overlay
-linka e non duplica, mai valori di credenziali né dati che vengono da un dominio cifrato
+linka e non duplica, mai valori di credenziali né dati che vengono da un file cifrato
 nelle pagine in chiaro — quello è il confine che la cifratura difende, e un digest che lo
 attraversa non è un digest).
 

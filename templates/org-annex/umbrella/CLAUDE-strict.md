@@ -17,12 +17,13 @@ Vedi README.md per la mappa repo.
   ma i commit restano non attribuiti.
 - Nuovo function repo: `<github-org>/kb-<function>`, clonato in `<path-umbrella>/<function>/`.
 - Materiale sensibile: git-crypt nel repo pertinente (pattern `.gitattributes`:
-  `*.secret.*`, `secrets.md`, cartelle di dominio). Il suffisso `.secret.` conserva
-  l'estensione vera, quindi il rimedio per-file vale anche su un binario. La cifratura si
+  `*.secret.*` e `secrets.md` per chi ha la chiave di default del repo, `*.confidential.*` per chi
+  riceve la chiave `confidential`, dove il repo l'ha creata). Il suffisso conserva l'estensione vera, quindi vale anche su un binario; cifrare una
+  cartella intera è un'eccezione, che il function repo dichiara nella propria soglia. La cifratura si
   accende repo per repo, in un secondo stadio: finché un repo non l'ha accesa, un file che un
   pattern prende viene **rifiutato** al commit sui cloni che hanno attivato gli hook del kit
-  (un clone senza hook non esegue nessun controllo), perché entrerebbe in chiaro. Quindi il
-  suffisso si usa solo nei repo che cifrano. Un repo cifra se `git ls-files .git-crypt`
+  (un clone senza hook non esegue nessun controllo), perché entrerebbe in chiaro. Quindi i due
+  suffissi si usano solo nei repo che cifrano. Un repo cifra se `git ls-files .git-crypt`
   risponde qualcosa; un repo cifrato con la sola chiave simmetrica quella cartella non ce
   l'ha, e lo dice chi lo ha impostato. Che il tuo ruolo riceva la chiave lo dice
   `access-matrix.md`, non il repo.
@@ -43,7 +44,8 @@ Vedi README.md per la mappa repo.
   (`Co-Authored-By: <modello>` o `Agent: <nome>`).
 - LLM-wiki overlay: **per function repo** (`index.md` + il journal in `log/` + entity page nel
   repo che li possiede); mai un grafo cross-repo (i riferimenti tra repo sono seam
-  espliciti `repo + path`).
+  espliciti `repo + path`: fra backtick, la cartella del repo, una barra, il percorso, che è la forma
+  che `refs-audit` controlla).
 
 ## Da dove si lavora
 
@@ -60,9 +62,16 @@ accorgersi di quelle che le mancano. Le regole che si vanno a leggere a mano son
 sa già di dover cercare; le altre, per quella sessione, non esistono.
 
 Da cui una regola sola: **il lavoro su un repo si fa da una sessione aperta in quel repo**. Se
-durante un turno il lavoro si sposta altrove, ci si sposta là con `/cd`, che carica le regole di
-quella cartella, o si chiude la sessione e se ne apre una nuova là, invece di proseguire da
-qui. Vale dentro l'istanza — un function repo porta regole sue, che non sono fra quelle con cui
+durante un turno il lavoro si sposta altrove, non si prosegue da qui, e la strada dipende da dove sta
+il repo. **Dalla radice dell'umbrella a un repo clonato sotto** la sessione si sposta con `/cd`, che
+carica le regole di quella cartella, se non ha letto le regole di un altro repo; o se ne apre una nuova
+là. **Da un function repo a un altro, o verso un repo fuori dalla cartella in cui la sessione sta, se ne
+apre sempre una nuova**: dopo `/cd` le regole già in contesto ci restano insieme a quelle del nuovo,
+senza nessun avviso, e dove divergono (audience, soglia di sensibilità, domini di scrittura) la sessione
+può seguire quelle sbagliate. `/cd` lo dà la persona, non l'agente, e vuole Claude Code 2.1.348 o successivo: con una
+versione precedente si apre una sessione nuova anche dalla radice.
+
+La regola vale dentro l'istanza — un function repo porta regole sue, che non sono fra quelle con cui
 parte una sessione aperta nella root dell'umbrella — e vale verso fuori.
 
 **Un'eccezione, e non è un mestiere: è una condizione.** Vale per **un lavoro le cui
@@ -101,8 +110,8 @@ come passo bloccante, e la dichiarazione nel suo report**. Una sessione che legg
 soddisfa la condizione in apparenza e non nei fatti, e il controllo sulla lettura non gliela
 riconosce: come scatta e che cosa non vede lo dice `.claude/rules/nested-repo-writes.md`.
 
-**Per spostarsi davvero in un repo si usa `/cd`**, che carica `CLAUDE.md`, settings, hook e
-skill della nuova cartella. `--add-dir` dà accesso ai file e porta skill e comandi, ma **non**
+**Per spostarsi davvero dalla radice in un function repo si usa `/cd`**, alle condizioni dette sopra: carica
+`CLAUDE.md`, settings, hook e skill della nuova cartella. `--add-dir` dà accesso ai file e porta skill e comandi, ma **non**
 carica il `CLAUDE.md` di quella cartella se non con la variabile
 `CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD=1`; per un function repo dentro l'albero
 dell'umbrella non serve, è già una sottocartella. La skill operativa di un function repo, invece,

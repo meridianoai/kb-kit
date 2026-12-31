@@ -1,0 +1,86 @@
+#!/usr/bin/env bash
+kit_main() {
+# Un `git merge` senza conflitti crea il commit SENZA lanciare `pre-commit`: una chiave privata, o un file dichiarato cifrato
+# e in chiaro, passava da un ramo a `main` con uscita 0 e senza una riga (#580). Per quel commit git lancia questo slot, prima
+# che nasca, e un'uscita diversa da 0 lo ferma. Qui non c'e' nessun controllo: si lancia il `pre-commit` del repo, lo stesso di
+# un `git commit`.
+#
+# Che cosa NON si riguarda: un'unione che porta solo commit che `main` ha gia' (`git pull`, o `main` unito nel proprio ramo),
+# o che stanno gia' nel ramo remoto del proprio. Fermarla non li toglierebbe da li', e chi aggiorna si troverebbe a rispondere
+# di un falso positivo accettato da altri: misurato su repo in uso, succedeva spesso. `main` qui e' `origin/main`, o
+# `origin/HEAD` dove `origin/main` non c'e', o il `main` del clone. Il ramo di un collega che ha preso da `main` piu' di quanto
+# ne ha il tuo si guarda per intero: ci si aggiorna prima. Se manca un dato (HEAD staccato, commit uniti sconosciuti), o se
+# `main` sta in un remoto con un altro nome (un fork), si controlla: il `main` di un remoto qualunque puo' essere di chiunque.
+#
+# I commit uniti: `MERGE_HEAD` a questo punto non c'e' ancora, e git li annuncia in variabili GITHEAD_<sha> (misurato da git
+# 2.26 a 2.52). Arrivano ai controlli in KIT_MERGE_HEADS, perche' un file cifrato portato da un altro ramo sta gia' nella storia
+# anche quando nessun ramo di qui la nomina (`git pull <indirizzo> <ramo>`).
+#
+# CONTRO CHI vale: contro la distrazione. Si guarda il risultato dell'unione, non i commit che porta: cio' che un commit del
+# ramo aggiunge e un altro toglie entra nella storia senza una riga. NON copre un fast-forward, che non crea nessun commit, `git merge --no-verify`, un
+# clone dove gli hook non sono attivi, git prima della 2.24, che questo slot non lo lancia, e un'unione fatta sul forge.
+# `git merge --continue` e il `git commit` dopo un conflitto, `--no-commit` o `--squash` passano gia' da `pre-commit`.
+#
+# Lo slot e' uno per evento, come `pre-commit`: se il tuo repo ha gia' un `pre-merge-commit` suo NON ricopiarci sopra questo,
+# aggiungi al tuo, prima del resto, le righe
+#
+#     kit_uniti="$(env | sed -n 's/^GITHEAD_\([0-9a-f]*\)=.*/\1/p')"; kit_nuovi=1
+#     if [ -n "$kit_uniti" ] && git symbolic-ref -q HEAD >/dev/null; then
+#       kit_nuovi=0; kit_mio="$(git rev-parse --symbolic-full-name '@{upstream}' 2>/dev/null)" || kit_mio=
+#       case "$kit_mio" in refs/remotes/*) ;; *) kit_mio=refs/heads/main ;; esac
+#       kit_main=refs/remotes/origin/main; git rev-parse -q --verify "$kit_main" >/dev/null || kit_main=refs/remotes/origin/HEAD
+#       for kit_c in $kit_uniti; do
+#         for kit_r in "$kit_mio" "$kit_main" refs/heads/main ''; do
+#           [ -n "$kit_r" ] || { kit_nuovi=1; break; }
+#           ! git merge-base --is-ancestor "$kit_c" "$kit_r" 2>/dev/null || break
+#         done
+#       done
+#     fi
+#     if [ "$kit_nuovi" = 1 ]; then
+#       kit_pre="$(git rev-parse --git-path hooks/pre-commit)"; kit_prima="$(git write-tree)"
+#       [ ! -x "$kit_pre" ] || KIT_MERGE_HEADS="$kit_uniti" "$kit_pre" || exit 1
+#       [ "$(git write-tree)" = "$kit_prima" ] || { echo "Il pre-commit ha cambiato lo staging: concludi con git commit" >&2; exit 1; }
+#     fi
+#
+# Sono righe di shell: se il tuo e' in un altro linguaggio, dagli un altro nome nella stessa cartella e al suo posto metti uno
+# script di shell con queste righe e poi `exec "$(dirname "$0")/<il tuo>" "$@"`.
+#
+# Se il `pre-commit` non c'e', o non e' eseguibile, git non lo lancerebbe nemmeno per un `git commit`: idem qui.
+pre="$(git rev-parse --git-path hooks/pre-commit)"
+[ -x "$pre" ] || exit 0
+uniti="$(env | sed -n 's/^GITHEAD_\([0-9a-f]*\)=.*/\1/p')"; nuovi=1
+if [ -n "$uniti" ] && git symbolic-ref -q HEAD >/dev/null; then
+  nuovi=0
+  # Il ramo remoto del proprio, non un ramo di questo clone che nessuno ha spinto.
+  mio="$(git rev-parse --symbolic-full-name '@{upstream}' 2>/dev/null)" || mio=
+  case "$mio" in refs/remotes/*) ;; *) mio=refs/heads/main ;; esac
+  # `origin/HEAD` solo in mancanza di `origin/main`: puo' essere un altro ramo, che si sta unendo proprio a `main`.
+  principale=refs/remotes/origin/main; git rev-parse -q --verify "$principale" >/dev/null || principale=refs/remotes/origin/HEAD
+  for c in $uniti; do
+    for r in "$mio" "$principale" refs/heads/main ''; do
+      [ -n "$r" ] || { nuovi=1; break; }
+      ! git merge-base --is-ancestor "$c" "$r" 2>/dev/null || break
+    done
+  done
+fi
+[ "$nuovi" = 1 ] || exit 0
+prima="$(git write-tree 2>/dev/null)"
+if KIT_MERGE_HEADS="$uniti" "$pre"; then
+  # Git ha gia' preparato il contenuto del commit: la correzione di un `pre-commit` del repo che riscrive un file e rifa'
+  # `git add` resterebbe fuori, in staging (misurato).
+  [ "$(git write-tree 2>/dev/null)" = "$prima" ] && exit 0
+  echo "!!! il pre-commit di questo repo ha cambiato cio' che e' in staging, e git aveva gia' preparato il commit:" >&2
+  echo "    l'unione e' a meta' e la correzione e' in staging. Concludila con 'git commit'." >&2
+  exit 1
+fi
+echo "    L'unione si e' fermata qui: il commit non e' nato, e i file uniti sono in staging." >&2
+echo "    Annulla con 'git merge --abort', qualunque rimedio dicano le righe sopra, se cio' che la ferma e':" >&2
+echo "    - un segreto, un termine della denylist o un file riservato in chiaro: sta gia' nei commit del ramo che unisci, ed" >&2
+echo "      entrerebbe nella storia anche corretto qui, o tolto da un altro commit del ramo. Rifai il ramo senza quel" >&2
+echo "      contenuto; se e' gia' stato spinto, un segreto si cambia anche presso il servizio che lo usa;" >&2
+echo "    - qualcosa che 'main' ha gia' e il tuo ramo no: aggiornati prima da 'main', poi rifai l'unione;" >&2
+echo "    - un review gate in corso: rifai l'unione quando ha finito." >&2
+echo "    Per il resto fai cio' che dicono le righe sopra, 'git add' dei file che correggi, e concludi con 'git commit'." >&2
+echo "    SOLO per un falso positivo confermato del privacy guard: git commit --no-verify" >&2
+exit 1
+}; kit_main "$@"

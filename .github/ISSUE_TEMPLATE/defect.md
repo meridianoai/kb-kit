@@ -23,4 +23,4 @@ controlla al posto tuo. Non incollare contenuto del tuo repository senza averlo 
 
 ## Quale versione
 
-<!-- Il contenuto di `.kb-kit-source` alla radice del tuo clone o della tua copia installata. -->
+<!-- Le prime tre righe di `.kb-kit-source` alla radice del tuo clone o della tua copia installata. -->

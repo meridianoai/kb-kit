@@ -17,32 +17,38 @@ un rimando rotto.
 Questa pagina è per chi lo esegue da un clone di questo kit — chi lo esegue da un'istanza
 non ce l'ha, ed è il motivo per cui il contratto dei `[WARN]` qui sotto non vive solo qui.
 Il prompt del reviewer sta in `prompts/review-gate.md`,
-il razionale in ADR 0002 Decisione 4. Chi **cambia** quel prompt ha un banco per misurarne
-l'effetto, `scripts/dev/bench-gate`: la suite del kit gira senza rete e senza modello, quindi sul
+il razionale in ADR 0002 Decisione 4. Chi **cambia** quel prompt, o il testo che lo script gli mette
+in coda, ha un banco per misurarne l'effetto, `scripts/dev/bench-gate`: la suite del kit gira senza rete e senza modello, quindi sul
 prompt può asserire il testo e mai l'effetto, ed è il banco a chiudere quel buco. Costa una
 chiamata al modello per giro, quindi si lancia a mano e non sta nella suite; il suo contratto
 è nella propria intestazione.
 
 ## Cosa fa
 
-Due stadi. Il primo è **deterministico**: legge il diff fra `main` e il branch, classifica
-ogni file toccato in tier **auto** (i domini di scrittura degli agenti: `_raw/` e l'overlay) o
+Due stadi. Il primo è **deterministico**: legge il diff fra `main` (il tuo, o `origin/main`: la riga `-- base del confronto` dice quale) e il branch, classifica
+ogni file toccato in tier **auto** (i domini di scrittura degli agenti: `_raw/` e l'overlay, tranne i file che comandano) o
 tier **human** (tutto il resto — harness, meta, credenziali, file cifrati, strato curato — più
-le cancellazioni, che sono human anche dentro i domini), assegna al diff un **livello** secondo
+le cancellazioni, che sono human anche dentro i domini), con accanto la ragione, per esempio `(cifrato)`, `(nome da segreto)` o
+`(harness/meta)`: l'ultima è configurazione o regole in chiaro, e si legge come ogni altro file. Poi assegna al diff un **livello** secondo
 la politica che l'istanza dichiara in `triage.json` (vedi «Quanto costa un diff»), esegue
 `scripts/refs-audit` sul branch, estrae dalle righe aggiunte quelle in cui compare uno dei
-numerali di una lista chiusa, confronta le cifre che citano uno dei quattro termini della riga
+numerali di una lista chiusa, confronta le cifre scritte accanto a uno dei quattro termini della riga
 di riepilogo di refs-audit col valore appena misurato, esegue `scripts/frontmatter-audit`
 contro le regole che il repo in review dichiara nel proprio `.frontmatter-rules`, e riconosce i
 file del diff che sono copie **byte-identiche** di quelle che il kit spedisce verbatim, in `hooks/` e sotto
 `.claude/hooks/` o `.github/workflows/` di un template. Il
-secondo è la **review LLM**: riceve la restrizione effettiva di quel giro, la classificazione,
-la misura di refs-audit, l'elenco dei numerali, il confronto sulle cifre, la misura di
-frontmatter-audit, l'elenco delle copie verbatim del kit e il
-diff — che sopra una soglia arriva come path di un file più un manifesto, vedi «Il diff oltre
+secondo è la **review LLM**: riceve la restrizione effettiva di quel giro, la classificazione con la
+base del confronto, i cloni annidati e gli eventuali submodule, la misura di refs-audit, l'elenco dei
+numerali, il confronto sulle cifre, la misura di frontmatter-audit, l'elenco delle copie verbatim del
+kit, gli intervalli dei blocchi `kit:normativo` e il diff — che sopra una soglia arriva come path di un file più un manifesto, vedi «Il diff oltre
 la soglia si consegna» — e risponde con un verdetto. Quale CLI
 e quale modello lo producano si dichiarano e si stampano, e la restrizione dipende da quelli:
 vedi «Chi produce il verdetto».
+
+**I rimandi a un altro repo dell'istanza** `refs-audit` li controlla solo se dal clone in cui gira il gate si arriva
+all'umbrella e a quel repo. Da un clone fatto apposta altrove, per esempio quello bloccato, non li vede: lo dice una
+`NOTA` nella misura, e il verdetto non ne dipende. Quando li vede, un rimando che non si trova è un avviso come gli altri, col
+commit guardato accanto; di una pagina riservata la riga si toglie, come le altre, e resta quanti sono.
 
 **Né l'elenco dei numerali né il confronto sulle cifre sono un rilievo, e nessuno dei due
 blocca**: sono un punto di partenza per il reviewer. Il primo presidia una classe misurata su
@@ -58,8 +64,9 @@ numeri di issue e di riga — l'articolo `uno` e i composti come `ventidue`, che
 enumerano.
 
 **Il confronto sulle CIFRE copre un solo buco fra quelli appena elencati**, e per scelta:
-quando una riga aggiunta cita uno dei quattro termini che refs-audit stampa nella propria riga
-di riepilogo (errori, avvisi, dichiarati, voci inutili), il gate ha già il valore vero — lo ha
+quando una riga aggiunta porta una cifra **subito prima** di uno dei quattro termini che refs-audit
+stampa nella propria riga di riepilogo (errori, avvisi, dichiarati, voci inutili: «3 avvisi»), o
+subito dopo coi due punti («avvisi: 3»), il gate ha già il valore vero — lo ha
 appena misurato eseguendo refs-audit — e confronta OGNI cifra di quella riga col valore vero,
 passando il risultato (un candidato MISMATCH, o la conferma che combacia) invece di lasciare
 che il reviewer lo rifaccia aprendo file o facendo il conto a mente. Il confronto è per riga,
@@ -71,8 +78,38 @@ un MISMATCH è un candidato da verificare, non un verdetto: fuori da questi quat
 cifre restano il buco dichiarato sopra, senza
 nessuna misura con cui confrontarle.
 
-**La misura di frontmatter-audit invece è un rilievo, ed è l'unica delle tre sezioni
-deterministiche che lo sia.** La differenza è la fonte delle regole: i numerali e le cifre sono
+Sono parole comuni, quindi la forma stretta serve: misurato il 2026-12-30 su 2.398 diff uniti di
+questo repo e di altri 29, con cifra e termine dovunque sulla stessa riga uscivano 1.048 righe, e
+circa 125 parlavano di refs-audit; con la forma di adesso escono 200, e delle righe che nominano
+refs-audit con una cifra ne restano 80 su 98. Il prezzo è quello: «zero avvisi», o una cifra più
+lontana dal termine, non si elenca, e la sezione lo dice. Il tetto è di 30 righe **per termine**, e
+quando taglia dice quante erano. Se refs-audit non ha letto tutti i file la sezione lo dice, perché
+una cifra presa da dove si leggono può essere diversa e giusta; se non ha dato una misura, dice che
+nessuna riga è stata cercata.
+
+**Anche la misura di refs-audit dice se c'è.** La riga in fondo alla sezione porta l'uscita, con gli
+stessi valori di quella di frontmatter-audit qui sotto meno il `3`: `0` nessun errore, `1` almeno un
+errore, `2` non ha potuto concludere, `-` non è stato eseguito, `!` si è fermato con un errore: prima
+della riga di riepilogo, o dopo, con un'uscita che non è una delle sue. Con `2`, `-` e `!` la sezione
+dice che nessuno ha controllato i riferimenti e quali file del diff lo spiegherebbero, e un `-- WARN`
+lo dice a chi lancia, con la causa e il rimedio, su una riga sola. Il grado lo decide quell'elenco, con
+la stessa regola del prompt che vale per frontmatter-audit, qui sotto. **Il taglio è per
+specie**: al più 100 righe `ERRORE`, 20 `AVVISO` e 20 `INUTILE`, con scritto quante sono in tutto;
+di errori e avvisi passano prima quelli di una pagina del diff, poi quelli il cui bersaglio ha il nome di un file del diff, poi gli ultimi dell'elenco. Il file si riconosce dal testo della riga, e un nome con due spazi o una tabulazione sfugge. La `NOTA` dei file non letti e il riepilogo ci sono sempre. Fino al 2026-12-30 passavano
+le ultime venti righe e basta, senza dirlo, e gli `ERRORE` stanno in testa: quattordici voci inutili
+in `.refs-allow` bastavano a togliere l'unico link rotto del branch.
+
+**`index-audit` il gate non lo esegue, ed è una scelta misurata.** Il controllo c'è già, in
+`kit-checks.yml`, che lo lancia a ogni PR verso `main` e a ogni push su `main`: se unisce il gate con
+`--merge`, senza una PR, arriva subito dopo l'unione. E al reviewer non serve per non sbagliare,
+come invece l'allowlist di refs-audit, che leggendo i file non si deduce. Misurato il 2026-12-30: su 1.313 diff uniti in 25
+repo che dichiarano `.index-rules` non è mai uscito `1`, né sul branch né sulla base; sui 356 commit
+intermedi che toccavano indice, pagine o regole è uscito `1` una volta, corretta prima dell'unione.
+Una sezione in più nel prompt, a ogni giro, non avrebbe trovato niente. Dove il forge non esegue
+`kit-checks.yml` si lancia a mano: `scripts/index-audit <repo>`.
+
+**La misura di frontmatter-audit è un rilievo, e i numerali e le cifre no.**
+La differenza è la fonte delle regole: i numerali e le cifre sono
 un punto di partenza perché il gate non sa se il contesto sia quello di adesso, mentre qui il
 confronto è fatto contro il `.frontmatter-rules` che il repo in review ha scritto per sé. Il
 criterio 3 del prompt legge quella sezione invece di riderivare a occhio quello che lo strumento
@@ -82,18 +119,20 @@ ha già misurato, ed è la stessa forma della classificazione del criterio 4.
 rilievi, `1` almeno un rilievo, `2` non ha potuto concludere, `3` NON HO GUARDATO — il repo non
 dichiara nessuna regola. A questi se ne aggiungono **due che non vengono dallo strumento ma dal
 gate**: `-`, quando su quell'host non è stato eseguito affatto (manca `python3` o lo script del
-kit), e `!`, quando è stato eseguito ma non è arrivato in fondo — lo si riconosce dall'assenza
-della riga di riepilogo, che lo strumento stampa sempre quando conclude e mai se muore prima. Il
+kit), e `!`, quando è stato eseguito e si è fermato con un errore — lo si riconosce dall'assenza
+della riga di riepilogo, che lo strumento stampa sempre quando conclude e mai se muore prima, o da
+un'uscita che non è una delle sue. Il
 codice grezzo di quel caso resta nel testo ma non si pubblica come esito, perché `1` nel contratto
-vuol dire «misura conclusa con almeno un rilievo» e non può valere anche il suo contrario. La riga di esito c'è **in tutti i rami**, e il prompt aggancia la propria
-regola a «la sezione non porta una misura» invece che a un elenco di codici: un ramo che non
+vuol dire «misura conclusa con almeno un rilievo» e non può valere anche il suo contrario. La riga di esito c'è **in tutti i rami**, e il prompt dice che una misura c'è solo con `0` e `1`: ogni altro valore, anche uno nuovo, è una misura
+che manca. Un ramo che non
 portasse quella riga cadrebbe fuori dalla regola, cioè una review senza nessuna misura passerebbe
 e niente lo direbbe. **E `0` non vuol dire «pulito»**: il codice dipende dai soli rilievi,
-mentre le regole `INUTILE` e i file in perimetro non letti non lo cambiano e stanno solo nella
-riga di riepilogo — che infatti porta quattro cifre, ed è la stessa lettura che il `CLAUDE.md` di
-questo repo prescrive per la propria lista di chiusura. Il gate stampa il codice accanto all'output, e il prompt dice al reviewer che
+mentre le regole `INUTILE`, i file in perimetro non letti, i link rotti e quelli esclusi non lo cambiano: a
+contarli è la riga di riepilogo, che infatti porta più cifre, ed è la stessa lettura che il
+`CLAUDE.md` di questo repo prescrive per la propria lista di chiusura. Il gate stampa il codice accanto all'output, e il prompt dice al reviewer che
 `3` e `2` non sono «nessun rilievo»: senza quella riga un controllo assente si legge come un
-pass, che è esattamente il modo in cui una misura mancante diventa un verde.
+pass, che è esattamente il modo in cui una misura mancante diventa un verde. Con `2`, `-` e `!` un `-- WARN` lo
+dice anche a chi lancia; col `3` solo se il branch tocca il `.frontmatter-rules`, perché non dichiarare regole è uno stato normale.
 
 Su ogni esito che non porta una misura — `2`, `3`, `-` e `!` — il prompt chiede **un `[WARN]` e
 non un `[FAIL]`**, e a distinguere il caso in cui invece blocca non è un'enumerazione di cause ma una riga
@@ -121,14 +160,15 @@ il prompt chiede un `[FAIL]`. Senza quella qualificazione un branch otterrebbe `
 disattivando il controllo.
 
 **Il tetto tiene la testa, non la coda**, e la riga di riepilogo si forza dentro comunque. Lo
-strumento stampa i `RILIEVO` per primi e poi le regole `INUTILE` e la `NOTA` dei file non letti:
+strumento stampa i `RILIEVO` per primi e poi le righe `ESCLUSI`, le regole `INUTILE` e la `NOTA` dei
+file non letti:
 un tetto sulla coda, con abbastanza righe non bloccanti, non ne lascia passare nemmeno uno — e il
 criterio 3 promuove a `[FAIL]` solo le righe riportate, quindi il rilievo vero sparisce mentre il
 riepilogo continua a dichiararlo. Misurato: un rilievo e ventidue regole inutili davano zero
 `RILIEVO` nella coda.
 
 **E quando il file di regole è esso stesso cifrato, il dettaglio non si filtra: si sopprime.** Le
-righe `INUTILE` ne stampano il glob e i rilievi `enum` l'elenco dei valori leciti, quindi il suo
+righe `INUTILE` ed `ESCLUSI` ne stampano il glob e i rilievi `enum` l'elenco dei valori leciti, quindi il suo
 contenuto ricompare dentro righe che nominano un'altra pagina, dove un filtro per path non lo
 vede. In quel caso restano l'intestazione e la riga di riepilogo (se lo strumento ne stampa una: regole cifrate, da un clone bloccato, non si leggono), che portano conteggi e non
 contenuto, più la dichiarazione di quante righe sono state tolte.
@@ -178,7 +218,8 @@ prende un inode nuovo e bash continua a leggere dal descrittore aperto su quello
 in fondo. Misurato eseguendo — un confronto fra *numeri* di inode aveva detto il contrario,
 perché il filesystem riusa il numero appena liberato e il proxy sembra una prova.
 
-Bypass consapevole del controllo di **provenienza**: `REVIEW_GATE_TOOL_OK=1`. Il guard
+Bypass consapevole del controllo di **provenienza**: `REVIEW_GATE_TOOL_OK=1`, e vale solo `1`: fino al
+2026-12-29 lo accendeva qualunque valore, anche `0`. Il guard
 `HEAD` contro branch in review **non ha bypass**, ed è voluto: il primo presidia una scelta
 sullo stato del clone, e una scelta si può dichiarare consapevole; il secondo presidia un
 fatto meccanico, dove «lo so, va bene così» non vuol dire niente e il rimedio costa un
@@ -217,8 +258,8 @@ reviewer (misurato): claude-opus-5[1m] · effort non esposto da questa CLI · 6 
 
 La prima è ciò che si è **chiesto** e si stampa **prima** della review, così un giro che muore
 nell'invocazione lascia comunque scritto con che cosa ci stava provando. La seconda è ciò che
-la CLI dichiara di aver **usato**, e si può leggere solo dopo. Leggerle insieme è il solo modo
-di accorgersi che la CLI ha usato un modello diverso da quello passato.
+la CLI dichiara di aver **usato**, e si può leggere solo dopo. Se i due
+modelli non coincidono un avviso lo dice, tranne in tre casi: vedi «I tre campi, e come si dichiarano».
 
 **Il costo è l'equivalente API dichiarato dalla CLI, non ciò che viene fatturato a chi esegue**:
 su un abbonamento le due cifre non coincidono. È lì perché il costo del gate è reale e finora
@@ -260,8 +301,8 @@ modello, e **da dove viene ciascuno dei due**. Il modello viene per forza dall'a
 `REVIEW_GATE_MODEL` non ha default e nessun flag lo alimenta; il provider ce l'ha, quindi la riga
 distingue «dichiarato in `REVIEW_GATE_PROVIDER`» da «default del gate» invece di affermare una
 provenienza che nessuno ha controllato. Sono quattro: reviewer che esce con codice diverso
-da zero, output non interpretabile o che dichiara un errore, reviewer che non emette la riga di
-verdetto, e il ramo di estrazione mancante per un provider (oggi irraggiungibile, perché il
+da zero, output non interpretabile o che dichiara un errore, reviewer che non dà un
+verdetto valido, e il ramo di estrazione mancante per un provider (oggi irraggiungibile, perché il
 provider è validato in testa). Due limiti dichiarati, perché la riga vale quanto il suo enunciato
 più debole:
 
@@ -275,6 +316,26 @@ più debole:
   corretta può dare un errore sul modello — uno ritirato, un account senza accesso a quello
   chiesto. Attribuire senza aver verificato è il difetto che questa riga toglie, e riprodurlo al
   contrario sarebbe lo stesso difetto.
+
+**Chi ha dato il verdetto lo dice anche la riga d'esito**, in coda:
+
+```
+== ESITO: PASS (usa --merge per mergiare) · reviewer codex (da REVIEW_GATE_PROVIDER), modello gpt-6.1-terra (default della CLI) ==
+```
+
+Accanto al provider c'è `da REVIEW_GATE_PROVIDER` o `default del gate`; accanto al modello, che è quello che la CLI dichiara di aver usato e non quello
+chiesto (`codex` lo scrive prima di rispondere), `da REVIEW_GATE_MODEL`, `default della CLI`, oppure `chiesto <modello> con REVIEW_GATE_MODEL` quando i due non coincidono o la CLI
+non dice quale ha usato. Serve a chi chiude il blocco: con una variabile dimenticata nell'ambiente gira un provider e se ne scrive un
+altro, e due giri dello stesso revisore passano per due revisori. L'inizio della riga non cambia: chi cerca `== ESITO: PASS` lo trova
+come prima, chi confronta la riga intera no.
+
+**Se la CLI cambia il modello chiesto con un altro**, senza rifiutarlo, il giro finisce normale: il verdetto e il prezzo sono dell'altro.
+Una riga `review-gate: ATTENZIONE, hai chiesto il modello …` lo dice, e il gate va avanti, perché il verdetto c'è. Non esce per un
+alias come `sonnet` risolto in un modello di quella famiglia, la data o `-latest` in coda al nome, il suffisso `[1m]`, il nome con davanti chi lo serve
+(`us.anthropic.…`, `openai/…`). Tace anche in
+tre casi in cui un cambio può esserci: con `default`, `best` e `opusplan`, che non dicono quale modello; con un alias a cui risponde un
+nome che non è di Claude, per esempio quello di un gateway; e quando fra più modelli misurati c'è anche quello chiesto, perché la CLI ne
+usa uno piccolo per conto suo. La riga `reviewer (misurato):` li nomina tutti.
 
 Il kit **dichiara senza fissare**: non conosce i vincoli di costo di chi lo esegue, quindi non
 sceglie un modello al posto suo. Il binario resta sovrascrivibile con `CLAUDE_BIN` o `CODEX_BIN`
@@ -299,10 +360,11 @@ misurata è il modo in cui il gate smette di essere un controllo restando instal
 | effort effettivo | — | sì, ma dal banner: vedi sotto |
 | costo in denaro | sì, `total_cost_usd` | **no, non esposto in nessuna superficie** |
 | turni | sì, `num_turns` | no: una invocazione, un turno |
-| esecuzione di comandi | negata (`--disallowedTools Bash`) | permessa; confinamento **chiesto** (`-s read-only`) e non verificato: vedi sotto |
+| esecuzione di comandi | negata: lo strumento non c'è (`--tools "Read,Grep,Glob"`, e `Bash` in `--disallowedTools`) | permessa; confinamento **chiesto** (`-s read-only`) e non verificato: vedi sotto |
 | come si legge un file | strumenti dedicati (`Read,Grep,Glob`), separati dall'esecuzione | **eseguendo un comando**: non c'è altra superficie di lettura. Perciò il divieto del prompt è sugli **effetti**, non sui comandi: vedi «Sul ramo `codex` leggere è eseguire» |
 | impostazioni del repo in review | **non caricate** (`--setting-sources user --strict-mcp-config`): vedi «Il reviewer parte con le impostazioni di chi lancia» | **non caricate** (`-c projects={…untrusted}`), anche dove il repo è dichiarato fidato |
-| strumenti nativi del reviewer (ricerca web, scrittura) | presenti e **gated dai permessi** di chi lancia, non tolti. `Bash` invece è **tolto**: vedi «Dove costa, e contro chi la restrizione regge» | **disponibili e usati**, e `-s read-only` non li tocca: vedi «E il confinamento è sui comandi, non sul reviewer» |
+| strumenti nativi del reviewer oltre alla lettura | **tolti**: scrittura, ricerca web, delega, skill e gli altri non esistono (`--tools "Read,Grep,Glob"`) | ricerca web, delega, connettori dell'account e generazione di immagini **tolti**; restano quelli elencati in «Che cosa può fare il reviewer oltre a leggere» |
+| memorie e regole personali di chi lancia | **non caricate** (`--safe-mode`): memorie del progetto, `CLAUDE.md` utente, hook, skill, plugin | memorie **non caricate** (`features.memories=false`); l'`AGENTS.md` di `CODEX_HOME` e l'elenco delle skill sì |
 
 Dove un campo manca, la riga lo **nomina** invece di ometterlo: un campo assente si legge come
 «non c'è stato», che è la stessa ragione per cui il confronto col clone del kit dichiara
@@ -330,8 +392,8 @@ non qualcosa che il kit possa spedire, e va nella stessa lista di `git-crypt`.
 **E cosa succeda quando quella sandbox non si costruisce non è misurato**: se la CLI rifiuti di
 eseguire i comandi o li esegua senza confinamento è la domanda che decide, e non ha risposta.
 Il gate non verifica il prerequisito, quindi la riga `RESTRIZIONE` che inietta nel prompt dice
-ciò che ha **chiesto**, non ciò che è stato imposto, e lo dice così. Il divieto di eseguire
-comandi resta una regola del prompt, che non dipende da quel prerequisito.
+ciò che ha **chiesto**, non ciò che è stato imposto, e lo dice così. I divieti
+del prompt restano, e non dipendono da quel prerequisito.
 
 **E il confinamento è sui comandi, non sul reviewer.** `-s` seleziona, lo dice il proprio help,
 «the sandbox policy to use when executing model-generated **shell commands**»: gli strumenti che
@@ -347,10 +409,9 @@ codex debug prompt-input -c sandbox_mode=read-only "x" | grep -o '<permission_pr
 ```
 
 porta un solo elemento, `file_system`, e nessun elemento sulla rete — in questa versione `-s` è
-una politica di filesystem. Quindi la riga `RESTRIZIONE` che il gate inietta nomina i **comandi**
-e aggiunge, dove prima taceva, che gli strumenti nativi restano fuori e che il prompt vieta anche
-la ricerca web. È un divieto scritto, non un meccanismo: della stessa specie di quello
-sull'esecuzione, e con lo stesso valore.
+una politica di filesystem. Quindi quegli strumenti il gate li spegne uno per uno, e la riga
+`RESTRIZIONE` nomina i **comandi**, che cosa ha chiesto di spegnere e che cosa no: vedi «Che cosa può
+fare il reviewer oltre a leggere». Il divieto del prompt resta accanto, per ciò che non si spegne.
 
 **Il reviewer parte con le impostazioni di chi lancia, non con quelle del repo in review.** Dal
 2026-12-26 il gate lancia `claude` con `--setting-sources user --strict-mcp-config`: hook, skill e agenti
@@ -360,7 +421,7 @@ l'autenticazione. Misurato sulla CLI 2.1.355 con le due opzioni insieme. Due con
 un'istanza. Niente di ciò che il `.claude/settings.json` del repo, o un `settings.local.json` accanto, dichiara vale più per il reviewer: un
 modello o un effort si dichiarano con `REVIEW_GATE_MODEL` e `REVIEW_GATE_EFFORT`, una variabile di `env` nello
 shell di chi lancia, una regola `permissions.deny` nelle impostazioni utente di chi lancia. E dei `CLAUDE.md`
-la CLI mette nel contesto da sola solo quello utente di chi lancia: quello del repo e le regole di `.claude/rules/` il reviewer li apre con
+la CLI non ne mette nel contesto nessuno, dal 2026-12-30 nemmeno quello utente di chi lancia (`--safe-mode`): quello del repo e le regole di `.claude/rules/` il reviewer li apre con
 `Read`, che è ciò che il prompt gli chiede per prima cosa, mentre quello di una cartella sopra il repo
 (l'umbrella) e i file che questi importano con `@` non arrivano da soli. Una regola che il reviewer deve applicare
 sta quindi nel `CLAUDE.md` o nelle regole del repo in review, come già valeva per `codex`. `codex` parte con il repo dichiarato non fidato per
@@ -368,38 +429,45 @@ quel solo giro, qualunque cosa dica la configurazione di chi lancia, e il suo `.
 si carica; `approval_policy="never"` va insieme, perché da non fidato la CLI chiederebbe un'approvazione
 anche per leggere un file (misurato su `codex-cli 0.180.0`).
 
-**Dove costa, e contro chi la restrizione regge.** Su un repo `tier: public` il costo è basso. Su
-un repo `tier: private` il reviewer ha nel prompt contenuto privato (i file cifrati no: sono
-esclusi dal diff, e dalla `#1009` il gate non parte da un clone che li decifra), e che possa metterne un pezzo in una query verso un terzo è un confine diverso da «lo vede il
-modello», e verso una parte diversa da chi fornisce il modello. **Sull'altro provider la garanzia si spezza in due, e le due metà non si equivalgono.**
-Misurato il 2026-08-24 con i flag di restrizione del gate
-(`--allowedTools Read,Grep,Glob --disallowedTools Bash`):
+### Che cosa può fare il reviewer oltre a leggere
 
-- **`Bash` è tolto, e regge contro tutto quello che è stato provato.** Un
-  `.claude/settings.json` del repo in review che lo conceda non lo restituisce nemmeno a
-  workspace fidato, e un sotto-agente lanciato dal reviewer non ce l'ha a sua volta. Qui
-  «niente esecuzione di comandi» è quindi **imposto**, non chiesto. Ma non è più la promessa
-  centrale del gate, e la riga che lo diceva è stata corretta con la `#473`: la promessa è
-  sugli **effetti** — non modificare, non uscire in rete, non far stampare un file cifrato —
-  perché sull'altro provider vietare i comandi vuol dire vietare la lettura. Qui l'assenza di
-  `Bash` è un modo **in più** di ottenere quella promessa, non la promessa;
-- **gli altri strumenti non sono tolti, sono solo gated dai permessi**, e i permessi sono quelli di
-  **chi lancia**: ciò che le sue impostazioni utente concedono, `WebSearch` o `Write` per esempio,
-  il reviewer ce l'ha. Dal 2026-12-26 il `.claude/settings.json` del repo in review non si carica,
-  quindi le sue voci non contano.
+Un reviewer che può scrivere cambia il repo che sta rileggendo, e uno che può uscire in rete può portarci un pezzo di ciò che legge. Su
+un repo `tier: private` il diff è contenuto privato (i file cifrati no: sono esclusi, e il gate non parte da un clone che li decifra), e
+una query verso un terzo è un confine diverso da «lo vede il modello». Fino al 2026-12-30 gran parte di questo era vietato solo a
+parole. Provato allora con una chiamata vera, con le impostazioni di chi aveva concesso quegli strumenti: con `claude` il reviewer
+ha scritto un file nella cartella in review, cercato sul web, fatto rispondere un altro agente e letto le memorie del progetto.
 
-E `Agent` non compare in `--allowedTools` e gira lo stesso, quindi l'allowlist dichiarata non è
-l'inventario della superficie.
+Misurato il 2026-12-30 su `claude` 2.1.355 e `codex-cli` 0.180.0, leggendo gli strumenti nella richiesta che la CLI manda al modello,
+dal clone di un repo e non da una cartella vuota, con e senza ciascuna opzione:
 
-**Quanto di questa superficie è misurato, e quanto no.** Misurate sono la ricerca web su
-entrambi i provider, e sul provider di default la scrittura, `Bash` e la delega. Non misurate
-restano le altre superfici che una CLI agentica porta con sé: su `codex`
-gli strumenti MCP di chi lancia (su `claude` sono spenti, vedi sopra), e quelli di
-collaborazione che `codex` dichiara al modello nel proprio messaggio developer (`spawn_agent`,
-`followup_task`, `send_message`, `wait_agent`, `interrupt_agent`, `list_agents`, leggibili con
-`codex debug prompt-input`). Cosa erediti un sotto-agente di *quella* CLI non è stato provato:
-sul provider di default sì, e non ha Bash. L'inventario e lo spegnimento sono la `#417` per
-`codex` e la `#418` per l'altro.
+| | `claude` | `codex` |
+|---|---|---|
+| leggere file, anche fuori dal repo | sì | sì, con un comando |
+| eseguire comandi | no | sì; confinamento chiesto (`-s read-only`), non verificato |
+| scrivere file | no | lo strumento c'è, e lo rifiuta `-s read-only`, dove il confinamento si costruisce |
+| ricerca web | no | no |
+| delegare ad altri agenti | no | no |
+| connettori dell'account (`codex_apps`: automazioni, siti e altri) | no | no |
+| generare immagini | no | no |
+| server MCP di chi lancia | no | **sì**: vedi sotto |
+| memorie di chi lancia nel contesto | no | no |
+| `CLAUDE.md` o `AGENTS.md` personale di chi lancia, ed elenco delle sue skill | no | **sì** |
+
+**Che cosa resta aperto con `codex`, e che cosa può fare chi lancia.** I server MCP della sua configurazione girano fuori dalla sandbox, e il
+gate non li spegne, perché servirebbe il nome di ciascuno. Con `approval_policy="never"` la CLI rifiuta la chiamata, salvo due casi:
+uno strumento che si dichiara in sola lettura, e uno che chi lancia ha già approvato nella configurazione. Chi ne ha uno che esce in rete e
+rivede un repo privato lo spegne nel proprio `config.toml` con `enabled = false`. L'`AGENTS.md` personale arriva al reviewer, quindi
+non ci si scrive niente che riguardi un branch in review. Restano anche strumenti che non escono dal giro: obiettivi, attese, domande
+all'utente (a cui nessuno risponde), apertura di un'immagine.
+
+**Con quali versioni.** `claude` dalla 2.1.169, che è la prima con `--safe-mode`; `codex` dalla 0.149.0, la più vecchia provata. Un `claude`
+più vecchio si ferma su `--safe-mode`, e il gate esce `2` dicendo di aggiornarlo. **Un `codex` più vecchio di solito parte lo stesso**, perché
+accetta in silenzio una chiave che non conosce, e il gate non guarda la versione: quanto le chiavi facciano lì non è misurato. Con `codex` 0.180.0 le
+chiavi `web_search` e `agents.enabled` stampano un avviso di deprecazione: i flag che le sostituiscono prima di quella versione non ci sono.
+
+**Contro chi vale.** Dove la tabella dice «no», contro un reviewer che usa uno strumento perché ce l'ha, e contro un branch che gli chiede
+di usarlo: lo strumento non c'è. Dove dice «sì» resta il divieto nel prompt. Non contro una CLI che ne aggiunge uno nuovo su `codex`, dove l'elenco è di cose spente e non di cose concesse;
+su `claude` sì, perché l'elenco è di ciò che si concede. E non contro chi sostituisce la CLI nel `PATH`.
 
 ### Il contratto per una CLI che non è nessuna delle due
 
@@ -450,16 +518,33 @@ non che costi meno.
 review-gate [--merge] [--branch <nome>] [<repo>]
 ```
 
-Senza `--branch` cerca l'unico branch `u/**` o `agent/**` avanti rispetto a `main`; se ce ne
-sono più d'uno chiede di specificarlo. Senza `<repo>` lavora sulla directory corrente.
+Senza `--branch` cerca l'unico branch `u/**` o `agent/**` avanti rispetto a `main`, cioè con commit che non stanno
+né nel tuo `main` né in `origin/main`; se ce ne sono più d'uno chiede di specificarlo. Senza `<repo>` lavora sulla directory corrente.
+
+**Si lancia dal suo file nel clone del kit, o da un link a quel file.** Un link messo altrove, per esempio in una cartella del `PATH`, va
+bene: il gate lo segue fino al proprio file, e il prompt e gli altri strumenti li prende da lì. Fino al 2026-12-30 li cercava accanto al
+link: di solito si fermava, ma se lì c'era un altro albero con la stessa forma usava il prompt di quello. Una pipe non va bene, e
+una **copia** nemmeno: accanto non ha il prompt, e il gate esce `2` e lo dice. Una copia messa dentro un altro kit, invece, prende il prompt di quello, perché non
+può sapere da dove viene.
+
+**Gli serve una cartella temporanea in cui scrivere**: `TMPDIR`, o `/tmp` se non è impostata. Se non ci riesce esce `2` prima della review e
+dice che cosa correggere.
 
 **Un branch scritto da qualcuno di cui non ti fidi si legge prima come differenza.** Il gate porta i
 file del branch nel working tree e li dà a leggere a un modello, sulla macchina e con i permessi di chi
 lo lancia. Quindi prima di lanciarlo si guarda che cosa il branch tocca, senza aprirlo:
-`git diff --stat main...<branch>`, e poi il diff dei file che comandano (per esempio hook, script, `.claude/`,
+`git diff --stat refs/heads/main...<branch>`, e poi il diff dei file che comandano (per esempio hook, script, `.claude/`,
 `.codex/`, `.mcp.json`). I comandi git del gate girano senza gli hook del repo, tranne il
 push di `--merge`, che passa dal guard pre-push di `main`: un hook tuo che si aspettava di partire
 durante la review, un `post-checkout` per esempio, non parte più.
+
+**Contro che cosa lo confronta.** Lo dice la riga `-- base del confronto: <sha> (…)`. Di norma è il tuo `main`. Se il tuo
+`main` è indietro e il branch contiene già lavoro unito su `origin/main`, e nessun commit che ha solo il tuo, il gate confronta con `origin/main`: contro il tuo il diff porterebbe
+anche quel lavoro, e un rilievo su righe già unite fermerebbe un branch che non le ha scritte. Vale l'ultimo fetch, e basta: un branch non
+contiene commit che questo clone non ha preso. **Con `--merge` il confronto resta col tuo `main`**, perché è lì che il gate unisce; se
+il diff porta lavoro già unito un `WARN` lo dice, con il comando che aggiorna `main` quando si può fare senza perdere niente. Nel verso opposto,
+un branch partito da commit del tuo `main` mai spinti, quei commit **non sono nel diff e il verdetto non li copre**: un `WARN` dice quanti sono e come leggerli.
+Se `MAIN_BRANCH` non è un branch locale (un commit, un tag, un ref intero) vale quello, senza confronti.
 
 **Quale commit rivede.** Il branch locale col nome del branch, se c'è, altrimenti `origin/<branch>`;
 lo sha lo stampa la riga sotto l'intestazione, `-- commit rivisto: <sha> (…)`, insieme al ref da
@@ -498,7 +583,8 @@ corta fa fallire il push e fa prendere il tag a `log`, `fetch`, `rebase` e `rese
   che sovrascrive solo se il remote ha ancora quello sha; per primo, perché l'amend è il caso
   frequente), commit nuovi sul remote sopra i tuoi (`git switch <branch> && git rebase
   refs/remotes/origin/<branch>`), branch spinto riscritto da altri di cui vuoi la versione (`git switch <branch>
-  && git reset --keep refs/remotes/origin/<branch>`, che toglie dal branch i commit solo locali). Il push
+  && [ "$(git rev-parse HEAD)" = <sha> ] && git reset --keep refs/remotes/origin/<branch>`, che toglie dal branch i commit solo locali,
+  e non lo sposta se intanto ne ha presi altri). Il push
   forzato non è mai il solo rimedio stampato: dopo un pull annullato o un merge altrui riscritto
   cancellerebbe dal remote il commit di un altro;
 - su un clone shallow, dove la storia troncata non trova una base comune fra le due punte:
@@ -560,20 +646,22 @@ punta del remote, come dopo il fetch delle punte mancanti descritto qui sotto qu
 clone prende quel branch, e altrimenti si ferma e stampa come creare il branch locale sulla punta
 spinta. Se il remote non risponde vale il limite detto più sopra. Da un branch con un nome stampa anche `--branch` su quello, che rivede i soli commit
 del branch su cui si è. Se la punta che il remote dà in questo clone non c'è (un fetch fallito, e il branch
-avanzato o riscritto da un altro clone), il gate la porta con un fetch dei soli branch le cui punte mancano, uno per tutti, e verifica HEAD su
+avanzato o riscritto da un altro clone), il gate la porta con un fetch dei soli branch le cui punte mancano, uno per tutti; se
+quello fallisce e il remote risponde, le riprova una alla volta, perché una punta che non arriva non faccia perdere le altre. E verifica HEAD su
 quella, anche quando `origin/<branch>` in questo clone è rimasto indietro e HEAD non ci sta dentro;
 se non arriva nemmeno così e HEAD sta dentro `origin/<branch>` dell'ultimo fetch, la conferma è
 parziale: il messaggio lo dice e propone lo stesso `--branch`, che lì si ferma finché la punta non
-arriva; un altro candidato confermato in pieno vince su questo. Se il remote non risponde, non ha più
+arriva; un altro candidato confermato in pieno vince su questo. I candidati la cui punta non è arrivata il messaggio li nomina: di
+quelli il gate non sa dire se HEAD ci sta dentro. Se il remote non risponde, non ha più
 il branch, ha una punta, arrivata nel clone, che non contiene HEAD, o una punta che non arriva con
 HEAD fuori da `origin/<branch>`, la conferma non c'è, e resta il messaggio generico. Prima il gate rivedeva un altro
 branch, e i worktree condividono i branch del clone: da un worktree di Claude Code rivedeva quello
 di un altro worktree e usciva 0, mentre il lavoro del worktree da cui era partito non lo guardava
 nessuno; e se nessun `u/**` era avanti rispondeva «nessun branch avanti», l'uscita 4 di un repo
 senza lavoro. Un working tree senza commit suoi, su `main` o appena aperto, non cambia niente,
-salvo due casi in cui il gate esce 2 dove prima rispondeva 4: il lock di un altro gate, che si
-legge prima della scelta del branch e si nomina, e un `main` che non risolve, per cui il gate dice
-di non poter concludere e chiede di dichiarare il branch principale con `MAIN_BRANCH`.
+salvo i casi in cui il gate esce 2 dove prima rispondeva 4: il lock di un altro gate, che si
+legge prima della scelta del branch e si nomina; un `main` che non risolve, per cui il gate dice
+di non poter concludere e chiede di dichiarare il branch principale con `MAIN_BRANCH`; e un branch che git non riesce a leggere, più sotto.
 Guarda il working tree in review, non la cartella da cui lanci: da un worktree, `review-gate
 <clone>` senza `--branch` guarda l'HEAD del clone, e il lavoro del worktree resta fuori. Da un
 worktree il branch si nomina sempre.
@@ -581,7 +669,11 @@ worktree il branch si nomina sempre.
 **La doppia stella non è un dettaglio**: il glob di `for-each-ref` non attraversa la barra,
 quindi con `u/*` un branch `u/<username>/<slug>` è invisibile e il gate risponde «nessun branch
 avanti a `main`», cioè la stessa frase di un repo senza lavoro da rivedere. Le due forme del
-nome sono descritte sotto.
+nome sono descritte sotto. Quella frase, e l'uscita 4, escono solo se git ha contato i commit di ogni
+candidato: se di uno non ci riesce, perché il ref è rovinato o manca un oggetto, e nessun altro è avanti, il gate esce 2
+e lo nomina; se un altro è avanti rivede quello, e un `WARN` nomina quello che non ha contato. Un branch locale che c'è e non si legge ferma
+il gate anche con `--branch`: non lo sostituisce con `origin/<branch>`, che non ha ciò che sta solo in locale. Contro chi vale: contro un ref o un
+oggetto rovinato, che git segnala; non contro una cartella dei ref che chi lancia non può leggere, che git salta senza dirlo.
 
 ## Come si chiama il branch
 
@@ -614,8 +706,8 @@ CLI del provider corrispondente, se non è nel PATH),
 provenienza), `REVIEW_GATE_OK=1` (bypass consapevole del pre-push guard su `main`, vedi
 `scripts/install-main-guard`), `REVIEW_GATE_TOOL_OK=1` (bypass consapevole del controllo di
 provenienza), `REVIEW_GATE_MANIFEST` (il `triage.json` da cui leggere la politica del gate, se
-non sta nella cartella sopra il repo. Indicare il file non basta: il gate ci cerca la voce il cui
-`path` è il nome della cartella del repo in review, e senza quella voce usa il default; vedi
+non sta in una cartella sopra il repo. Indicare il file non basta: il gate ci cerca la voce il cui
+`path` indica il repo in review, e senza quella voce usa il default; vedi
 «Quanto costa un diff»).
 
 ## Codici di uscita
@@ -623,10 +715,35 @@ non sta nella cartella sopra il repo. Indicare il file non basta: il gate ci cer
 | Codice | Significato | Cosa fare |
 |---|---|---|
 | 0 | PASS, e con `--merge` il branch è stato mergiato | niente, salvo gli eventuali `[UPSTREAM]` |
-| 1 | FAIL: la review ha trovato qualcosa di sostanziale | leggi i `[FAIL]`, **cerca la classe di ciascuno su tutto il diff**, correggi sul branch, rilancia. Gli `[UPSTREAM]` non sono fra quelli |
-| 2 | Problema d'uso o d'ambiente (politica del gate malformata in `triage.json`, branch assente, `HEAD` passato come nome del branch, branch locale indietro o divergente rispetto a `origin/<branch>` (anche per una riscrittura propria non ancora spinta), clone shallow che non dice quale dei due, `git merge-base` che non risponde e non fa dire se il branch locale è indietro, punta spinta che questo clone non riesce a portare, `origin/<branch>` vecchio, assente o rimasto di un branch cancellato sul remote senza branch locale, HEAD dentro la punta spinta di un branch che il suo locale non contiene (o, se quella punta qui non arriva, dentro `origin/<branch>` dell'ultimo fetch), senza `--branch`, branch principale che non risolve (o che con `--merge` non è un branch locale), working tree sporco, HEAD staccato con commit che nessun branch, remote o tag contiene con `--merge`, `main` con commit che il remote non ha con `--merge`, stacco sul commit da rivedere non riuscito, CLI non trovata, lock presente, chiavi git-crypt o file decifrati alla portata del reviewer (o che non si riesce a cercare), clone del kit non allineato, file dello strumento diversi fra `HEAD` e il branch in review, provider non fra i due misurati, python3 assente sul ramo `claude` o davanti a un `triage.json` da leggere, reviewer che esce con codice diverso da zero, output del reviewer non interpretabile o che dichiara un errore, reviewer che non emette la riga di verdetto, commit del working tree che la ricerca senza `--branch` lascerebbe fuori, `--merge` con `main` aperto in un altro worktree, branch, HEAD del working tree in review o (cambiando il diff) `main` che si sono mossi durante la review, merge dello stadio C non riuscito o push uscito con errore dopo un `PASS`, con la riga `== ESITO: MERGE NON FATTO` o `MERGE INCERTO`) | il messaggio dice quale |
-| 3 | PASS, ma il diff tocca file **tier human**, o la politica del gate gli assegna livello 2 o 3: il merge è dell'owner | rivedi tu e mergia a mano, e smista gli eventuali `[UPSTREAM]`; a livello 3 prima il rigiro con l'altro provider |
-| 4 | Niente da riesaminare (nessun branch avanti, o diff vuoto) | niente |
+| 1 | FAIL: la review ha trovato qualcosa di sostanziale. Senza una riga `== ESITO: FAIL` è un errore: vedi sotto | leggi i `[FAIL]`, **cerca la classe di ciascuno su tutto il diff**, correggi sul branch, rilancia. Gli `[UPSTREAM]` non sono fra quelli |
+| 2 | Problema d'uso o d'ambiente, o un errore del gate stesso (politica del gate malformata in `triage.json`, prompt del kit assente, script lanciato da una pipe o copiato fuori dal kit, file temporaneo che non si può creare, branch assente, `--branch` ripetuta, senza il nome o con una flag al suo posto, `HEAD` passato come nome del branch, branch che git non sa elencare o contare, branch locale indietro o divergente rispetto a `origin/<branch>` (anche per una riscrittura propria non ancora spinta), clone shallow che non dice quale dei due, `git merge-base` che non risponde e non fa dire se il branch locale è indietro, punta spinta che questo clone non riesce a portare, `origin/<branch>` vecchio, assente o rimasto di un branch cancellato sul remote senza branch locale, HEAD dentro la punta spinta di un branch che il suo locale non contiene (o, se quella punta qui non arriva, dentro `origin/<branch>` dell'ultimo fetch), senza `--branch`, branch principale che non risolve (o che con `--merge` non è un branch locale), branch senza un commit in comune con `main`, working tree sporco, HEAD staccato con commit che nessun branch, remote o tag contiene con `--merge`, `main` con commit che il remote non ha, o indietro rispetto al remote, con `--merge`, stacco sul commit da rivedere non riuscito, CLI non trovata, lock presente o che non si riesce a creare, chiavi git-crypt o file decifrati alla portata del reviewer (o che non si riesce a cercare), clone del kit non allineato, file dello strumento diversi fra `HEAD` e il branch in review, provider non fra i due misurati, python3 assente sul ramo `claude` o davanti a un `triage.json` da leggere, reviewer che esce con codice diverso da zero, output del reviewer non interpretabile o che dichiara un errore, reviewer che non emette la riga di verdetto, o ne emette una che non si capisce, o scrive altro dopo, o scrive `VERDICT: PASS` accanto a un rilievo `[FAIL]`, commit del working tree che la ricerca senza `--branch` lascerebbe fuori, `--merge` con `main` aperto in un altro worktree, branch, HEAD del working tree in review o (cambiando il diff) `main` che si sono mossi durante la review, merge dello stadio C non riuscito o push uscito con errore dopo un `PASS`, con la riga `== ESITO: MERGE NON FATTO` o `MERGE INCERTO`) | il messaggio dice quale |
+| 3 | PASS, ma il diff tocca file **tier human**, o la politica del gate gli assegna livello 2 o 3, o `codex` non ha potuto leggere un file di testo che non è UTF-8: il merge è dell'owner | rivedi tu e mergia a mano, e smista gli eventuali `[UPSTREAM]`; a livello 3 prima il rigiro con l'altro provider |
+| 4 | Niente da riesaminare (nessun branch avanti, o diff vuoto) | niente, salvo che sotto ci sia `review-gate: ATTENZIONE`: `main` ha commit che il remote non ha, forse il merge di un giro interrotto |
+
+**Un errore del gate esce `2`, e non vale né approvato né bocciato.** Fa eccezione `--merge` a merge già fatto: lì vale la riga `== ESITO`. Se lo script si ferma per un difetto suo, dopo che ha cominciato a
+preparare la review, l'ultima riga comincia con `review-gate: mi sono fermato prima della fine, per un errore mio`. La stessa riga esce
+quando la causa è del computer, per esempio il disco pieno, che di solito è scritta sopra, e quando lo ferma un segnale che non intercetta, come quello di un limite di tempo messo da fuori: il codice allora è quello del segnale. Fino al 2026-12-30 con la bash 3.2 di
+macOS quel caso usciva `0`, cioè approvato, e con una bash più recente `1`, cioè bocciato. Un difetto prima di quel punto esce `1` senza una
+riga `== ESITO`: **un `1` senza `== ESITO: FAIL` non è una bocciatura**. Anche un file del gate rimasto a metà, per un
+aggiornamento interrotto, esce `2` e lo dice, salvo che sia vuoto o tagliato nei commenti con cui comincia: lì non gira niente, l'uscita è `0`
+e non si stampa nulla. **Un'approvazione ha sempre una riga `== ESITO: PASS`.**
+
+**Il verdetto è l'ultima riga del testo, `VERDICT: PASS` o `VERDICT: FAIL`.** Righe vuote e spazi in fondo non contano, e nemmeno questo
+markdown: grassetto, corsivo, backtick, un titolo (`**VERDICT: PASS**`, `## VERDICT: FAIL`), ma intorno alla riga intera: con i due punti fuori dal
+grassetto (`**VERDICT**: PASS`) esce `2`. Se dopo c'è altro testo il gate esce `2`
+e dice da dove comincia: può essere un esempio del formato, o un giudizio cambiato la riga dopo. Un `VERDICT: PASS` accanto a una riga che
+comincia per `[FAIL]` o `FAIL`, anche in un elenco, in una tabella o in grassetto, si contraddice, ed esce `2` anche quello; nominare `[FAIL]`
+dopo un'altra parola («nessun `[FAIL]`», `a.md: [FAIL]`) non conta. Un `VERDICT: FAIL` senza rilievi resta un `FAIL`. Fino al 2026-12-30 bastava che la riga ci fosse, ovunque, e il grassetto
+costava il giro.
+
+Se una riga che comincia per `VERDICT`, seguito dai due punti o con `PASS` o `FAIL` più avanti, dice altro
+o niente (`VERDICT: FAILED`, `VERDICT:`, `VERDICT (finale): FAIL`), in minuscolo,
+dentro un elenco o una citazione, o se due righe si contraddicono, il gate esce `2`, stampa le righe che ha letto e
+non dà nessun esito: non sa se il reviewer ha bocciato, quindi non risponde `1`, e non unisce. Fino al
+2026-12-29 tutto ciò che non era la parola `FAIL` valeva `PASS`. Il rimedio è leggere i rilievi,
+correggere i `[FAIL]` e rilanciare. **Il limite**: una riga in cui `VERDICT` viene dopo un'altra parola o
+dopo un numero di riga (`155 - VERDICT: FAIL`) è una citazione e non conta, e non contano altre parole (`VERDETTO: FAIL`,
+`VERDICT — bocciato`), quindi un reviewer che scrivesse solo lì la bocciatura, prima di un `VERDICT: PASS` e senza una riga che comincia per `[FAIL]`, passerebbe.
 
 Il verdetto `PASS` con dei `[WARN]` è normale: i warning sono osservazioni, non blocchi.
 Vanno letti, non necessariamente applicati; se un warning è una decisione di merito,
@@ -634,7 +751,7 @@ diventa una voce di backlog, non una correzione al volo. **E il gate non si rila
 applicarli**: ogni giro rivede anche le correzioni del giro prima, quindi una correzione che
 *aggiunge* prosa crea superficie nuova e produce il rilievo successivo.
 
-Lo stesso contratto lo stampa il gate, sotto ogni `PASS` che porta dei `[WARN]`, e lo porta
+Lo stesso contratto lo stampa il gate, sotto ogni verdetto che porta dei `[WARN]`, `FAIL` compreso, e lo porta
 il blocco `kit:normativo` di `.claude/rules/review-gate.md` dell'umbrella. Le tre case sono volute e vanno cambiate
 insieme: questa pagina sta in `docs/`, che per la regola di audience non viaggia con
 un'istanza, quindi finché la regola stava solo qui era leggibile da chi il gate lo **scrive**
@@ -648,9 +765,11 @@ convenzione mai scritta (`#150`). Adesso la regola di lettura «I due gradi» la
 solo per un rilievo che cambia il comportamento di ciò che si spedisce, o per un'affermazione
 falsa in un modo che cambia una decisione. Il test è la **conseguenza**, e si cerca nel diff
 invece di giudicarla — è ciò che rende la soglia applicabile senza conoscere il dominio del repo
-in review. Quattro classi restano `[FAIL]` a prescindere, e il prompt le nomina: credenziali e dato
-oltre soglia, file che sconfina in tier auto, ogni riga `RILIEVO` che una misura riporta, e un
-vincolo del repo violato quando la regola nomina la propria conseguenza (criterio 10). Il reviewer
+in review. Alcune classi restano `[FAIL]` a prescindere, e il prompt le nomina: credenziali e dato
+oltre soglia, file che sconfina in tier auto, ogni riga `RILIEVO` che una misura riporta, una misura
+che il branch ha spento, un ingest senza la sua voce di journal o senza `coverage:` dove il
+`CLAUDE.md` del repo lo chiede, e un vincolo del repo violato quando la regola nomina la propria
+conseguenza (criterio 10). Il reviewer
 legge il `CLAUDE.md` e tutti i file di `.claude/rules/` del repo in review, non quelli di un repo che
 lo contiene.
 
@@ -679,7 +798,7 @@ riceve: la correzione produrrebbe `DIVERGE` al giro dopo, e «i controlli si cop
 uscite disponibili erano entrambe cattive — tenere la PR aperta finché il kit non corregge,
 o mergiare dichiarando un `FAIL` che nessuno poteva risolvere.
 
-Lo stadio A classifica quei file chiedendo a git il **contenuto**, e sotto `hooks/` anche il **modo**, dalle due parti — l'albero
+Lo stadio A classifica quei file chiedendo a git il **contenuto** e il **tipo** (un link che ha per testo gli stessi byte di uno script non è la sua copia), e sotto `hooks/` anche il bit di esecuzione, dalle due parti — l'albero
 del branch in review da un lato, il commit `HEAD` del clone del kit dall'altro — e il reviewer
 scrive `[UPSTREAM]` invece di `[FAIL]` per i rilievi che li riguardano. Un `[UPSTREAM]` **non
 entra nel verdetto** e prescrive l'unica azione possibile: aprire una issue sul tracker del kit,
@@ -709,7 +828,7 @@ chiesto tre scelte, ognuna nata da un caso in cui la prima stesura sbagliava nel
 - **sotto `hooks/` il modo conta quanto il contenuto.** Un branch che fa `chmod -x hooks/pre-commit` lascia il
   blob identico e **spegne tutti i controlli del kit**, perché git salta in silenzio un hook non
   eseguibile. Un confronto sui soli byte lo dichiarava «non codice di questo repo». Sotto
-  `.claude/hooks/` invece il modo non fa parte della copia, e il gate confronta i soli byte:
+  `.claude/hooks/` invece il bit di esecuzione non fa parte della copia, e il gate confronta i byte e il tipo, file o link:
   `settings.json` registra quegli script come `python3 <path>`, la sezione 7 di `template-check`
   non guarda il bit, e `setup-instance` li scrive senza. Quale delle due regole valga per una
   classe lo dichiara `template-check`, nella stessa riga che la definisce;
@@ -799,14 +918,15 @@ testo è dell'istanza). Lette insieme dicono di rimettere il blocco del kit, che
 un `[UPSTREAM]` non avrebbe dato. Spostare qui quel controllo lo duplicherebbe nel posto sbagliato.
 
 **Quando il gate non può ricavare gli intervalli lo dichiara**, invece di rispondere «nessuno»,
-e i casi sono tre: il repo in review **è il kit stesso**, dove i blocchi di `templates/` sono
+e i casi sono quattro: il repo in review **è il kit stesso**, dove i blocchi di `templates/` sono
 l'originale (stessa carve-out di `hooks/`, e senza di essa un blocco del kit che corregge un
 testo normativo vedrebbe declassati i rilievi sul proprio lavoro); un file da cui non si ricava nessuna
 coppia di marcatori — sbilanciati, oppure soltanto **nominati** in prosa o dentro una stringa —
 e da cui quindi qui non si indovina nessun intervallo (nei file che `template-check` confronta
 quelle forme le rifiuta lui con uscita 2, ma in questo secchio finisce soprattutto chi i
-marcatori li cita, e su quelli quello strumento non si pronuncia); e un path che il diff porta ma che **l'albero non rende** — un gitlink, per
-esempio — che non è un file senza blocchi ma una lettura che non ha concluso.
+marcatori li cita, e su quelli quello strumento non si pronuncia); un file **cifrato**, dichiarato o riconosciuto dai byte di
+git-crypt, in cui un marcatore non si potrebbe vedere; e un path che il diff porta ma che **l'albero non rende**, che non è un file
+senza blocchi ma una lettura che non ha concluso. Un submodule ha un avviso suo.
 
 **Il marcatore citato è il limite dichiarato di questa metà.** Il parser legge i marcatori così
 come sono, con la stessa lettura che ne fa `template-check`: un marcatore **citato** come esempio
@@ -842,9 +962,24 @@ assegna un livello a ogni classe:
 Un file dello strato curato che porta un blocco `kit:normativo` costa quanto l'harness, se
 l'harness costa di più, e lo stesso vale per un file cancellato che lo portava: il blocco si cerca
 sul branch e sulla base del diff, quindi toglierlo, romperlo o cancellare il file non costa meno
-che modificarlo. Due marcatori citati sulla stessa riga contano come un
+che modificarlo. Costa quanto l'harness anche **cancellare** un file di harness, di configurazione o
+cifrato, perché togliere una regola non deve costare meno che cambiarla, e ogni file che alla base del
+diff era cifrato, anche dentro i domini di scrittura e anche se il branch ne ha tolto la dichiarazione. E un
+`.gitattributes` in qualunque cartella è harness, non solo quello di radice: decide che cosa si cifra lì sotto, anche per i file
+che arriveranno dopo, quindi costa così anche quando il diff ne tocca i soli fine riga. Sono harness in qualunque cartella anche i
+file che Claude Code e Codex caricano da lì: `CLAUDE.md`, `CLAUDE.local.md`, `AGENTS.md`, `AGENTS.override.md`, `.claude/`, `.agents/`, `.codex/`
+e `.mcp.json`, con maiuscole o minuscole. Un `_raw/CLAUDE.md` arriva a chi legge un originale di `_raw/`, quindi lo unisce una persona; il
+prezzo è che la chiede anche un originale depositato che si chiama davvero così. Il gate guarda il nome del file: non
+conosce i nomi di altri agenti, e un file dei domini che uno già su `main` importa con `@`, o raggiunge con un link, resta un file dei domini. Se
+git non rende il file com'era alla base, il gate non lo legge come «nessun blocco»: vale il livello
+dell'harness, anche nei domini, e la riga `deciso da` dice `non letto alla base`. **Un submodule**, cioè il puntatore a un commit di un altro
+repository, vale come l'harness in ogni strato, domini compresi, quando il branch lo aggiunge, lo sposta, lo toglie o lo scambia con un file: la ragione è `submodule`. Il
+diff ne porta il solo identificativo del commit, quindi il reviewer non ne vede un file, e, se il branch lo porta, un `WARN` lo nomina. Le altre ragioni che quella riga scrive accanto alla classe
+sono `blocco normativo` (il file ne porta uno), `blocco normativo alla base` (lo portava prima del branch, anche con un altro nome), `marcatori sbilanciati`
+e `marcatori sbilanciati alla base`, `non letto sul branch` e `cifrato`; per un file cancellato anche il motivo per cui conta come harness (`nome da segreto`, o harness e meta). Due marcatori citati sulla stessa riga contano come un
 blocco, e un file con marcatori sbilanciati o solo nominati vale come se ne portasse uno: lo
-scarto va verso la severità. Le altre classi non salgono: un file dei domini di
+scarto va verso la severità. In un file cifrato il gate non cerca blocchi, e lo dice in una riga; se sul branch i byte sono di
+git-crypt ma nessun `.gitattributes` lo dichiara, costa quanto l'harness in ogni strato, anche nei domini: del contenuto nessuno ha visto niente. Le altre classi per un blocco non salgono: un file dei domini di
 scrittura che cita i marcatori resta mergiabile dal gate.
 
 Il diff prende il livello più alto fra i suoi file. Il gate stampa la politica che sta usando,
@@ -855,10 +990,27 @@ toccati, dai blocchi normativi che portano e dalla politica, quindi chi dichiara
 ricava da lì, e nel dubbio, o se una correzione può toccare un blocco, dichiara quello del
 livello 3.
 
-**La politica si legge da `triage.json`**, la chiave `gate` della voce `repos[]` il cui `path` è il
-nome della cartella del repo in review, che in un worktree è la cartella del worktree; il file si
-cerca nella cartella sopra la radice del repo, o al path in `REVIEW_GATE_MANIFEST`, che se è
-relativo si legge dalla cartella da cui lanci il gate. La forma e
+**La politica si legge da `triage.json`**, la chiave `gate` della voce `repos[]` il cui `path` indica
+il repo in review. Il file si cerca nella cartella sopra la radice del repo, e se lì non c'è nella
+prima cartella più in alto che ne ha uno; oppure al path in `REVIEW_GATE_MANIFEST`, che se è
+relativo si legge dalla cartella da cui lanci il gate. La voce si riconosce così, in quest'ordine:
+
+1. il `path`, letto a partire dalla cartella del manifest, porta alla cartella del repo: `kb`, `kb/`,
+   `./kb` e, per un tier a due livelli, `area/kb`;
+2. solo col manifest passato con la variabile, perché il clone può stare altrove: il `path` è il nome
+   della cartella del repo, o finisce con quel nome. Vale anche se la voce è di un altro repo con lo stesso
+   nome: il gate non ha modo di distinguerli.
+
+Se la regola trova più voci e una dichiara `gate` (`kb` e `area/kb` da un clone altrove), il gate esce `2`:
+quale politica valga non si decide. Lì serve un manifest a parte, con la sola voce di quel repo.
+
+Se nessuna voce giusta dichiara `gate`, una che lo dichiara e il cui `path` indicherebbe il repo solo cambiando maiuscole, spazi alle
+estremità o la forma di un accento, fa uscire `2`: il gate non indovina, e col default un `dominio` alzato
+a 3 tornerebbe a 1. Non conta se quel `path` è la cartella di un altro repo che esiste; con la variabile, solo quando un'altra voce indica questo. Un
+`triage.json` che sta in un altro working tree dello stesso repo si salta: da un worktree aperto dentro il
+clone è quello del clone, che può stare sul branch in review. La ricerca sale fino alla radice del
+filesystem: se una cartella più in alto la scrive anche altra gente, un `triage.json` messo lì sceglie il
+livello, mai sotto la persona fuori da `dominio`. Uno accanto al repo, o la variabile, la ferma prima. La forma e
 i rifiuti stanno in `triage/references/manifest.md`, che è il documento da cui un'istanza impara
 le chiavi del manifest. Senza manifest vale il **default del kit**: `dominio` 1, tutto il resto
 3, con cui il gate esce come prima che la politica esistesse. Senza manifest il gate non chiede
@@ -869,39 +1021,49 @@ perché il livello 1 dice che il gate mergia da sé, e fuori dai domini non lo f
 tiene il tier; e ricadere sul default quando è scritta male: una
 politica o un manifest che il gate rifiuta fanno uscire `2` prima della review, col motivo.
 
-**Contro chi vale.** Un manifest **dentro** il repo in review si rifiuta, anche passato con la
-variabile, perché lo scriverebbe il branch che si sta rivedendo, e chi legge il manifest gira da una
+**Contro chi vale.** Un manifest **dentro** il repo in review, o in un altro suo worktree, si rifiuta, anche passato con la
+variabile o raggiunto da un link, perché lo scriverebbe il branch che si sta rivedendo, e chi legge il manifest gira da una
 cartella neutra, non dalla radice del repo in review. Il manifest si legge dal disco, non da un commit: vale la
 copia che sta lì in quel momento, rivista o no. Per un
 branch scritto da qualcuno di cui non ti fidi la regola viene prima della politica: si legge come differenza
 («Uso»). Non è piena contro **chi lancia il gate**: senza la variabile, la politica si trova solo dal
-clone che sta nell'umbrella col nome che la voce dichiara. Da un clone altrove o da un worktree il
-gate usa il default, e la variabile non sempre basta: la voce si riconosce dal nome della
+clone che sta nell'umbrella al posto che la voce dichiara. Da un clone altrove o da un worktree, se
+nessuna voce ne dichiara il posto, il gate usa il default, e la variabile non sempre basta: lì la voce si riconosce dal nome della
 cartella del repo in review, quindi `REVIEW_GATE_MANIFEST` col `triage.json` dell'umbrella basta
 solo se quella cartella ha lo stesso nome del clone nell'umbrella. Per un worktree o un clone in
 una cartella con un altro nome serve un secondo file nello stesso formato, fuori dal repo in
 review, con la voce di quel repo e `path` uguale al nome della cartella: è la forma del passo 7 di
-`docs/adoption.md`. Da un worktree c'è una strada che non chiede nessun file: lanciare il gate sul
+`docs/adoption.md`, che ne dice il prezzo: la voce vive in due file che nessuno strumento confronta, e una
+chiave `gate` cambiata in uno solo resta vecchia nell'altro, mentre la riga della politica continua a dire
+che viene dal manifest. Per un clone nell'umbrella con un altro nome, se quello della voce è libero, è più
+semplice rinominare la cartella. Da un worktree c'è una strada che non chiede nessun file: lanciare il gate sul
 clone che sta nell'umbrella, che vede lo stesso branch, passandolo come argomento:
-`scripts/review-gate --branch <branch> <clone nell'umbrella>`. L'umbrella stesso ha un limite in più: il gate cerca nella cartella sopra di
-lui, dove il suo `triage.json` non sta, e passato con la variabile lo rifiuterebbe perché sta
-dentro il repo in review, quindi la sua politica può venire solo da un manifest esterno, con una
-voce il cui `path` è il nome della cartella dell'umbrella: `.` non combacia. Quando il gate ricade
+`scripts/review-gate --branch <branch> <clone nell'umbrella>`. L'umbrella stesso ha un limite in più: il gate cerca dalla cartella sopra di
+lui in su, dove il suo `triage.json` non sta, e passato con la variabile lo rifiuterebbe perché sta
+dentro il repo in review, quindi la sua politica può venire solo da un manifest esterno, passato con
+la variabile o messo più in alto, con una voce il cui `path` porta all'umbrella: `.` non combacia. Quando il gate ricade
 sul default lo stampa nella riga della politica, `-- politica del gate: default del kit: …`, che
-dice anche perché. Quella riga è il solo segnale, e va letta. Quando invece rifiuta il manifest,
+dice anche perché, e che un `dominio` alzato nella politica dell'istanza lì non vale. Quella riga è il solo segnale, e va letta. Quando invece rifiuta il manifest,
 come col `triage.json` dell'umbrella passato con la variabile, la riga non esce: il gate esce `2`
 prima della review, con ``review-gate: politica del gate non valida: …`` su stderr. Sul clone del kit, che di `triage.json` non ne
-ha, il livello è il default finché nella cartella sopra non ce n'è uno con una voce il cui `path` è
-il nome della cartella del clone e che dichiara `gate`, o finché `REVIEW_GATE_MANIFEST` non indica
+ha, il livello è il default finché in una cartella sopra non ce n'è uno con una voce il cui `path`
+indica il clone e che dichiara `gate`, o finché `REVIEW_GATE_MANIFEST` non indica
 un manifest fuori dal clone con quella voce.
 
 ## Merge quando il gate non mergia da sé
 
 ```sh
 git checkout main
-git merge --no-ff <branch> -m "merge <branch>: <cosa> (gate PASS, <n> giri su tetto <m>)"
+git merge --no-ff <branch> -m "merge <branch>: <cosa> (gate PASS <provider>, <n> giri su tetto <m>)"
 REVIEW_GATE_OK=1 git push
 ```
+
+`<provider>` è chi ha dato i `PASS` che chiudono, col `+` se sono due (`codex+claude`), e si copia dalla riga `== ESITO` di quei giri: ciò
+che si credeva di aver lanciato può non essere ciò che è girato.
+
+Dove gli hook del kit sono attivi, quel `git merge` passa dai controlli del commit, a differenza di quello che il gate fa da
+sé. Se si ferma, `main` è rimasto com'era e il `git push` non porta niente: vale la voce «L'unione si e' fermata qui» di
+`docs/troubleshooting.md`.
 
 Se l'esito del gate porta la riga `review-gate: ATTENZIONE, <branch> si e' mosso durante la
 review`, al posto di `<branch>` si mergia lo sha che quella riga nomina, o si rilancia il gate: la
@@ -912,8 +1074,8 @@ del diff è 1. Ogni diff
 che esce dai domini di scrittura degli agenti resta all'owner — harness, credenziali, file
 cifrati e lo **strato curato**: è la regola, non una limitazione dello script. E resta
 all'owner anche una **cancellazione dentro** i domini, che non ne esce ma è tier human lo
-stesso: `_raw/` è append-only per natura, quindi lì una cancellazione è un'anomalia. È l'unico
-punto in cui lo stato del file nell'indice conta ancora.
+stesso: `_raw/` è append-only per natura, quindi lì una cancellazione è un'anomalia. E resta all'owner un
+submodule, ovunque stia: del suo contenuto il reviewer non ha visto niente.
 
 **Il merge si fa nel working tree da cui il gate parte**, aprendoci `main`, e git rifiuta di aprire
 un branch che un altro worktree tiene aperto. Lanciato con `--merge` da un worktree collegato
@@ -948,7 +1110,8 @@ d'esito `== ESITO: MERGE NON FATTO (review PASS): …`, in cinque casi:
   legge nelle voci del reflog di HEAD nate dopo lo stacco, contate e riconosciute dal loro timestamp): `l'HEAD
   del working tree in review si e' mosso durante la review`. Se
   il reflog di HEAD di quel working tree è spento, il gate lo dice con una riga `-- reflog di HEAD
-  spento …` e vede solo l'HEAD finale: un commit fatto e poi lasciato lì non lo salva;
+  spento …` e vede solo l'HEAD finale: un commit fatto e poi lasciato lì non lo salva. Chi cancella apposta
+  quelle voci durante la review (`git reflog expire`) ottiene lo stesso, senza la riga;
 - `main` si è mosso **e** il punto da cui il branch se ne stacca è cambiato (`main` ha preso commit
   del branch, o è stato riscritto): `main si e' mosso durante la review e il diff non e' piu' quello
   rivisto`. Il reviewer vede `main...<branch>`, il diff da quel punto: se `main` va avanti con
@@ -971,7 +1134,9 @@ d'esito `== ESITO: MERGE NON FATTO (review PASS): …`, in cinque casi:
   `MERGE NON FATTO (review PASS): main e' cambiato dopo il merge, niente e' stato spinto`. Vede un
   `main` con altri genitori, non un commit sostituito con gli stessi genitori e un altro contenuto:
   contro un processo che riscrive `main` fra il merge e il push il gate non è un presidio, perché
-  il push spinge il ref e non uno sha.
+  il push spinge il ref e non uno sha. Né lo è contro chi durante la review riscrive la configurazione di
+  git (`remote.origin.push`, `pushurl`): dove arriva il push lo decide lei. Le sostituzioni di `git replace`
+  invece il gate non le segue, né nel diff né nel merge.
 
 Se il branch si muove dopo i controlli e il merge riesce, in `main` entra lo sha rivisto e l'esito
 lo dice con una riga `review-gate: ATTENZIONE, <branch> si e' mosso dopo i controlli del gate`.
@@ -982,20 +1147,34 @@ sha rivisto ignorando il branch mosso e rifiutare, rifiuta perché dopo un amend
 quello sha è la versione che chi lavora sul branch ha ritirato, e il giro in più è la review che ai
 commit nuovi manca. **Lo vede solo se il movimento arriva nel ref che il gate legge**: il branch
 locale se c'è (anche se lo ha creato un worktree durante la review), altrimenti quello di `origin`
-com'era all'ultimo fetch. Un force push sul remote
-che nessun fetch ha portato qui non lo vede, e il merge porta lo sha rivisto. Prima il merge
+com'era all'ultimo fetch. Un push sul remote
+che nessun fetch ha portato qui non ferma il merge, che porta lo sha rivisto; il gate lo dice sotto
+l'esito, con la nota qui sotto. Prima il merge
 prendeva il branch com'era **dopo** la review, e quello che vi era stato spinto nel frattempo
 entrava in `main` sotto un `PASS` che non l'aveva visto.
 
 Con `--merge`, e un diff che il gate mergerebbe da sé (tier auto, livello 1), si ferma **prima
-della review** anche in tre casi in cui il merge non potrebbe chiudersi bene: `main` con commit che
+della review** anche in quattro casi in cui il merge non potrebbe chiudersi bene: `main` con commit che
 il remote non ha (qui sopra), `MAIN_BRANCH` che non è un branch locale (un'espressione come `<merge>^1`
 va bene per un giro di sola review, ma lo stadio C deve aprire `main`), e un working tree su HEAD
 staccato con commit che nessun branch, remote o tag contiene, che dopo il merge resterebbero nel solo reflog.
+Il quarto: `main` locale **indietro** rispetto al remote, se ciò che gli manca non lo porta già il branch.
+Il push verrebbe respinto a review pagata; il gate stampa il comando che aggiorna `main`. Se il push va a un
+indirizzo diverso da quello del fetch il gate non lo sa, e prosegue.
 
 **Quando il merge non lo fa il gate** (uscita 3, un `PASS` senza `--merge`, e anche un `FAIL`) e il
 branch si è mosso durante la review, l'esito porta la riga `review-gate: ATTENZIONE, <branch> si e' mosso durante la
 review. Il verdetto vale per <sha>, …`: chi mergia mergia quello sha, o rilancia il gate.
+
+**E se si è mosso il branch spinto**, il gate lo chiede al remote una volta sola, a review finita, e lo
+scrive sotto l'esito, con ogni verdetto: `review-gate: ATTENZIONE, origin/<branch> adesso e' <sha>, con
+commit che questo giro non ha rivisto …`, o che il branch sul remote non c'è più. È una nota: il codice
+di uscita non cambia, quindi **chi in una catena legge solo il codice non la vede**, e prima di unire la
+PR dal forge confronta la punta del branch con lo sha della riga `-- commit rivisto`. Se a fine giro il
+remote non risponde la nota dice che il gate non lo sa; se non rispondeva già all'avvio il gate non lo
+richiede, e lo dice la riga `-- commit rivisto`. Un branch spinto rimasto indietro, o uguale, non
+dà nessuna nota, perché ciò che è stato rivisto lo contiene. Un push che arriva dopo quella domanda non
+lo vede nessuno.
 
 Se uno dei tre passi del merge fallisce dopo un `PASS`, il gate esce 2 con una riga che comincia
 per `review-gate: verdetto PASS`:
@@ -1011,14 +1190,36 @@ per `review-gate: verdetto PASS`:
   la sua destinazione la decide la configurazione di git: si guarda dove si spinge. Se non è
   arrivato, **prima di rilanciare** si riporta `main` dov'era, col comando che il gate stampa
   (`git reset --keep <sha>`, con davanti la condizione di stare su `main` e che l'HEAD sia il merge del gate): un merge lasciato su `main` farebbe calcolare al giro dopo il diff
-  contro un `main` che contiene già il branch. Se `main` sul remote è andato avanti, poi `main` si
-  aggiorna dal remote e va nel branch: col solo reset il push verrebbe respinto di nuovo.
+  contro un `main` che contiene già il branch. Se `main` sul remote è andato avanti, poi si aggiorna
+  anche `main`: col solo reset il push verrebbe respinto di nuovo.
 
-Tolta la causa, il gate si rilancia; **se toglierla cambia il contenuto**, cioè un merge in
-conflitto o `main` sul remote andato avanti, prima `main` aggiornato va nel branch, perché quel
-contenuto nessuno l'ha rivisto insieme al branch. Il push del gate porta già `REVIEW_GATE_OK=1`,
+Tolta la causa, il gate si rilancia. `main` aggiornato va portato **nel branch** solo se il merge va in
+conflitto, perché come si risolve nessuno l'ha rivisto; se `main` è soltanto andato avanti il diff da
+rivedere resta lo stesso, come per un `main` mosso durante la review. Il push del gate porta già `REVIEW_GATE_OK=1`,
 quindi la causa di un push respinto non è il guard su `main`. Prima usciva con il codice di git:
 128, senza riga d'esito e col worktree su HEAD staccato, oppure 1, cioè l'uscita di un `FAIL`.
+
+**Chi smette di leggere l'output non ferma il gate.** Con `review-gate --merge … | grep -m1 '^VERDICT'` chi legge esce al verdetto,
+e il gate va avanti: unisce, se glielo si era chiesto, e il codice di uscita è quello vero (in bash, `${PIPESTATUS[0]}`). Se stderr è
+ancora letto, ci scrive che l'output non lo leggeva più nessuno, e la riga d'esito. Con `2>&1` prima della pipe non resta dove scriverlo:
+valgono il codice di uscita e lo stato del repo. Chi vuole fermarlo lo interrompe, come qui sotto. Un output che non si può più
+scrivere per un'altra ragione (disco pieno) invece lo ferma con uscita 2, salvo che l'esito sia già deciso: allora il codice resta quello
+dell'esito. Le due cose si distinguono dal segnale che la pipe manda: dove chi lancia il gate lo ha già spento (`SIGPIPE` ignorato, come
+fa di default un servizio systemd), un errore su una pipe vale sempre come chi ha smesso di leggere.
+
+L'output del push e del suo hook `pre-push` esce su stderr, e se stderr non è un terminale esce tutto insieme a push finito.
+
+**Se il gate viene interrotto** (un `kill`, la chiusura del terminale) ferma il reviewer e il push prima di
+uscire, di norma col codice del segnale (143 per un `SIGTERM`), mai con 1, che è un `FAIL`; rimette il working tree dov'era e toglie il lock, e se restano file modificati, per un cambio di branch fermato a metà, lo dice; se il merge in
+`main` c'è già, resta su `main`. Un segnale al solo gate aspetta che finisca il comando in corso, git o un audit; durante il `git merge` aspetta il merge, poi stampa l'esito.
+Se con `--merge` era già passato al merge, stampa anche la riga d'esito: `MERGE NON FATTO (review PASS): interrotto …`,
+o `MERGE INCERTO (review PASS): … push interrotto` (o `push non partito`) se il merge in `main` c'è già, e lì vale il rimedio
+qui sopra, salvo che intanto qualcuno abbia mosso `main`: allora il gate dice di guardare chi, e non dà il comando. Un `kill -9` non gli lascia dire niente: durante la review restano il lock e forse il reviewer, dopo il merge
+resta il merge, solo qui, e forse il push ancora in corso. In quel caso il rilancio con `--branch <branch>` risponde `diff vuoto`, uscita 4, con sotto `review-gate: ATTENZIONE,
+<branch> e' gia' in main, ma solo qui` e il comando che riporta `main` dov'era, se la punta di `main` è un merge
+fatto dal gate;
+senza `--branch`, e se nessun altro branch è avanti, dice quanti commit di `main` il remote non ha.
+Se la destinazione del push di `main` non si risolve più, quell'avviso non esce: guarda sul remote.
 
 **Il tier non guarda se il file è nuovo, guarda dove sta.** Fino al 2026-08-10 un file
 *aggiunto* che non fosse harness, meta, cifrato o una cancellazione finiva in tier auto come
@@ -1047,12 +1248,43 @@ la destinazione non compariva in nessuno dei due elenchi. Adesso è tier auto so
 gli estremi stanno nei domini di scrittura, e la riga stampata li porta tutti e due
 (`R100  <sorgente> -> <destinazione>`). La ragione è che un rename cambia due posti: per il posto
 in cui il file arriva è indistinguibile da una scrittura nuova là dentro. Uno spostamento
-**interno** ai domini resta auto, ed è la riorganizzazione che un agente fa di mestiere.
+**interno** ai domini resta auto, ed è la riorganizzazione che un agente fa di mestiere. Se due righe sono uno
+spostamento non lo decidono `diff.renames` e `diff.renameLimit` di chi lancia: spenti o bassi, lo stesso
+spostamento usciva come una cancellazione più un file nuovo. Il limite è fisso a 1000, il default di git. Un
+submodule compare sempre, anche con `ignore = all`. Se git non riconosce lo spostamento perché il file è
+stato anche riscritto, le due righe restano due, e la cancellazione si giudica come tale.
 
 Dentro i domini di scrittura il gate non guarda cosa contiene il file, quindi un eseguibile
 depositato in `_raw/` resta tier auto. È voluto: `_raw/` riceve materiale esterno per
 mestiere, ingerire un sorgente è un caso legittimo, e un criterio sul bit di esecuzione
-costerebbe lì una classe di falsi positivi. Resta il reviewer, che quel file lo legge.
+costerebbe lì una classe di falsi positivi. Resta il reviewer, che quel file lo legge se è testo; di un binario sa solo che c'è.
+
+## Il diff che arriva al reviewer è quello del commit
+
+La configurazione di git di chi lancia può cambiare che cosa stampa `git diff`: `diff.external`, un driver con `command` o `textconv` in un
+attributo, `color.ui = always`, le opzioni sul contesto, sull'algoritmo, sui prefissi, sugli spostamenti, e le variabili `GIT_EXTERNAL_DIFF` e
+`GIT_DIFF_OPTS`. Il gate non le segue: chiede il diff con i valori di default di git, uguale su ogni macchina. Le quattro variabili che cambiano il
+senso dei path le toglie: con una, `GIT_LITERAL_PATHSPECS`, i file cifrati non restavano fuori dal diff. Di chi lancia
+restano gli attributi: un driver può cambiare la parola che git mette dopo `@@`, e quali file git tratta come binari lo dice il paragrafo qui sotto.
+
+**Un file di testo che un attributo fa passare per binario arriva lo stesso.** Con `-diff`, con `binary` o con un driver `binary = true`, git scrive
+«Binary files differ» e nessuna riga. Il gate guarda i byte: se non c'è un byte nullo fra i primi 8000 ed è UTF-8, le sue righe vanno in coda al diff, e
+una riga dell'output lo nomina. Quindi un lockfile tenuto fuori dai diff con `-diff` il reviewer lo legge. Se non è UTF-8 non parte, e
+un `WARN` lo nomina: lo legge una persona, anche se il gate l'ha già unito. Di un file con un byte nullo, prima o dopo la modifica, cioè un'immagine ma anche una nota
+salvata in UTF-16, il reviewer sa solo che è cambiato: una riga dell'output lo nomina. Dentro i domini di scrittura quel file **lo unisce il gate**, senza che
+nessuno ne abbia visto il contenuto: è voluto, perché depositare un PDF in `_raw/` è il lavoro normale di un agente. Un file cifrato resta escluso, qualunque attributo abbia. Se git non finisce di dare il diff il gate esce 2, prima della review.
+
+**Un file di testo che non è in UTF-8 dipende da chi rivede.** `codex` rifiuta un prompt con un solo byte fuori posto, e fino al 2026-12-30 il gate usciva 2 a
+ogni rilancio senza dire quale file. Adesso, con `codex`, un file che ha righe così nel diff ne resta fuori con «Binary files differ» al loro posto, e un `WARN` lo
+nomina, e un `PASS` esce `3`: il gate non unisce righe che ha tolto lui. Le legge una persona, o un giro con `REVIEW_GATE_PROVIDER=claude`, che quelle righe le riceve, con un segno al posto dei caratteri che non
+si leggono. Contano le righe del diff che entrano nel prompt: se il byte sta lontano dalla modifica, il file parte; e se il diff
+supera i 60.000 byte e la parte incollata nel prompt è pulita, parte tutto, perché il resto `codex` lo legge dal file. Un nome di file che non è UTF-8 arriva a `codex` coi byte scritti
+in ottale (`\340`), e una riga dell'output lo dice. Con `claude` non cambia niente. Un file che ha anche l'attributo
+`-diff` resta fuori con tutti e due, come dice il paragrafo qui sopra.
+
+**Se il reviewer chiede il diff per conto suo** ha due casi. Su `claude` non può: ha solo la lettura dei file. Su `codex` ha una shell, e un suo `git diff`
+segue la configurazione di chi lancia, tolte le variabili qui sopra: può vedere altro da ciò che il gate gli ha dato, e fa fede quello del gate. Nel prompt trova lo sha della base,
+quindi il confronto che fa è almeno con lo stesso commit.
 
 ## Il diff oltre la soglia si consegna, non si tronca
 
@@ -1152,7 +1384,10 @@ corpo). Quindi vale per gradi:
 - **contro l'omissione**: piena, e il presidio è meccanico. Quando il gate ha consegnato il
   diff per path e la riga non c'è, lo **stampa**; se c'è ma il denominatore non è quello del
   manifesto consegnato, stampa i due numeri; se c'è in una forma che non sa rileggere, dice
-  anche quello invece di confonderlo con l'assenza. Nessuno dei tre muove il verdetto: la
+  anche quello invece di confonderlo con l'assenza. Conta come dichiarazione la forma intera,
+  `aperti <n>/<N> file del manifesto`, con spazi, `*`, `_`, `>`, `-` o un backtick davanti: un rilievo sulla
+  copertura scritto come voce di elenco comincia anch'esso per `COPERTURA:` (`#481`). Una
+  critica messa dopo la forma intera, dietro un segno che non sia una virgola o un punto e virgola, passa ancora; dopo quei due si accetta solo `non aperti`. Nessuno dei tre muove il verdetto: la
   forma di una riga del reviewer non è un difetto del branch.
 
   **Questa riga ha già dovuto essere ristretta una volta, e come è successo vale più della
@@ -1274,9 +1509,11 @@ branch e il push del branch riuscirebbe senza portarlo. Tre cose reggono la rego
 
 - Un lock in `review-gate.lock`, nel GIT_DIR del working tree in review (`.git/` per il clone,
   `.git/worktrees/<nome>/` per un worktree collegato), impedisce due esecuzioni sullo stesso working
-  tree; due worktree dello stesso clone possono avere un gate ciascuno. Contiene
+  tree, anche lanciate nello stesso istante; due worktree dello stesso clone possono avere un gate ciascuno. Vale
+  fino alla fine della review: con `--merge` il lock si toglie prima di aprire `main`, e un gate lanciato in quei
+  secondi parte e può vedere i file dell'altro branch. Contiene
   `<pid> <host> <data ora>`, così chi lo legge può stabilire se quel gate è ancora vivo
-  invece di dedurlo da quanto tempo il file è lì. Se una esecuzione è stata uccisa il lock
+  invece di dedurlo da quanto tempo il file è lì. Se una esecuzione è stata uccisa con `kill -9` il lock
   resta e va rimosso a mano; il gate lo dice, dice anche se il processo è sparito, e dà il
   comando per rimuoverlo, da eseguire da dentro il repo.
 - Il pre-commit del kit (cartella `hooks/`, attiva con `core.hooksPath hooks`) **rifiuta il
@@ -1302,14 +1539,19 @@ branch e il push del branch riuscirebbe senza portarlo. Tre cose reggono la rego
   working tree lanciarlo (quello su cui il gate ha girato, un altro worktree che tiene il branch, o
   uno qualunque se nessuno lo tiene; se il worktree che lo tiene ha perso la cartella, prima lo
   toglie), e lo sceglie da dove il branch è aperto: `git merge --ff-only gate-rescue-…` stando sul
-  branch, o `git branch -f <branch> gate-rescue-…` se non lo apre nessuno, quando sono avanti; `git
-  reset --keep gate-rescue-…` (o `git branch -f`) quando sostituiscono il commit rivisto, come un
+  branch, o `git fetch . refs/heads/gate-rescue-…:refs/heads/<branch>` se non lo apre nessuno, quando sono avanti; `git
+  reset --keep gate-rescue-…` con davanti la punta che il branch deve avere (o, se non lo apre nessuno, `git push .
+  --force-with-lease=refs/heads/<branch>:<sha> …`) quando sostituiscono il commit rivisto, come un
   amend fatto sull'HEAD staccato; `git cherry-pick <sha>..gate-rescue-…` quando il branch nel
   frattempo si è mosso (o `git merge --no-edit gate-rescue-…`, se fra i commit salvati c'è un merge). I comandi da lanciare stando sul branch portano davanti la propria
   condizione, `[ "$(git branch --show-current)" = <branch> ] &&`: incollati in un altro working
   tree non fanno niente. Se sostituiscono il commit rivisto **e** il branch si è mosso, nessun
   comando li porta nel branch senza scegliere fra le due versioni, e il gate stampa solo il `git
-  log` che mostra le differenze.
+  log` che mostra le differenze. Se fra la stampa e il comando sul branch è arrivato un altro commit, nessuno di questi lo toglie: il
+  branch non si sposta, e il gate si rilancia. A branch chiuso il controllo e lo spostamento sono un passo solo. A branch aperto,
+  con `git reset --keep`, sono due di fila: un commit fatto in quello stesso working tree proprio in mezzo uscirebbe dal branch, e resterebbe
+  nel reflog. Dove git rifiuta il push locale anche a branch fermo (`receive.denyNonFastForwards`, che un repo creato con `git init --shared`
+  ha acceso, o un hook), vale il secondo comando stampato, che apre il branch e lo sposta con lo stesso controllo.
 
 Fuori dall'elenco, perché non regge la regola ma dice quando il gate la lascia scoperta: se il
 ritorno non riesce a riaprire il branch di partenza (un altro worktree lo ha aperto nel frattempo)
@@ -1321,10 +1563,25 @@ hook vivono nel working tree, quindi durante la review vale la copia presente **
 in review**: un branch aperto prima che l'istanza adottasse l'hook non ce l'ha. E chi
 committa da uno strumento che gli hook di git non attraversa non li incontra affatto.
 
-**I file cifrati non entrano nel diff, e il gate non parte da un clone che li decifra.** Su un
-clone sbloccato il driver `diff=git-crypt` li mostrerebbe in chiaro e il contenuto finirebbe nel
-prompt inviato al modello: sono esclusi e sostituiti dal loro elenco, e il reviewer sa che sono
-cambiati, non cosa contengono. Ma il reviewer legge anche i file del working tree con i propri
+**Due sessioni sullo stesso repository con file cifrati.** Con zero file sotto git-crypt si usa un worktree. Con file cifrati, da un clone sbloccato, un `git worktree add` semplice fallisce, e le strade sono due: lavorare a turno nel clone, su un branch proprio, solo se è pulito, nessun altro ci scrive e non ci gira il review gate; oppure un secondo clone **senza chiave**, dove i file cifrati restano illeggibili. **Un clone appena fatto non rifiuta niente**: senza un filtro configurato git committa in chiaro anche sotto un path cifrato. **Prima di scriverci si fanno due cose, e servono tutte e due.** Si attivano gli hook del kit, che rifiutano quel commit: se il clone non esegue hook suoi, con `git config core.hooksPath hooks`; se ne esegue già, quel comando li sostituirebbe, e i controlli del kit si chiamano dal `pre-commit` che c'è, come dice l'intestazione di `hooks/pre-commit`. Gli hook non vedono ciò che salta il pre-commit, come `git commit --no-verify` o `git am`; il commit di `git rebase --continue` lo vedono solo se c'è anche `hooks/prepare-commit-msg`, nella stessa cartella in cui git cerca il `pre-commit`, e quello di un `git merge` senza conflitti solo se lì c'è anche `hooks/pre-merge-commit`, con git 2.24 o successivo. E si lancia, una volta:
+
+```sh
+<kit>/scripts/install-crypt-clean <clone>
+```
+
+Per ogni filtro git-crypt che un `.gitattributes` del repository dichiara, configura un `clean` che accetta solo un contenuto che la storia ha già: un testo nuovo, anche aggiunto in coda a un file cifrato, si ferma già a `git add`. Un link simbolico e ciò che scrivono `git am` e `git apply --index` no, perché git lì i filtri non li applica: il link e `git apply --index` li rifiuta il `pre-commit`, al commit; `git am` crea il commit senza lanciarlo, quindi **non lo ferma niente**, e da quel clone non si usa su un file cifrato. Il programma resta nella cartella git del clone, quindi un aggiornamento del plugin non lo toglie; se manca, git si ferma invece di lasciar passare. Si rilancia quando il `.gitattributes` nomina una chiave nuova, e dopo un `git-crypt lock`, che toglie i filtri. Da quel clone sotto un path cifrato non si scrive, e le regole del kit lo sanno: chiedono anche se c'è la chiave, non solo se un filtro risponde. Se è successo, `rm` su quel file e, se git lo conosceva, `git checkout -- <file>`; finché il file resta lì, anche `git status`, `git rm --cached` e `git merge --abort` possono fermarsi con lo stesso errore. Un worktree collegato alla chiave del clone rende leggibili quei file alla sessione: lo decide chi possiede il repository, non chi lancia la sessione. Per aprire una seconda sessione la chiave non si copia.
+
+**I file cifrati non entrano nel diff, e il gate non parte da un clone che li decifra.** Il gate
+non usa il driver `diff=git-crypt`, che su un clone sbloccato li mostrerebbe in chiaro, e non manda nemmeno i
+byte cifrati: sono esclusi e sostituiti dal loro elenco, e il reviewer sa che sono
+cambiati, non cosa contengono. **Cifrato è un file che lo è per almeno uno fra il tuo `main`, quello con cui si confronta, la base del diff e il branch**, qualunque
+sia il branch aperto quando lanci il gate: se dicono cose diverse il gate lo esclude, perché un file di troppo nell'elenco lo apre
+una persona, e uno di troppo nel prompt non torna indietro. Di uno spostamento si escludono i due nomi, se uno è cifrato, e
+contano uno; ma un testo copiato in un file che nessuno dichiara cifrato, o spostato e riscritto per più di metà, per git è un file
+nuovo, e il gate lo manda. Lo stesso per uno spostamento ritoccato, in un branch che ne porta più di mille. Le righe di
+`refs-audit` e di `frontmatter-audit` che riportano un pezzo di un file così si tolgono, e il prompt dice quante; dei blocchi CIDR
+che `refs-audit` esclude arriva solo il numero, perché quella riga non dice da quale file vengono. Se al posto di un cifrato arriva una cartella con lo stesso nome, o viceversa, restano fuori anche i file in chiaro che ci
+stanno dentro, e il gate li elenca a parte. Ma il reviewer legge anche i file del working tree con i propri
 strumenti, e su `codex` con una shell: fino alla `#1009` un clone sbloccato gli lasciava sul
 disco il testo in chiaro, e a trattenerlo c'era solo il divieto del prompt, cioè una richiesta.
 È successo: su un clone sbloccato con una named key il reviewer ha stampato un `index.md`
@@ -1355,27 +1612,69 @@ e si rilancia; se è di un altro, deve dare a te lettura e accesso. Non si ferma
 git in cui chi lancia il gate non può entrare (niente `x`), né per un file dichiarato cifrato che non
 può leggere: il reviewer gira con gli stessi permessi. Nomina le chiavi, o i file (i primi
 dieci). Quando non si ferma e il repo dichiara file cifrati, lo dice in una riga,
-`-- confine dei cifrati: ... --`. Il rimedio è bloccare, lanciare il gate e
-sbloccare:
+`-- confine dei cifrati: ... --`.
+
+**Il rimedio è un clone fatto apposta, che la chiave non l'ha mai avuta.** Il tuo resta sbloccato e
+com'è, e nessuna chiave si tocca. Il branch si spinge prima. `<cartella>` è una cartella nuova, fuori dal repo in review, e dentro il clone
+tiene **lo stesso nome** di quello di partenza: da quel nome il gate riconosce il repo nella politica
+(«Quanto costa un diff»), e il `triage.json`, dove l'istanza ne ha uno, glielo dice la variabile. Senza,
+varrebbe il default, e con `--merge` il gate unirebbe da sé un diff che l'istanza riserva a una persona:
+la riga `-- politica del gate: ... --` dice quale ha usato.
 
 ```sh
-# prima, col branch aperto nel clone sbloccato: da bloccato le pagine cifrate non si misurano
-python3 <kit>/scripts/refs-audit <repo>
-python3 <kit>/scripts/frontmatter-audit <repo>
+cd <repo>          # la radice del clone sbloccato, col branch aperto: da qui un remote relativo vale
+# prima i due controlli: senza chiave le pagine cifrate non si misurano
+python3 <kit>/scripts/refs-audit .
+python3 <kit>/scripts/frontmatter-audit .
 
+git clone --branch <branch> "$(git remote get-url origin)" <cartella>/<nome>
+git -C <cartella>/<nome> branch main refs/remotes/origin/main
+# <nome> è quello con cui finisce il `path` della voce, o la politica non si trova
+# se nessun triage.json sopra il repo dichiara una voce per lui, la riga sotto comincia da <kit>
+REVIEW_GATE_MANIFEST=<umbrella>/triage.json <kit>/scripts/review-gate --branch <branch> <cartella>/<nome>
+```
+
+Un repo senza un remote si clona dal suo path, qui e nella prova più sotto. Con `--merge` a unire e a spingere è quel clone, con l'identità git che ha lì, e nel tuo `main` arriva con
+un pull. Dopo una correzione, spinta anche lei, si aggiornano tutti e due i branch, `git -C
+<cartella>/<nome> pull` e `git -C <cartella>/<nome> branch -f main refs/remotes/origin/main`; a review finita la cartella si butta. **Il prezzo**: il tuo clone
+sbloccato resta sullo stesso nodo, e il reviewer gira con i tuoi permessi (più sotto, «Contro chi
+regge»). Dove non basta, si blocca anche quello, con la verifica che segue. E nel clone apposta di un
+umbrella non ci sono i function repo clonati dentro il tuo: il reviewer lì non li trova.
+
+**L'altra strada è bloccare il clone, e può far perdere una chiave per sempre.** `git-crypt lock -a`
+cancella dal clone tutte le chiavi, quella di default e quelle con un nome, e `unlock` riprende solo quelle
+che si possono riavere, uscendo 0 anche se una manca. In un repo nato con `git-crypt init` e mai
+condiviso la chiave nel clone è l'unica copia: dopo `lock -a` i file che cifra non si aprono più da
+nessuna parte. Quindi prima si prova a riaverle, **per ciascun repo, worktree o submodule che si blocca**, dalla sua
+radice: un clone nuovo si sblocca come si sbloccherebbe questo, e si confrontano le chiavi.
+
+```sh
+git clone "$(git remote get-url origin)" <prova>
+(cd <prova> && git-crypt unlock)          # con chiavi esportate: git-crypt unlock <file> ...
+diff -r "$(git rev-parse --absolute-git-dir)/git-crypt/keys" <prova>/.git/git-crypt/keys && echo uguali
+```
+
+**Si blocca solo se risponde `uguali`**, o se le sole righe sono `Only in <prova>/...`, cioè chiavi che
+questo clone non ha. Qualunque altra riga è una chiave che `unlock` non ti ridarebbe, o che con lo stesso
+nome ti ridarebbe diversa: non si blocca, e vale il clone apposta. `<prova>` ha le chiavi, e si butta
+subito, prima del gate. Poi:
+
+```sh
 git-crypt lock -a         # dalla cartella di lavoro di ciascun repo, worktree o submodule nominato
 <kit>/scripts/review-gate --branch <branch> <repo>
 git-crypt unlock          # con GPG; con chiavi esportate: git-crypt unlock <file> ...
 ```
 
-**Perché i due controlli prima di bloccare.** Il gate li esegue sull'albero in review e ne passa
+**Perché i due controlli prima, dal clone sbloccato.** Il gate li esegue sull'albero in review e ne passa
 l'esito al reviewer, ma da un clone bloccato una pagina cifrata è un blob: la contano fra i file che
 non hanno letto (salvo una di pochi byte, che cifrata può per caso passare per testo), e un link rotto o un campo fuori regola lì dentro non risulta. `refs-audit`
-lo dice in una `NOTA` e non nella riga di riepilogo, e il gate ne passa al reviewer le sole ultime
-venti righe, quindi la `NOTA` può non arrivarci. Dà anche `INUTILE` una voce di `.refs-allow` o di
-`.refs-ignore` che serve solo a una pagina cifrata: da bloccato non si toglie. Il confronto delle
-CIFRE usa gli stessi numeri, quindi un conteggio preso sul clone sbloccato può uscirne `MISMATCH`. E
-se a essere cifrati sono i file di regole dei due controlli, da bloccato la misura non c'è.
+lo dice in una `NOTA` e in coda alla riga di riepilogo (`di cui N non letti`), e tutte e due arrivano al
+reviewer. Dà anche `INUTILE` una voce di `.refs-allow` o di
+`.refs-ignore` che serve solo a una pagina cifrata, e lo dice: si toglie solo se esce `INUTILE` anche dal
+clone sbloccato. Il confronto delle
+CIFRE usa gli stessi numeri, quindi un conteggio preso sul clone sbloccato può uscirne `MISMATCH`, e la
+sezione lo avverte. E
+se a essere cifrati sono i file di regole dei due controlli, da bloccato la misura non c'è: il gate lo dice con un `-- WARN`, e i due comandi qui sopra sono il solo modo di averla.
 
 Un nome che comincia per `(altro worktree)` sta in un altro worktree del clone: quali siano lo dice
 `git worktree list`. `lock -a` toglie le chiavi del working tree da cui è lanciato, non quelle degli altri working tree
@@ -1396,8 +1695,8 @@ gate non guarda. Se a fallire è il secondo `unlock`: `lock -a` in quello già s
 nell'altro, e poi i due `unlock`.
 
 Se la chiave è stata tolta senza `lock`, i file restano in chiaro: `git-crypt unlock` e poi
-`git-crypt lock -a` li riportano cifrati. Se `unlock` esce 1 perché un filtro fallisce, si rimette la
-chiave al suo posto e poi `lock -a`; se dice «not clean» per un file cifrato che non hai toccato,
+`git-crypt lock -a` li riportano cifrati. Se `unlock` esce 1 perché un filtro fallisce, si rimette una **copia** della
+chiave al suo posto, perché `lock -a` la cancella, e poi `lock -a`; se dice «not clean» per un file cifrato che non hai toccato,
 `git checkout -- <file>`; oppure si rifà il clone (misurato su git-crypt 0.7.0).
 
 **Contro chi regge.** Contro un reviewer che legge i file della cartella in review e degli altri
@@ -1463,7 +1762,7 @@ tutto fosse in chiaro: un errore nel riconoscere i cifrati vuol dire mandare pla
 modello esterno, il caso in cui continuare è lo sbagliato.
 
 **Chi ha un'istanza con l'overlay cifrato non deve ricopiare niente, ma qualcosa cambia di
-esito**, e la seconda metà è quella che conta per lui. Il riconoscimento legge lo stesso
+esito**, e la seconda metà è quella che conta per lui. Il riconoscimento legge gli stessi
 `.gitattributes` di prima, solo con più fedeltà — nessuna configurazione da toccare. Però
 `index.md` e `log.md`, che quel `.gitattributes` dichiara cifrati, adesso vengono riconosciuti
 come tali: `is_encrypted` è valutata prima di `is_overlay`, quindi passano da tier auto a tier
@@ -1474,22 +1773,23 @@ erano già riconosciuti dal parser vecchio.
 
 **La convenzione di nome dei segreti resta una rete, con un ruolo diverso.** `git
 check-attr` è la fonte di verità sul cifrato, ma un file che rispetta il nome che il kit
-riserva ai segreti (`*.secret.*`, `secrets.md`, `.mcp.json`) e che il `.gitattributes` del
+riserva ai segreti (`*.secret.*`, `*.confidential.*`, e in ogni cartella `secrets.md` e `.mcp.json`, con maiuscole o minuscole) e che il `.gitattributes` del
 repo **non** dichiara come git-crypt è un repo la cui convenzione di nome e il cui
 `.gitattributes` divergono — non solo un file in chiaro come un altro. Il gate lo esclude
 comunque dal diff (fail closed sul nome), e cosa stampa dipende da **come** il repo usa
 git-crypt, non da quale template ha adottato. Le due varianti del template **function-repo**
-dichiarano già i tre pattern (`.gitattributes` righe 32-34,
-`.gitattributes-encrypted-overlay` righe 44-46), e così `templates/org-annex/umbrella`,
-quindi la rete non scatta su nessuna delle tre. **Il template `personal-tier` fa eccezione**:
-dichiara `*.secret.*` e `secrets.md` ma non `.mcp.json`, e usa git-crypt, quindi un'istanza
+dichiarano già quei pattern (`.gitattributes` e
+`.gitattributes-encrypted-overlay`), e così `templates/org-annex/umbrella`,
+quindi su quelle tre la rete scatta, per esempio, per un file dentro una cartella col nome riservato (`x.secret.d/`) e per
+un nome scritto con altre maiuscole (`Secrets.md`), che i pattern di `.gitattributes` distinguono (salvo con `core.ignoreCase`, che git accende su macOS) e la rete no. **Il template `personal-tier` fa eccezione**:
+dichiara gli altri ma non `.mcp.json`, e usa git-crypt, quindi un'istanza
 personal-tier che versiona un `.mcp.json` cade nel ramo con il rimedio — proprio quello che
 per `.mcp.json` non si applica. È una lacuna del template, non di questo controllo, ed è la
 `#218`.
 
 **La rete scatta** su un repo il cui `.gitattributes` non
 combacia con la convenzione — assente (il kit stesso, per dire), o scritto a mano senza
-questi tre pattern. Lì, se il repo usa git-crypt per qualcos'altro (almeno un
+questi pattern. Lì, se il repo usa git-crypt per qualcos'altro (almeno un
 `filter=git-crypt` altrove nel suo `.gitattributes`), è una misconfigurazione e l'avviso
 nomina il path e il rimedio (`aggiungi il pattern, o rinomina il file`); se il repo non usa
 git-crypt affatto, non c'è niente da riconciliare — e per `.mcp.json`, il cui nome è fissato
@@ -1506,6 +1806,6 @@ dominati dalla review. Su una quarantina di rilievi, tre falsi positivi verifica
 ## Se serve solo il controllo dei riferimenti
 
 `scripts/refs-audit <repo>` gira da solo, senza modello e senza rete. Il gate lo esegue
-comunque e ne passa il risultato al reviewer, perché la copertura dell'allowlist non è
+da sé e ne passa il risultato al reviewer, perché la copertura dell'allowlist non è
 deducibile leggendo i file: dedurla a occhio ha prodotto rilievi falsi in tre agenti
 indipendenti.

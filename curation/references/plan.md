@@ -70,7 +70,12 @@ con `0 pagine non in indice`. Nessuna cifra della riga di riepilogo lo dice. Sen
 il piano non ha nessun campo in cui esprimere la differenza, e questa è la forma in cui la
 esprime.
 
-Due conseguenze, ed entrambe sono rifiuti:
+**Il link della voce parte dalla cartella dell'indice**, come in ogni markdown. L'esempio qui sopra ha
+l'indice alla radice; se l'ancoraggio nomina `<area>/index.md`, la destinazione della pagina
+`<area>/x.md` è `x.md`, e quella di una pagina di un'altra area `../<altra-area>/x.md`. La forma dalla
+radice lì è un link rotto, e il piano non regge: il messaggio scrive quella giusta.
+
+Due conseguenze dell'ancoraggio, ed entrambe sono rifiuti:
 
 - se la sezione nominata **non esiste** in quel file, il piano non regge;
 - se la riga **finirebbe fuori** da quella sezione, il piano non regge. È la post-condizione:
@@ -85,8 +90,8 @@ all'indice che non ha pagine proprio mentre ne elenca una.
 ## La voce delle regole, e perché è una voce a sé
 
 Le righe di `.index-rules`, `.frontmatter-rules` e `.deixis-rules` sono ciò che rende la pagina
-nuova **presidiata**. Senza di loro, un giro di cura eseguito alla lettera lascia tre controlli
-su quattro a non guardarla, e nessuna cifra della loro riga di riepilogo lo dice: l'unico che se
+nuova **presidiata**. Senza di loro, un giro di cura eseguito alla lettera lascia quattro controlli
+su cinque a non guardarla, e nessuna cifra della loro riga di riepilogo lo dice: l'unico che se
 ne accorge è `refs-audit`, che un perimetro dichiarato non ce l'ha.
 
 È una voce **separata e confermabile a sé** perché quei tre file non li scrive un agente per
@@ -153,8 +158,13 @@ Il rinvio conta come «l'umano ha visto lo stato»: senza di lui la cura sarebbe
 area curata già popolata e mai dichiarata, che è lo stato normale di un function repo che ha già
 del materiale, e una prescrizione del kit diventerebbe un blocco della skill.
 
-**Dopo `--apply` con un rinvio, `deixis-audit` continua a uscire 3.** È un 3 atteso e dichiarato,
-non un giro pulito, e va detto nel riepilogo insieme al numero di file della passata che manca.
+**Dopo `--apply` con un rinvio, `deixis-audit` continua a uscire 3**, se il repo non dichiara altre aree. È un 3 atteso e dichiarato,
+non un giro pulito, e va detto nel riepilogo insieme al numero di file della passata che manca. E
+`rules-audit` esce **1** con `SENZA DEIXIS-RULES` su ogni pagina dell'area, perché l'indice le dichiara e
+`.deixis-rules` non ancora: lo strumento lo stampa `(1, atteso: pagine non ancora in .deixis-rules)` e non lo
+conta, purché ogni suo rilievo sia di quella specie, e di quell'area o già lì prima del giro: così un'area
+rinviata non ferma la cura nelle altre. I controlli sul forge invece lo danno rosso finché l'area non è
+dichiarata.
 
 Per `.index-rules` e `.frontmatter-rules` non esiste nessuna forma di rinvio: quei due non hanno
 nessuna precondizione di passata, e con `--apply` il rifiuto è pieno.
@@ -166,9 +176,9 @@ e il piano deve essere d'accordo con lei.
 
 | il piano nomina | la dichiarazione che lo governa | se divergono |
 |---|---|---|
-| la **pagina** | `repos[].curated` del manifest, **e** l'estensione `.md` | uscita 1 |
+| la **pagina** | `repos[].curated` del manifest, salvo dove sta in una cartella `_raw/` o decide una voce più vicina di `repos[].agent_writable`, **e** l'estensione `.md` | uscita 1 |
 | l'**indice** (nell'ancoraggio) | il path che `.index-rules` dichiara; `index.md` se quel file manca | uscita 1 |
-| il **journal** | `repos[].journal` del manifest; se la chiave manca, `log/` dove il repo versiona `log/.gitkeep` o una voce di `log/`, altrimenti `log.md`; una cartella diversa da `log/` si rifiuta. Con `log/` la voce è un file **nuovo**, `nuovo` al posto di `in coda`, che non esiste ancora e il cui nome comincia con la data del suo prefisso | uscita 1 |
+| il **journal** | `repos[].journal` del manifest; se la chiave manca, `log/` dove il repo versiona `log/.gitkeep` o una voce di `log/`, altrimenti `log.md`; una cartella diversa da `log/`, o un file diverso da `log.md`, si rifiuta con uscita 2. Con `log/` la voce è un file **nuovo**, `nuovo` al posto di `in coda`, che non esiste ancora e il cui nome comincia con la data del suo prefisso; e il repo un journal deve averlo già, cioè versionare `log/.gitkeep`, una voce di `log/` o `log.md` | uscita 1 |
 | i **tre dotfile di regole** | una lista chiusa di tre nomi | la riga non si legge, uscita 1 |
 
 Non sono formalità. Un ancoraggio su un markdown qualunque mette la voce in un file che
@@ -188,7 +198,7 @@ dentro: il vocabolario degli `op` del journal è estendibile e lo estende il rep
 vocabolario riguarda il journal in generale, mentre questo strumento applica un piano di **cura**
 — e quali operazioni usa la cura lo dice il passo 5 di `docs/curation.md`. Con una lista di
 vietati qualunque altro valore passava: `verify`, `init`, `comms`, un refuso, e la voce finiva nel
-journal senza che nessuno dei quattro controlli lo dicesse.
+journal senza che nessuno dei controlli lo dicesse.
 
 `seed` e `ingest` restano i due casi che vale la pena nominare quando si rifiuta, perché sono
 quelli che si sceglierebbero per sbaglio: il primo è del deposito, il secondo
@@ -204,16 +214,16 @@ fuori dal piano, non le vede finché non compaiono nel journal, cioè dopo.
 ## I quattro codici di uscita
 
 ```
-0  il piano regge, e con --apply è stato scritto E lo stato scritto passa i quattro controlli
-1  il piano non regge, oppure lo stato scritto non passa i quattro controlli
+0  il piano regge, e con --apply è stato scritto E lo stato scritto passa i cinque controlli
+1  il piano non regge, oppure lo stato scritto non passa i cinque controlli
 2  uso, ambiente, o albero sporco
 3  il repo non dichiara niente su cui misurare (NON HO GUARDATO)
 ```
 
-**Lo 0 di `--apply` è una promessa sui quattro controlli, non solo sulle scritture.** Se dopo le
-scritture uno dei quattro esce **1** — un `RILIEVO`: un `enum`, un `resolve` o un `fresh` che la
+**Lo 0 di `--apply` è una promessa sui cinque controlli, non solo sulle scritture.** Se dopo le
+scritture uno dei cinque esce **1** — un `RILIEVO`: un `enum`, un `resolve` o un `fresh` che la
 pagina del piano viola — o **2**, il verdetto è 1. Il 3 no: con un rinvio di `.deixis-rules` è lo
-stato atteso e dichiarato. I file restano scritti e in staging: lo strumento non disfa niente, e
+stato atteso e dichiarato, e per la stessa ragione l'1 di `rules-audit` che viene tutto da pagine rinviate, o già non dichiarate prima del giro. I file restano scritti e in staging: lo strumento non disfa niente, e
 a decidere è chi legge.
 
 **Il 3 senza `--apply` è il terzo caso in cui un 3 è lo stato giusto**, accanto ai due che il
@@ -227,9 +237,10 @@ distingue più che cosa ha scritto lui. Il 4 non si usa apposta, perché il 4 di
 lo stato benigno — «niente da riesaminare» — e i due strumenti si eseguono a pochi minuti l'uno
 dall'altro, nello stesso passo della stessa pagina.
 
-**Le cause di uscita 1**, in un elenco: destinazione fuori dai path di `repos[].curated`; pagina
+**Le cause di uscita 1**, in un elenco: destinazione fuori dai path di `repos[].curated`, in una
+cartella `_raw/`, o dove decide `repos[].agent_writable`; pagina
 che esiste già; sezione dell'ancoraggio inesistente; riga che finirebbe fuori da quella sezione;
-voce di indice che nomina un path diverso da quello della pagina; prefisso di journal che non
+voce di indice il cui link, letto dalla cartella dell'indice, non porta alla pagina; prefisso di journal che non
 combacia con la grammatica `## [YYYY-MM-DD] <op> | <titolo>`; un `op` **fuori dai tre della
 cura**; una **pagina che non finisce in `.md`**; un **indice diverso da quello che
 `.index-rules` dichiara**; un **journal diverso da `repos[].journal`**; frontmatter della pagina che non porta una chiave che le regole pretendono per il suo
@@ -250,15 +261,15 @@ risponde «no», il file passa per assente, e la scrittura crea il bersaglio die
 **letture** — il manifest, il `CLAUDE.md` del repo — seguire un link va bene e non cambia niente.
 
 **E due cause di uscita 1 che arrivano a scritture già fatte**, entrambe con l'elenco dei file
-scritti accanto: `git add` che fallisce lo stesso, e uno dei quattro audit che esce **2** sul
+scritti accanto: `git add` che fallisce lo stesso, e uno dei cinque audit che esce **2** sul
 repo appena scritto. Sono 1 e non 2 apposta: in ogni altro ramo un 2 significa «non ho toccato
 niente», e chi lo legge da uno script riprova — trovando al giro dopo il guard sull'albero
 sporco.
 
-Nel secondo caso la riga dice **anche di chi è il guasto**, perché i codici dei quattro audit si
+Nel secondo caso la riga dice **anche di chi è il guasto**, perché i codici dei cinque audit si
 misurano pure prima di scrivere: «e prima no» manda a rimettere a posto i file appena scritti,
 «usciva già così prima» dice che disfarli potrebbe non togliere niente. Il verdetto resta 1 in
-tutti e due i casi: su uno stato che i quattro controlli non passano, un giro di cura non si
+tutti e due i casi: su uno stato che i cinque controlli non passano, un giro di cura non si
 consegna.
 
 **L'anteprima esegue gli stessi controlli di scrivibilità del gesto con `--apply`**, e rifiuta
@@ -277,6 +288,11 @@ guardano, cioè ricostruirebbe un livello più sotto il difetto che la voce 4 es
 | `.index-rules` | il prefisso **non è ricorsivo** | **fuori** perimetro con `<area>/` dichiarato |
 | `.deixis-rules` | la voce è ricorsiva, a qualunque profondità | **dentro** |
 | `.frontmatter-rules` | il glob ha la sintassi di `.gitignore` | **fuori** con `/<area>/*.md` |
+
+In `.frontmatter-rules` una riga `!<glob>` toglie i file che combaciano da ogni regola, ovunque stia:
+una pagina esclusa così non è presidiata, qualunque altra riga la prenda. Il piano può proporne una,
+ma non una che toglie la sua pagina: in quel caso la sola uscita è togliere o restringere l'esclusione,
+e lo strumento la nomina.
 
 Misurato su un function repo con l'area dichiarata in tutti e tre i file e una pagina aggiunta un
 livello più sotto: `index-audit` resta a `1 pagine in perimetro`, `deixis-audit` passa da `1` a

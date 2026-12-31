@@ -153,7 +153,9 @@ di una riga):
            adesso, col rimedio di rimettere la forma dell'indice (#713). Un link a una cartella che il
            template spedisce (`.agents/skills`) e' MANCA se non c'e' sul disco, o se la sua strada non
            arriva ai clone, come per un file (#683)
-  DIVERGE  una riga normativa dei dotfile del template assente nell'istanza, o un `.gitattributes`
+  DIVERGE  una riga normativa dei dotfile del template assente nell'istanza, o presente e annullata da un'altra riga del
+           repo, che la riga nomina (#942: `!.local/`, `*.secret.* -filter`): si chiede a git l'effetto, e che cosa e' una
+           scelta e che cosa no lo dice `righe_annullate`; o un `.gitattributes`
            o un `.gitignore` che e' un link, nell'indice o sul solo disco: git non lo segue, e le sue
            righe non valgono (#715); oppure una
            copia byte per byte (`hooks/`, `.claude/hooks/`, `.github/workflows/`) diversa dal kit, o un link al posto
@@ -243,6 +245,13 @@ di una riga):
            al suo posto sul disco c'e' un link e la riga sul link e' uscita (il suo rimedio porta lo
            stesso passo), non con `.gitmodules` in conflitto, e non se nessun `.gitmodules` ne
            dichiara il path e quello dell'indice git lo legge (#746)
+  DIVERGE  (anche) un file che porta i marcatori di un conflitto non risolto, a inizio riga e di sette caratteri come git li
+           scrive, col numero delle righe (#1218). Solo nei file in cui la fusione di un aggiornamento scrive: quelli del
+           template, i markdown delle skill, il profilo rinominato, il `CODEOWNERS` (in `.github/`, alla radice o in
+           `docs/`), gli slot in `hooks/`. In
+           un'altra pagina dell'istanza non si cercano, ne' in un file cifrato su un clone senza la chiave, ne' con un
+           `conflict-marker-size` diverso da sette. Una riga di sette `=` o sette `|` senza le altre due puo' essere un
+           titolo o una tabella: esce `FORMA?`, che non conta
 
 Cosa NON verifica: il contenuto sostituito. Un template e' fatto di placeholder, quindi
 un confronto byte a byte direbbe sempre "diverso". Questo controlla la presenza e le
@@ -262,7 +271,7 @@ la prima delle tre classi che il kit spedisce **byte per byte** (nessun placehol
 istanziazione), quindi li' il confronto e' l'uguaglianza esatta del file. Non vale per
 `pre-commit`, che e' lo slot: git ne tiene uno per evento e l'istanza puo' averne gia' uno
 suo, quindi li' si verifica che i controlli del kit vengano **invocati**, non che il file
-sia identico; ma lo slot in `hooks/` che e' un link, nell'indice o sul solo disco, e' un DIVERGE come
+sia identico (idem per `prepare-commit-msg` e `pre-merge-commit`, che lanciano `hooks/pre-commit` dove git non lo fa, #1299 e #580); ma lo slot in `hooks/` che e' un link, nell'indice o sul solo disco, e' un DIVERGE come
 gli altri file della cartella, qualunque cosa invochi il bersaglio: a un clone arriva il solo path
 (#712). E lo e' lo slot che git salta: registrato non eseguibile nell'indice, che ogni clone riceve
 cosi', o non eseguibile sul disco nella cartella in cui git cerca gli hook (#732). Un'istanza senza `hooks/`, ne' sul disco ne' nell'indice di git, non ha eseguito il
@@ -342,7 +351,10 @@ nessuna divergenza trovata ma un
 controllo non eseguito, che e' la quarta cifra del riepilogo e non e' un pass. Quella cifra conta
 le `Nota` sopra il riepilogo che dicono di non aver confrontato, cercato o eseguito qualcosa (#605,
 #643: «eseguito» c'e' per le due sugli hook di cui non si sa l'elenco e sul `CHANGELOG.md` del kit
-che manca o non si legge, che contano e non dicono le altre due parole). Restano fuori, e lo dicono,
+che manca o non si legge, che contano e non dicono le altre due parole). Fra loro quella su un'operazione di git rimasta a
+meta' nel worktree dell'istanza (un merge, un rebase, un cherry-pick, un revert, un `git am`, un conflitto ancora
+nell'indice): i file di adesso si confrontano, lo stato in cui si concludera' no (#1167). Non un bisect; e con i ref in un
+formato diverso dai file (`reftable`, git 2.45) un cherry-pick o un revert aperto non e' stato provato. Restano fuori, e lo dicono,
 tre cose che si controllano altrove: un'istanza senza `hooks/` ne' sul disco ne' nell'indice, dove il
 passo 5 e' raccomandato; una
 skill che e' un link a una cartella fuori dal repo che si legge, i cui blocchi residui si controllano
@@ -713,6 +725,13 @@ def passi_o_parole(passi):
 # divergenza permanente e la perdita del proprio controllo.
 HOOK_SLOT = "pre-commit"
 HOOK_ENTRY = "kit-precommit.sh"
+# Gli altri slot: dove git crea un commit senza lanciare `pre-commit`, lo lanciano loro (#1299, #580). Per ogni slot che
+# cosa deve invocare, e che cosa non succede se git lo salta.
+SENZA_CONTROLLI = "senza far girare nessun controllo del kit"
+GESTI_SENZA_PRE_COMMIT = {"prepare-commit-msg": "`git rebase --continue`", "pre-merge-commit": "un `git merge` senza conflitti"}
+HOOK_SLOTS = {HOOK_SLOT: (HOOK_ENTRY, SENZA_CONTROLLI)}
+HOOK_SLOTS.update((k, ("hooks/pre-commit", "e %s passa %s" % (v if v.startswith("un ") else "un " + v, SENZA_CONTROLLI)))
+                  for k, v in GESTI_SENZA_PRE_COMMIT.items())
 
 # #130: una voce di CHANGELOG che non tocca ne' hooks/ ne' templates/ (una modifica
 # dell'output di uno script, o un difetto scoperto che chiede una verifica per-clone) non
@@ -879,6 +898,396 @@ def _effetto_gitignore(repo, riga):
         if ignorato != atteso:
             return False
     return True
+
+
+def _entra_un_file(repo, rel, righe):
+    """#942: se dalla cartella del `.gitattributes` ignorato `rel` un file entra nei commit: uno che c'e' (versionato, o che
+    il prossimo `git add -A` prende), o uno coi nomi che le sue `righe` prendono. Se git non risponde, si'"""
+    qui = rel[:-len(".gitattributes")]
+    ls = git("-C", repo, "--literal-pathspecs", "ls-files", "-z", "-c", "-o", "--exclude-standard", "--", qui or ".")
+    if ls.returncode != 0 or any(os.path.basename(os.fsdecode(x)) not in SEGNAPOSTI + ("", ".gitignore", ".gitattributes")
+                                 for x in ls.stdout.split(b"\0")):
+        return True
+    nomi = {qui + e for r in righe for p in [_riga_di_attributi(r)] if p for e in _esempi(p[1]) + [NOME]}
+    r = git("-C", repo, "check-ignore", "-z", "--stdin", input=b"".join(os.fsencode(x) + b"\0" for x in sorted(nomi)))
+    return r.returncode not in (0, 1) or len(r.stdout.split(b"\0")) - 1 < len(nomi)
+
+
+def _righe_dei_dotfile(repo, base, cifrati):
+    """#942: {path: righe} dei file `base` (`.gitignore` o `.gitattributes`) che git legge in `repo`, alla radice e nelle
+    sottocartelle, divise come le divide git: sul solo a capo, senza il BOM in testa e senza un ritorno a capo in coda.
+    None se uno non si legge; in `cifrati` quelli cifrati di cui qui manca la chiave. Un link git non lo segue. `.git-crypt/.gitattributes` lo scrive git-crypt, che li' toglie il
+    filtro a ragione: sotto ci sono le chiavi"""
+    # uno nuovo, non ancora versionato, qui non si elenca perche' lo dice gia' l'altro passaggio: l'albero ricevuto contiene
+    # il prossimo commit, quindi li' e' versionato. Quelli che si ignorano da se' non ci arrivano,
+    # e si chiedono a parte: se git non li elenca il controllo non e' stato eseguito, e si dice
+    ls, da_se = [git("-C", repo, "ls-files", "-z", *o, "--", ":(glob)**/" + base) for o in (
+        ["-c"], ["-o", "-i", "--exclude-standard", "--directory"])]
+    if ls.returncode != 0 or da_se.returncode != 0:
+        return None
+    out = {}
+    # anche uno che si ignora da se' (`*` senza `!.gitignore`), che non si versiona ma sul disco vale; non quelli dentro una
+    # cartella ignorata, che git non legge
+    versionati, ignorati = [{os.fsdecode(x) for x in r.stdout.split(b"\0") if x} for r in (ls, da_se)]
+    for rel in versionati | ignorati:
+        p = os.path.join(repo, rel)
+        if os.path.islink(p) or rel.startswith(".git-crypt/") or os.path.basename(rel) != base:
+            continue
+        try:
+            with apri(p, "rb") as fh:
+                dati = fh.read()
+        except OSError:
+            return None
+        if dati.startswith(b"\0GITCRYPT\0"):
+            cifrati.append(rel)   # di sottocartella, in un clone bloccato: le sue righe non si leggono, ne' le legge git
+            continue
+        dati = dati[3:] if dati.startswith(b"\xef\xbb\xbf") else dati
+        righe = [r[:-1] if r.endswith("\r") else r for r in os.fsdecode(dati).split("\n")]
+        if base == ".gitignore" or rel in versionati or _entra_un_file(repo, rel, righe):
+            out[rel] = righe   # non la cartella di un modello scaricato, `*` e nient'altro: da li' non entra nessun file
+    return out
+
+
+def _repo_minimo(dest, file_righe, cartelle=()):
+    """#942: in `dest` un repo che ha solo i dotfile di `file_righe` e le `cartelle` chieste, vuote: git risponde sulle regole
+    dell'istanza e su nient'altro (un `info/exclude`, un `info/attributes` del modello di `init`, un link sulla strada), e su
+    una cartella che c'e' davvero, senza la quale un pattern con la barra in coda non combacia. False se non nasce (un
+    nome piu' lungo di quanto il disco ammette)"""
+    if esegui(["git", "-c", "core.hooksPath=/dev/null", "-c", "init.templateDir=", "init", "-q", dest],
+              _ambiente_domande()).returncode != 0:
+        return False
+    try:
+        for d in {os.path.dirname(r) for r in file_righe} | set(cartelle):
+            os.makedirs(os.path.join(dest, d), exist_ok=True)
+        for rel, righe in file_righe.items():
+            _scrivi(os.path.join(dest, rel), os.fsencode("\n".join(righe)))
+    except OSError:
+        return False
+    return True
+
+
+def _record(repo, campi_per_path, *domanda, paths):
+    """#942: le risposte di `check-attr` o `check-ignore` in un repo minimo, `campi_per_path` campi alla volta, o None se git
+    non risponde a tutti i path"""
+    if not paths:
+        return []
+    r = git("-C", repo, "-c", "core.excludesFile=/dev/null", *domanda, "-z", "--stdin", env={"GIT_ATTR_NOSYSTEM": "1"},
+            input=b"".join(os.fsencode(x) + b"\0" for x in paths))
+    campi = [os.fsdecode(c) for c in r.stdout.split(b"\0")]
+    if r.returncode not in (0, 1) or len(campi) != campi_per_path * len(paths) + 1:
+        return None
+    return [campi[i:i + campi_per_path] for i in range(0, len(campi) - 1, campi_per_path)]
+
+
+# #942: i nomi con cui si chiede a git l'effetto di una riga presente. Li legge una persona, nella riga stampata, e non
+# devono essere quelli di una cartella vera, che un'istanza puo' aver nominato nelle sue righe
+NOME, CARTELLA = "nome-qualunque", "cartella-qualunque"
+SEGNAPOSTI = (".gitkeep", ".keep")   # file vuoti: riammetterli ovunque tiene una struttura di cartelle, e non espone niente
+
+
+# una classe di caratteri di git: la negazione, e il corpo, dove una `]` in testa e una `[:alpha:]` non chiudono
+CLASSE = r"\[([!^]?)(\]?(?:\[:[a-z]+:\]|\\.|[^\]\\])*)\]"
+POSIX = {"alpha": "a-zA-Z", "lower": "a-z", "upper": "A-Z", "digit": "0-9", "alnum": "a-zA-Z0-9", "xdigit": "0-9a-fA-F",
+         "space": r"\s", "blank": r" \t", "punct": r"!-/:-@\[-`{-~", "print": " -~", "graph": "!-~", "cntrl": r"\x00-\x1f"}
+
+
+def _nella_classe(neg, corpo, prima):
+    """#942: un carattere che la classe `[<neg><corpo>]` prende, fra quelli di `prima` se ce n'e'. None se nessuno"""
+    corpo = re.sub(r"\[:([a-z]+):\]|\\.|[\[\]&~|]", lambda m: POSIX.get(m.group(1), "") if m.group(1)
+                   else m.group() if len(m.group()) > 1 else "\\" + m.group(), corpo)
+    try:
+        classe = re.compile("[%s%s]" % ("^" if neg else "", corpo))
+    except re.error:
+        return None
+    return next((c for c in prima + "".join(map(chr, range(33, 127))) + " é" if c != "/" and classe.match(c)), None)
+
+
+def _esempi(pattern, jolly=NOME):
+    """#942: path che `pattern` (di un `.gitignore` o di un `.gitattributes`) prende: i jolly diventano `jolly`, un `**` si
+    prova a zero e a due livelli, un pattern senza barra in mezzo anche in una sottocartella. Un `?` o una classe si prova
+    con una lettera e col punto, che separa il livello nel nome."""
+    p = pattern.rstrip("/")
+    ancorato = "/" in p and not p.startswith("**/")
+    p = p.lstrip("/")
+
+    def nome(m):
+        if m.group(1):
+            return m.group(1)
+        if m.group(3) is not None:
+            return _nella_classe(m.group(2), m.group(3), uno) or uno
+        return uno if m.group() == "?" else jolly
+
+    out = []
+    for uno, livelli in (("x", ""), ("x", "a/b/"), (".", ""), (".", "a/b/")):
+        f = re.sub(r"(?:^|(?<=/))\*\*/", livelli, p)
+        if f.endswith("/**"):
+            f = f[:-2] + livelli + "*"
+        f = re.sub(r"\\(.)|%s|\*+|\?" % CLASSE, nome, f)
+        if f and not any(x in ("", ".", "..", ".git") for x in f.split("/")) and "\0" not in f:
+            out += [f] if ancorato else [f, CARTELLA + "/" + f]
+    return list(dict.fromkeys(out))
+
+
+def _riga_di_attributi(riga):
+    """(pattern com'e' scritto, pattern letto, attributi) di una riga di `.gitattributes`, o None se non ne da'"""
+    riga = riga.strip(" \t\r")
+    m = re.match(r'"((?:[^"\\]|\\.)*)"', riga)
+    scritto = m.group() if m else re.split(r"[ \t\r]", riga, maxsplit=1)[0]
+    if not scritto or scritto.startswith(("#", "!", "[attr]")):
+        return None
+    # fra virgolette vale la quotatura di C: `\\[` e' il pattern `\[`, cioe' una parentesi vera
+    letto = re.sub(r"\\(.)", lambda x: {"t": "\t", "n": "\n"}.get(x.group(1), x.group(1)), m.group(1)) if m else scritto
+    return scritto, letto, riga[len(scritto):].split()
+
+
+def _chi_vince(repo, dove, file_righe, attributo, paths):
+    """#942: {path: (file, numero, riga)} della riga che decide `attributo` per ciascun path, None se git non risponde.
+    `check-attr` da' il valore e non la riga, quindi si riscrive ogni file coi soli pattern delle righe che toccano
+    l'attributo e, come valore, il numero della riga, e si chiede quale vince: dal file piu' vicino al path, come fa git"""
+    macro = {"binary": ["-diff", "-merge", "-text"]}
+    for r in file_righe.get(".gitattributes", []):
+        if r.startswith("[attr]"):
+            nome, *resto = r[6:].split() or [""]
+            macro[nome] = resto
+
+    def tocca(attributi, viste=()):
+        nomi = [a.lstrip("-!").partition("=")[0] for a in attributi]
+        return attributo in nomi or any(tocca(macro[n], viste + (n,)) for n in nomi if n in macro and n not in viste)
+
+    out = {}
+    for rel in sorted(file_righe, key=lambda r: -r.count("/")):
+        base = rel[:-len(".gitattributes")]
+        qui = [x for x in paths if x.startswith(base) and x not in out]
+        righe = [(n, _riga_di_attributi(r)) for n, r in enumerate(file_righe[rel], 1)]
+        _scrivi(dove, os.fsencode("".join("%s kit-riga=%d\n" % (letta[0], n) for n, letta in righe if letta and tocca(letta[2]))))
+        campi = _record(repo, 3, "-c", "core.attributesFile=" + dove, "check-attr", "kit-riga", paths=[x[len(base):] for x in qui])
+        if campi is None:
+            return None
+        for x, (_, _, n) in zip(qui, campi):
+            if n.isdigit():
+                out[x] = (rel, int(n), file_righe[rel][int(n) - 1])
+    return out
+
+
+def _nomina_un_file(riga):
+    """#942: se una riga di `.gitattributes` nomina un file solo, cioe' un path con la barra e senza jolly: e' la forma con
+    cui il kit fa dichiarare un file in chiaro (`/<path> -filter`), quindi una scelta e non un annullamento"""
+    p = _riga_di_attributi(riga)[1]
+    return "/" in p and not re.search(r"[*?\[]", re.sub(r"\\.", "", p))
+
+
+def _annullate_attributi(file_righe, righe, tmp):
+    """#942, meta' `.gitattributes`: vedi `righe_annullate`"""
+    # da ogni riga dell'istanza un path che lei prende, e da ogni sottocartella con un file suo un path li' dentro
+    basi = [(rel[:-len(".gitattributes")], sue) for rel, sue in file_righe.items()]
+    esempi = [NOME, CARTELLA + "/" + NOME] + [base + NOME for base, _ in basi]
+    for base, sue in basi:
+        esempi += [base + e for r in sue for p in [_riga_di_attributi(r)] if p for e in _esempi(p[1]) + _esempi(p[1], "0")]
+    chieste = []   # (riga del kit, path, attributo, valore atteso)
+    for riga in righe:
+        _, pattern, attributi = _riga_di_attributi(riga)
+        attesi = {}
+        for a in attributi:
+            nome, uguale, valore = a.lstrip("-!").partition("=")
+            attesi[nome] = "unset" if a.startswith("-") else valore if uguale else "set"
+        attesi.pop("diff", None)   # cambia solo che cosa si vede in un diff, e chi ha un suo visore lo mette sotto
+        cifra = attesi.get("filter") == "git-crypt"
+        if not cifra:
+            paths = _esempi(pattern) + _esempi(pattern, "0")   # due nomi senza lettere in comune: `*n*` non e' ovunque
+        elif re.fullmatch(r"\*\.[a-z]+\.\*", pattern):
+            # `*.secret.*` incontra il nome di ogni riga dell'istanza: il livello si prova in ogni punto di quel nome
+            paths = []
+            for e in dict.fromkeys(esempi):
+                cartella, barra, nome = e.rpartition("/")
+                pezzi = nome.split(".")
+                paths += [cartella + barra + nome + pattern[1:-1] + x for x in ("md", "0")]
+                paths += [cartella + barra + ".".join(pezzi[:i]) + pattern[1:-1] + ".".join(pezzi[i:])
+                          for i in range(1, len(pezzi))] + [e] * (pattern[1:-1] in nome)
+        else:
+            paths = [e.rpartition("/")[0] + e.rpartition("/")[1] + pattern for e in dict.fromkeys(esempi)]
+        chieste += [(riga, cifra, a, v, list(dict.fromkeys(paths))) for a, v in attesi.items()]
+    nomi = sorted({c[2] for c in chieste} | {"filter"})
+    paths = list(dict.fromkeys(x for c in chieste for x in c[4]))
+    if not paths:
+        return []
+    repo = os.path.join(tmp, "attributi")
+    if not _repo_minimo(repo, file_righe):
+        return None
+    campi = _record(repo, 3 * len(nomi), "-c", "core.attributesFile=/dev/null", "check-attr", *nomi, paths=paths)
+    if campi is None:
+        return None
+    valori = {(c[i], c[i + 1]): c[i + 2] for c in campi for i in range(0, len(c), 3)}
+    diversi = []
+    for riga, cifra, a, v, suoi in chieste:
+        # sotto una chiave qualunque un file resta cifrato, e gli a capo e l'unione delle righe li' non servono piu'
+        altri = [x for x in suoi if valori[x, a] != v
+                 and not ((a == "filter" or not cifra) and re.match(r"git-crypt(-|$)", valori[x, "filter"]))
+                 # con `auto` git tratta un blob cifrato come binario, per il NUL in testa: gli a capo non li tocca
+                 and not (cifra and a == "text" and valori[x, a] == "auto")
+                 # di un file che non si cifra piu' si dice quello, e gli a capo sono i suoi
+                 and not (cifra and a != "filter" and not re.match(r"git-crypt(-|$)", valori[x, "filter"]))]
+        if cifra or len(altri) == len(suoi):
+            diversi += [(riga, x, a, valori[x, a]) for x in altri]
+    out = []
+    for a in nomi:
+        vince = _chi_vince(repo, os.path.join(tmp, "righe"), file_righe, a, [x for _, x, b, _ in diversi if b == a])
+        if vince is None:
+            return None
+        out += [(vince.get(x), riga, "per `%s` git risponde `%s: %s`" % (una_riga(x), a, una_riga(valore)))
+                for riga, x, b, valore in diversi if b == a and not (a == "filter" and x in vince and _nomina_un_file(vince[x][2]))]
+    return out
+
+
+def _annullate_ignore(file_righe, righe, tmp):
+    """#942, meta' `.gitignore`: vedi `righe_annullate`"""
+    # le cartelle che una negazione riammette: dell'istanza, o anche del kit. E i nomi di file che riammette: dentro
+    # `.local/` un `!*.md` riprende un `.md` e non un nome qualunque
+    sue_cartelle, cartelle, nomi = [""], [], []
+    for rel, sue in file_righe.items():
+        base = rel[:-len(".gitignore")]
+        sue_cartelle.append(base)
+        for r in sue:
+            if r.startswith("!"):
+                # non `!.gitignore`, che come cartella prenderebbe il posto del file
+                esempi = [base + e for e in _esempi(r[1:].rstrip(" ")) if ".gitignore" not in e.split("/")]
+                # il pattern puo' nominare un file o una cartella, e una cartella non prende il nome di un file chiesto
+                # anche le cartelle sopra: `!finance/*/*` riammette `finance/.claude/settings.local.json`
+                (cartelle if r in righe else sue_cartelle).extend(
+                    [e[:i + 1] for e in esempi for i, c in enumerate(e) if c == "/"] + [e.replace(NOME, CARTELLA) + "/" for e in esempi])
+                # anche un nome solo, se vale in ogni cartella: `!README.md` riprende `.local/README.md`
+                nomi += [n for n in (e.rpartition("/")[2] for e in esempi) if n != NOME and (NOME in n or "/" not in r)
+                         and n not in SEGNAPOSTI]
+    chieste = {}
+    for riga in righe:
+        neg = riga.startswith("!")
+        pattern = riga[1:] if neg else riga
+        ovunque = "/" not in pattern.rstrip("/") or pattern.startswith("**/")
+        if neg and (not ovunque or pattern.endswith("/")):
+            continue   # riammette una cartella sola, o le cartelle (`!*/`): di un file del kit che manca lo dice `MANCA`
+        suoi = [x + "/" + NOME if pattern.endswith("/") else x for x in _esempi(pattern)]
+        if pattern == "*":
+            # il default a cui si fa eccezione, cartella per cartella: li' una negazione e' una scelta
+            chieste[riga] = suoi + ["0"]
+            continue
+        if not neg:
+            suoi += [x[:-len(NOME)] + n for x in suoi if x.endswith("/" + NOME) for n in dict.fromkeys(nomi)]
+        # una negazione vale dove l'istanza ha riammesso qualcosa, non perche' un'altra del kit riammette `.claude/`
+        dove = dict.fromkeys(sue_cartelle if neg else sue_cartelle + cartelle)
+        chieste[riga] = [c + x for c in dove for x in suoi] if ovunque else suoi
+    sopra = [x[:i] for xs in chieste.values() for x in xs for i, c in enumerate(x) if c == "/"]
+    paths = list(dict.fromkeys([x for xs in chieste.values() for x in xs] + sopra))
+    repo = os.path.join(tmp, "ignorati")
+    if not _repo_minimo(repo, file_righe, sopra):
+        return None
+    campi = _record(repo, 4, "check-ignore", "--no-index", "-v", "-n", paths=paths)
+    if campi is None:
+        return None
+    risposte = {x: c[:3] for x, c in zip(paths, campi)}
+    out = []
+    for riga, suoi in chieste.items():
+        neg = riga.startswith("!")
+        sbagliati = [x for x in suoi if (risposte[x][2] != "" and not risposte[x][2].startswith("!")) == neg]
+        if (neg or riga == "*") and len(sbagliati) < len(suoi):
+            continue   # un tier che ignora il resto (`/*`) e riammette le sue cartelle: la riga vale dove serve
+        for x in sbagliati:
+            # di un file dentro una cartella riammessa git non nomina la riga, o nomina quella che prende il file: a
+            # togliere l'effetto a `.local/` e' quella che riammette la cartella
+            sopra_x = [x[:i] for i in range(len(x), 0, -1) if x[i:i + 1] == "/"]
+            chi = next((risposte[p] for p in (sopra_x + [x] if riga.endswith("/") else [x] + sopra_x) if risposte[p][2]), None)
+            out.append(((chi[0], int(chi[1]), chi[2]) if chi else None, riga, "`%s` %s" % (
+                una_riga(x), "resta fuori dai commit" if neg else "entra nei commit")))
+    return out
+
+
+def _nella_cartella(riga, base):
+    """#942: come si scrive dentro il dotfile della cartella `base` (`hooks/`) una riga di quello della radice: un pattern
+    con un path si legge dalla cartella del file, quindi `hooks/pre-push` li' e' `/pre-push`. Senza un path resta com'e'"""
+    pattern, spazio, resto = riga.partition(" ")
+    pezzi, cartelle = pattern.lstrip("/").split("/"), base.split("/")[:-1]
+    if not cartelle or "/" not in pattern.rstrip("/"):
+        return riga
+    ovunque = pezzi[0] == "**"
+    pezzi = pezzi[1:] if ovunque else pezzi
+    for da in range(len(cartelle) if ovunque else 1):
+        i = 0
+        for c in cartelle[da:]:
+            if not pezzi[i + 1:] or pezzi[i] not in (c, "*"):
+                break
+            i += 1
+        if i == len(cartelle) - da or pezzi[i] == "**" and i:
+            dentro = "/".join(pezzi[i:])
+            # di `**/a/b` dentro `a/` si tiene `b` a ogni livello: `a/a/b` lo prendeva anche lei
+            davanti = "" if dentro.startswith("**") or ovunque and "/" not in dentro.rstrip("/") else "**/" if ovunque else "/"
+            return davanti + dentro + spazio + resto
+    return riga
+
+
+def righe_annullate(repo, base, righe, cifrati):
+    """#942: le righe del kit che il dotfile `base` porta (`righe`) e che un'altra riga annulla. Si chiede a git l'effetto,
+    non la forma: vince l'ultima riga che prende un path, e a contare e' che cosa ne esce. Torna le righe da stampare, una
+    per ogni riga che annulla, o None se git non risponde; in `cifrati` i dotfile che qui non si leggono senza la chiave.
+
+    SCELTA O ERRORE. I path chiesti non esistono: sono nomi inventati, costruiti sulle righe del kit e su quelle
+    dell'istanza. Una riga dell'istanza che ne prende uno varra' quindi per file che nessuno ha ancora scritto, e nessuno
+    puo' averli scelti. Chi vuole un file in chiaro lo nomina (`/<path> -filter`), e quella riga non prende nessun altro
+    path. Vale per il filtro: `/<path> text` su un file che resta cifrato lo rovina, e si dice. Una chiave con nome (`git-crypt-<nome>`) cifra, e non e' un annullamento.
+
+    QUANTO SI GUARDA dipende da che cosa costa. Per le righe che cifrano e per quelle che ignorano, in ogni cartella e, per
+    le prime, in ogni forma del nome che una riga dell'istanza prende: `finance/**/*.md -filter` sotto `*.secret.*` lascia in
+    chiaro `finance/x.secret.md`. Per le altre (`text`, `eol`, `merge`), per `*` e per le negazioni, solo se la riga ha perso
+    l'effetto ovunque, perche' un'eccezione per una cartella o per un'estensione li' e' normale.
+
+    IL RIMEDIO non e' spostare la riga sopra quelle del kit: in un tier la prima e' `*`, e la' sopra un'eccezione non vale
+    piu', cioe' il file che riammetteva sparisce dai commit e l'uscita e' 0. Le righe annullate si ripetono sotto.
+    Non dove l'istanza ha chiavi con nome o file dichiarati: li' una copia in fondo cambierebbe la chiave a un file, e far
+    ricopiare anche le righe dell'istanza ne esponeva altri (terza rilettura), quindi si dice di restringere la riga.
+
+    LIMITI. Un pattern dell'istanza che prende il nome di un livello in un modo che gli esempi non hanno puo' passare. Il valore di
+    `diff` non si guarda, ne' quale chiave vince fra due livelli, ne' una negazione del kit che riammette una cartella sola
+    (`!.claude/**`)."""
+    file_righe = _righe_dei_dotfile(repo, base, cifrati)
+    if file_righe is None or not righe:
+        return None if file_righe is None else []
+    with tempfile.TemporaryDirectory(prefix="righe-", dir=_RADICE) as tmp:
+        trovate = (_annullate_attributi if base == ".gitattributes" else _annullate_ignore)(file_righe, righe, tmp)
+    if trovate is None:
+        return None
+    # una chiave con nome (anche in una macro) o un file dichiarato: ripetere in fondo le righe del kit li cambierebbe
+    sue = [r for x in file_righe.values() for r in x if not r.startswith("#")]
+    filtri = "|".join([r"filter(?!=git-crypt)"] + [re.escape(r[6:].split()[0]) for r in sue if re.match(r"\[attr\]\S", r)])
+    altre_chiavi = base == ".gitattributes" and any(
+        "filter=git-crypt-" in r or re.search(r"\s[-!]?(%s)" % filtri, r) and _riga_di_attributi(r) and _nomina_un_file(r)
+        for r in sue)
+    per_riga = {}
+    for chi, riga, esempio in trovate:
+        per_riga.setdefault(chi, {}).setdefault(riga, esempio)
+    out = []
+    for chi, annullate in sorted(per_riga.items(), key=lambda x: x[0] or ("", 0, "")):
+        rel, n, testo = chi or (base, 0, "")
+        # tutte, perche' il rimedio le fa ripetere: l'esempio solo alle prime
+        cartella = (chi or (base,))[0][:-len(base)]
+        quali = "; ".join("`%s`" % una_riga(r) + (", che qui si scrive `%s`" % una_riga(_nella_cartella(r, cartella))
+                                                  if _nella_cartella(r, cartella) != r else "") + (" (%s)" % e if i < 3 else "")
+                          for i, (r, e) in enumerate(annullate.items()))
+        if chi is None:
+            out.append("%s: git non applica%s%s, e nessuna riga dei %s del repo lo spiega" % (base, ANNULLA_DETTI, quali, base))
+            continue
+        if base == ".gitattributes" and " filter=git-crypt" in testo and not any("`filter: " in e for e in annullate.values()):
+            rimedio = "aggiungile `-text`, come alle righe del kit che cifrano"
+        elif any(" filter=git-crypt" in r for r in annullate) and altre_chiavi:
+            rimedio = ("toglila, o falle prendere solo cio' che serve; le righe del kit non si ripetono in fondo, perche' qui ci"
+                       " sono file con un'altra chiave o dichiarati in chiaro, e cambierebbero anche loro: dopo, `git check-attr"
+                       " filter -- <file>` dice che cosa prende ciascuno")
+        elif any(re.match(r"\*(\s|$)", r) for r in annullate):
+            rimedio = "toglila, o falle prendere solo cio' che serve"   # `*` in fondo spegnerebbe ogni eccezione
+        else:
+            rimedio = "ripeti sotto di lei le righe del kit nominate qui, o toglila se non serve"
+        if base == ".gitignore":
+            rimedio += "; per versionare un file solo basta `git add -f`"
+        elif any("`filter: " in e for e in annullate.values()):
+            rimedio += "; un file solo si dichiara in chiaro col suo path, `/<path> -filter`"
+        out.append("%s: la riga %d, `%s`, annulla%s%s (%s)" % (una_riga(rel), n, una_riga(testo.strip()), ANNULLA_DETTI, quali, rimedio))
+    return out
 
 
 # Le due forme dell'italiano ridotte a una sola: `perché` e `perche'` sono lo stesso testo,
@@ -1503,6 +1912,56 @@ def repo_che_traccia(repo, reale, versionati=None, muti=None):
         dove = os.path.dirname(dove)
 
 
+# #1218: le righe che `git merge` e `git merge-file` lasciano in un file con un conflitto non risolto: sette caratteri uguali a
+# inizio riga, poi uno spazio e un'etichetta, o niente. E' la forma che riconosce `git diff --check` («leftover conflict
+# marker»). Le due che aprono e chiudono non hanno un altro uso in un file che il kit spedisce, e nemmeno sette `|` con
+# un'etichetta, com'e' quella della base. Le due in mezzo, nude, si': una riga di sette `=` sotto un testo e' anche un titolo
+# markdown (setext), e sette `|` sono una riga vuota di tabella
+MARCATORI_CERTI = re.compile(rb"(?:<{7}|>{7})(?:\s|$)|\|{7} \S")
+MARCATORI_IN_MEZZO = re.compile(rb"(?:\|{7}|={7})\s*$")
+MARCATORI_DETTI = ": marcatori di un conflitto non risolto"
+ANNULLA_DETTI = " righe del kit: "   # le due forme della riga di `righe_annullate` (#942)
+MEZZO_DETTI = ": sette `=` o sette `|` da soli"
+
+
+def marcatori_di_conflitto(dati):
+    """(certi, in mezzo): i numeri delle righe di `dati` (byte) che sono un marcatore di conflitto di git"""
+    certi, mezzo = [], []
+    for n, riga in enumerate(dati.split(b"\n"), 1):
+        if MARCATORI_CERTI.match(riga):
+            certi.append(n)
+        elif MARCATORI_IN_MEZZO.match(riga):
+            mezzo.append(n)
+    return certi, mezzo
+
+
+def operazione_aperta(repo):
+    """#1167: l'operazione di git rimasta a meta' in `repo`, in parole, o None. La dicono i file della cartella di git del
+    worktree (`--git-dir`: in un worktree collegato non e' `.git/`), gli stessi che guarda `git status`, e non i nomi:
+    `rev-parse --verify MERGE_HEAD` risolve anche un branch che si chiama cosi'. `REBASE_HEAD` non vale: resta dopo `git
+    rebase --quit`. Un rebase fermo su un commit diventato vuoto lascia anche `CHERRY_PICK_HEAD`, quindi si guarda per primo. In fondo un conflitto che
+    l'indice porta ancora senza nessuna di loro (`git stash pop`, `git merge --squash`): anche li' il commit non parte. Un
+    `git bisect` non e' fra loro: non porta lavoro da concludere."""
+    gd = _rev_parse(repo, "--git-dir")
+    if gd is None:
+        return None
+
+    def c_e(*pezzi):
+        return os.path.lexists(os.path.join(gd, *pezzi))
+    if c_e("rebase-apply", "applying"):
+        return "un git am"
+    if c_e("rebase-merge") or c_e("rebase-apply"):
+        return "un rebase"
+    for file, nome in (("MERGE_HEAD", "un merge"), ("CHERRY_PICK_HEAD", "un cherry-pick"), ("REVERT_HEAD", "un revert")):
+        if c_e(file):
+            return nome
+    if c_e("sequencer", "todo"):
+        return "una serie di cherry-pick o di revert"
+    if git("-C", repo, "ls-files", "-u", "-z").stdout:
+        return "un conflitto non risolto nell'indice"
+    return None
+
+
 def e_markdown(nome):
     """Un file che la ricerca dei blocchi delle skill legge: `.md` in qualunque maiuscola, e
     `.markdown`. Fuori restavano `.MD` e `.markdown`, e una copia vecchia li' usciva 0 (#609)."""
@@ -1674,7 +2133,7 @@ def ambiente_git():
 
 
 def kit_root():
-    return os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    return os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
 
 
 def kit_templates():
@@ -1870,6 +2329,32 @@ def invoca(path, nome):
     with apri(path, encoding="utf-8", errors="replace") as fh:
         righe = fh.readlines()
     return any(nome in r for r in righe if not r.lstrip().startswith("#"))
+
+
+def righe_dello_slot(src):
+    """Le righe che uno slot del kit che lancia il `pre-commit` prescrive nella sua intestazione a chi ne ha gia' uno suo."""
+    with apri(src, encoding="utf-8") as fh:
+        blocco = re.search(r"(?m)le righe\n#\n((?:#     .*\n)+)#$", fh.read()).group(1).rstrip("\n")
+    return [r[len("#     "):] for r in blocco.split("\n")]
+
+
+def lancia_il_pre_commit(path, src):
+    """Lo slot `path` e' il file del kit, o comincia con le righe prescritte (dopo commenti, righe vuote e `set`).
+
+    Non si cerca il nome del `pre-commit`, come fa `invoca`: una riga che lo stampa o lo assegna lo porta senza lanciarlo,
+    e ogni forma accettata in piu' ne faceva passare un'altra che non lancia niente (#1299). Un file che non si apre
+    solleva OSError, come li'."""
+    with apri(path, encoding="utf-8", errors="replace", newline="") as fh:
+        testo = fh.read()
+    with apri(src, encoding="utf-8", newline="") as fh:
+        if testo == fh.read():
+            return True
+    if re.match(r"#!(?!.*\b(ba|da|k|z)?sh\b)", testo):
+        return False   # righe di shell in uno script di un altro linguaggio: un errore di sintassi a ogni commit
+    prescritte = [r.strip() for r in righe_dello_slot(src)]
+    sue = [r.strip(" \t") for r in testo.split("\n")]
+    sue = [r for r in sue if r and not r.startswith("#") and not re.fullmatch(r"set -[eux]*o?( pipefail)?", r)]
+    return sue[:len(prescritte)] == prescritte
 
 
 def righe_normative(src, display, tutto):
@@ -3776,8 +4261,13 @@ def _chiave(testa):
         path, _, dopo = resto.partition(":")
         testo = dopo.partition(" ")[2] if tipo == "RESIDUO" else dopo.partition("  ")[2]
         return tipo, path, testo.split("... (")[0].split(" (se e' un pattern")[0]
-    if tipo == "VECCHIO" or tipo == "DIVERGE" and ": manca la riga " in resto:
-        return tipo, resto   # la versione, o la riga di un dotfile, e' il fatto stesso (review a blocco chiuso)
+    if tipo == "VECCHIO" or tipo == "DIVERGE" and (": manca la riga " in resto or ANNULLA_DETTI in resto):
+        return tipo, resto   # la versione, o la riga di un dotfile, e' il fatto stesso (review a blocco chiuso, #942)
+    for detti in (MARCATORI_DETTI, MEZZO_DETTI):
+        if detti in resto:
+            # i numeri delle righe cambiano fra disco e albero, il fatto no; e non si appaia con un'altra riga dello stesso
+            # file, che ne prendeva il posto e la taceva (#1218)
+            return tipo, resto.partition(detti)[0] + detti
     fine = [i for i in (resto.find(": "), resto.find(" (")) if i >= 0]
     return tipo, (resto[:min(fine)] if fine else resto).rstrip()
 
@@ -4246,6 +4736,13 @@ def _unisci(albero, disco, clone, istanza, disco_letto=True, tpl=None):
             # il .gitignore col bit e cambiato sul disco (righe tolte, una cartella, un link): un clone riceve quello
             # dell'indice, ma il prossimo `git add -A` applica le regole del disco, e i file che il repo ignora entrano nel
             # commit. La riga del disco lo dice (secondo giro di review a blocco chiuso)
+            out.append(testa + "".join(coda))
+            aggiunti += 1
+            continue
+        if k[0] == "DIVERGE" and ANNULLA_DETTI in k[1] \
+                and not os.path.lexists(os.path.join(clone, _da_riga(k[1].partition(": ")[0]))):
+            # un dotfile di sottocartella che si ignora da se' (`*` senza `!.gitignore`): nessun clone lo riceve, ma le sue
+            # regole valgono per il prossimo `git add` di qui (#942, seconda rilettura)
             out.append(testa + "".join(coda))
             aggiunti += 1
             continue
@@ -4866,7 +5363,7 @@ def controlla(repo, tpl, tpl_name, passo):
         # `--sparse` (#743): fuori dall'indice, un path che i pattern della sparse checkout escludono git lo rifiuta
         # senza, come il `git rm --cached` che lo precede, e cosi' con il bit messo a mano (misurati)
         sp = "--sparse " if sparse_attiva or rel in skip_ist else ""
-        if rel == "hooks/" + HOOK_SLOT:
+        if rel.startswith("hooks/") and rel[len("hooks/"):] in HOOK_SLOTS:
             # #732: git salta uno slot non eseguibile, e `cp` sopra il file del link conserva il suo modo
             # `644`, che `git add` registra (anche con `core.fileMode` spento): il commit consegnava ai clone
             # uno slot che non gira. Il modo si mette sul disco e nell'indice. Solo lo slot: gli altri file di
@@ -8920,6 +9417,20 @@ def controlla(repo, tpl, tpl_name, passo):
                 if manca:
                     print("DIVERGE  %s: manca la riga %r" % (rel, riga))
                     problems += 1
+            if tutto and not os.path.islink(dst):
+                # #942: una riga presente puo' non avere piu' effetto, se una dopo di lei la annulla
+                cifrati = []
+                annullate = righe_annullate(repo, base, [r for r in attese if r in righe_dot], cifrati)
+                for altro in sorted(cifrati):   # non conta, come ogni file cifrato che si controlla da un clone con la chiave
+                    print("Nota: %s e' cifrato con git-crypt e su questo clone la chiave non c'e': non si sa se una sua riga"
+                          " annulla una del kit; lo dice lo strumento lanciato su un clone che ha la chiave." % una_riga(altro))
+                for riga in annullate or ():
+                    print("DIVERGE  " + riga)
+                    problems += 1
+                if annullate is None:
+                    print("Nota: git non dice che effetto hanno le righe di %s, quindi non si sa se un'altra riga ne annulla"
+                          " una del kit: quel controllo non e' stato eseguito." % una_riga(rel))
+                    non_eseguiti += 1
 
         # 3. blocchi normativi dei markdown (il confronto riga-per-riga non serve: quei file
         #    sono misti per costruzione, normativo piu' specifico dell'istanza)
@@ -10260,9 +10771,9 @@ def controlla(repo, tpl, tpl_name, passo):
                      "sposta fuori dal repo la cartella hooks, " if piena else "")
             # anche per un link a una cartella: tolto il link, quello che li' era tuo non arriva nella cartella nuova
             # (gate, giro 9)
-            rimetti = (" (poi, se lo slot %s era tuo, un file con le righe che invocano %s, puoi rimettere il tuo, e"
+            rimetti = (" (poi, se uno slot era tuo, puoi rimettere il tuo, con le righe che invocano %s, e"
                        " rimetti i file del tuo clone che il .gitignore tiene fuori dall'indice, come pre-push)"
-                       % (HOOK_SLOT, HOOK_ENTRY) if piena or (os.path.islink(p) and os.path.isdir(p)) else "")
+                       % " o ".join("%s in %s" % (v[0], k) for k, v in HOOK_SLOTS.items()) if piena or (os.path.islink(p) and os.path.isdir(p)) else "")
             # nell'indice i soli file che il kit spedisce, per nome (gate, giro 4: `git add hooks` metteva anche cio' che
             # restava nella cartella). `--chmod=+x`: su un clone con `core.fileMode` spento `git add` registra i file nuovi
             # `100644`, e lo slot arrivava ai clone non eseguibile (rilievo di una lente; la #732 sulla strada della
@@ -10270,11 +10781,12 @@ def controlla(repo, tpl, tpl_name, passo):
             # 6). `-f`: un `.gitignore` che li esclude (il personal-tier ignora tutto) fa rifiutare il `git add`, e per
             # nome non prende i file per-clone, che nessuno nomina (gate, giro 6; rilievo di una lente)
             spediti = shipped_hooks()
-            aggiungi = ("rendi eseguibile lo slot con `chmod +x %s` e mettili nell'indice con `git add -f --sparse --chmod=+x"
+            aggiungi = ("rendi eseguibili gli slot con `chmod +x %s` e mettili nell'indice con `git add -f --sparse --chmod=+x"
                         " -- %s`"
-                        % (shlex.quote("hooks/" + HOOK_SLOT), " ".join(shlex.quote("hooks/" + f) for f in spediti))
+                        % (" ".join(shlex.quote("hooks/" + f) for f in spediti if f in HOOK_SLOTS),
+                           " ".join(shlex.quote("hooks/" + f) for f in spediti))
                         if spediti else
-                        "rendi eseguibile lo slot e mettili nell'indice con git add, uno per uno (non si sa quali file il kit"
+                        "rendi eseguibili gli slot e mettili nell'indice con git add, uno per uno (non si sa quali file il kit"
                         " spedisce in hooks/)")
             print("DIVERGE  hooks/: e' un repo annidato, non una copia (i controlli si copiano identici in una"
                   " cartella hooks/ versionata, e un clone fatto senza --recurse-submodules la riceve vuota: togli il"
@@ -10473,7 +10985,8 @@ def controlla(repo, tpl, tpl_name, passo):
                               " non e' stato confrontato." % una_riga(rel))
                         non_eseguiti += 1
                         continue
-                    if rel == HOOK_SLOT:
+                    if rel in HOOK_SLOTS:
+                        entry, senza = HOOK_SLOTS[rel]
                         # Lo slot si cerca in DUE posti, perche' le due strade di attivazione lo
                         # mettono in due posti diversi: in `hooks/` quando il clone ha
                         # `core.hooksPath` impostato, in `.git/hooks/` quando NON ce l'ha perche'
@@ -10511,7 +11024,7 @@ def controlla(repo, tpl, tpl_name, passo):
                         if escluso:
                             print("DIVERGE  hooks/%s: %s%s%s" % (rel, perche_slot, rimedio(
                                 perche_slot, "lo slot va in hooks/ come file: %%srimettici il %s del kit, o il tuo"
-                                " con le righe che invocano %s" % (rel, HOOK_ENTRY), "hooks/" + rel), nota_slot))
+                                " con le righe che invocano %s" % (rel, entry), "hooks/" + rel), nota_slot))
                             problems += 1
                             slot = [p for p in slot if p != slot_ist]
                         elif (os.path.isdir(slot_ist) and not os.path.islink(slot_ist)
@@ -10525,7 +11038,7 @@ def controlla(repo, tpl, tpl_name, passo):
                             # nell'indice una cartella li' non toglie niente a nessuno (rilievo di una lente)
                             print("DIVERGE  hooks/%s: e' una cartella, non un file, e git non la esegue (lo slot va in"
                                   " hooks/ come file: %srimettici il %s del kit, o il tuo con le righe che invocano %s)%s"
-                                  % (rel, togli_il_posto("hooks/" + rel), rel, HOOK_ENTRY, nota_slot))
+                                  % (rel, togli_il_posto("hooks/" + rel), rel, entry, nota_slot))
                             problems += 1
                             escluso = True
                             slot = [p for p in slot if p != slot_ist]
@@ -10583,8 +11096,8 @@ def controlla(repo, tpl, tpl_name, passo):
                                      "rendilo eseguibile con `chmod +x %s` e, nell'indice senza toccare il contenuto in staging,"
                                      " con %s%s" % (q, ci, committa))
                             print("DIVERGE  hooks/%s: nell'indice non e' eseguibile (modo 100644), quindi ogni clone lo"
-                                  " riceve cosi' e git lo salta, senza far girare nessun controllo del kit%s"
-                                  % (rel, rimedio_sul_contenuto("hooks/" + rel, testo, anche_rel=False)))
+                                  " riceve cosi' e git lo salta, %s%s"
+                                  % (rel, senza, rimedio_sul_contenuto("hooks/" + rel, testo, anche_rel=False)))
                             problems += 1
                         presenti, esiti, fermi = [p for p in slot if presente(p)], [], []
                         for p in presenti:
@@ -10592,7 +11105,8 @@ def controlla(repo, tpl, tpl_name, passo):
                             # un DIVERGE. Un file che non si apre invece non si sa (#646), e nemmeno un
                             # link a un bersaglio chiuso, che `isfile` dava per «non un file»
                             try:
-                                esiti.append(stat.S_ISREG(os.stat(p).st_mode) and invoca(p, HOOK_ENTRY))
+                                esiti.append(stat.S_ISREG(os.stat(p).st_mode)
+                                             and (invoca(p, entry) if rel == HOOK_SLOT else lancia_il_pre_commit(p, src)))
                             except OSError as e:
                                 esiti.append(e)
                             # #732: lo slot della cartella in cui git cerca gli hook, se non e' eseguibile, git lo
@@ -10617,9 +11131,9 @@ def controlla(repo, tpl, tpl_name, passo):
                                 if sopra_link and os.path.dirname(p) == inst_hooks:
                                     # #711 per questa riga (rilievo di una lente): `chmod` attraverso il link `hooks/`, che
                                     # un'altra riga rifiuta, cambiava il modo del suo bersaglio fuori dall'istanza
-                                    print("DIVERGE  hooks/%s: invoca %s ma non e' eseguibile, e git lo salta senza far"
-                                          " girare nessun controllo del kit (si legge attraverso il link %s/, che un'altra"
-                                          " riga rifiuta: il rimedio passa da quella)" % (rel, HOOK_ENTRY, sopra_link))
+                                    print("DIVERGE  hooks/%s: invoca %s ma non e' eseguibile, e git lo salta %s"
+                                          " (si legge attraverso il link %s/, che un'altra"
+                                          " riga rifiuta: il rimedio passa da quella)" % (rel, entry, senza, sopra_link))
                                     problems += 1
                                     continue
                                 reale = os.path.join(os.path.realpath(os.path.dirname(p)), os.path.basename(p))
@@ -10631,11 +11145,11 @@ def controlla(repo, tpl, tpl_name, passo):
                                 link_fuori = (not fuori and os.path.islink(p)
                                               and (bersaglio == os.pardir or bersaglio.startswith(os.pardir + os.sep)))
                                 # senza il path fuori dall'istanza: e' un path del nodo (#320)
-                                print("DIVERGE  %s: invoca %s ma non e' eseguibile, e git lo salta senza far girare"
-                                      " nessun controllo del kit (%s)"
+                                print("DIVERGE  %s: invoca %s ma non e' eseguibile, e git lo salta %s"
+                                      " (%s)"
                                       % ("%s nella cartella in cui git cerca gli hook di questo clone, fuori"
                                          " dall'istanza" % rel if fuori else una_riga(dove.replace(os.sep, "/")),
-                                         HOOK_ENTRY, "rendilo eseguibile con chmod +x" if fuori else
+                                         entry, senza, "rendilo eseguibile con chmod +x" if fuori else
                                          "e' un link a un file fuori dall'istanza: rendi eseguibile quel file, o metti al"
                                          " posto del link una copia eseguibile" if link_fuori else
                                          "rendilo eseguibile con `chmod +x %s`" % shlex.quote(dove.replace(os.sep, "/"))
@@ -10679,7 +11193,7 @@ def controlla(repo, tpl, tpl_name, passo):
                                 if isinstance(e, OSError):
                                     print("Nota: lo slot %s non si apre (%s): non e' stato confrontato,"
                                           " e non si sa se invochi %s."
-                                          % (nome, perche_non_si_legge(e), HOOK_ENTRY))
+                                          % (nome, perche_non_si_legge(e), entry))
                                     non_eseguiti += 1
                                     ignoti += 1
                             elif dentro_repo and dove.startswith("hooks" + os.sep):
@@ -10696,7 +11210,7 @@ def controlla(repo, tpl, tpl_name, passo):
                                     print("Nota: lo slot %s non si raggiunge (%s): non e' stato cercato,"
                                           " e non si sa se invochi %s. Rendi attraversabile la strada"
                                           " fino a li' per chi lancia lo strumento, e rilancia."
-                                          % (nome, r[1], HOOK_ENTRY))
+                                          % (nome, r[1], entry))
                                     non_eseguiti += 1
                                     ignoti += 1
                         if ignoti:
@@ -10716,9 +11230,15 @@ def controlla(repo, tpl, tpl_name, passo):
                         # subito dopo questo cambio, il dispatcher monolitico di prima, i due
                         # li invoca ancora. Cio' che il controllo sa davvero e' che da questo
                         # slot il kit non passa piu', quindi le correzioni non arrivano.
-                        print("DIVERGE  hooks/%s: non invoca %s, dove il kit tiene i suoi"
-                              " controlli:" % (rel, HOOK_ENTRY))
-                        print("         quello che il kit ci aggiunge o corregge non arriva qui.")
+                        if rel == HOOK_SLOT:
+                            print("DIVERGE  hooks/%s: non invoca %s, dove il kit tiene i suoi"
+                                  " controlli:" % (rel, entry))
+                            print("         quello che il kit ci aggiunge o corregge non arriva qui.")
+                        else:
+                            print("DIVERGE  hooks/%s: non e' il file del kit e non comincia con le righe che lanciano %s su"
+                                  " %s, dove git non lo lancia:" % (rel, entry, GESTI_SENZA_PRE_COMMIT[rel]))
+                            print("         se non lo lancia in un altro modo, cio' che si mette in staging li' entra nella"
+                                  " storia senza nessun controllo.")
                         sopra_link = attraverso_un_link("hooks/" + rel, anche_rel=False)
                         if sopra_link and any(os.path.dirname(p) == inst_hooks for p in presenti):
                             # #711 (rilievo della rilettura): aggiungere le righe o ricopiare lo slot
@@ -10727,6 +11247,16 @@ def controlla(repo, tpl, tpl_name, passo):
                             # dicevano quale dei due, e per l'altro tornano al giro dopo (gate, giro 6)
                             print("         Si legge attraverso il link %s/, che un'altra riga rifiuta: il"
                                   " rimedio passa da quella." % sopra_link)
+                            problems += 1
+                            continue
+                        if rel != HOOK_SLOT:
+                            print("         Se questo %s e' tuo mettici, prima del resto, le righe" % rel)
+                            for r in righe_dello_slot(src):
+                                print("           " + r)
+                            print("         (se non e' uno script di shell, dagli un altro nome nella stessa cartella e al suo"
+                                  " posto metti uno script di shell con le righe e poi"
+                                  " `exec \"$(dirname \"$0\")/<il tuo>\" \"$@\"`)")
+                            print("         invece di sovrascriverlo; se non e' tuo, ricopia hooks/%s del kit." % rel)
                             problems += 1
                             continue
                         print("         Se questo pre-commit e' tuo aggiungici le righe")
@@ -11044,7 +11574,8 @@ def controlla(repo, tpl, tpl_name, passo):
                     if not trovate:
                         print("DIVERGE  %s: manca la voce che registra il hook %s%s -> %s%s"
                               % (settings_rel, evento, " su %s" % matcher if matcher else "", comando,
-                                 rimedio_sul_contenuto(settings_rel, "aggiungila accanto alle tue")))
+                                 rimedio_sul_contenuto(settings_rel,
+                                                       "aggiungila accanto alle tue, o al posto di una dello stesso evento che lancia lo stesso script")))
                         problems += 1
                     elif on_failure and not any(v[3] == on_failure for v in trovate):
                         # `onFailure: block` e' cio' che rende il controllo fail-closed: una copia
@@ -11319,6 +11850,50 @@ def controlla(repo, tpl, tpl_name, passo):
                       % (una_riga(g), rimedio))
                 problems += 1
 
+        # 11. i marcatori di un conflitto non risolto (#1218). La fusione di un aggiornamento (`update-instance`, o `git
+        #     merge-file` a mano) li lascia nel file, e fuori dai blocchi del kit nessuna sezione li vedeva: usciva 0, e chi
+        #     legge zero unisce su `main`. Il perimetro sono i file in cui quella fusione scrive: quelli del template, i
+        #     markdown delle skill (che l'istanza rinomina), il profilo rinominato, il CODEOWNERS (nei tre path in cui GitHub lo
+        #     legge: fuori da `.github/` il blocco si aggiunge a mano) e gli slot. Non ogni file
+        #     dell'istanza, e non per la misura (zero falsi allarmi in 7.878 file leggibili di 29 repo in uso, quindi non
+        #     decide), ma perche' li' un falso allarme puo' non avere rimedio: un originale in `_raw/` non si riscrive, e
+        #     una guida a git o una mail con sette `>` terrebbe l'uscita a 1 per sempre. Fuori le copie byte per byte: il
+        #     DIVERGE delle sezioni 6, 7 e 10 le fa ricopiare intere
+        guardati = {r for r in spediti_al_profilo()
+                    if not r.startswith(VERBATIM_DEI_TEMPLATE_TUTTE) and (versionati_tpl is None or r in versionati_tpl)}
+        if "company-profile.md" in guardati:
+            guardati.update(f for f in versionati_set if "/" not in f and f.endswith("-profile.md"))
+        guardati.update((".github/CODEOWNERS", "CODEOWNERS", "docs/CODEOWNERS") + tuple(VERBATIM_DEL_KIT + s for s in HOOK_SLOTS))
+        radice_vera = os.path.realpath(repo) + os.sep
+        guardati.update(m for m in (skill_haystack[7] if skill_haystack else ())
+                        if os.path.realpath(os.path.join(repo, m)).startswith(radice_vera))
+        # un file che piu' path raggiungono per un link e' un conflitto solo, e lo dice il path vero quando e' fra i guardati
+        visti = set()
+        for vero, rel in sorted((os.path.realpath(os.path.join(repo, r)), r) for r in guardati):
+            if vero in visti or vero != radice_vera + rel and vero[len(radice_vera):] in guardati:
+                continue
+            visti.add(vero)
+            try:
+                with apri(os.path.join(repo, rel), "rb") as fh:
+                    certi, mezzo = marcatori_di_conflitto(fh.read())
+            except OSError:
+                continue   # assente, una cartella, o non si legge: lo dice la riga o la Nota della sua sezione
+            righe_m = sorted(certi + mezzo) if certi else mezzo
+            if not righe_m:
+                continue
+            quali = "%s %s%s" % ("riga" if len(righe_m) == 1 else "righe", ", ".join(map(str, righe_m[:8])),
+                                 " e altre %d" % (len(righe_m) - 8) if len(righe_m) > 8 else "")
+            if certi:
+                print("DIVERGE  %s%s, %s%s"
+                      % (una_riga(rel), MARCATORI_DETTI, quali,
+                         rimedio_sul_contenuto(rel, "scegli il testo che resta e togli quelle righe; se sono un esempio,"
+                                                    " basta uno spazio davanti: git le scrive a inizio riga")))
+                problems += 1
+            else:
+                print("FORMA?   %s%s, %s: un titolo o una tabella, o cio' che resta di un conflitto risolto a meta' (non"
+                      " conta: guardala)" % (una_riga(rel), MEZZO_DETTI, quali))
+                forme += 1
+
         # #880: i link col NUL di cui un controllo ha chiesto il bersaglio all'indice, dove un clone riceve l'indice (col bit,
         # fuori dai pattern o dove git non sa dirli, o dove `git add -A` non parte): quel controllo non l'ha seguito. Dove decide
         # il disco il prossimo commit consegna il link del disco, e il testo col NUL non arriva a nessun clone; ma non con
@@ -11387,7 +11962,10 @@ def main():
         if ATTESA is None:
             raise GitFermo("")   # senza un timeout valido nessun git parte: l'intestazione senza ref, poi il rifiuto (gate, giro 2)
         br = os.fsdecode(git("-C", repo, "rev-parse", "--abbrev-ref", "HEAD").stdout.strip()) or "?"
-        sha = os.fsdecode(git("-C", repo, "rev-parse", "--short", "HEAD").stdout.strip()) or "?"
+        sha = os.fsdecode(git("-C", repo, "rev-parse", "--short", "HEAD").stdout.strip())
+        if not sha:   # senza un commit `--abbrev-ref` fallisce, e stampa `HEAD` lo stesso (#372)
+            br = os.fsdecode(git("-C", repo, "symbolic-ref", "--short", "-q", "HEAD").stdout.strip()) or br
+            sha = "?" if br in ("HEAD", "?") else "nessun commit leggibile"
     except GitFermo:
         br = sha = "?"
     # il ref conta: su un branch indietro rispetto a main lo stesso repo ha dato 8
@@ -11472,6 +12050,18 @@ def main():
                 print("Nota: %s: i controlli sono fatti su cio' che un clone riceve cosi', e i file del disco che quel"
                       " commit non porterebbe non sono stati confrontati." % testo)
                 non_eseguiti += 1
+        try:
+            aperta = None if fermo else operazione_aperta(istanza)
+        except GitFermo:
+            aperta = None   # le stesse domande le fa l'albero, prima: la Nota l'ha gia' detta lui
+        if aperta:
+            # #1167: usciva 0, e chi legge zero crede il clone a posto. Una Nota che conta, non una divergenza: i file sono
+            # quelli giusti adesso, e che cosa ne resta lo decide come si conclude. Il comando che conclude non si scrive,
+            # perche' dipende da che cosa c'e' nell'indice (`--continue`, `--skip`, `git commit`)
+            print("Nota: git ha un'operazione rimasta a meta' in questo repo, %s: il confronto vale per i file di adesso, e lo"
+                  " stato che un clone riceve quando sara' conclusa non e' stato confrontato. `git status` dice come si"
+                  " conclude o si annulla; poi rilancia." % aperta)
+            non_eseguiti += 1
         rimetti = None
         if clone is not None and _RADICE and any(d.startswith(_RADICE + os.sep) for d in INCERTE) \
                 and not _chiusura_regge(tmp):

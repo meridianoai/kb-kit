@@ -56,7 +56,8 @@ python3 <kit>/scripts/rules-audit .
 ```
 
 `refs-audit` si legge in due colonne: zero avvisi non basta, una voce di `.refs-allow` o di
-`.refs-ignore` che non copre più niente esce `INUTILE` e va tolta.
+`.refs-ignore` che non copre più niente esce `INUTILE` e va tolta; se invece un `#` attaccato alla voce comincia un commento, si mette uno spazio prima del `#`. Se quella riga dice che dei file non si sono letti,
+per esempio perché questo clone non ha le chiavi, si toglie solo se esce `INUTILE` anche quando si leggono.
 
 `template-check` si legge sull'exit code, o sulle due cifre del riepilogo che lo decidono insieme,
 `N divergenze` e `N controlli non eseguiti`: **uscita 3 vuol dire che non ha trovato divergenze ma
@@ -129,8 +130,9 @@ sopra qui non vale, e i suoi esiti si leggono così:
   cambiati dopo l'ultimo `coverage:` del journal. Se un `coverage:` non c'è, lo dice e considera
   pendente tutto lo strato 0/1 elencato in `index.md`;
 - **uscita 3**: il `coverage:` c'è ma il suo commit non è nella history (un rebase, un clone
-  shallow), oppure il journal non si legge (cifrato su un clone senza la chiave, o un filtro che
-  fallisce), quindi la misura non si può fare.
+  shallow), oppure in un clone shallow la storia che c'è non basta a dire quale sia l'ultima voce, oppure il
+  journal non si legge (cifrato su un clone senza la chiave, o un filtro che fallisce), quindi la misura non si
+  può fare.
 
 Le pendenze che elenca **non sono lavoro arretrato**: la cura è un momento separato dal deposito,
 e la maggior parte dello strato 0 sta legittimamente lì senza un curato che la riassuma.
@@ -148,7 +150,7 @@ Impiega qualche minuto: lancialo in background. Poi:
 
 <!-- kit:normativo -->
 ```sh
-grep -e '\[FAIL\]' -e '\[WARN\]' -e '\[UPSTREAM\]' -e 'VERDICT' -e 'COPERTURA' -e '^review-gate: ' -e '^-- politica del gate' -e '^-- livello del diff' -e '^-- commit rivisto' -e '^-- fetch da origin' -e '^-- non so che cosa ha origin' <output>
+grep -e '\[FAIL\]' -e '\[WARN\]' -e '\[UPSTREAM\]' -e 'VERDICT' -e 'COPERTURA' -e '^review-gate: ' -e '^== ESITO' -e '^-- WARN' -e '^-- politica del gate' -e '^-- livello del diff' -e '^-- commit rivisto' -e '^-- fetch da origin' -e '^-- non so che cosa ha origin' <output>
 ```
 
 - `VERDICT: FAIL` → correggi i `[FAIL]`, e solo quelli. Rilancia.
@@ -173,7 +175,11 @@ grep -e '\[FAIL\]' -e '\[WARN\]' -e '\[UPSTREAM\]' -e 'VERDICT' -e 'COPERTURA' -
   dell'istanza: come si rilancia lo dice `.claude/rules/review-gate.md`, sezione «Quando il gate
   ha finito». Le voci `commit rivisto`, `fetch da origin` e `non so che cosa ha origin` dicono
   quale commit il gate ha rivisto, e se il confronto col branch spinto è stato fatto sul remote di
-  adesso o su un ref dell'ultimo fetch: anche loro senza marcatore. Quello che il filtro ti dà
+  adesso o su un ref dell'ultimo fetch: anche loro senza marcatore. La voce `== ESITO` dice com'è finito il
+  giro e, in coda, **chi ha dato il verdetto**: provider e modello, e se vengono dalle variabili o dal
+  default. È da lì che si copiano quando si chiude il blocco. La voce `-- WARN` nomina, fra l'altro, i file di
+  testo che il revisore non ha potuto leggere perché non sono in UTF-8: li legge una persona. Di immagini e altri
+  binari il revisore sa solo che sono cambiati, e li nomina la riga `file binari`, che si legge nell'output. Quello che il filtro ti dà
   sono le righe col marcatore; i
   conteggi e gli elenchi completi stanno nelle sezioni del gate e nelle note sotto
   `== ESITO`, che si leggono per intero.
@@ -191,19 +197,25 @@ grep -e '\[FAIL\]' -e '\[WARN\]' -e '\[UPSTREAM\]' -e 'VERDICT' -e 'COPERTURA' -
   Nessuna delle tre cambia il verdetto e nessuna delle tre è un difetto del tuo branch:
   cambiano come si legge il `PASS`, che lì vuol dire «non giudicato su tutti» e non «tutti
   guardati». Se ti serve la copertura piena, rilancia.
+- Uscita 2 con una riga `review-gate: il verdetto del reviewer non si capisce` → una riga `VERDICT:` c'è,
+  ma non vale né `PASS` né `FAIL`: non è una delle due forme, o due si contraddicono, o dopo c'è altro
+  testo, o è un `PASS` accanto a un rilievo `[FAIL]`. La riga dice quale. Si leggono i rilievi, si correggono i `[FAIL]` e
+  si rilancia.
+- Uscita 2 con una riga `review-gate: mi sono fermato prima della fine` → il gate si è rotto, o qualcosa lo ha
+  interrotto: non c'è un verdetto, anche se sopra si legge `VERDICT: PASS`. Si rilancia. Solo con `--merge`, se una
+  riga `== ESITO` dice che cosa ne è del merge, vale quella. E un'uscita 1 senza `== ESITO: FAIL` non è una
+  bocciatura: anche lì il gate si è fermato da sé, e si rilancia.
 - Uscita 2, senza `VERDICT:` → il gate non ha giudicato: si legge il messaggio **per intero
   nell'output**, che nomina la causa. Il filtro qui sopra ne pesca solo la riga `review-gate:`, e
   il rimedio sta nelle righe rientrate sotto: per esempio i comandi che riallineano il branch locale
   col branch spinto quando il gate si ferma perché il locale è indietro, divergente o riscritto.
-- Uscita 2 con una riga `review-gate: verdetto PASS`, solo con `--merge` → il verdetto c'è e il
+- Uscita 2, o il codice di un segnale (129, 130, 143) se il gate è stato interrotto, con una riga `review-gate: verdetto PASS`, solo con `--merge` → il verdetto c'è e il
   merge no (`MERGE NON FATTO`), o c'è in locale e non si sa se sul remote (`MERGE INCERTO`, push
-  uscito con errore): il filtro qui sopra ne mostra solo la prima riga, e il messaggio per intero,
-  che si legge nell'output, dice quale passo non è riuscito, dove è rimasto il working tree e il
-  comando da eseguire. Con `MERGE INCERTO`, se il merge sul remote non c'è, prima si riporta `main` dov'era
-  col comando che il gate stampa, e se `main` sul remote è andato avanti lo si aggiorna dal remote
-  prima di portarlo nel branch. Tolta la causa, il gate si rilancia; se toglierla cambia il
-  contenuto (un merge in conflitto, `main` sul remote andato avanti), prima si porta `main`
-  aggiornato nel branch, perché quel contenuto nessuno l'ha rivisto insieme al branch. Il gate
+  uscito con errore, interrotto o mai partito): il filtro qui sopra ne mostra la prima riga e quella `== ESITO`, e il messaggio per intero,
+  che si legge nell'output, dice quale passo non è riuscito, dove è rimasto il working tree e che cosa fare. Con `MERGE INCERTO`, se il merge sul remote non c'è, prima si riporta `main` dov'era
+  col comando che il gate stampa (se non ne stampa, `main` non si tocca e si chiede alla persona), e se `main` sul remote è andato avanti lo si aggiorna. Tolta la
+  causa, il gate si rilancia; solo dopo un merge in conflitto prima si porta `main` aggiornato nel
+  branch, perché come si risolve nessuno l'ha rivisto. Il gate
   mergia lo stesso commit che il reviewer ha visto, quindi `MERGE NON FATTO` esce anche quando
   durante la review si è mosso il branch o il working tree della review, o `main` in un modo che
   cambia il diff: lì basta rilanciarlo, e i commit comparsi sull'HEAD staccato li ha salvati su
@@ -219,10 +231,17 @@ grep -e '\[FAIL\]' -e '\[WARN\]' -e '\[UPSTREAM\]' -e 'VERDICT' -e 'COPERTURA' -
 - Una riga `review-gate: ATTENZIONE, <branch> si e' mosso durante la review`, sotto ogni esito in
   cui il merge non lo fa il gate → il verdetto vale per lo sha che la riga nomina, non per la punta di adesso: chi
   mergia a mano mergia quello sha, o si rilancia il gate.
+- Una riga `review-gate: ATTENZIONE, origin/<branch> adesso e' <sha>`, sotto qualunque esito → mentre la
+  review girava qualcuno ha spinto commit che nessuno ha rivisto, e chi unisce la PR dal forge li porta
+  dentro: prima si prende la punta spinta e si rilancia il gate. Il codice di uscita non lo dice.
 - Uscita 4, senza `VERDICT:` → non c'era niente da riesaminare: nessun branch avanti a `main`,
   oppure diff vuoto. Capita lanciandolo prima di committare o da `main`; da un branch con commit
   suoi fuori da `u/**` e `agent/**` il gate esce invece 2 e chiede `--branch`. Un
-  controllo che legge l'exit code deve distinguerla da un `PASS`: non è un giudizio.
+  controllo che legge l'exit code deve distinguerla da un `PASS`: non è un giudizio. Se sotto c'è una riga
+  `review-gate: ATTENZIONE`, `main` ha commit che il remote non ha, forse il merge di un giro interrotto:
+  si guarda sul remote, e se non c'è si rilancia con `--branch` e il nome di quel branch, e si esegue il
+  comando che il gate stampa. Se non ne stampa, `main` non si tocca e si chiede alla
+  persona: quel merge può averlo fatto lei, o `main` può essere andato avanti.
 <!-- /kit:normativo -->
 
 ## 3. La lista di chiusura
@@ -230,7 +249,7 @@ grep -e '\[FAIL\]' -e '\[WARN\]' -e '\[UPSTREAM\]' -e 'VERDICT' -e 'COPERTURA' -
 ```sh
 git status --short                                             # vuoto
 git -C <ogni-repo-toccato> fetch origin main
-git -C <ogni-repo-toccato> rev-list --count main..origin/main   # 0 = main locale allineato
+git -C <ogni-repo-toccato> rev-list --count refs/heads/main..refs/remotes/origin/main   # 0 = main locale allineato
 ```
 
 Poi le domande che non hanno un comando. Cosa rispondere lo dicono `.claude/rules/review-gate.md`,

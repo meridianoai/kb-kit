@@ -24,7 +24,8 @@ una volta, ed e' questa la lista:
   SENZA FRONTMATTER-RULES  un file che il repo dichiara strato curato (`.deixis-rules`) o
                            pagina dell'overlay (`.index-rules`), che APRE con un
                            frontmatter, e che nessuna regola di `.frontmatter-rules`
-                           seleziona: le sue chiavi non le guarda nessuno.
+                           seleziona, o che un'esclusione `!<glob>` toglie: le sue chiavi
+                           non le guarda nessuno.
   SENZA DEIXIS-RULES       una pagina dell'overlay (`.index-rules`) che nessuna voce di
                            `.deixis-rules` dichiara: per l'ontologia e' strato curato, e i
                            suoi deittici non li guarda nessuno.
@@ -35,6 +36,9 @@ Quello che NON e' un rilievo, e perche':
     `.deixis-rules` no, e l'implicazione va nell'altro verso;
   - un documento curato SENZA frontmatter (`access-matrix.md` nell'umbrella) non ha chiavi
     da presidiare: dichiarato in `.deixis-rules` e basta, e' completo;
+  - un file che un'esclusione toglie e che NON apre con un frontmatter, per esempio la parte
+    cifrata di una scheda: e' il caso per cui l'esclusione esiste (#1312). Se invece un
+    frontmatter ce l'ha, o l'esclusione e' troppo larga o quel frontmatter va controllato;
   - un documento curato fuori dall'overlay non e' una pagina: in `.deixis-rules` e non in
     `.index-rules`;
   - un originale di `_raw/` che apre con `---`: nessuno lo dichiara, e nessuno deve.
@@ -44,13 +48,12 @@ Quello che NON e' un rilievo, e perche':
 I tre file li leggono i parser dei tre strumenti, caricati dal loro file accanto a questo e
 non ricopiati: una riga che uno di loro rifiuta esce 2 qui come la', con il nome di questo
 strumento davanti, perche' un perimetro letto a meta' e' piu' piccolo di quello dichiarato.
-La selezione e' la loro: il glob di `.frontmatter-rules` con la semantica di `.gitignore`
-(`glob_re`), la voce di `.deixis-rules` ricorsiva (`seleziona`), e il prefisso di
-`.index-rules` NON ricorsivo e sui soli `.md` con l'estensione confrontata com'e' scritta,
-che e' la riga di `index-audit` ricopiata alla lettera perche' li' non e' una funzione: una
-copia con `.lower()` contava `NOTA.MD` fra le pagine e `index-audit` no (rilievo di due
-lenti, misurato). Che `deixis-audit` l'estensione la confronti in minuscolo e' una
-divergenza fra quei due strumenti, non di questo.
+La selezione e' la loro: il glob di `.frontmatter-rules` con la semantica di `.gitignore`, e
+le esclusioni (`selezione`), la voce di `.deixis-rules` ricorsiva (`seleziona`), e il prefisso di
+`.index-rules` NON ricorsivo e sui soli `.md`, con l'estensione confrontata in minuscolo, che
+e' la riga di `index-audit` ricopiata perche' li' non e' una funzione: le due devono restare
+uguali, o qui si conta una pagina che la' non lo e'. In minuscolo la confrontano tutti gli
+audit che la guardano (#586).
 
 Un file di regole che manca si nomina nella riga di riepilogo e si confronta come vuoto: un
 `.frontmatter-rules` assente lascia ogni pagina curata con frontmatter senza regole, e si
@@ -63,9 +66,13 @@ questo repo: altrimenti non si legge, ed e' un rilievo (#1200). Un file di regol
 link si legge solo se non esce dal repo e non risolve a un file non versionato, o si esce 2;
 quello che link non e' si legge anche prima del commit. Due confini di questa regola. Guarda
 il bersaglio CHE C'E': dove il file non versionato manca, cioe' in un clone nuovo e sul forge,
-quel link e' un link rotto, e conta fra i file non letti (per un file di regole, come un file
-che non c'e'), non fra i rilievi. E il repo e' il path dato: lanciato su una sottocartella, un
-link che porta fuori da quella esce dal repo, anche se resta nello stesso repository.
+quel link e' un link rotto, e non e' un rilievo (se e' un file di regole si esce 2, #1295). E il
+repo e' il path dato: lanciato su una sottocartella, un link che porta fuori da quella esce dal
+repo, anche se resta nello stesso repository. Si lancia sulla radice.
+
+Di una pagina senza regole di frontmatter che non si apre (cifrata, non UTF-8, un link rotto, un
+link a un file di un sottomodulo, scaricato o no)
+non si sa se un frontmatter ce l'abbia: una `NOTA` la nomina, e l'uscita non cambia (#657).
 
 Exit: 0 nessun rilievo, 1 almeno un rilievo, 2 uso o un file di regole che non si legge,
 3 NON HO GUARDATO (nessuno dei tre file nella radice).
@@ -79,6 +86,12 @@ CTRL = re.compile(r"[\x00-\x1f\x7f\u0085  ]")
 def una_riga(testo):
     return CTRL.sub(lambda m: ("\\x%02x" % ord(m.group())) if ord(m.group()) <= 0xFF
                     else ("\\u%04x" % ord(m.group())), testo.replace("\\", "\\\\"))
+
+
+def errore_di_lettura(e):
+    """L'errore del sistema senza il path: `str(e)` di un `OSError` porta quello assoluto del clone,
+    che finirebbe in un log o in una segnalazione (#657). La stessa funzione sta negli altri audit."""
+    return "%s: %s" % (e.__class__.__name__, getattr(e, "strerror", None) or e)
 
 
 def esci_uso(messaggio):
@@ -156,11 +169,78 @@ def fuori_confine(repo, rel, versionati):
     return None
 
 
-def apre_con_frontmatter(repo, rel, apre):
+def sottomoduli(repo):
+    """Le cartelle che nell'indice sono un sottomodulo (modo 160000). Lo si chiede a git e non al disco:
+    un file versionato con una cartella al suo posto non lo e'."""
+    out = subprocess.run(["git", "-C", repo, "ls-files", "-s", "-z"], capture_output=True).stdout
+    return {os.fsdecode(v.split(b"\t", 1)[1]) for v in out.split(b"\0") if v.startswith(b"160000 ")}
+
+
+def nel_sottomodulo(repo, rel, moduli):
+    """Il sottomodulo da cui passa il link `rel` per arrivare al suo file, o None. Nell'indice un
+    sottomodulo e' una voce sola, la sua cartella: cio' che c'e' dentro e' di un altro repo, e si vede
+    solo se il clone lo ha scaricato. Una pagina cosi' non si apre mai, o l'esito dipenderebbe da come
+    si e' clonato (#1295). Percio' la strada si segue un pezzo alla volta e ci si ferma alla sua porta:
+    `realpath` la seguirebbe anche dentro, e solo dove dentro c'e' qualcosa."""
+    radice = os.path.realpath(repo)
+    qui, resto, link = "", rel.split("/"), 0
+    while resto:
+        nome = resto.pop(0)
+        if nome == ".." and not qui:
+            return None   # esce dal repo: lo dice `fuori_confine`
+        if nome in ("", ".", ".."):
+            qui = os.path.dirname(qui) if nome == ".." else qui
+            continue
+        path = os.path.join(radice, qui, nome)
+        if os.path.islink(path):
+            link += 1
+            verso = os.readlink(path)
+            if link > 40 or os.path.isabs(verso) and not verso.startswith(radice + os.sep):
+                return None
+            if os.path.isabs(verso):
+                qui, verso = "", verso[len(radice):]
+            resto = verso.split("/") + resto
+            continue
+        qui = os.path.join(qui, nome)
+        if resto and qui in moduli:
+            return qui
+    return None
+
+
+def regole_non_lette(repo, nome):
+    """Perche' `nome`, un file di regole che e' un link, non si legge; None se si legge o se link non e'.
+    Il link rotto si leggeva come un file che non c'e', e il giro diceva «niente da controllare» di un
+    repo che delle regole le dichiara (#1295). Il rimedio non dice di togliere il link: senza
+    `.frontmatter-rules`, `.deixis-rules` o `.index-rules` il loro audit esce 3, e il controllo sul forge
+    si ferma."""
+    path = os.path.join(repo, nome)
+    if not os.path.islink(path):
+        return None
+    altrove = nel_sottomodulo(repo, nome, sottomoduli(repo))
+    rimedio = "al posto del link si mette un file vero con quelle dichiarazioni"
+    if altrove:
+        causa = "porta in `%s`, un sottomodulo, cioe' un altro repo" % una_riga(altrove)
+    elif os.path.exists(path):
+        return None
+    else:
+        verso = risolve_nel_repo(repo, nome)
+        if verso is None:
+            return None
+        if os.path.islink(os.path.join(repo, verso)):
+            causa = "gira su se' stesso"
+        else:
+            causa = "porta a `%s`, che qui non c'e'" % una_riga(verso)
+            rimedio = "si rimette e si versiona quel file, o " + rimedio
+    return ("`%s` e' un link che %s, quindi quello che dichiara non si legge e il repo non e' stato "
+            "controllato: %s" % (nome, causa, rimedio))
+
+
+def apre_con_frontmatter(repo, rel, apre, non_letti):
     try:
         with open(os.path.join(repo, rel), encoding="utf-8") as fh:
             prima = fh.readline()
-    except (OSError, UnicodeDecodeError):
+    except (OSError, UnicodeDecodeError) as e:
+        non_letti.append("%s: %s" % (una_riga(rel), una_riga(errore_di_lettura(e))))
         return False
     # il BOM si toglie come fa `frontmatter-audit`, che quel file lo legge: senza, una pagina
     # con BOM usciva «senza frontmatter» e quindi senza rilievo (rilievo di una lente)
@@ -180,6 +260,9 @@ def main():
         if os.path.lexists(os.path.join(repo, f)) and risolve_nel_repo(repo, f) is None:
             esci_uso("rules-audit: `%s` esce dal repo attraverso un link: quello che dichiara "
                      "non e' la dichiarazione di questo repo" % f)
+        perche = regole_non_lette(repo, f)
+        if perche:
+            esci_uso("rules-audit: " + perche)
         if (os.path.islink(os.path.join(repo, f))
                 and fuori_confine(repo, f, set(tracked_all(repo)))):
             esci_uso("rules-audit: `%s` e' un link a un file che versionato non e' (%s): "
@@ -194,17 +277,21 @@ def main():
     ia = motore("index-audit")
     da = motore("deixis-audit")
 
-    con_regole = set()
+    con_regole, tolti = set(), {}   # `tolti`: file -> righe delle esclusioni che lo tolgono
     if presenti[".frontmatter-rules"]:
         regole = parsa(fm, "leggi_regole", os.path.join(repo, ".frontmatter-rules"),
                        tool="rules-audit")
-        compilate = [fm.glob_re(g) for g, _d, _a, _n in regole]
-        con_regole = {rel for rel in versionati if any(rx.match(rel) for rx in compilate)}
+        for rel in versionati:
+            vincoli, tolgono = fm.selezione(regole, rel)
+            if tolgono:
+                tolti[rel] = [regole[i][3] for i in tolgono]
+            elif vincoli:
+                con_regole.add(rel)
     pagine, di_quale_indice = set(), {}
     if presenti[".index-rules"]:
         # la selezione di `index-audit` alla lettera (non e' una funzione, la'): NON
-        # ricorsiva, `.md` con l'estensione com'e' scritta, l'indice escluso dalle proprie pagine
-        pagine_md = [p for p in versionati if p.endswith(".md")]
+        # ricorsiva, `.md` in minuscolo o no, l'indice escluso dalle proprie pagine
+        pagine_md = [p for p in versionati if p.lower().endswith(".md")]
         for indice, prefissi, _n in parsa(ia, "leggi_regole", os.path.join(repo, ".index-rules")):
             indice_norm = os.path.normpath(indice)
             for pre in prefissi:
@@ -217,27 +304,35 @@ def main():
         for voce, _n in parsa(da, "leggi_voci", os.path.join(repo, ".deixis-rules")):
             curati.update(da.seleziona(voce, versionati))
 
-    rilievi = 0
+    rilievi, non_letti = 0, []
     file_versionati = set(versionati)
+    moduli = sottomoduli(repo)
     for rel in sorted(curati | pagine):
         if rel in con_regole:
             continue   # qui non si apre: le sue chiavi le guarda `frontmatter-audit`
+        altrove = nel_sottomodulo(repo, rel, moduli)
+        if altrove:
+            non_letti.append("%s: sta nel sottomodulo `%s`, che e' un altro repo: si controlla la'"
+                             % (una_riga(rel), una_riga(altrove)))
+            continue
         perche = fuori_confine(repo, rel, file_versionati)
         if perche:
             print("RILIEVO %s  %s" % (una_riga(rel), perche))
             rilievi += 1
             continue
-        if apre_con_frontmatter(repo, rel, fm.APRE):
+        if apre_con_frontmatter(repo, rel, fm.APRE, non_letti):
             dove = []
             if rel in curati:
                 dove.append(".deixis-rules")
             if rel in pagine:
                 dove.append(".index-rules")
             print("SENZA FRONTMATTER-RULES  %s  apre con un frontmatter ed e' dichiarato in "
-                  "%s, ma nessuna regola di .frontmatter-rules lo seleziona%s: le sue chiavi "
-                  "non le guarda nessuno"
+                  "%s, ma %s: le sue chiavi non le guarda nessuno"
                   % (una_riga(rel), " e ".join(dove),
-                     "" if presenti[".frontmatter-rules"] else " (il file non c'e')"))
+                     "lo toglie un'esclusione (.frontmatter-rules:%s)"
+                     % ", ".join(str(n) for n in tolti[rel]) if rel in tolti else
+                     "nessuna regola di .frontmatter-rules lo seleziona%s"
+                     % ("" if presenti[".frontmatter-rules"] else " (il file non c'e')")))
             rilievi += 1
     for rel in sorted(pagine - curati):
         print("SENZA DEIXIS-RULES  %s  e' pagina di %s per .index-rules, e nessuna voce di "
@@ -246,6 +341,10 @@ def main():
                  "" if presenti[".deixis-rules"] else " (il file non c'e')"))
         rilievi += 1
 
+    if non_letti:
+        # su una riga sola: `curate-page` legge questa uscita riga per riga
+        print("NOTA    %d pagine non lette, quindi non so se hanno un frontmatter che nessuna regola guarda: %s"
+              % (len(non_letti), "; ".join(non_letti)))
     assenti = [f for f, c in presenti.items() if not c]
     print("-- rules-audit: %d rilievi (%s curati, %s pagine, %s con regole di frontmatter%s) --"
           % (rilievi,

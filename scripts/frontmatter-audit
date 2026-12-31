@@ -21,6 +21,7 @@ Una riga per regola, `#` commento (a inizio riga o preceduto da spazio):
     <glob>  enum      <chiave> <valore>...   # ogni valore fra quelli elencati
     <glob>  fresh     <chiave>...            # ogni valore e' una data, e non e' piu' vecchia
                                              # dell'ultima modifica del file
+    !<glob>                                  # i file che combaciano escono dal perimetro
 
 Il `<glob>` si confronta col path relativo alla radice del repo con la SINTASSI dei pattern
 di `.gitignore`, che e' quella che chi scrive un glob si aspetta:
@@ -108,6 +109,35 @@ invece di essere ignorato, o il seam diventa un modo di spegnere la direttiva in
 Una regola il cui glob non combacia con nessun file versionato esce `INUTILE`, come le voci
 morte di `.refs-allow`: una regola che non copre niente presidia niente.
 
+## `!<glob>`: i file che una regola prende e che non hanno un frontmatter da controllare
+
+Il caso da cui nasce (#1312): accanto a una scheda in chiaro stanno le sue parti cifrate
+(`<slug>.secret.md`), senza frontmatter, e una regola sulla cartella le prende. Da un clone
+sbloccato ognuna era un rilievo a ogni giro, e un rilievo vero ci si confondeva.
+
+    /people/*.md  required  type name
+    !/people/*.secret.md
+
+La riga e' il `!` attaccato al glob e nient'altro: con un altro campo accanto esce 2, perche'
+un'esclusione toglie il file da OGNI regola e non da una direttiva sola.
+
+**L'ordine non conta, ed e' una divergenza voluta da `.gitignore`**, dove vince l'ultima riga.
+Qui le regole si sommano, e un'esclusione vale per tutto il file ovunque stia: niente la
+riammette, nemmeno una regola scritta sotto. Un file il cui NOME comincia per `!` si scrive col
+`?` al posto del `!`.
+
+I nomi dei file cifrati non si escludono da se': questo strumento non conosce il dominio, e una
+parte cifrata puo' avere un frontmatter da controllare.
+
+**Un'esclusione toglie un controllo, quindi si vede quanto ne toglie**: una riga `ESCLUSI` per
+ciascuna, col numero di file, e il totale nella riga di riepilogo, che lo porta solo dove
+un'esclusione c'e'. **Una regola a cui le esclusioni tolgono TUTTI i file e' un rilievo**, non
+una riga `INUTILE`: e' scritta, `template-check` la trova al suo posto, e non controlla piu'
+niente - il modo di spegnere una regola del kit restando verdi. Un'esclusione che non toglie
+niente esce `INUTILE`. Quale file sia escluso per errore non lo sa dire: una pagina o un curato
+che APRE con un frontmatter, e che un'esclusione toglie, lo nomina `rules-audit`, da un clone
+che quel file lo legge.
+
 ## Le due forme di `source:`, che sono il motivo per cui questo file esiste
 
 Un parser che legge solo cio' che segue `source:` sulla stessa riga riproduce il falso da
@@ -119,10 +149,14 @@ serve: nessun valore (assente o vuoto) contro almeno un valore.
 
 ## Cosa il parser sa leggere, e cosa rifiuta invece di indovinare
 
-Legge: scalari nudi e quotati (anche continuati sulle righe rientrate che seguono, che e'
-il modo normale con cui YAML manda a capo un valore lungo), liste a blocco (`- voce`), liste
+Legge: scalari nudi e quotati, liste a blocco (`- voce`), liste
 in linea (`[a, b]`, `[]`, virgola finale compresa), scalari a blocco (`|` conserva gli
 a-capo, `>` li piega in spazi), righe vuote e commenti - anche in mezzo alle voci di una lista.
+
+Uno scalare, nudo o quotato, puo' continuare sulle righe che seguono, che e' il modo normale con
+cui YAML manda a capo un valore lungo: dopo una chiave le righe si rientrano, dentro una voce di
+lista si rientrano piu' del trattino (#468, #508). Come in YAML un commento chiude uno scalare
+nudo, quindi una riga rientrata dopo il commento e' un rilievo.
 
 Di uno scalare a blocco si distinguono lo stile (`|` conserva gli a-capo, `>` li piega), le
 righe vuote interne (in un blocco piegato una riga vuota vale un a-capo) e il chomping: `-`
@@ -140,7 +174,12 @@ Rifiuta, e il rifiuto e' un RILIEVO e non un silenzio: mapping annidati, mapping
 (`{...}`), ancore, alias e tag YAML - anche dentro una voce di lista, non solo sulla riga
 della chiave - liste annidate, voci di lista senza valore, valori quotati che non si chiudono
 o che portano del testo dopo la virgoletta, chiavi duplicate, frontmatter non chiuso, e
-qualunque riga che non sia una di quelle forme.
+qualunque riga che non sia una di quelle forme. Parte di questi rifiuti cade su YAML valido, e il
+valore si riscrive cosi': una lista in linea che va a capo, con un trattino per voce; un valore che
+comincia sotto la chiave o il trattino, o uno scalare a blocco dentro una voce (`- >-`), sulla stessa
+riga del trattino o della chiave, fra virgolette se va a capo; una riga di continuazione rientrata con
+un tab, o non piu' del trattino, con piu' spazi; una che dentro una lista comincia con `- `, unita alla
+riga prima.
 
 Le sequenze di escape delle virgolette doppie si validano contro l'elenco chiuso di YAML e poi
 si ESPANDONO: `resolve` ed `enum` confrontano il valore, quindi leggerlo diverso da come lo
@@ -192,11 +231,14 @@ restano blob, e lo strumento li conta nella riga di riepilogo invece di lasciarl
 Un path versionato che e' un link simbolico si apre solo se risolve a un file versionato di
 questo repo: altrimenti non si legge, ed e' un rilievo (#1200). Il file di regole che e' un
 link si legge solo se non esce dal repo e non risolve a un file non versionato, o si esce 2;
-quello che link non e' si legge anche prima del commit. Due confini di questa regola. Guarda
+quello che link non e' si legge anche prima del commit. Tre confini di questa regola. Guarda
 il bersaglio CHE C'E': dove il file non versionato manca, cioe' in un clone nuovo e sul forge,
-quel link e' un link rotto, e conta fra i file non letti (per il file di regole, come un file
-che non c'e'), non fra i rilievi. E il repo e' il path dato: lanciato su una sottocartella, un
-link che porta fuori da quella esce dal repo, anche se resta nello stesso repository.
+quel link e' un link rotto, uguale su ogni clone: la pagina non si controlla e non e' un rilievo,
+e la dice una `NOTA` a parte, col conto in fondo al riepilogo (se e' il file di regole, si esce 2).
+Una pagina che e' un link a un file di un sottomodulo sta fra i file non letti, che il clone abbia
+scaricato il sottomodulo o no: e' contenuto di un altro repo, e si controlla la' (#1295). E il repo
+e' il path dato: lanciato su una sottocartella, un link che porta fuori da quella esce dal repo,
+anche se resta nello stesso repository. Si lancia sulla radice.
 
 Exit: 0 pulito, 1 almeno un rilievo, 2 uso o regole illeggibili, 3 nessuna regola
 dichiarata (NON HO GUARDATO: non e' un pass).
@@ -207,7 +249,7 @@ regole che non presidiano niente, e la riga va guardata. E' dichiarato qui perch
 di chiusura di questo kit chiede zero rilievi **e** zero regole inutili, cioe' chiede piu' di
 quanto l'exit code sappia dire.
 """
-import datetime, os, re, subprocess, sys
+import datetime, errno, functools, os, re, subprocess, sys
 
 # `una_riga`, `_escape` e `CTRL` sono una di CINQUE copie: le altre stanno in `refs-audit`,
 # `template-check`, `index-audit` e `deixis-audit`, e la suite le presidia tutte nello stesso test
@@ -234,6 +276,12 @@ def una_riga(testo):
     return CTRL.sub(_escape, testo.replace("\\", "\\\\"))
 
 
+def errore_di_lettura(e):
+    """L'errore del sistema senza il path: `str(e)` di un `OSError` porta quello assoluto del clone,
+    che finirebbe in un log o in una segnalazione (#657). La stessa funzione sta negli altri audit."""
+    return "%s: %s" % (e.__class__.__name__, getattr(e, "strerror", None) or e)
+
+
 def esci_uso(messaggio):
     """Un errore d'uso esce 2, e lo esce davvero.
 
@@ -253,6 +301,11 @@ def ref_label(repo):
                         capture_output=True, text=True)
     sha = subprocess.run(["git", "-C", repo, "rev-parse", "--short", "HEAD"],
                          capture_output=True, text=True)
+    if sha.returncode:   # senza un commit `--abbrev-ref` fallisce, e stampa `HEAD` lo stesso (#372)
+        b = subprocess.run(["git", "-C", repo, "symbolic-ref", "--short", "-q", "HEAD"],
+                           capture_output=True, text=True).stdout.strip()
+        if b:
+            return "%s (nessun commit leggibile)" % b
     b = br.stdout.strip() or "?"
     s = sha.stdout.strip() or "?"
     return "%s (%s)" % ("HEAD staccato" if b == "HEAD" else b, s)
@@ -294,6 +347,89 @@ def fuori_confine(repo, rel, versionati):
                 "leggerebbe non sta nel branch, e un clone nuovo non lo riproduce"
                 % una_riga(risolto))
     return None
+
+
+def sottomoduli(repo):
+    """Le cartelle che nell'indice sono un sottomodulo (modo 160000). Lo si chiede a git e non al disco:
+    un file versionato con una cartella al suo posto non lo e'."""
+    out = subprocess.run(["git", "-C", repo, "ls-files", "-s", "-z"], capture_output=True).stdout
+    return {os.fsdecode(v.split(b"\t", 1)[1]) for v in out.split(b"\0") if v.startswith(b"160000 ")}
+
+
+def nel_sottomodulo(repo, rel, moduli):
+    """Il sottomodulo da cui passa il link `rel` per arrivare al suo file, o None. Nell'indice un
+    sottomodulo e' una voce sola, la sua cartella: cio' che c'e' dentro e' di un altro repo, e si vede
+    solo se il clone lo ha scaricato. Una pagina cosi' non si apre mai, o l'esito dipenderebbe da come
+    si e' clonato (#1295). Percio' la strada si segue un pezzo alla volta e ci si ferma alla sua porta:
+    `realpath` la seguirebbe anche dentro, e solo dove dentro c'e' qualcosa."""
+    radice = os.path.realpath(repo)
+    qui, resto, link = "", rel.split("/"), 0
+    while resto:
+        nome = resto.pop(0)
+        if nome == ".." and not qui:
+            return None   # esce dal repo: lo dice `fuori_confine`
+        if nome in ("", ".", ".."):
+            qui = os.path.dirname(qui) if nome == ".." else qui
+            continue
+        path = os.path.join(radice, qui, nome)
+        if os.path.islink(path):
+            link += 1
+            verso = os.readlink(path)
+            if link > 40 or os.path.isabs(verso) and not verso.startswith(radice + os.sep):
+                return None
+            if os.path.isabs(verso):
+                qui, verso = "", verso[len(radice):]
+            resto = verso.split("/") + resto
+            continue
+        qui = os.path.join(qui, nome)
+        if resto and qui in moduli:
+            return qui
+    return None
+
+
+def regole_non_lette(repo, nome):
+    """Perche' `nome`, un file di regole che e' un link, non si legge; None se si legge o se link non e'.
+    Il link rotto si leggeva come un file che non c'e', e il giro diceva «niente da controllare» di un
+    repo che delle regole le dichiara (#1295). Il rimedio non dice di togliere il link: senza
+    `.frontmatter-rules`, `.deixis-rules` o `.index-rules` il loro audit esce 3, e il controllo sul forge
+    si ferma."""
+    path = os.path.join(repo, nome)
+    if not os.path.islink(path):
+        return None
+    altrove = nel_sottomodulo(repo, nome, sottomoduli(repo))
+    rimedio = "al posto del link si mette un file vero con quelle dichiarazioni"
+    if altrove:
+        causa = "porta in `%s`, un sottomodulo, cioe' un altro repo" % una_riga(altrove)
+    elif os.path.exists(path):
+        return None
+    else:
+        verso = risolve_nel_repo(repo, nome)
+        if verso is None:
+            return None
+        if os.path.islink(os.path.join(repo, verso)):
+            causa = "gira su se' stesso"
+        else:
+            causa = "porta a `%s`, che qui non c'e'" % una_riga(verso)
+            rimedio = "si rimette e si versiona quel file, o " + rimedio
+    return ("`%s` e' un link che %s, quindi quello che dichiara non si legge e il repo non e' stato "
+            "controllato: %s" % (nome, causa, rimedio))
+
+
+def link_rotto(repo, rel, errore, versionati):
+    """Perche' il link versionato `rel`, che non si e' aperto per `errore`, e' rotto su ogni clone; None
+    se non lo e'. Un bersaglio versionato che manca dal solo disco, o che c'e' e non si raggiunge, non
+    e' un link rotto: altrove si legge, e qui resta un file non letto (#657, come la #650)."""
+    if not os.path.islink(os.path.join(repo, rel)):
+        return None
+    causa = getattr(errore, "errno", None)
+    if causa == errno.ELOOP:
+        return "e' un link che gira su se' stesso"
+    if causa not in (errno.ENOENT, errno.ENOTDIR, errno.ENAMETOOLONG):
+        return None
+    risolto = risolve_nel_repo(repo, rel)
+    if risolto is None or any(v == risolto or v.startswith(risolto + "/") for v in versionati):
+        return None
+    return "e' un link a `%s`, che nel repo non c'e'" % una_riga(risolto)
 
 
 def in_repo(versionati):
@@ -372,8 +508,11 @@ def _escape_validi(dentro):
     return None
 
 
-def _taglia_commento(v):
+def _taglia_commento(v, continua=False):
     """Il valore senza il commento YAML in coda, saltando cio' che sta fra virgolette.
+
+    Una virgoletta apre solo in testa a un valore: in `l'anno # nota` e' un apostrofo, e il
+    commento c'e'. In una riga che `continua` uno scalare nudo non apre nemmeno in testa.
 
     Serve PRIMA di classificare il valore, non solo dentro `scalare()`: il commento sposta
     dove finisce il testo, quindi `[ok #]` non e' una lista chiusa (YAML la rifiuta) e
@@ -395,7 +534,9 @@ def _taglia_commento(v):
             i += 1
             continue
         if c in "\"'":
-            q = c
+            prima = v[:i].rstrip()
+            if not continua and (not prima or v[0] == "[" and prima[-1] in "[,"):
+                q = c
             i += 1
             continue
         if c == "#" and (i == 0 or v[i - 1] in " \t"):
@@ -479,6 +620,29 @@ def _piega(righe):
     return "".join(fuori)
 
 
+def _piega_quotato(dentro, doppie):
+    """Le righe di uno scalare quotato, piegate come le piega YAML: come uno scalare piano, ma gli
+    spazi accanto alle due virgolette restano, e fra virgolette doppie un `\\` in fondo alla riga
+    toglie l'a-capo senza mettere uno spazio."""
+    righe = dentro.split("\n")
+    fuori, vuote, attacca = "", 0, True
+    for k, r in enumerate(righe):
+        if k:
+            r = r.lstrip(" \t")
+        if k < len(righe) - 1:
+            if k and not r:
+                vuote += 1
+                continue
+            corta = r.rstrip(" \t")
+            protetto = doppie and (len(corta) - len(corta.rstrip("\\"))) % 2
+            r = corta + r[len(corta):len(corta) + 1] if protetto else corta
+        fuori += "\n" * vuote if vuote else "" if attacca else " "
+        vuote = 0
+        attacca = k < len(righe) - 1 and bool(protetto) and r == corta
+        fuori += r[:-1] if attacca else r
+    return fuori
+
+
 def _pezzi_flow(dentro):
     """Le voci di una lista in linea, spezzate sulle virgole FUORI dalle virgolette.
 
@@ -504,7 +668,8 @@ def _pezzi_flow(dentro):
             i += 1
             continue
         if c in "\"'":
-            q = c
+            if not "".join(corrente).strip():   # altrove e' un apostrofo: `[l'uno, l'altro]`
+                q = c
             corrente.append(c)
             i += 1
             continue
@@ -593,6 +758,8 @@ def scalare(v):
         if resto and not resto.startswith("#"):
             raise Nonmodellato("testo dopo la virgoletta di chiusura: %s" % una_riga(v))
         dentro = v[1:j]
+        if "\n" in dentro:
+            dentro = _piega_quotato(dentro, v[0] == '"')
         if v[0] == "'":
             return dentro.replace("''", "'")
         cattivo = _escape_validi(dentro)
@@ -611,7 +778,7 @@ def scalare(v):
     # infatti il ramo delle virgolette e' tornato prima.
     if v[:1] in _INDICATORI_VIETATI or (v[:1] in "-?:" and (len(v) == 1 or v[1] in " \t")):
         raise Nonmodellato("uno scalare piano non puo' cominciare cosi': %s" % una_riga(v))
-    if ": " in v or v.endswith(":"):
+    if ": " in v or ":\n" in v or v.endswith(":"):
         raise Nonmodellato("uno scalare piano non puo' contenere i due punti seguiti da uno "
                            "spazio: %s (fra virgolette si')" % una_riga(v))
     if "\t" in v:
@@ -636,6 +803,59 @@ def _val(testo, riga):
     except Nonmodellato as e:
         e.riga = riga
         raise
+
+
+def _su_piu_righe(primo, corpo, i, colonna, voce=False):
+    """(valore, indice della prima riga che non ne fa parte) dello scalare che comincia con
+    `primo`, il testo dopo la chiave o dopo il trattino, e puo' continuare da `corpo[i]`.
+
+    Continua sulle righe rientrate piu' di `colonna`, quella della chiave o del trattino, e una riga
+    vuota in mezzo non lo ferma. E' un lettore solo per le due posizioni: con due, lo stesso valore
+    passava sulla chiave ed era un rilievo dentro una lista (#468, #508)."""
+    n = i + 1   # la riga del file da cui il valore comincia
+    fine = i
+    while fine < len(corpo) and (not corpo[fine].strip() or _indent(corpo[fine]) > colonna):
+        fine += 1
+    seguito, usate = corpo[i:fine], 0
+    primo = primo.lstrip()
+    if primo[0] in "\"'":
+        testo = "\n".join([primo] + seguito)
+        j = _chiude_quote(testo)
+        if j < 0:
+            e = Nonmodellato("valore quotato che non si chiude: %s (manca la virgoletta in fondo; se il "
+                             "valore va a capo, le righe che lo continuano si rientrano piu' %s)"
+                             % (una_riga(primo.rstrip()), "del trattino" if voce else "della chiave"))
+            e.riga = n
+            raise e
+        usate = testo.count("\n", 0, j)
+        testo = "\n".join([primo] + seguito[:usate])
+    else:
+        primo = primo.rstrip()
+        testo = _taglia_commento(primo)
+        _val(testo, n)   # la prima riga da sola: `- nome: x` va detto li', non con la riga dopo in coda
+        righe, chiuso = [testo], testo != primo   # un commento chiude uno scalare piano
+        for k, r in enumerate(seguito):
+            nuda = r.strip()
+            if voce and VOCE.match(r):
+                break
+            if not nuda or nuda[0] == "#":
+                chiuso = chiuso or bool(nuda)
+                continue
+            if chiuso:
+                e = Nonmodellato("questa riga continua un valore che il commento sopra ha chiuso: si toglie il "
+                                 "commento, o si mette il valore intero fra virgolette: %s" % una_riga(nuda))
+                e.riga = n + 1 + k
+                raise e
+            righe += seguito[usate:k] + [_taglia_commento(nuda, continua=True)]
+            usate = k + 1
+            chiuso = righe[-1] != nuda
+        testo = _piega(righe)
+    for k, r in enumerate(seguito[:usate]):
+        if r.strip() and "\t" in r[:_indent(r)]:
+            e = Nonmodellato("un tab non e' rientro valido in YAML")
+            e.riga = n + 1 + k
+            raise e
+    return _val(testo, n), i + usate
 
 
 def frontmatter(testo):
@@ -718,8 +938,8 @@ def frontmatter(testo):
                             return None, ("voce di lista senza valore sotto `%s:`: o e' una "
                                           "lista annidata, o e' un valore che non c'e'"
                                           % chiave), i + 2
-                        voci.append(_val(contenuto, i + 2))
-                        i += 1
+                        valore, i = _su_piu_righe(mv.group(1), corpo, i + 1, colonna, voce=True)
+                        voci.append(valore)
                         continue
                     if corpo[i][:1] in (" ", "\t") and corpo[i].strip():
                         return None, ("forma non modellata sotto `%s:` (un mapping annidato non "
@@ -782,28 +1002,10 @@ def frontmatter(testo):
                                       "portare `[`, `]`, `{` o `}`: %s" % una_riga(nudo)), n
                 valori[chiave] = [_val(x, n) for x in pezzi]
             else:
-                # Uno scalare piano puo' continuare sulle righe RIENTRATE che seguono: e' la
-                # forma normale con cui YAML manda a capo un valore lungo, e rifiutarla
-                # sarebbe un rilievo su un documento che non ha niente che non va. Le righe
-                # si uniscono con uno spazio, come fa il folding di YAML.
-                # Uno scalare piano multiriga si PIEGA come un blocco `>`: le righe si
-                # uniscono con uno spazio e una riga vuota vale un a-capo. Fermarsi alla
-                # prima riga vuota faceva diventare un rilievo la riga rientrata dopo, cioe'
-                # un rilievo su YAML valido (rilievo del gate, giro 7).
-                righe_scalare = [inline]
-                j = i
-                while j < len(corpo):
-                    if not corpo[j].strip():
-                        j += 1
-                        continue
-                    if corpo[j][:1] not in (" ", "\t"):
-                        break
-                    if "\t" in corpo[j][:len(corpo[j]) - len(corpo[j].lstrip(" \t"))]:
-                        return None, "un tab non e' rientro valido in YAML", j + 2
-                    righe_scalare.extend(corpo[i:j])
-                    righe_scalare.append(corpo[j].strip())
-                    i = j = j + 1
-                valori[chiave] = [_val(_piega(righe_scalare), n)]
+                # Uno scalare, piano o quotato, puo' continuare sulle righe RIENTRATE che seguono:
+                # e' la forma normale con cui YAML manda a capo un valore lungo.
+                valore, i = _su_piu_righe(m.group(2), corpo, i, 0)
+                valori[chiave] = [valore]
     except Nonmodellato as e:
         return None, str(e), getattr(e, "riga", i + 1)
     return valori, None, 0
@@ -812,6 +1014,9 @@ def frontmatter(testo):
 # ---------------------------------------------------------------- le regole del repo
 
 DIRETTIVE = ("required", "resolve", "enum", "fresh")
+# La direttiva che `leggi_regole` da' a una riga `!<glob>`: nel file non si scrive, e non puo'
+# confondersi con una delle quattro.
+ESCLUDE = "!"
 
 
 # Il valore e' una data e NIENT'ALTRO: niente coda, niente timestamp. La stesura precedente
@@ -1018,6 +1223,7 @@ def date_riferimento(repo, versionati):
     return {rel: (ora if rel in sporchi else ultima.get(rel, ora)) for rel in versionati}
 
 
+@functools.lru_cache(maxsize=None)
 def glob_re(pat):
     """Un glob alla `.gitignore` tradotto in regex: `*` non attraversa `/`, `**` si'.
 
@@ -1077,21 +1283,33 @@ def glob_re(pat):
     return re.compile("".join(out) + r"\Z")
 
 
+def selezione(regole, rel):
+    """(regole che prendono `rel`, esclusioni che glielo tolgono): indici in `regole`.
+
+    `rel` e' in perimetro se la prima lista c'e' e la seconda no. Sta in una funzione sola
+    perche' a leggere queste regole sono in tre, con `rules-audit` e `curate-page`: chi
+    guardasse i soli glob conterebbe un'esclusione come una regola che presidia."""
+    presi = [i for i, r in enumerate(regole) if glob_re(r[0]).match(rel)]
+    vincoli = [i for i in presi if regole[i][1] != ESCLUDE]
+    return vincoli, [i for i in presi if regole[i][1] == ESCLUDE] if vincoli else []
+
 
 def leggi_regole(path, tool="frontmatter-audit"):
     """[(glob, direttiva, argomenti, riga)], oppure esce 2 dicendo cosa non ha capito.
+    Una riga `!<glob>` e' (glob senza `!`, `ESCLUDE`, [], riga): quali regole valgano su un file
+    lo dice `selezione`, non un giro sui glob.
 
     Una regola che non si legge non si salta: un file di regole in parte ignorato produce
     un perimetro piu' piccolo di quello dichiarato, cioe' meno rilievi, cioe' il verde che
     questo strumento esiste per non dare.
 
-    `tool` e' il nome che le cinque diagnosi si mettono davanti, e ha un default perche' il
+    `tool` e' il nome che le sei diagnosi si mettono davanti, e ha un default perche' il
     chiamante normale e' questo strumento. Lo passa diverso chi riusa questa funzione da un
     altro script del kit - `curate-page` legge lo stesso `.frontmatter-rules` per sapere
     quali chiavi una pagina nuova deve portare - e senza il parametro una diagnosi su un
     piano rifiutato direbbe `frontmatter-audit:` mentre a parlare e' un altro comando, cioe'
-    manderebbe chi legge a cercare il difetto nel posto sbagliato. Sono CINQUE e non quattro:
-    la sesta occorrenza di `esci_uso(` nell'intervallo sta dentro un commento."""
+    manderebbe chi legge a cercare il difetto nel posto sbagliato. Sono SEI: la settima
+    occorrenza di `esci_uso(` nell'intervallo sta dentro un commento."""
     regole = []
     try:
         with open(path, encoding="utf-8") as fh:
@@ -1102,8 +1320,7 @@ def leggi_regole(path, tool="frontmatter-audit"):
         # vuol dire "ho trovato dei rilievi". E' il difetto che il commento di `esci_uso()`
         # dichiara di non voler rispedire, nella funzione accanto a cui quel commento sta
         # (rilievo di una lente).
-        esci_uso("%s: .frontmatter-rules non si legge (%s: %s)"
-                 % (tool, e.__class__.__name__, e))
+        esci_uso("%s: .frontmatter-rules non si legge (%s)" % (tool, una_riga(errore_di_lettura(e))))
     else:
         for n, riga in righe:
             m = COMMENTO.search(riga)
@@ -1112,12 +1329,18 @@ def leggi_regole(path, tool="frontmatter-audit"):
             campi = riga.split()
             if not campi:
                 continue
-            if len(campi) < 3:
+            esclusione = campi[0].startswith("!")
+            if esclusione and (len(campi) > 1 or campi[0] == "!"):
+                esci_uso("%s: .frontmatter-rules:%d: un'esclusione e' `!<glob>` "
+                         "e nient'altro sulla riga: toglie il file da ogni regola, non da "
+                         "una direttiva: %s" % (tool, n, una_riga(riga.strip())))
+            if not esclusione and len(campi) < 3:
                 esci_uso("%s: .frontmatter-rules:%d: servono almeno "
                          "<glob> <direttiva> <argomento>: %s"
                          % (tool, n, una_riga(riga.strip())))
-            glob, direttiva, argomenti = campi[0], campi[1], campi[2:]
-            if direttiva not in DIRETTIVE:
+            glob, direttiva, argomenti = ((campi[0][1:], ESCLUDE, []) if esclusione
+                                          else (campi[0], campi[1], campi[2:]))
+            if not esclusione and direttiva not in DIRETTIVE:
                 esci_uso("%s: .frontmatter-rules:%d: direttiva sconosciuta "
                          "'%s' (le sole sono: %s)"
                          % (tool, n, una_riga(direttiva), ", ".join(DIRETTIVE)))
@@ -1152,6 +1375,9 @@ def main():
     if os.path.lexists(rules_path) and risolve_nel_repo(repo, ".frontmatter-rules") is None:
         esci_uso("frontmatter-audit: `.frontmatter-rules` esce dal repo attraverso un link: "
                  "quello che dichiara non e' la dichiarazione di questo repo")
+    perche = regole_non_lette(repo, ".frontmatter-rules")
+    if perche:
+        esci_uso("frontmatter-audit: " + perche)
     if os.path.islink(rules_path) and fuori_confine(repo, ".frontmatter-rules", set(versionati)):
         esci_uso("frontmatter-audit: `.frontmatter-rules` e' un link a un file che versionato non e' "
                  "(%s): quello che dichiara non sta nel branch"
@@ -1163,9 +1389,10 @@ def main():
         print("  controllare, e questo NON e' un verdetto pulito.")
         sys.exit(3)
     regole = leggi_regole(rules_path)
-    if not regole:
+    if all(d == ESCLUDE for _, d, _, _ in regole):
         print("NON HO GUARDATO: `.frontmatter-rules` non dichiara nessuna regola.")
-        print("  Il file c'e' ma e' vuoto (o tutto commenti): non e' un verdetto pulito.")
+        print("  Il file c'e' ma e' vuoto (o tutto commenti, o sole esclusioni): non e' un")
+        print("  verdetto pulito.")
         sys.exit(3)
 
     dentro = in_repo(versionati)
@@ -1196,14 +1423,20 @@ def main():
     # regola che presidia da una che non combacia con niente.
     per_file = {}
     coperte = set()
-    # Le regex si compilano una volta sola e non dentro il doppio ciclo: su un repo con
-    # qualche migliaio di file versionati la differenza si sente, e il confronto e' lo stesso.
-    compilate = [glob_re(g) for g, _, _, _ in regole]
+    svuotate = set()   # regole che almeno un'esclusione ha privato di un file
+    esclusi = set()
+    tolti = {i: 0 for i, r in enumerate(regole) if r[1] == ESCLUDE}
     for rel in versionati:
-        for idx, rx in enumerate(compilate):
-            if rx.match(rel):
-                per_file.setdefault(rel, []).append(idx)
-                coperte.add(idx)
+        vincoli, tolgono = selezione(regole, rel)
+        if tolgono:
+            esclusi.add(rel)
+            svuotate.update(vincoli)
+            for i in tolgono:
+                tolti[i] += 1
+        elif vincoli:
+            per_file[rel] = vincoli
+            coperte.update(vincoli)
+    coperte.update(i for i, quanti in tolti.items() if quanti)
 
     # Le date di riferimento costano una passata sulla storia: si calcolano solo se il repo
     # ha dichiarato almeno un `fresh`. Un repo che non lo dichiara non paga niente.
@@ -1216,9 +1449,15 @@ def main():
                    if any(d == "fresh" for _, d, _, _ in regole) else {})
 
     rilievi = illeggibili = 0
-    non_letti = []
+    non_letti, rotti = [], []
     file_versionati = set(versionati)
+    moduli = sottomoduli(repo)
     for rel in sorted(per_file):
+        altrove = nel_sottomodulo(repo, rel, moduli)
+        if altrove:
+            illeggibili += 1
+            non_letti.append((rel, "sta nel sottomodulo `%s`, che e' un altro repo: si controlla la'" % altrove))
+            continue
         perche = fuori_confine(repo, rel, file_versionati)
         if perche:
             print("RILIEVO %s  %s" % (una_riga(rel), perche))
@@ -1228,8 +1467,12 @@ def main():
             with open(os.path.join(repo, rel), encoding="utf-8") as fh:
                 testo = fh.read()
         except (OSError, UnicodeDecodeError) as e:
+            rotto = link_rotto(repo, rel, e, file_versionati)
+            if rotto:
+                rotti.append((rel, rotto))
+                continue
             illeggibili += 1
-            non_letti.append((rel, "%s: %s" % (e.__class__.__name__, e)))
+            non_letti.append((rel, errore_di_lettura(e)))
             continue
         valori, problema, n = frontmatter(testo)
         if problema:
@@ -1287,16 +1530,40 @@ def main():
                                  ", ".join(una_riga(x) for x in leciti)))
                         rilievi += 1
 
-    inutili = [r for i, r in enumerate(regole) if i not in coperte]
-    for glob, direttiva, _, n in inutili:
+    # Le regole che le esclusioni svuotano: stampate con gli altri rilievi, e in un posto solo.
+    spente = [i for i in range(len(regole)) if i in svuotate and i not in coperte]
+    for i in spente:
+        glob, direttiva, _, n = regole[i]
+        print("RILIEVO .frontmatter-rules:%d  `%s %s`: le esclusioni tolgono tutti i file che "
+              "combaciano con questo glob, quindi la regola e' scritta e non presidia niente"
+              % (n, una_riga(glob), direttiva))
+    rilievi += len(spente)
+    for i, quanti in tolti.items():
+        if quanti:
+            print("ESCLUSI .frontmatter-rules:%d  `!%s`: %d file tolti dal perimetro, e non "
+                  "controllati" % (regole[i][3], una_riga(regole[i][0]), quanti))
+    inutili = [i for i in range(len(regole)) if i not in coperte and i not in svuotate]
+    for i in inutili:
+        glob, direttiva, _, n = regole[i]
+        if direttiva == ESCLUDE:
+            print("INUTILE .frontmatter-rules:%d  `!%s`: nessun file che una regola prende "
+                  "combacia con questo glob, quindi l'esclusione non toglie niente"
+                  % (n, una_riga(glob)))
+            continue
         print("INUTILE .frontmatter-rules:%d  `%s %s`: nessun file versionato combacia con "
               "questo glob, quindi la regola non presidia niente"
               % (n, una_riga(glob), direttiva))
+    if rotti:
+        print("NOTA    %d link rotti in perimetro, quindi pagine che mancano e non sono controllate. Se la"
+              % len(rotti))
+        print("  pagina serve si rimette e si versiona il file a cui il link porta, altrimenti si toglie il link:")
+        for rel, motivo in rotti:
+            print("        %s: %s" % (una_riga(rel), motivo))
     if illeggibili:
         # La causa NON si nomina: si nomina l'errore che il sistema ha dato. La prima
         # stesura diceva "cifrati senza chiave, o binari", cioe' due cause fra le tante che
         # quell'`except` intercetta, e sbagliava su tre casi veri e diversi - un file in
-        # latin-1, un symlink versionato che punta a un bersaglio assente, un file a
+        # latin-1, un file che manca dal solo disco, un file a
         # permessi 000. Un avviso che attribuisce il problema a una condizione che nessuno
         # ha controllato e' un difetto, non un dettaglio di forma (rilievo di una lente).
         print("NOTA    %d file in perimetro non letti, con l'errore accanto:" % illeggibili)
@@ -1306,7 +1573,9 @@ def main():
         print("        di riepilogo apposta: '0 rilievi' accanto a un conteggio non nullo non")
         print("        e' lo stesso verdetto di '0 rilievi' accanto a zero.")
     print("-- frontmatter-audit: %d rilievi, %d regole inutili (%d file in perimetro, "
-          "%d non leggibili) --" % (rilievi, len(inutili), len(per_file), illeggibili))
+          "%d non leggibili%s%s) --" % (rilievi, len(inutili), len(per_file), illeggibili,
+                                        ", %d link rotti" % len(rotti) if rotti else "",
+                                        ", %d esclusi" % len(esclusi) if tolti else ""))
     sys.exit(1 if rilievi else 0)
 
 

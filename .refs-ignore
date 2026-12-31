@@ -1,8 +1,11 @@
 # .refs-ignore - DERIVATO: token che un path non sono.
+./kb  # esempio di `path` in triage.json: una cartella scritta con `./` davanti
 anthropics/claude-plugins-official  # owner/repo GitHub del catalogo ufficiale dei plugin di claude.ai, citato dalla guida della chat (#1219): non e' un path
+area/kb  # esempio di `path` in triage.json: un repo a due livelli dalla cartella del manifest
 meridianoai/kb-kit  # owner/repo GitHub della marketplace pubblica del kit, citato dalla guida della chat (#1219): non e' un path
 modify/delete  # tipo di conflitto di git, citato nel rientro dopo una rotazione: non e' un path
 nat/PREROUTING  # catena iptables citata nel changelog: non e' un path, e non esce da nessun perimetro
+origin/HEAD  # il ramo principale del remoto, come lo nomina git
 origin/main  # ref di git, il main del remoto, citato nella sequenza di rientro dopo una rotazione: non e' un path
 refs/remotes/origin/HEAD  # ref di git, il riferimento simbolico al branch di default del remoto, citato nel changelog per --branch HEAD: non e' un path
 refs/remotes/origin/main  # ref di git, citato nel changelog come esempio del ref che il rimedio di --branch HEAD toglieva: non e' un path

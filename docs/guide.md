@@ -25,9 +25,9 @@ installata, e se non sa che cosa il kit spedisce in `hooks/` esce 3 invece di da
 pulito. La sezione «Installazione» di quel README porta il dettaglio.
 
 **E una sui nomi delle skill.** La guida le nomina nella forma intera, `kb:setup`,
-`kb:update`, `kb:triage`, `kb:curate`, `kb:ingest`, `kb:contribute`: dal plugin di Claude Code compaiono col
-prefisso del plugin, e si invocano con quel nome. Dal clone diretto, su Claude Code, compaiono
-col nome del link, `kb-setup` e così via.
+`kb:update`, `kb:triage`, `kb:curate`, `kb:ingest`, `kb:access`, `kb:contribute`: dal plugin di Claude Code compaiono col
+prefisso del plugin, e si invocano con quel nome. Coi link per-utente del canale 2, su Claude Code, si
+invocano col nome del link, `/kb-setup` e così via.
 
 ## Che cosa costruisce questo kit
 
@@ -82,8 +82,9 @@ quick start e basta.
 
 **Due tappe che non stanno in fila perché ricorrono.** Aggiornare un'istanza quando il kit cambia:
 `docs/updating.md`, con il giro in sei passi che comincia dall'aggiornamento del kit, col
-gesto del canale da cui l'hai, e dal changelog. Passare dal review gate prima di mergiare un
-branch: `docs/gate.md`.
+gesto del canale da cui l'hai, e dal changelog. Portare un branch a
+`main`: nel profilo semplice come dice la sezione «Come si porta una modifica a main» del `CLAUDE.md`
+del repo, nel rigoroso passando dal review gate, `docs/gate.md`.
 
 ## Quale strumento, e quando
 
@@ -100,10 +101,11 @@ e il file che cita dicono cose diverse ha ragione il file.
 | Avere materiale che cambia e volerne relazioni tipizzate | `ingestion/scripts/wiki-pipeline.py` | `docs/ingestion.md` per configurarla su una kb costruita col template, `ingestion/README.md` per il quick start generico, e `ingestion/references/pipeline-contract.md` per le regole |
 | Voler interrogare le relazioni già promosse, o ritirarne una | `ingestion/scripts/wiki-links.py`, sottocomandi `list` e `retire` | il `--help` dello script per i sottocomandi, `ingestion/references/pipeline-contract.md` per la semantica del fold e del retire |
 | Voler far partire i giri da soli su un server | `cron`, e lo script del job | `docs/hosting.md` |
-| Chiederti se un'istanza è indietro rispetto al kit | `scripts/template-check` | `docs/updating.md`, e il changelog di questo repository per il perché |
+| Chiederti se un'istanza è indietro rispetto al kit | `scripts/template-check`; dal plugin di Claude Code lo dice anche un avviso all'avvio di una sessione | `docs/updating.md`, e il changelog di questo repository per il perché |
 | Avere aggiornato il kit e dover portare un'istanza che esiste, di org, kb personale o tier da solo, alla versione nuova, e un'istanza di org al profilo semplice o rigoroso | la skill di aggiornamento `kb:update`, che esegue `docs/updating.md`, per un'istanza di org fonde con `scripts/update-instance`, e chiude con `template-check` a zero | `docs/updating.md` per la procedura, `update/README.md` per partire |
 | Stare per committare in un'istanza | `scripts/refs-audit` e il privacy guard | `templates/org-annex/README.md` per `refs-audit`, e, nel profilo rigoroso, il passo 8 dell'`onboarding.md` che l'istanza ha materializzato per il guard; nel semplice i controlli girano sul forge, e gli hook li ha solo chi li attiva |
-| Stare per mergiare un branch `u/**` o `agent/**` | `scripts/review-gate` | `docs/gate.md` |
+| Stare per mergiare un branch `u/**` o `agent/**` | nel profilo rigoroso `scripts/review-gate`; nel semplice niente da eseguire, i controlli girano sul forge | `docs/gate.md` nel rigoroso; nel semplice la sezione «Come si porta una modifica a main» del `CLAUDE.md` del repo |
+| Dover lavorare in un clone senza la chiave di git-crypt, per esempio in una seconda sessione, senza scrivere per sbaglio in chiaro dove il repo cifra | `scripts/install-crypt-clean`, e gli hook del kit | `docs/gate.md`, al capoverso «Due sessioni sullo stesso repository con file cifrati» |
 | Avere un clone nuovo di un repo con `main` protetto, nel profilo rigoroso | `scripts/install-main-guard` | `templates/org-annex/umbrella/onboarding.md`, passo 9 (nel semplice `main` lo protegge il forge, dove il piano lo regge, e il guard non si installa) |
 | Chiederti cosa di un function repo non è mai entrato nella kb | `scripts/ingest-audit` | `docs/curation.md`, passo 6, e l'intestazione dello script |
 | Avere un originale in `_raw/` e dover scrivere la pagina curata che lo linka | la skill di cura `kb:curate`, e `scripts/curate-page` | `docs/curation.md` per il gesto, `curation/README.md` per partire |
@@ -111,7 +113,9 @@ e il file che cita dicono cose diverse ha ragione il file.
 | Chiederti se l'indice di un overlay è indietro rispetto alle sue pagine | `scripts/index-audit` | l'intestazione dello script, e il `.index-rules` del repo audito |
 | Chiederti se un documento curato porta un deittico che ha bisogno del momento in cui è stato scritto | `scripts/deixis-audit` | l'intestazione dello script, e il `.deixis-rules` del repo audito |
 | Chiederti se i tre file di regole di un repo dichiarano la stessa pagina su tutti gli assi che la riguardano | `scripts/rules-audit` | l'intestazione dello script |
-| Chiederti se un file sotto un pattern cifrato è finito in chiaro in qualche commit, per esempio scritto dal sito o dall'API | `scripts/crypt-audit`, che il workflow dei controlli sul forge lancia su ogni PR e dopo ogni push su `main` | l'intestazione dello script |
+| Chiederti se un file riservato è finito in chiaro in qualche commit, per esempio scritto dal sito o dall'API: sotto un pattern cifrato, col livello nel nome e nessun pattern, o in un'area che il repo dichiara sensibile | `scripts/crypt-audit`, che il workflow dei controlli sul forge lancia su ogni PR e dopo ogni push su `main` | l'intestazione dello script |
+| Chiederti se in un'area che il repo dichiara sensibile c'è un documento senza il livello nel nome, e in tutto il repo se c'è un nome che dice un livello e che niente cifra, un file cifrato con la chiave sbagliata, un `.gitattributes` cifrato, o un file cifrato, col livello nel nome, che nessuna pagina sembra nominare (un indizio, non una prova) | `scripts/crypt-audit <repo> --index`; tutti tranne gli ultimi due li rifiuta anche il pre-commit, sui file del commit, e quello con la chiave sbagliata solo dove il clone ha la chiave | `docs/encryption.md`, «Dichiarare un'area sensibile» |
+| Dover dare a una persona o a un agente i soli file `.confidential.`, provarlo, o toglierlo | la skill `kb:access`, e `scripts/crypt-access` | `access/README.md` per partire, e `docs/encryption.md`, «Dare, provare e togliere la chiave `confidential`» |
 | Dover portare a `main` una modifica chiesta nella chat di claude.ai, su un'istanza nel profilo semplice | la skill di contributo `kb:contribute`, che la chat carica dal plugin | `contribute/README.md` per partire, e il `CLAUDE.md` del repo in cui si scrive |
 | Dover aprire un function repo in più su un'istanza che esiste | la skill `kb:setup`, e `scripts/setup-instance --add-function` | `templates/org-annex/README.md`, sezione «Un function repo in più, su un'istanza che esiste» |
 | Dover costruire da zero i repo di un'organizzazione | la skill di istanziazione `kb:setup`, e `scripts/setup-instance` | `templates/org-annex/README.md` per la specifica, `setup/README.md` per partire |

@@ -1,0 +1,58 @@
+#!/usr/bin/env bash
+kit_main() {
+# `git rebase --continue` crea il commit SENZA lanciare `pre-commit`: cio' che si e' messo in staging risolvendo un
+# conflitto, o fermandosi su un `edit`, entrava nella storia senza che nessun controllo lo guardasse, e un file dichiarato
+# cifrato ci entrava in chiaro, con uscita 0 e senza una riga (#1299). `prepare-commit-msg` invece git lo lancia, prima che
+# il commit nasca, e un'uscita diversa da 0 lo ferma. Qui non c'e' nessun controllo: si lancia il `pre-commit` che git ha
+# saltato, lo stesso che avrebbe lanciato per un `git commit`, coi controlli del kit e con quelli del repo. E' la forma del
+# `pre-applypatch.sample` che git distribuisce.
+#
+# Quando: solo per il commit di `git rebase --continue`, che git annuncia in GIT_REFLOG_ACTION con «rebase (continue)»
+# (misurato su git 2.26, 2.32, 2.36, 2.40, 2.43, 2.45, 2.49 e 2.56). «(continue)» si pretende IN CODA: sulla 2.32 e sulla 2.36
+# i commit che il rebase ripete dopo, da solo, portano «rebase (continue) (pick)». Due casi restano fuori, tutti e due sulle
+# versioni fino alla 2.36 (non sulla 2.39): se GIT_REFLOG_ACTION era gia' impostata da chi lancia git, la ripresa non si
+# riconosce e i controlli non girano; e il `git commit` di un `exec` dopo una ripresa la eredita, quindi girano anche col suo
+# `--no-verify`.
+# Non per gli altri, e ognuno ha la sua ragione:
+#   - `git commit`, `git cherry-pick --continue`, `git revert --continue` e `git merge --continue` il `pre-commit` lo lanciano
+#     da se': qui girerebbe due volte. Con `--no-verify` git salta `pre-commit` e non questo, e chi l'ha scritto l'ha scelto:
+#     vale anche per un `git commit --no-verify` scritto a mano dentro un rebase. L'uscita per un falso positivo confermato
+#     e' pero' quella stampata sotto: quel commit porterebbe autore e data di chi fa il rebase, e uno squash non si unirebbe;
+#   - un rebase, un cherry-pick o un revert senza conflitti riscrivono cio' che un commit di questo clone ha gia'. Fermarli
+#     vorrebbe dire rifiutare a ogni rebase un falso positivo gia' accettato.
+# CONTRO CHI vale: contro la distrazione. NON copre `git am` e `git rebase --apply` (il default fino a git 2.25), che questo
+# hook non lo lanciano, ne' un clone dove gli hook non sono attivi.
+#
+# Lo slot e' uno per evento, come `pre-commit`: se il tuo repo ha gia' un `prepare-commit-msg` suo NON ricopiarci sopra
+# questo, aggiungi al tuo, prima del resto, le righe
+#
+#     case "${GIT_REFLOG_ACTION:-}" in *"(continue)")
+#       kit_pre="$(git rev-parse --git-path hooks/pre-commit)"; kit_prima="$(git write-tree)"
+#       [ ! -x "$kit_pre" ] || "$kit_pre" || exit 1
+#       [ "$(git write-tree)" = "$kit_prima" ] || { echo "Il pre-commit ha cambiato lo staging: rilancia il rebase --continue" >&2; exit 1; } ;;
+#     esac
+#
+# Sono righe di shell: se il tuo e' in un altro linguaggio, dagli un altro nome nella stessa cartella e al suo posto metti uno
+# script di shell con queste righe e poi `exec "$(dirname "$0")/<il tuo>" "$@"`.
+#
+# Se il `pre-commit` non c'e', o non e' eseguibile, git non lo lancerebbe nemmeno per un `git commit`: idem qui.
+case "${GIT_REFLOG_ACTION:-}" in *"(continue)") ;; *) exit 0 ;; esac
+pre="$(git rev-parse --git-path hooks/pre-commit)"
+[ -x "$pre" ] || exit 0
+prima="$(git write-tree 2>/dev/null)"
+if "$pre"; then
+  # A questo punto git ha gia' preparato il contenuto del commit. Un `pre-commit` del repo che riscrive un file e rifa'
+  # `git add` cambierebbe solo lo staging, e la sua correzione finirebbe nel commit dopo: ci si ferma, e il rilancio la porta
+  # in questo.
+  [ "$(git write-tree 2>/dev/null)" = "$prima" ] && exit 0
+  echo "!!! il pre-commit di questo repo ha cambiato cio' che e' in staging, e git aveva gia' preparato il commit: il commit" >&2
+  echo "    non e' nato e la correzione e' in staging. Rilancia 'git rebase --continue'." >&2
+  echo "    Se a ogni rilancio cambia ancora:  git -c core.hooksPath=/dev/null rebase --continue" >&2
+  exit 1
+fi
+echo "    git rebase --continue si e' fermato qui: il commit non e' nato e il rebase e' ancora a meta'." >&2
+echo "    Fai cio' che dicono le righe sopra, rimetti in staging con 'git add' i file che correggi, e rilancia" >&2
+echo "    'git rebase --continue'; oppure torna a prima con 'git rebase --abort'. SOLO per un falso positivo confermato," >&2
+echo "    al posto di 'git commit --no-verify':  git -c core.hooksPath=/dev/null rebase --continue" >&2
+exit 1
+}; kit_main "$@"

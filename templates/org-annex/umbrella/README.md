@@ -8,7 +8,7 @@ per audience/funzione (un meta repo + function repo separati).
 | Repo | Folder | Audience | Contiene | Encryption |
 |------|--------|----------|----------|------------|
 | `kb-meta` | `<path-umbrella>/` | everyone onboarded | handbook org: struttura, convenzioni, repo map, profilo org, access matrix — zero segreti | plaintext |
-| `kb-<function>` | `<path-umbrella>/<function>/` | team <function> | contenuto di funzione + ops stack (tools + credentials + skill + MCP config) | git-crypt (domini + secrets) |
+| `kb-<function>` | `<path-umbrella>/<function>/` | team <function> | contenuto di funzione + ops stack (tools + credentials + skill + MCP config) | git-crypt (i file `.secret.` e `.confidential.`) |
 
 I function repo sono separati di proposito: persone diverse ricevono repo diversi.
 Cross-repo link solo a seam espliciti (repo + path).
@@ -27,7 +27,7 @@ repo che chiunque sia onboardato possiede.
 
 Due regole che valgono ovunque e che spiegano perché gli strati sono separati. L'overlay
 **linka e non duplica**: punta al contenuto curato invece di ricopiarlo, tiene solo aggregati
-e riferimenti, e non contiene mai valori di credenziali né dati che vengono da un dominio
+e riferimenti, e non contiene mai valori di credenziali né dati che vengono da un file
 cifrato — per gli altri dati personali vale la soglia che ogni function repo dichiara nel
 proprio `CLAUDE.md`, perché quale dato sia contenuto di lavoro dipende dall'audience di quel
 repo. E l'harness non è
@@ -97,6 +97,127 @@ dice quanto una cosa è importante:
 Una issue porta al più una label `needs-`; `blocked-upstream` e `blocking` si aggiungono quando
 valgono, anche insieme a lei. Una label di stato nuova si crea su tutti i repo dell'org insieme, o non è uno stato
 dell'org.
+<!-- /kit:normativo -->
+
+<!-- kit:normativo -->
+### Se cambia la chiave di un repo che cifra
+
+Quando una persona esce, chi possiede l'istanza può cambiare la chiave di un repo e ricifrarne i file.
+Riguarda chi quella chiave ce l'ha, in ogni suo clone di quel repo, su ogni macchina. **Il clone che hai
+non si aggiorna: se ne fa uno nuovo, e il vecchio si butta quando ne hai ripreso ciò che ti serve.** Il
+vecchio tiene la chiave di prima, che ha anche chi è uscito: `git pull` lì può fermarsi a metà con
+`encrypted file has been tampered with!`, e un file cifrato che si committa da lì, o dopo un `git-crypt
+unlock` fatto troppo presto, chi è uscito lo legge. Se un `git pull` ti si ferma così e nessuno ti ha
+avvisato, non committare niente e chiedi a chi possiede l'istanza se la chiave è cambiata.
+
+Se è cambiata la sola chiave dei file `.confidential.`, di norma bastano `git pull` e poi `git-crypt
+unlock`, col path del file nuovo in fondo per chi usa una chiave esportata. Fra i due non si committano file
+`.confidential.`: entrerebbero in chiaro. Un branch nato prima si riprende solo dopo averci unito `main`, o
+i `.confidential.` che ci aggiungi vanno sotto la chiave di prima; se ne tocca già uno non si porta avanti,
+e la modifica si rifà da `main` dopo l'`unlock`. Se uno dei due comandi si ferma, fatti dare lo sha e segui
+quello che c'è qui sotto.
+
+**All'annuncio**, prima del cambio: porta su `main`, o scarta, ogni modifica ai file cifrati di quel repo,
+e dillo a chi te l'ha annunciato. Se hai dato la chiave a qualcuno su un branch che non è su `main`, digli
+anche a chi, **anche se quel branch lo scarti, o l'hai già cancellato o riscritto**: quella persona tiene la
+chiave di prima, e può saperlo solo da te. Da lì, in ogni tuo clone finché non è rifatto quello, non
+committare file cifrati e non dare la chiave a nessuno.
+
+**A cambio fatto** ti arriva lo sha di un commit di `main`: senza, aspetta. I comandi si lanciano dalla
+cartella dell'umbrella, in un terminale tuo, perché lo sblocco chiede la passphrase. Al posto di
+`<cartella>` va quella del repo, senza barra finale.
+
+1. **Guarda che cosa sta solo nel clone vecchio.** Il comando elenca modifiche non committate, file che git
+   ignora, `stash`, commit che non stanno in nessun branch del remoto, altri worktree, impostazioni, chiavi e
+   hook (i `.sample` li mette git). **È un aiuto e può non mostrare tutto**: ciò che non compare può esserci
+   lo stesso. Un commit che nessun branch tiene più si cerca con `git reflog`, e le modifiche messe da parte
+   da un `git pull` fermato e rilanciato con `git fsck`; quelle dell'ultimo pull compaiono fra i commit come
+   `autostash`. I file cifrati dei branch già spinti e non uniti dal clone nuovo non si leggono. Se i worktree
+   sono più di uno, lancia `git status` in ognuno prima del punto 3, che li scollega:
+
+   ```sh
+   f="<cartella>"
+   ( export GIT_PAGER=cat; cd "$f" && git status --short --ignored -unormal && git stash list &&
+     git fetch -q --prune --refmap= origin '+refs/heads/*:refs/remoto-adesso/*' &&
+     git log --oneline --exclude=refs/stash --all \
+       $(cd .git && cat MERGE_AUTOSTASH rebase-merge/autostash rebase-apply/autostash 2>/dev/null) \
+       --not --glob=refs/remoto-adesso &&
+     git worktree list && git config --local --list --name-only && ls .git/git-crypt/keys .git/hooks )
+   ```
+
+2. **Fai il clone nuovo e sbloccalo.** Il vecchio non viene toccato:
+
+   ```sh
+   f="<cartella>"
+   r=<sha>
+   mkdir -p .local &&
+     git -C "$f" clone "$(git -C "$f" remote get-url origin)" "$PWD/.local/$f-nuovo" &&
+     { git -C ".local/$f-nuovo" merge-base --is-ancestor "$r" HEAD ||
+       { echo "FERMO: questo main non contiene quello sha"; false; }; } &&
+     ( cd ".local/$f-nuovo" && git-crypt unlock && ls .git/git-crypt/keys )
+   ```
+
+   È riuscito se in fondo elenca le chiavi che l'access matrix dà al tuo ruolo per quel repo. Se no, non
+   usarlo e cancella `.local/<cartella>-nuovo`. Se il messaggio è `already exists`, ne era rimasto uno da
+   prima, e se è `GPG error` la passphrase non è passata: cancellato quello, rifai questo punto. Negli altri
+   casi dillo a chi ti ha mandato lo sha: con `FERMO` il cambio non è ancora su `main`, o lo sha è
+   sbagliato; con `no GPG secret key`, o se manca una chiave, quella nuova non è stata data alla tua, o la
+   tua non sta su questa macchina; con `tampered` su `main` è rimasto qualcosa cifrato con la chiave vecchia.
+
+3. **Mettilo al posto del vecchio.** Prima chiudi i terminali, gli editor e le sessioni di Claude aperti in
+   quella cartella: resterebbero nel clone vecchio, anche se il percorso che mostrano è lo stesso, e ciò
+   che si committa da lì ha la chiave di prima.
+
+   ```sh
+   f="<cartella>"
+   r=<sha>
+   n=".local/$f-nuovo" v=".local/$f-vecchio" k=.git/git-crypt/keys m= t=
+   a=$(set -o pipefail
+     git -C "$n" grep --no-color -ahoE '^[[:space:]]*[^#[:space:]].*[[:space:]]filter=git-crypt[^[:space:]]*' -- .gitattributes '*/.gitattributes' |
+       sed 's/.*filter=git-crypt$/default/; s/.*filter=git-crypt-//') || a=
+   for c in default $({ ls "$f/$k"; ls "$v/$k"; echo "$a"; } 2>/dev/null | sort -u); do [ -e "$n/$k/$c" ] && t=$a || m="$m $c"; done
+   if [ -e "$f" ] && [ -e "$v" ]; then echo "FERMO: c'è già $v"
+   elif ! git -C "$n" merge-base --is-ancestor "$r" HEAD; then echo "FERMO: $n non c'è, o non contiene quello sha"
+   elif [ -n "$m" ]; then echo "FERMO: al clone nuovo manca questa chiave:$m"
+   elif [ -z "$t" ]; then echo "FERMO: chiavi non controllate: la riga for è vuota o scritta male, o i .gitattributes non si leggono"
+   elif [ -n "$(git -C "$n" status --porcelain)" ]; then echo "FERMO: in $n git vede file cambiati"
+   else { [ ! -e "$f" ] || mv "$f" "$v"; } && mv "$n" "$f" && echo "fatto"; fi
+   ```
+
+   Se c'è già un `.local/<cartella>-vecchio`, è di un'altra volta: finisci quello, dal punto 4, o
+   dagli un altro nome. Se manca una chiave, o git vede file cambiati, il clone nuovo non si usa: dillo a chi
+   ti ha mandato lo sha.
+   Se quella che manca è una chiave che il tuo ruolo non riceve, o non riceve più, nella riga `for` dopo `in`
+   si scrivono solo i nomi di quelle che riceve adesso, per esempio `default confidential-2`: te li dice chi ti
+   ha mandato lo sha.
+
+4. **Rifai nel clone nuovo ciò che ti serve del vecchio.** Prima di ogni commit le impostazioni, per esempio
+   `core.hooksPath` o un'identità, e i file ignorati che usavi. Poi le modifiche,
+   su un branch nuovo da `main` e sul file com'è lì: copiarci sopra quello vecchio cancellerebbe ciò che
+   altri hanno cambiato. Una versione committata si legge in chiaro dalla cartella del clone vecchio, con
+   `git cat-file blob "<commit>:<file>" | git-crypt smudge`; se il file sta sotto un'altra chiave, in fondo
+   si aggiunge `--key-name=<chiave>`, col nome che il punto 1 ha elencato. Per uno `stash` il commit è
+   `stash@{0}`, e per i file nuovi messi via con `git stash -u` è `stash@{0}^3`. Dal clone vecchio non si
+   committa, non si spinge e non si portano branch nel nuovo. Nemmeno un branch nato prima del cambio e già
+   spinto si riprende: lo `switch` si ferma a metà con `tampered`, e ciò che lascia sul disco non si
+   committa. Se ci sei finito senza altre modifiche in corso, se ne esce con `git reset --hard` e cancellando
+   i file nuovi che `git status` elenca. La modifica si rifà da `main`.
+
+5. **Butta il vecchio quando hai ripreso ciò che ti serve e l'hai controllato, non prima**: la cancellazione
+   è definitiva. Se a cambiare chiave è stata l'umbrella, **prima** sposta nel clone nuovo, allo stesso posto, i
+   cloni dei function repo e ciò che c'è nella sua `.local/`: stanno lì dentro. Il comando è
+   `rm -rf ".local/<cartella>-vecchio"`. Se non sei sicuro tienilo lì, sapendo che ha i file in chiaro e la
+   chiave di prima, e intanto da lì non committare.
+
+Chi sblocca con una chiave esportata, come un job, al punto 2 scrive `git-crypt unlock <file>`, col path
+assoluto del file nuovo e di quelli delle altre sue chiavi. Di una `confidential` superata da una revoca, se
+il file esportato non c'è più, va bene quello che sta nel clone vecchio:
+`<cartella>/.git/git-crypt/keys/confidential`, col path assoluto anche lui. Un job resta fermo dall'annuncio
+al punto 4, e il suo branch, unito prima del cambio, si cancella dal remoto prima del punto 2: un clone fatto
+prima lo riprende, e può togliere da `main` righe che altri hanno aggiunto.
+
+Se a cambiare chiave è questo repo, l'umbrella, che di norma non cifra, i comandi sono gli stessi, dati
+dalla cartella che la contiene, con l'avviso del punto 5.
 <!-- /kit:normativo -->
 
 ## La guida d'uso del kit

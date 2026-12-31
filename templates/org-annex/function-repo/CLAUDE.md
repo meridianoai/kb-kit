@@ -23,12 +23,12 @@ Claude porta la modifica fino a `main`: non si ferma alla PR.
    quei file, o se non sai correggerlo, ti fermi: una PR con un controllo rosso diverso da
    `template-check` non si unisce mai.
 
-La PR resta aperta, assegnata a chi decide, se: il file sta sotto un pattern cifrato (dalla chat
-mai); tocca `.gitattributes`, `.git-crypt/`, `.github/`, `hooks/`, `.claude/`, `.agents/`, `tools/`,
-`credentials/`, `.mcp.json`, `.kit-tier`, `.kit-profile`, i file di regole e `.refs-*`, un `CLAUDE.md`
-o un blocco del kit (la unisce un maintainer); cambia o toglie righe di un curato di cui chi chiede
-non è content owner, o le chiede dalla chat (la unisce il content owner); un altro controllo resta
-rosso e non si sa correggerlo. I commit di Claude portano il trailer `Co-Authored-By`. Un difetto del
+La PR resta aperta, assegnata a chi decide, se: il file sta sotto un pattern cifrato (dalla chat mai); tocca `.git-crypt/`,
+`.github/`, `hooks/`, `tools/`, `credentials/`, `.kit-tier`, `.kit-profile`, i file di regole, `.refs-allow`,
+`.refs-ignore`, `.refs-external`, un blocco del kit o, in ogni cartella, `.gitattributes`, `.claude/`, `.agents/`,
+`.codex/`, `.mcp.json`, `CLAUDE.md`, `CLAUDE.local.md`, `AGENTS.md`, `AGENTS.override.md` (la unisce un maintainer); cambia
+o toglie righe di un curato di cui chi chiede non è content owner, o le chiede dalla chat (la unisce il content owner); un
+altro controllo resta rosso e non si sa correggerlo. I commit di Claude portano il trailer `Co-Authored-By`. Un difetto del
 kit non si corregge qui: va nelle issue del suo repository, per meccanica e senza nominare l'istanza.
 <!-- /kit:normativo -->
 
@@ -89,17 +89,17 @@ razionali di design sono nella documentazione dell'org, **non distribuita qui**:
 - **L'overlay LINKA, non duplica**: le pagine puntano allo strato 0/1 via
   wikilink/path; mai copiarne il contenuto.
 - **Confine del grafo = questo repo.** Mai wikilink cross-repo; i riferimenti ad
-  altri function repo sono seam espliciti (`repo + path`), non link del grafo.
-- **Privacy dell'overlay**: l'overlay è in chiaro; i domini dati (`<domain>/**`) sono dichiarati
-  git-crypt, e si cifrano dal secondo stadio in poi. Cosa può comparire in una pagina overlay lo
-  dice la regola dura sotto «Dato personale: la soglia di questa org», in questo stesso file.
+  altri function repo sono seam espliciti (`repo + path`), non link del grafo. Si scrivono fra backtick,
+  senza spazi: la cartella del repo nell'umbrella, una barra, il percorso. È la forma che `refs-audit` controlla.
+- **Privacy dell'overlay**: l'overlay è in chiaro; nei domini dati si cifra il singolo file, dal livello nel nome,
+  dal secondo stadio in poi. Cosa può comparire in una pagina overlay lo dice la regola dura sotto «Dato personale».
 - **Granularità**: pagine per concetti, serie/formati ricorrenti ed entità durevoli,
   con aggregati; MAI una pagina per singolo record: i record restano strato 0/1 e le
   pagine li linkano.
 
 ## Strati 0/1 in questo repo
 
-- `<domain>/` — data lake di dominio (git-crypt): input del grafo.
+- `<domain>/` — data lake di dominio: input del grafo.
 - `tools/`, `credentials/`, `.mcp.json`, `.claude/skills/` — harness operativo, non
   conoscenza: fuori dal grafo.
 
@@ -135,7 +135,7 @@ non si ha in clone o, dalla chat, in cui non si scrive (`intake.md`), e per la s
 
 **Aprire un repo nuovo non è una risposta a questa domanda**, ed è l'errore che sembra prudente:
 ogni repo è un muro nel grafo, perché il confine del grafo è il repo e i riferimenti fra repo sono
-seam che nessuno strumento risolve. Un materiale che non ha casa qui va nel repo che ce l'ha, o in
+seam che si seguono a mano. Un materiale che non ha casa qui va nel repo che ce l'ha, o in
 una cartella di questo; se davvero ne chiede uno nuovo, quella è una decisione dell'istanza e non
 del triage.
 <!-- /kit:normativo -->
@@ -153,7 +153,7 @@ nomina niente, questa sezione dice solo cosa il repo copre, che è la metà che 
 
 **La regola dura**: nelle pagine overlay solo aggregati e riferimenti, MAI valori di
 credenziali, e MAI dati personali oltre la soglia che **questa org** dichiara qui sotto.
-Se un digest richiede dati fuori da quella soglia, non è un digest: resta nel dominio
+Se un digest richiede dati fuori da quella soglia, non è un digest: resta in un file
 cifrato.
 
 La regola vale contro quella soglia e non contro una soglia universale. Il kit non la può
@@ -167,8 +167,8 @@ una regola dura la cui eccezione è dichiarata altrove è una regola dura senza 
 eccezione.
 
 **Quello che il kit fissa è la direzione in cui la soglia non va spostata.** Su un repo
-privato la cifratura protegge da un accesso al **remote**, non dal team, che la chiave ce
-l'ha per definizione: cifrare materiale che il team deve leggere paga un prezzo certo —
+privato la cifratura protegge da un accesso al **remote** e da chi non ha la chiave, non da
+chi nel team ce l'ha: cifrare materiale che il team deve leggere paga un prezzo certo —
 senza chiave non si legge, e chi non legge non può nemmeno triaggiare — contro un rischio
 che non è quello. Il presidio contro la diffusione va dove avviene la diffusione: alla
 **pubblicazione** (un sito, un'app, un allegato, un dataset consegnato a un servizio
@@ -178,17 +178,20 @@ esterno), non all'ingresso e non a ogni commit.
 **La soglia di questa org.** Quella qui sotto è il default del kit: adattala quando
 istanzi, e se la cambi cambia questa lista, non il blocco qui sopra.
 
-- si cifra **sempre**: credenziali, chiavi, token;
-- si cifra **caso per caso**: un documento davvero sensibile — lettera di licenziamento,
-  NDA, M&A, due diligence — che comunque tenderà a vivere in un repo suo, scelto per
-  audience prima ancora che per cifratura;
+- si cifra **sempre**, come `.secret.`: credenziali, chiavi, token. **In una nota in chiaro nessun
+  controllo li riconosce**, salvo una chiave privata con l'intestazione: la regola la applica chi scrive;
+- si cifra **caso per caso**, col livello di chi deve leggerlo: un documento davvero sensibile — NDA,
+  M&A, lettera di licenziamento — che tenderà a vivere in un repo suo, scelto per audience;
+- si cifra **per cartella intera**: nessuna; è un'eccezione, e si scrive qui col motivo;
 - **non** si cifra: nomi di clienti, referenti e materiale di lavoro, in un repo privato
   la cui audience è dichiarata nell'access matrix ed è composta da chi quel materiale lo
   tratta per mestiere.
 
-Il rimedio per-file è il suffisso `.secret.`, e `.gitattributes` lo porta come `*.secret.*`: vale
-quindi anche sui binari, che finché il pattern era markdown-only non avevano nessun rimedio
-per-file. Vale nei repo che hanno acceso la cifratura: prima, sui cloni con gli hook attivi, un file
-così chiamato viene rifiutato al commit, perché entrerebbe in chiaro. È la ragione per cui cifrare
-una cartella intera non è mai la sola uscita disponibile. Il punto finale è parte del suffisso:
-`contratto.secret.pdf` è coperto, `contratto.secret` no.
+**Il default consigliato è cifrare il singolo file**, dal livello nel nome, e lasciare in chiaro il
+resto: chi lavora qui senza la chiave, persona o agente, vede il contesto e sa che cosa chiedere.
+`.secret.` lo apre chi ha la chiave di default; `.confidential.` chi riceve la chiave separata
+`confidential`, che da quando esiste va data anche a chi ha la default, e finché non esiste vale la
+default. L'estensione resta in fondo (`contratto.secret.pdf` è coperto, `contratto.secret` no). Dove la
+cifratura non è accesa (di norma `git ls-files .git-crypt` è vuoto) il pre-commit rifiuta un file così, sui
+cloni con gli hook attivi. Il prezzo di questa scelta, e la scheda in chiaro che accompagna un file
+cifrato, stanno in fondo a `.claude/rules/intake.md`.

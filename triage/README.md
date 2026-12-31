@@ -26,10 +26,11 @@ atterri (`CLAUDE.md` e `.claude/rules/intake.md`).
   relazioni tipizzate; questo è come il materiale entra. Il triage alimenta l'ingestion, non la
   sostituisce e non ne è una variante: chiude con `seed`, e `ingest` è un momento diverso che
   arriva dopo.
-- **Non è un permesso di scrittura.** Produce commit su un branch di persona e una PR: `main`
-  resta raggiungibile solo dal review gate, che continua a fare tutto quello che già fa
-  (classificazione dei tier di rischio, riferimenti, fedeltà, ontologia, domini). Il triage non
-  ne duplica nessuno.
+- **Non è un permesso di scrittura.** Produce commit su un branch e una PR, e a `main` si arriva per la
+  strada che il repo ha già: nel profilo semplice quella della sezione «Come si porta una modifica
+  a main» del suo `CLAUDE.md`, coi controlli del kit sul forge; nel rigoroso, e in un'organizzazione nata prima dei profili, il review gate
+  (classificazione dei tier di rischio, riferimenti, fedeltà, ontologia, domini). Il triage non ne
+  duplica nessun controllo.
 - **Non è obbligatorio per lavorare.** Le regole viaggiano per esteso in ogni function repo
   (`CLAUDE.md` e `.claude/rules/`), che per la regola di audience è self-contained. Chi non ha installato la skill
   non è bloccato: la skill rende il lavoro comodo e uniforme, non possibile.
@@ -50,8 +51,8 @@ per org sono N copie della stessa logica che divergono al primo caso particolare
 
 Le strade per installarla sono due, e il README di kb-kit, il repository di distribuzione, le
 descrive nella sezione «Installazione»: il plugin di Claude Code `kb@kb-kit`, da cui compare
-come `kb:triage`, e il clone diretto con un link per-utente, da cui su Claude Code
-compare come `kb-triage`.
+come `kb:triage`, e il clone diretto con un link per-utente, con cui su Claude Code
+si invoca come `/kb-triage`.
 
 L'engine non conosce nessuna istanza: tutto ciò che è specifico lo inietta il manifest, che
 scrive l'host. Il kit spedisce il motore che lo legge, non il file — stessa forma di

@@ -5,7 +5,7 @@ kit: un'istanza di org (umbrella e function repo, da `templates/org-annex/`), un
 (la radice da `templates/personal-umbrella/` e i tier da `templates/personal-tier/`) o un tier da
 solo (da `templates/personal-tier/`, o adottato con `docs/adoption.md`). Chi la usa aggiorna il plugin,
 apre una sessione nella radice dell'istanza e dice «aggiorna questa kb al kit nuovo»; la skill
-porta ogni repo a zero divergenze con `scripts/template-check`, e si ferma dove serve una persona.
+porta ogni repo a zero divergenze con `scripts/template-check`, salvo la riga attesa di un function repo che cifra `log.md`, e si ferma dove serve una persona.
 
 La procedura che questa skill esegue sta in `docs/updating.md`, per chi possiede l'istanza, e,
 in un'istanza di org rigorosa, nel `clone-update.md` dell'umbrella, per ogni clone (un'istanza
