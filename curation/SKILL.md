@@ -8,7 +8,7 @@ description: >-
   lo strato curato, gli archetipi e il journal li legge dal manifest `triage.json`
   che scrive l'host. Propose-first: un umano conferma il piano prima di ogni scrittura, e lo
   strumento scrive solo con il gesto esplicito.
-when_to_use: Quando c'è un originale in `_raw/` e serve il documento curato che lo linka; quando `ingest-audit` ha elencato delle pendenze e se ne vuole promuovere una; quando una pagina curata esiste e nessun controllo la guarda perché il repo non ha dichiarato la sua area. NON per far entrare materiale da fuori (quella è la skill di triage) né per costruire relazioni tipizzate da materiale già entrato (quella è la pipeline di ingestion).
+when_to_use: Quando c'è un originale, in `_raw/` o in un archivio con la sua riga in `originals.md`, e serve il documento curato che lo cita; quando `ingest-audit` ha elencato delle pendenze e se ne vuole promuovere una; quando una pagina curata esiste e nessun controllo la guarda perché il repo non ha dichiarato la sua area. NON per far entrare materiale da fuori (quella è la skill di triage) né per costruire relazioni tipizzate da materiale già entrato (quella è la pipeline di ingestion).
 ---
 
 # kb:curate
@@ -130,7 +130,8 @@ a chi la conferma.
 
 ## L'input, che è di due specie
 
-- **un originale nominato**: un path dentro lo strato 0 del repo;
+- **un originale nominato**: un path dentro lo strato 0 del repo, o una riga del suo `originals.md`. In quel
+  caso il file sta in un archivio: te lo dà chi lo apre, lo leggi da fuori del repo, e la pagina cita la riga;
 - **l'elenco che `ingest-audit` stampa**, da cui se ne sceglie **una**.
 
 Sulla seconda va detta una cosa, e ripetuta: quell'elenco **non è una lista di compiti

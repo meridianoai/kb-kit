@@ -26,12 +26,14 @@ sotto dicono il resto:
 | che cosa | profilo rigoroso | profilo semplice |
 |---|---|---|
 | da dove si scrive | dai cloni con i controlli attivi; il sito, l'API e una chat servono a leggere, e una scrittura da lì non incontra i controlli del clone | anche dalla chat e dall'API, dove l'org abilita la scrittura, e dal sito: la modifica arriva a `main` da una PR, e i controlli sono quelli del forge |
-| che cosa guarda la modifica prima di `main` | gli hook del clone, il guard su `main` e il gate, dove sono attivi; poi il workflow sul forge, come nel semplice | il workflow sul forge, su ogni PR e dopo ogni push su `main` (su un repository pubblico, sulle PR solo con la policy degli eventi di Actions, sezione «Che cosa fa il workflow sul forge»); gli hook restano nel repo, e li ha chi li attiva |
+| che cosa guarda la modifica prima di `main` | gli hook del clone, il guard su `main` e il gate, dove sono attivi; poi il workflow sul forge, come nel semplice | il workflow sul forge, su ogni PR e dopo ogni push su `main` (su un repository pubblico, sulle PR solo con la policy degli eventi di Actions; e non su ciò che un workflow fa col `GITHUB_TOKEN`: sezione «Che cosa fa il workflow sul forge»); gli hook restano nel repo, e li ha chi li attiva |
 | chiave privata in un commit | **impedita** sui cloni con gli hook attivi, fuori da `hooks/`, che il guard salta, e salvo che il commit la scriva dentro un file cifrato con git-crypt; su un altro clone, o da una scrittura che non passa da un clone, non è fermata | **rilevata**, non fermata prima (salvo su un clone che ha gli hook attivi, dove vale la riga rigorosa, eccezione dei file cifrati compresa): dal workflow, che un file cifrato non lo legge, quando c'è una PR verso `main` o un push su `main`, e dentro `hooks/`, che il guard salta, solo se è intera; un push su un altro branch senza PR non lo guarda nessuno |
 | una credenziale scritta in un file in chiaro | un token, una chiave API o una password dentro un indirizzo: non impediti al commit, **rilevati** dal workflow sul forge, quando sono già lì. Una password scritta in una frase o in una tabella: **né impedita né rilevata** (sotto, «Quali segreti riconosce»). Al commit è fermato solo un valore già scritto nella denylist di quel clone, e il review gate, che è un modello, può accorgersene dopo il commit | come nel rigoroso, senza il gate: il workflow **rileva** un token, una chiave o una password dentro un indirizzo; una password in una frase no; la denylist vale su un clone con gli hook attivi |
 | file in chiaro sotto un pattern cifrato, o riservato dal nome o dall'area dichiarata | **impedito** sui cloni con gli hook attivi; una scrittura che non passa da un clone (l'API, il sito) lo porta in chiaro, e il workflow lo **rileva** dopo, come nel semplice | **rilevato**, non fermato prima: «dalla chat mai» è, per un file riservato dal nome o dall'area, una regola della sola skill di contributo, e per uno sotto un pattern cifrato una regola del `CLAUDE.md` del profilo semplice che il kit spedisce e della skill di contributo del plugin, `kb:contribute`, e vale solo se il modello le legge: in chat la skill si carica quando il modello giudica che il compito la richiede, e il `CLAUDE.md` lo legge perché la skill glielo fa leggere; una scrittura dall'API lo porta in chiaro, e il workflow esce rosso sulla PR verso `main` e sul push su `main` che lo portano, ma il blob è già nella storia del branch, e un segreto entrato così va ruotato; un push su un altro branch senza PR non lo guarda nessuno |
-| chi unisce in `main` | una persona, dopo il gate, per ciò a cui la politica del gate assegna livello 2 o 3 e per ogni file tier human | chi ha chiesto la modifica, quando i controlli sono verdi; una persona per la classe protetta (`.git-crypt/`, `.github/`, `hooks/`, `tools/`, `credentials/`, `.kit-tier`, `.kit-profile`, i tre file di regole, `.refs-allow`, `.refs-ignore`, `.refs-external`, i blocchi normativi e, in ogni cartella, `.gitattributes`, `.claude/`, `.agents/`, `.codex/`, `.mcp.json`, `CLAUDE.md`, `CLAUDE.local.md`, `AGENTS.md`, `AGENTS.override.md`); il content owner per le righe cambiate o tolte in un documento curato che non è suo; e non da sola un file sotto un pattern cifrato |
+| chi unisce in `main` | una persona, dopo il gate, per ciò a cui la politica del gate assegna livello 2 o 3 e per ogni file tier human | chi ha chiesto la modifica, quando i controlli sono verdi; una persona per la classe protetta (`.git-crypt/`, `.github/`, `hooks/`, `tools/`, `credentials/`, `.kit-tier`, `.kit-profile`, `.kit-archives`, i tre file di regole, `.refs-allow`, `.refs-ignore`, `.refs-external`, i blocchi normativi e, in ogni cartella, `.gitattributes`, `.claude/`, `.agents/`, `.codex/`, `.mcp.json`, `CLAUDE.md`, `CLAUDE.local.md`, `AGENTS.md`, `AGENTS.override.md`); il content owner per le righe cambiate o tolte in un documento curato che non è suo; e non da sola un file sotto un pattern cifrato |
 | branch del job di ingestion | lo unisce una persona, dal gate | lo unisce una persona; **il job** solo dove l'istanza ha aggiunto il passo che unisce (il kit non lo spedisce), e solo se il diff sta nei domini di scrittura degli agenti e non tocca la classe protetta, i controlli sul forge sono verdi e il repo non cifra |
+
+**Dove la tabella dice che il workflow rileva, non vale per ciò che un altro workflow fa col proprio `GITHUB_TOKEN`**: una PR aperta così, o un push su `main` fatto così, non li guarda nessuno.
 
 **Contro chi vale ciascuna riga, per gradi**, perché una garanzia che si riafferma senza dire contro
 chi vale copre proprio i casi che ha appena regalato:
@@ -100,7 +102,8 @@ la prima:
 | il review gate | a richiesta, ed è del profilo rigoroso: nel semplice restano gli audit sul forge | niente, salvo quando lo si invoca per mergiare | il merge di un file **tier human**, o di un diff a cui la politica del gate assegna livello 2 o 3, resta di una persona, ed è la ragione vera; `docs/gate.md` |
 | i controlli al commit: il privacy guard, il rifiuto di un file dichiarato cifrato, o riservato dal nome o dall'area, che entrerebbe in chiaro o, dove il clone ha la chiave per accorgersene, sotto quella sbagliata, il rifiuto di un commit che mette in git le impostazioni personali di Claude Code, il rifiuto di un commit durante una review | sì, a ogni commit fatto con `git commit`, a ogni `git rebase --continue` e a ogni `git merge` che crea un commit con qualcosa che né `main` né il ramo remoto del proprio hanno ancora, **ma solo sul clone che li ha attivati** con `git config core.hooksPath hooks` | niente: rifiutano il commit | sono hook di git, e la configurazione che li attiva non viaggia col clone: un clone fresco ha la cartella `hooks/` e non ne esegue nessuno. Vedi la sezione «Che cosa salta i controlli» qui sotto |
 | il guard su `main` al push (profilo rigoroso) | sì, a ogni push, **sul solo clone dove è girato `scripts/install-main-guard`** | niente: rifiuta il push su `main` | il file che lo implementa lo genera lo strumento sul clone, ed è ignorato da git: non arriva col clone, e attivare gli hook del commit non lo installa |
-| i controlli sul forge: privacy guard sull'albero, cinque audit, i file riservati entrati in chiaro, i segreti in chiaro, le impostazioni personali di Claude Code entrate in git, `template-check` | sì, su ogni PR verso `main` e dopo ogni push su `main`, in tutti e due i profili; su un repository pubblico, sulle PR solo con la policy degli eventi di Actions | niente: segnalano, e fermano il merge solo dove un ruleset li rende obbligatori (sezione «Che cosa fa il workflow sul forge») | è un workflow di GitHub Actions, `.github/workflows/kit-checks.yml`, che l'istanza riceve col template; gira sul forge e non su un clone, quindi vede anche una scrittura dal sito o dall'API, ma **dopo** che il file è sul branch |
+| i controlli sul forge: privacy guard sull'albero, cinque audit, i file riservati entrati in chiaro, i segreti in chiaro, le impostazioni personali di Claude Code entrate in git, `template-check` | sì, su ogni PR verso `main` e dopo ogni push su `main`, in tutti e due i profili; su un repository pubblico, sulle PR solo con la policy degli eventi di Actions; non su una PR o un push fatti col `GITHUB_TOKEN` di un workflow | niente: segnalano, e fermano il merge solo dove un ruleset li rende obbligatori (sezione «Che cosa fa il workflow sul forge») | è un workflow di GitHub Actions, `.github/workflows/kit-checks.yml`, che l'istanza riceve col template; gira sul forge e non su un clone, quindi vede anche una scrittura dal sito o dall'API, ma **dopo** che il file è sul branch |
+| la rilettura di `main` con un modello, dopo il merge | sì, se la prepari: è una ricetta da copiare, non un pezzo installato | niente nella kb: apre issue | sezione «La rilettura dopo il merge, per intero». Chiama il modello solo se su `main` c'è qualcosa di nuovo |
 | il controllo «leggi prima di scrivere» | sì, in ogni sessione di Claude Code che sulla tua macchina sta nella **radice** di un repo dell'istanza, aperta lì o arrivata lì con `/cd`, dopo che ne hai accettato la fiducia; una sessione che sta in una sua sottocartella che non sia a sua volta la radice di un repo dell'istanza, aperta lì o portata lì da `/cd`, non lo ha, e scrive senza; per una sessione cloud, la sezione qui sotto | niente: nega la scrittura | è un hook di Claude Code registrato nel `.claude/settings.json` del repo, e Claude Code legge quel file dalla cartella in cui la sessione sta, non da quelle sopra (misurato con la CLI 2.1.322: aperta in una sottocartella dell'umbrella, una sessione ha scritto in un function repo senza averne letto niente, e dalla radice la stessa scrittura è stata negata; aperta nella radice e spostata con `/cd` in una sottocartella, la scrittura è passata); guarda le sole scritture fatte con gli strumenti Write, Edit e NotebookEdit: una scrittura da shell non la guarda |
 | l'avviso «questa kb è indietro» | sì, all'avvio di ogni sessione nuova e interattiva di Claude Code su una macchina che ha il plugin; nel cloud e in `claude -p` tace | un segno nella cartella dei dati del plugin, niente nella kb | è un hook del plugin, e propone soltanto: ad aggiornare è `kb:update`; `docs/updating.md`, «Come si viene a sapere che c'è da aggiornare» |
 | l'aggiornamento del plugin `kb@kb-kit` | no, finché non lo accendi | la copia installata del plugin | per una marketplace aggiunta da un repository, come questa, Claude Code lo tiene spento di default; senza, si aggiorna con `claude plugin update kb@kb-kit` |
@@ -193,7 +196,12 @@ due i profili, che `template-check` confronta byte per byte. Letto dal file:
 - **Quando gira**: su ogni PR verso `main` con `pull_request_target` (eventi `opened`,
   `synchronize`, `reopened`, `edited`), cioè con la versione del workflow che sta su `main`, e dopo
   ogni push su `main`, con la base dell'intervallo che il push ha portato per decidere se un 3 è un
-  avviso. Su un push a un altro branch **non gira**. **Su un repository pubblico sulle PR non gira
+  avviso. Su un push a un altro branch **non gira**. **E non gira su ciò che fa un workflow col proprio
+  `GITHUB_TOKEN`**: da quegli eventi GitHub non avvia altri workflow, con poche eccezioni, e né `pull_request_target` né `push` sono fra quelle
+  ([documentazione](https://docs.github.com/en/actions/concepts/security/github_token), letta il 2027-01-01, non provato qui). Una PR aperta o aggiornata così non riceve «kit: controlli»: dove un ruleset lo richiede resta ferma ad aspettarlo, altrove si
+  unisce senza che nessun controllo l'abbia guardata, e se la unisce lo stesso token non gira nemmeno il push su `main`. Quindi la frase «su ogni PR» vale per una PR aperta da una
+  persona, da un account a parte o da una GitHub App, non per una aperta da un workflow: quello deve usare un token di un'altra identità. A una PR già aperta così i controlli li fa partire una
+  persona che la chiude e la riapre. **Su un repository pubblico sulle PR non gira
   affatto senza una policy degli eventi di Actions**: dal 2 dicembre 2026 GitHub blocca per default
   `pull_request_target` nei repository pubblici, e il run finisce in `startup_failure` senza nessun
   job. La policy che l'istanziazione stampa nomina il solo `kit-checks.yml` (che con la policy attiva un altro
@@ -243,7 +251,7 @@ due i profili, che `template-check` confronta byte per byte. Letto dal file:
 - **Non impedisce a un file riservato di entrare in chiaro: lo rileva.** Chi scrive dal sito,
   dall'API o dalla chat non passa dagli hook del clone, e un file scritto dall'API sotto un pattern
   cifrato resta il testo in chiaro (misurato). Il workflow lo vede dopo, su ogni PR verso `main` e
-  dopo ogni push su `main`, e il controllo esce rosso sulla PR e sul push che lo portano. Vede anche del testo
+  dopo ogni push su `main` (quando gira: qui sopra), e il controllo esce rosso sulla PR e sul push che lo portano. Vede anche del testo
   aggiunto in fondo a un file già cifrato, tranne nelle forme che senza chiave non si riconoscono, elencate in testa a
   `scripts/crypt-audit`. Il controllo è
   rilevazione, non prevenzione: il blob è già nella storia del branch quando il controllo lo vede, e
@@ -434,17 +442,8 @@ condizioni sono quelle sopra. E «i controlli sono verdi» è una regola del job
 forge, salvo che un ruleset di GitHub Team richieda quei controlli: su un repository privato del piano gratuito nessuno
 impedisce al job di unire con un controllo rosso, e la sola difesa è che il suo passo li aspetti.
 
-**La riparazione dopo un merge rosso**, per chi la vuole, può girare su questo stesso server: un
-esecutore che, quando su `main` un controllo è rosso, corregge e apre una PR da un branch
-`agent/<nome>`. Il kit non la spedisce. La forma raccomandata è che giri su un clone **senza** la
-chiave git-crypt, perché reagisce a contenuto che può venire dalla chat di chiunque e unisce da sola
-nell'overlay, che è in chiaro; quella che deve vedere i file cifrati la fa una persona.
-
-Quell'esecutore parte da un controllo rosso, quindi vede ciò che vedono i controlli. **Un errore di contenuto con tutti i controlli
-verdi** lo cerca una rilettura con un modello, `review-gate --range`: `docs/gate.md`, «Rileggere un intervallo già su `main`», dice
-come si lancia, con quali uscite, e contro che cosa **non** vale (un segreto incollato in chiaro, che al merge è già sul forge; ciò che il reviewer non legge,
-per esempio i file cifrati; ciò che entra fra un giro e l'altro). Anche quella gira su un clone senza la chiave: su uno sbloccato il gate non parte. Il lavoro
-che la lanci a orario il kit non lo spedisce.
+**Dopo il merge**, su questo stesso server può girare un altro lavoro, su un clone **senza** la chiave git-crypt: rilegge `main` con un modello,
+e per ogni errore che trova apre una issue. È la sezione «La rilettura dopo il merge, per intero», qui sotto.
 
 **Nel profilo rigoroso, perché non il bypass, ed è una misura e non una preferenza.** L'unica definizione del tier auto
 nel kit è la funzione del review gate che riconosce i **domini di scrittura degli agenti**, e il
@@ -586,6 +585,328 @@ prova lo script è cambiato in due punti**: il testo dell'ultima riga di `ESITO:
 dichiara più chi unisce il branch, e il controllo delle chiavi, riscritto e spostato dopo il merge. Quel controllo è stato eseguito a mano, non da cron, dove il secondo livello è acceso, su cloni senza
 chiavi, con una sola delle due, con tutte e due e dopo `git-crypt lock -a`: solo quello con tutte e due fa il giro.
 
+## La rilettura dopo il merge, per intero
+
+Rilegge con un modello ciò che è entrato su `main` dall'ultimo giro, e ogni rilievo `[FAIL]` diventa una issue per una persona. **Nella kb non scrive niente**: non corregge, non apre PR e non unisce. Serve soprattutto nel
+profilo semplice, dove prima del merge nessun modello legge. È una ricetta: lo script si copia da qui, e il kit non lo installa. **È provata con repository locali e un forge finto, mai contro GitHub**: al primo rilievo guarda che la issue si sia aperta, e che sia assegnata.
+
+**Che cosa fa un giro**, su un clone:
+
+| che cosa trova | che cosa fa |
+|---|---|
+| niente di nuovo su `main` | finisce, e il modello non lo chiama |
+| «kit: controlli» rosso sull'ultimo commit di `main` | apre una issue a chi mantiene l'istanza, e un'altra al giro dopo se la si chiude col controllo ancora rosso |
+| commit nuovi | li rilegge con `review-gate --range` (`docs/gate.md`, «Rileggere un intervallo già su `main`»), una chiamata al modello per repo; nessuna, se si annullano fra loro |
+| un rilievo su una regola, un workflow, un file cifrato o col nome riservato, se è fra i file cambiati e c'è ancora | una issue a chi mantiene l'istanza |
+| un rilievo su tutto il resto, comprese le pagine che scrivono gli agenti, un hook di git e un file cancellato, o scritto in modo che lo script non riconosce | una issue al content owner |
+| una parte che il reviewer non ha letto | una issue al content owner, con l'elenco |
+| un avviso, cioè un rilievo `[WARN]`, o un difetto del kit (`[UPSTREAM]`) | resta nel log, e non apre niente: gli avvisi il reviewer li scrive quasi a ogni giro, spesso gli stessi, e un difetto del kit si segnala al kit. Li smista chi guarda il log (`grep -F -e '[WARN]' -e '[UPSTREAM]'`) |
+
+**Una issue porta al massimo 20.000 caratteri di ciò che il reviewer ha scritto su un file**, o di un elenco: il forge ha un limite. Se sono di più si ferma lì e lo dice, e il resto, che può portare altri rilievi, è solo nel log.
+
+Il forge avvisa chi riceve la issue. Chi la corregge lo fa come ogni altra modifica, con una PR, e poi chiude la issue: lo script non la chiude. Ogni settimana una persona guarda quelle rimaste aperte e il log (`docs/maintenance.md`).
+
+**La base è l'ultimo commit riletto**, e sta nel clone, in `refs/post-merge-review/base`. Si sposta alla fine, quando le issue ci
+sono. Quindi dopo un giro morto a metà quello dopo rilegge lo stesso intervallo, e non apre due volte la stessa issue. Il reviewer però è un modello, e la seconda volta può non ritrovare un rilievo la cui issue non si era aperta: resta nel log del primo giro. Ciò che
+arriva su `main` durante la rilettura lo prende il giro dopo. Un rilievo su un file che ha già la sua issue aperta, per la stessa persona, ci aggiunge un commento.
+
+| uscita | che cosa vuol dire | la base |
+|---|---|---|
+| 0 | giro finito, o niente di nuovo | avanza fino all'ultimo commit riletto |
+| 1 | un altro giro è in corso su quel clone | ferma |
+| 2 | nessun verdetto: crediti finiti, reviewer che non risponde, o un `1` del gate senza la sua riga `== ESITO: FAIL` | ferma |
+| 3 | manca qualcosa di «Prepararlo», il clone ha una chiave git-crypt, file diversi dal suo commit, commit che sul forge non ci sono o righe di una persona in `.git/info/attributes`, oppure `main` è stato riscritto e la base non ne fa più parte. Il messaggio dice quale, e dove bastano dei comandi li dà | ferma |
+| 4 | il forge o git non hanno risposto, o un altro errore: il messaggio dice quale | ferma |
+
+**Con la base ferma il giro dopo riprova, e un guasto che non passa si vede solo nel log**: nessuno apre una issue per dire che il job non va. Per questo `docs/maintenance.md` chiede di guardarlo ogni
+settimana. Se un giro è stato ucciso mentre git scriveva può restare un file `.lock` dentro `.git/`: il log lo nomina, e lo toglie una persona. Se dopo il giro esce **3** perché il clone ha file diversi dal suo commit, il messaggio dà i comandi che lo rimettono a posto: lo script non li lancia da solo, perché cancellano.
+
+### Prepararlo
+
+Serve Python 3.8 o successivo, `git`, `gh` e `claude`. Gli esempi usano `/srv/kb-review`, e i comandi li lancia l'utente del job.
+
+1. **Un utente del server che fa solo questo**, senza altri file, chiavi o accessi. Il modello legge i file che può leggere quell'utente, non solo il clone.
+   **Quindi un utente serve solo repo che hanno gli stessi lettori**: gli altri cloni e i log dei loro giri sono fra quei file, e un testo scritto in un repo potrebbe farne copiare uno in una sua issue. Repo con lettori diversi vogliono utenti diversi, ciascuno con la sua cartella, il suo token e il suo login.
+   Sue sono due cartelle, `/srv/kb-review` e `/srv/kb-kit`: le crea chi amministra il server, e gliele assegna (`sudo install -d -m 700 -o <utente> /srv/kb-review /srv/kb-kit`). I permessi 700 tengono fuori gli altri utenti del server, che nei cloni e nei log leggerebbero la kb. Di un clone del kit che è di un altro utente git non legge la storia, e lo script esce **3**. Nella prima c'è lo script (in fondo a questa sezione) e `private/`, permessi 700. **Il clone è solo del job: nessuna persona ci lavora.** Nella seconda sta il kit, **clonato con git e non scaricato come archivio**, perché il gate legge la propria storia:
+   `git clone https://github.com/meridianoai/kb-kit.git /srv/kb-kit`. Si aggiorna con `git pull`, quando nessun giro è in corso.
+2. **Un account del forge per il job, e il suo token.** Un account GitHub a parte, membro dell'org e con il permesso di scrittura sui repo da rileggere: senza, GitHub apre la issue e non la assegna a nessuno, e non lo dice. Il token invece nella kb non scrive: a grana fine, limitato ai repo di quell'utente, con *Contents* e *Actions*
+   in lettura e *Issues* in lettura e scrittura, e nient'altro. Sta in un file da solo nella sua cartella, leggibile
+   dal solo utente del job (`/srv/kb-review/private/token`, permessi 600).
+3. **Un clone per repo, senza chiave git-crypt**, con i due nomi a cui vanno le issue e la prima base. I due nomi sono account del forge che possono scrivere nel repo. La prima
+   base la sceglie una persona: così com'è qui, ciò che c'è già su `main` non si rilegge.
+
+   ```sh
+   export GH_TOKEN="$(cat /srv/kb-review/private/token)"
+   git -c credential.helper='!gh auth git-credential' clone --no-checkout https://github.com/<org>/kb-<funzione>.git /srv/kb-review/<funzione>
+   unset GH_TOKEN
+   cd /srv/kb-review/<funzione>
+   git config post-merge-review.content-owner <account>
+   git config post-merge-review.maintainer <account>
+   git update-ref refs/post-merge-review/base origin/main
+   ```
+
+   Il clone nasce senza file (`--no-checkout`): li scrive lo script al primo giro, com'è nel commit ognuno, senza scaricare quelli in Git LFS e senza convertire gli a capo, la codifica o `$Id$`. Un altro filtro di git, se qualcuno lo configura per quell'utente o per tutto il server, invece gira, e può fermare il job con l'uscita **3**: lì non se ne configurano.
+
+4. **Le cartelle e il file che il modello non deve leggere**, nelle impostazioni di Claude Code dell'utente del job (`~/.claude/settings.json`), col percorso vero dopo la doppia barra: quella
+   del token, quella di Claude Code, che ha le sue credenziali, il file `~/.claude.json`, che le sta accanto e può tenere una chiave, e `/proc`, da cui si leggono le variabili d'ambiente. Se ne manca una, o manca il file, lo script esce **3**.
+
+   ```json
+   {"permissions": {"deny": ["Read(//srv/kb-review/private/**)", "Read(//home/<utente>/.claude/**)", "Read(//home/<utente>/.claude.json)", "Read(//proc/**)"]}}
+   ```
+
+5. **La credenziale del modello**, di quell'utente: un login di Claude Code, o `ANTHROPIC_API_KEY` nell'ambiente del job.
+6. **La riga di crontab**, una per repo, nel crontab del suo utente. Nel `PATH` ci va anche la cartella in cui sta `claude`, che spesso è `/home/<utente>/.local/bin`. `timeout` ferma un giro rimasto appeso, che terrebbe fermi i successivi. Il log va trattato come quello del job di ingestion, e
+   «Come si rivede che cosa il cron ha fatto» dice perché.
+
+   ```
+   23 */4 * * * PATH=/home/<utente>/.local/bin:/usr/local/bin:/usr/bin:/bin KIT=/srv/kb-kit GH_TOKEN_FILE=/srv/kb-review/private/token timeout 2h python3 /srv/kb-review/post-merge-review.py /srv/kb-review/<funzione> >>/srv/kb-review/<funzione>.log 2>&1
+   ```
+
+**Per spegnerlo**: si toglie la riga di crontab, si revoca il token sul forge, e si cancella il clone.
+
+### Quanto costa
+
+**Senza commit nuovi, niente**: qualche chiamata al forge e nessuna al modello. **Un giro che si ferma dopo la rilettura la fa ripagare**: la base non si è mossa, e ogni giro rilegge lo stesso intervallo finché la causa non passa. Succede se il token non può aprire issue, o se il verdetto
+non si capisce: nel log è la stessa riga `ESITO:` a ogni giro, o un `inizio:` senza il suo `ESITO:` se il giro lo ha fermato `timeout`. Quindi nei primi giorni guardalo spesso. Con commit nuovi, una rilettura per repo.
+
+| che cosa | quanto, con `claude-sonnet-5-6`, in equivalenti API | misurato il |
+|---|---|---|
+| un giro che rilegge una pagina cambiata, su un'istanza di prova di quattro pagine | da $0,13 a $0,17 | 2027-01-01 |
+| la sola rilettura, su intervalli veri di 14, 50 e 97 KB | $0,71, $0,81, $1,15 | 2026-12-31 |
+
+Un intervallo lungo costa meno di tanti corti, quindi si risparmia diradando la riga di crontab. Il costo di ogni giro sta nel log, nella riga `reviewer (misurato):`.
+
+### Che cosa può fare al massimo, e contro chi vale
+
+**Il testo che il modello legge lo ha scritto chiunque possa scrivere su `main`**, e può provare a dargli istruzioni. Il modello non può scrivere, eseguire comandi né usare la rete, e non ha il token del forge: lo script lo legge dal file e lo passa ai soli comandi che parlano col forge. Se il testo lo inganna, può succedere questo:
+
+- **un verdetto sbagliato**, cioè un errore che nessuno segnala o una issue su un errore che non c'è; o uno che non si capisce, e allora la base resta ferma e ogni giro si ripaga, finché una persona guarda il log;
+- **un file copiato in una issue di quel repo**, fra quelli che l'utente del job legge, **compresi gli altri cloni e i log di quell'utente**. Per questo l'utente è dedicato, serve solo repo con gli stessi lettori (punto 1), e le letture del punto 4 sono vietate. Lo script non controlla che sia così. Usa `claude` e non `codex`, che per leggere apre una shell.
+
+Gli hook del repo lo script non li esegue, perché su un server sarebbe codice di chi scrive su `main`.
+
+**Chi ha il token** legge i repo a cui arriva, file cifrati esclusi, e può scrivere e chiudere issue. Non scrive nella kb.
+
+**Vale contro gli errori di contenuto** che i controlli senza modello non vedono, e dopo il merge, non prima: l'errore resta su `main` finché una persona non corregge. Non vale contro un segreto incollato in chiaro, che è già sul forge; contro ciò che il reviewer non
+legge, per esempio i file cifrati; contro un errore che il reviewer nomina in un giro che poi promuove: il verdetto è quello del gate, e quel testo resta nel log; contro ciò che entra fra un giro e l'altro, finché il giro non passa; contro un controllo rosso su un commit che non è più l'ultimo.
+
+### Lo script
+
+Un file solo, `/srv/kb-review/post-merge-review.py`.
+
+```python
+#!/usr/bin/env python3
+# Rilegge ciò che è entrato su main dall'ultimo giro, e ne fa delle issue: nella kb non scrive niente. Un clone per invocazione: post-merge-review.py <clone>
+# Uscite: 0 giro finito, o niente di nuovo; 1 un altro giro è in corso su questo clone; 2 nessun verdetto; 3 manca qualcosa che
+# l'impianto deve avere; 4 il forge o git non hanno risposto, o un altro errore. Con 1, 2, 3 e 4 la base resta dov'era, e il giro dopo riparte da lì.
+import datetime, fcntl, hashlib, json, os, re, shutil, subprocess, sys
+
+MODELLO = "sonnet"
+BASE = "refs/post-merge-review/base"     # l'ultimo commit riletto
+ATTRIBUTI = "* -text -ident !working-tree-encoding\n"
+
+KIT, TOKEN = os.environ.get("KIT", ""), os.path.realpath(os.environ.get("GH_TOKEN_FILE", ""))
+CLAUDE = os.environ.get("CLAUDE_BIN", "claude")
+SENZA_TOKEN = {k: v for k, v in os.environ.items() if k not in ("GH_TOKEN", "GITHUB_TOKEN", "GH_TOKEN_FILE")}
+
+
+def fine(codice, perche):
+    print("ESITO: %s\n== %s fine ==" % (perche, datetime.datetime.now().isoformat(timespec="seconds")), flush=True)
+    sys.exit(codice)
+
+
+def col_token():
+    with open(TOKEN, encoding="utf-8") as fh:
+        return dict(SENZA_TOKEN, GH_TOKEN=fh.read().strip(), GIT_TERMINAL_PROMPT="0")
+
+
+def git(*a, dove=None, rete=False, ok=(0,)):
+    """Mai con gli hook del repo: li scrive chi scrive su main."""
+    cmd = ["git", "-C", dove or CLONE, "-c", "core.hooksPath=/dev/null"]
+    if rete:
+        cmd += ["-c", "credential.helper=", "-c", "credential.helper=!gh auth git-credential"]
+    r = subprocess.run(cmd + list(a), env=col_token() if rete else SENZA_TOKEN, stdout=subprocess.PIPE, text=True, errors="replace")
+    if r.returncode not in ok:
+        raise RuntimeError("git %s è uscito %d" % (a[0], r.returncode))
+    return r.stdout.strip()
+
+
+def api(path, metodo="GET", **campi):
+    cmd = ["gh", "api", "-X", metodo, "repos/%s/%s" % (REPO, path)] + (["--input", "-"] if campi else [])
+    r = subprocess.run(cmd, env=col_token(), input=json.dumps(campi), stdout=subprocess.PIPE, text=True)
+    if r.returncode:
+        raise RuntimeError("gh api %s %s è uscito %d" % (metodo, path.split("?")[0], r.returncode))
+    return json.loads(r.stdout or "{}")
+
+
+def tutte(path, chiave=None):
+    voci, n = [], 1
+    while True:
+        pagina = api("%s%sper_page=100&page=%d" % (path, "&" if "?" in path else "?", n))
+        pagina = pagina[chiave] if chiave else pagina
+        voci, n = voci + pagina, n + 1
+        if len(pagina) < 100:
+            return voci
+
+
+def controlli(sha):
+    """assente, in corso, verde o rosso: «kit: controlli» su quel commit di main. Si leggono le run, perché un token a grana fine i check non li può leggere."""
+    run = [r for r in tutte("actions/runs?head_sha=" + sha, "workflow_runs") if r["path"].split("@")[0] == ".github/workflows/kit-checks.yml" and r["event"] == "push"]
+    if not run:
+        return "assente"
+    r = max(run, key=lambda r: r["id"])         # una run nuova sullo stesso commit annulla quella di prima
+    esiti = {j["conclusion"] for j in tutte("actions/runs/%d/jobs" % r["id"], "jobs") if j["name"] == "kit: controlli"} or {r["conclusion"] and "senza job"}
+    return "in corso" if None in esiti else "verde" if esiti == {"success"} else "rosso"
+
+
+# ---------- le issue ----------
+
+def citato(testo):
+    """In un blocco di codice: una menzione, un link o un'immagine scritti nel testo riletto lì non fanno niente. Il forge rifiuta oltre 65536 caratteri, e un testo di soli backtick qui si triplica."""
+    testo = testo if len(testo) < 20000 else testo[:20000] + "\n[...] tagliato qui: il resto, che può portare altri rilievi, è nel log di questo giro"
+    recinto = "`" * max([3] + [len(m) + 1 for m in re.findall("`+", testo)])
+    return "%s\n%s\n%s" % (recinto, testo, recinto)
+
+
+def segnala(titolo, testo, a_chi):
+    """Una issue aperta per titolo e destinatario, riconosciuta dalla prima riga. Se c'è già riceve un commento, e uno solo con lo stesso testo."""
+    mia, segno = ("<!-- post-merge-review %s -->" % hashlib.sha256(t.encode()).hexdigest() for t in (a_chi + " " + titolo, testo))
+    for i in tutte("issues?state=open"):
+        if (i["body"] or "").startswith(mia) and "pull_request" not in i:
+            if segno not in i["body"] + "".join(c["body"] or "" for c in tutte("issues/%d/comments" % i["number"])):
+                api("issues/%d/comments" % i["number"], "POST", body=testo + "\n\n" + segno)
+            print("issue #%d, già aperta: %s" % (i["number"], titolo))
+            return
+    n = api("issues", "POST", title=titolo[:250], body=mia + "\n" + testo + "\n\n" + segno, assignees=[a_chi])["number"]     # il forge accetta titoli di 256
+    print("issue #%d aperta: %s" % (n, titolo))
+
+
+# ---------- il verdetto ----------
+
+def rilievi_di(uscita, file):
+    """I [FAIL] del reviewer, raccolti per file. Senza un file riconosciuto la chiave è vuota, e lì va il testo intero anche quando un FAIL
+    è scritto in un'altra forma: meglio un rilievo detto due volte che uno perso."""
+    testo = uscita.split("\n-- review LLM --\n", 1)[-1].rsplit("\nreviewer (misurato):", 1)[0]
+    trovati, chiave, altri = {}, None, False
+    for riga in testo.splitlines():
+        if re.match(r"\W*(VERDICT|COPERTURA):", riga):
+            continue
+        m = re.match(r"\W*\[(FAIL|WARN|UPSTREAM)\][\s*`]*(.*)", riga)
+        altri = altri or (not m and bool(re.search(r"(?i)\bfail(ed)?\b", riga)))
+        if m:
+            chiave = max([f for f in file if m[2].startswith(f) and re.match(r"[\s:,;)`*]|$", m[2][len(f):])], key=len, default="") if m[1] == "FAIL" else None
+        if chiave is not None:
+            trovati.setdefault(chiave, []).append(riga)
+    if altri or not trovati:
+        trovati[""] = [testo]
+    return {f: "\n".join(righe).strip() for f, righe in trovati.items()}
+
+
+# ---------- il giro ----------
+
+def giro():
+    for chiave, valore in (("clean", ""), ("smudge", ""), ("process", ""), ("required", "false")):
+        git("config", "filter.lfs." + chiave, valore)               # un file in Git LFS resta il suo puntatore: il gate non ha il token per scaricarlo
+    attributi = os.path.join(CLONE, ".git", "info", "attributes")
+    os.makedirs(os.path.dirname(attributi), exist_ok=True)
+    if os.path.exists(attributi) and open(attributi, encoding="utf-8").read() not in ("", ATTRIBUTI):
+        fine(3, "%s ha righe che non sono di questo job: il clone deve essere solo suo" % attributi)
+    with open(attributi, "w") as fh:
+        fh.write(ATTRIBUTI)                                         # e a capo, codifica e $Id$ restano quelli del commit: convertiti, per git il file era cambiato
+    if not os.path.exists(os.path.join(CLONE, ".git", "index")):     # fatto con --no-checkout: i file si scrivono qui, coi filtri già spenti
+        git("reset", "-q", "--hard")
+    if git("status", "--porcelain"):
+        fine(3, "il clone ha file diversi dal suo commit: se non c'è il lavoro di nessuno, `git reset --hard` e `git clean -fdx`, da %s" % CLONE)
+    git("fetch", "-q", "--no-tags", "origin", "+refs/heads/main:refs/remotes/origin/main", rete=True)     # solo main: un altro ramo col nome in conflitto lo fermerebbe
+    base, testa = git("rev-parse", BASE), git("rev-parse", "refs/remotes/origin/main")
+    stato = controlli(testa)
+    print("«kit: controlli» su main, a %s: %s" % (testa, stato))
+    if stato == "rosso":
+        segnala("Rilettura di main: un controllo è rosso", "«kit: controlli» è rosso su main, a %s." % testa, MAINTAINER)
+    if base == testa:
+        fine(0, "niente di nuovo su main")
+    if git("merge-base", base, testa, ok=(0, 1)) != base:
+        fine(3, "main è stato riscritto, e l'ultimo commit riletto (%s) non ne fa più parte. Per ripartire da quello di adesso, da %s: "
+             "`git update-ref %s refs/remotes/origin/main`, `git checkout --detach`, `git branch -f main refs/remotes/origin/main`" % (base, CLONE, BASE))
+    if git("rev-list", "-n1", "refs/heads/main", "--not", testa, base):
+        fine(3, "il main di %s ha commit che sul forge non ci sono: portali altrove, poi `git checkout --detach` e `git branch -f main refs/remotes/origin/main`" % CLONE)
+    lucchetto = os.path.join(CLONE, ".git", "review-gate.lock")     # lasciato da un gate ucciso
+    if os.path.exists(lucchetto):
+        with open(lucchetto, encoding="utf-8") as fh:
+            pid = fh.read().split(" ")[0]
+        if not pid.isdigit() or "review-gate" not in subprocess.run(["ps", "-o", "args=", "-p", pid], stdout=subprocess.PIPE, text=True).stdout:
+            os.remove(lucchetto)
+    git("checkout", "-q", "--detach")                               # i file del clone restano dove sono: alla testa ci va il gate
+    git("branch", "-f", "main", testa)                              # il gate chiede anche al main di qui che cosa è cifrato
+    r = subprocess.run([os.path.join(KIT, "scripts", "review-gate"), "--range", "%s..%s" % (base, testa), CLONE], text=True, errors="replace",
+                       env=dict(SENZA_TOKEN, REVIEW_GATE_PROVIDER="claude", REVIEW_GATE_MODEL=MODELLO, REVIEW_GATE_EFFORT="high"),
+                       stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    print(r.stdout)
+    del_gate, coda = r.stdout.split("\n-- review LLM --\n")[0], r.stdout.rsplit("\nreviewer (misurato):", 1)[-1]     # in mezzo c'è il testo del modello
+    bocciato = r.returncode == 1 and re.search(r"(?m)^== ESITO: FAIL ", coda)
+    if not bocciato and r.returncode not in (0, 3, 4):
+        fine(2, "il gate non ha dato un verdetto (uscita %d): la base resta %s" % (r.returncode, base))
+
+    intervallo = "%s..%s" % (base, testa)
+    file = [f for f in git("diff", "--no-renames", "--name-only", "-z", intervallo).split("\0") + git("ls-tree", "-r", "-z", "--name-only", testa).split("\0") if f]
+    rilievi = rilievi_di(r.stdout, file) if bocciato else {}
+    classe = {f: (re.findall(r"(?m)^   \S+ +(?:.* -> )?%s \((.*)\)$" % re.escape(f), del_gate) or [""])[0] for f in rilievi}
+    for f, testo in rilievi.items():
+        segnala("Rilettura di main: " + (f or "un rilievo senza file"),
+                "Trovato rileggendo `%s`. Prima di correggere, guarda se su `main` c'è ancora.\n\n%s" % (intervallo, citato(testo)),
+                MAINTAINER if classe[f] in ("harness/meta", "cifrato", "nome da segreto") else CONTENT_OWNER)
+    fuori = re.search(r"(?m)^   Il reviewer non ha letto tutto.*\n((?:   - .*\n?)+)", coda)
+    if fuori or r.returncode == 3:              # un 3 senza quell'elenco: si riporta ciò che il gate ha detto, com'è
+        segnala("Rilettura di main: parti che il reviewer non ha letto", "In `%s`:\n\n%s" % (intervallo, citato((fuori[1] if fuori else coda).strip("\n"))), CONTENT_OWNER)
+    git("update-ref", BASE, testa, base)
+    fine(0, "riletto %s, %d file con un rilievo" % (intervallo, len(rilievi)))
+
+
+if __name__ == "__main__":
+    if len(sys.argv) != 2 or not os.path.isdir(os.path.join(sys.argv[1], ".git")):
+        print("uso: post-merge-review.py <clone>")
+        sys.exit(3)
+    CLONE = os.path.realpath(sys.argv[1])
+    sys.stdout.reconfigure(line_buffering=True)     # il log dice dove si era, anche se `timeout` ferma il giro
+    print("== %s inizio: %s ==" % (datetime.datetime.now().isoformat(timespec="seconds"), CLONE), flush=True)
+    LOCK = os.open(os.path.join(CLONE, ".git"), os.O_RDONLY)
+    try:
+        fcntl.flock(LOCK, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        fine(1, "un altro giro è in corso su questo clone")
+    try:
+        if not (os.path.isfile(TOKEN) and os.path.isfile(os.path.join(KIT, "scripts", "review-gate")) and os.path.exists(os.path.join(KIT, ".git"))):
+            fine(3, "KIT non è un clone git di kb-kit, o GH_TOKEN_FILE non è un file")
+        if not git("rev-parse", "-q", "--verify", "HEAD", dove=KIT, ok=(0, 1, 128)):
+            fine(3, "git non legge il clone del kit, %s: se è di un altro utente, assegnalo a quello del job" % KIT)
+        if not (shutil.which(CLAUDE) and shutil.which("gh")):
+            fine(3, "nel PATH mancano claude o gh")
+        REPO = re.sub(r"(\.git)?/?$", "", git("remote", "get-url", "origin"), count=1)
+        REPO = "/".join(re.split(r"[:/]", REPO)[-2:])
+        CONTENT_OWNER, MAINTAINER = (git("config", "--local", k, ok=(0, 1)) for k in ("post-merge-review.content-owner", "post-merge-review.maintainer"))
+        if not (CONTENT_OWNER and MAINTAINER and git("rev-parse", "-q", "--verify", BASE, ok=(0, 1))):
+            fine(3, "nel clone mancano i due nomi o la base: docs/hosting.md, «Prepararlo», punto 3")
+        chiavi = os.path.join(CLONE, ".git", "git-crypt", "keys")
+        if os.path.isdir(chiavi) and os.listdir(chiavi):
+            fine(3, "questo clone ha una chiave git-crypt: la rilettura gira solo su uno che non l'ha mai avuta")
+        config = os.path.realpath(os.environ.get("CLAUDE_CONFIG_DIR") or os.path.expanduser("~/.claude"))
+        vietati = []
+        if os.path.isfile(os.path.join(config, "settings.json")):
+            with open(os.path.join(config, "settings.json"), encoding="utf-8") as fh:
+                vietati = json.load(fh).get("permissions", {}).get("deny", [])
+        regole = ["Read(/%s/**)" % cartella for cartella in (os.path.dirname(TOKEN), config, "/proc")]
+        if not os.environ.get("CLAUDE_CONFIG_DIR"):
+            regole.append("Read(/%s)" % os.path.realpath(os.path.expanduser("~/.claude.json")))
+        for regola in regole:
+            if regola not in vietati:
+                fine(3, "in %s/settings.json, fra i permissions.deny, manca %s" % (config, regola))
+        for chi in {CONTENT_OWNER, MAINTAINER}:
+            api("assignees/" + chi)            # prima di spendere: il token c'è, e i due nomi sono di chi può ricevere una issue
+        giro()
+    except Exception as e:
+        fine(4, "%s (%s): la base resta dov'era" % (e, type(e).__name__))
+```
+
 ## Come si rivede che cosa il cron ha fatto
 
 **Il file di log del job**, e che cosa cercarci: la riga `WIKI-PIPELINE-OK` con il numero di archi
@@ -645,12 +966,10 @@ quell'agente gira cieco a ogni giro automatico.
 **Nessuna unit di servizio, nessun playbook di installazione, nessuna immagine.** Il kit spedisce
 comandi, non un impianto: nessun file pensato per essere letto da uno scheduler viaggia con il kit,
 e fuori da questa pagina e da `docs/maintenance.md`, che ne parlano per mestiere, lo scheduling
-compare solo nelle note di cablaggio del motore sotto `ingestion/` e nella riga della tabella
-«Quale strumento, e quando» di `docs/guide.md` che manda qui.
+compare solo nelle note di cablaggio del motore sotto `ingestion/` e nelle righe di `docs/guide.md` e `docs/gate.md` che mandano qui.
 
-**Nessun passo che unisca da solo il branch del job**, per il profilo semplice, e **nessuna
-riparazione dopo il merge**: il kit spedisce la regola (le tre condizioni, il clone senza chiave) e
-non il comando che le esegue. Il comando che rilegge ciò che è già su `main` c'è, `review-gate --range`, e trova senza correggere.
+**Nessun passo che unisca da solo il branch del job di ingestion**, per il profilo semplice: il kit spedisce la regola (le tre condizioni) e
+non il comando che la esegue. **E niente che ripari `main` da solo**: la rilettura dopo il merge, che c'è come ricetta in questa pagina, un errore o un controllo rosso sull'ultimo commit lo segnala, e lo corregge una persona.
 
 **Nessuna prevenzione sul forge dei file riservati che entrano in chiaro**: il workflow li rileva
 dopo, e non li ferma prima (lo dice la sezione sul workflow); vale in tutti e due i profili.

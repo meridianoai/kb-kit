@@ -25,7 +25,7 @@ repository**, che è la loro destinazione d'uso vera.
 
 La cura è un file **nuovo**, che linka l'originale: non è mai una modifica dell'originale. Non è
 pedanteria d'archivio — il confronto con lo strato 0 è il criterio principale di ogni review di
-fedeltà, e senza l'originale dentro il repo non c'è contro cosa verificare.
+fedeltà, e senza la riga che dice dove sta l'originale non c'è contro cosa verificare.
 
 Lo strato curato è **l'unico dei tre in cui un documento afferma qualcosa per conto del repo**: lo
 strato 0 riproduce, l'overlay linka. Da lì la conseguenza che rende questo gesto costoso quando si
@@ -85,8 +85,8 @@ dell'artefatto da cui è stato derivato. L'artefatto quel nome ce l'ha perché �
 quello; il curato è un file nuovo, e il suo nome è la prima cosa che qualcuno legge per decidere
 se aprirlo.
 
-Il nome dell'originale non si perde: resta nello strato 0, dove il materiale conserva la forma e il
-nome con cui è arrivato, e il legame fra i due file lo porta il link che il curato dichiara.
+Il nome dell'originale non si perde: resta nell'archivio e nella sua riga di `originals.md`, e il legame
+lo porta `sources`, che dal curato rimanda a quell'elenco.
 
 **Adottare la convenzione richiede una scelta esplicita, e non sceglierla non è ammesso.** Una
 convenzione senza passata governa solo il futuro e lascia sbagliata la parte già sbagliata, con
@@ -241,14 +241,14 @@ pianta** — una cooperativa di trasporto che non esiste, con nomi di fantasia �
 mostrare la forma: nomi, percorsi e contenuti non vengono da nessuna istanza reale.
 
 ```
-1. l'originale, nello strato 0, col nome con cui è arrivato
-   _raw/2026-03-04-verbale-collaudo-pensiline.pdf
+1. la riga dell'originale, che sta nell'archivio col nome con cui è arrivato: _raw/originals.md
+   | verbale-collaudo-pensiline.pdf | esito del collaudo, sei pensiline | se si contesta una misura | documenti | Collaudi/2026 | 9f2c... |
 
 2. la pagina derivata: pensiline/collaudo-delle-pensiline.md
    ---
    type: source
    title: "Collaudo delle pensiline della linea nord"
-   sources: ["_raw/2026-03-04-verbale-collaudo-pensiline.pdf"]
+   sources: ["_raw/originals.md"]
    summary: "Esito del collaudo: sei pensiline conformi, due da rifare per il drenaggio"
    updated: 2026-03-05
    owner: Anna Ferri
@@ -257,14 +257,15 @@ mostrare la forma: nomi, percorsi e contenuti non vengono da nessuna istanza rea
    # Collaudo delle pensiline della linea nord
    Le sei pensiline della linea nord reggono il carico di neve del capitolato.
    Due di esse, alle fermate 3 e 7, hanno il drenaggio sottodimensionato e vanno
-   rifatte prima della stagione fredda; le altre quattro non richiedono interventi.
+   rifatte prima della stagione fredda; le altre quattro non richiedono interventi
+   (verbale-collaudo-pensiline.pdf, p. 4).
 
 3. la voce di indice, una riga in index.md
    - [Collaudo delle pensiline della linea nord](pensiline/collaudo-delle-pensiline.md) - stato delle sei pensiline, e le due da rifare
 
 4. la voce di journal, un file nuovo: log/2026-03-05-<username>--collaudo-pensiline.md
    ## [2026-03-05] finding | Due pensiline su sei hanno il drenaggio sottodimensionato
-   Derivato dal verbale di collaudo in _raw/. La pagina la mantiene Anna Ferri, che tiene la
+   Derivato dal verbale di collaudo elencato in _raw/originals.md. La pagina la mantiene Anna Ferri, che tiene la
    linea nord.
 ```
 

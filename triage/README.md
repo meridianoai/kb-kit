@@ -70,12 +70,9 @@ scrive l'host. Il kit spedisce il motore che lo legge, non il file — stessa fo
   colpo solo, nessuno ridepositato — quindi non esiste la misura su cui deciderla, e deciderla
   senza sarebbe progettare a priori la parte non provata. L'ADR la nomina come punto aperto.
 - **Quando un originale binario diventa un documento curato**: **deciso, e la risposta è che non
-  lo diventa.** Un binario che congela una decisione non cambia più, quindi è una fonte e resta
-  in `_raw/`. Quello che resta aperto è una domanda più stretta — se allo strato 0 vada
-  affiancata una trascrizione diffabile di quel binario, e con quale fedeltà — ed è quella che
-  la sezione spedita dichiara non coperta. **Per l'audio non è più aperta**: lì il derivato è la
-  condizione d'ingresso e non una scelta, e i vincoli che deve soddisfare viaggiano per esteso
-  dentro la sezione spedita, insieme al resto. La decisione sta in
-  `adr/0011-audio-derivative-contract.md`, che come gli altri ADR non viaggia con la skill.
+  lo diventa.** Un binario che congela una decisione non cambia più, quindi è una fonte: sta in un archivio, e nel repo entra la sua riga in
+  `originals.md`, con un estratto se serve (`adr/0019-originals-archive.md`). Per l'audio il derivato è la
+  condizione d'ingresso, e i vincoli che deve soddisfare viaggiano per esteso dentro la sezione spedita
+  (`adr/0011-audio-derivative-contract.md`). Gli ADR non viaggiano con la skill.
 - **La porta d'ingresso per chi non ha il clone** — i *consumer* di ADR 0002 D1 — è nominata
   dall'ADR 0005 e non costruita.

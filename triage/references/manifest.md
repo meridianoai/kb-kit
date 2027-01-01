@@ -71,7 +71,7 @@ Con queste due liste:
 ```text
 file                          decide                        quindi
 strategy/prezzi.md            strategy/, in curated         è curato: ci scrive la cura
-strategy/_raw/listino.pdf     _raw/, prima di strategy/     è un originale: lo deposita un agente, e la cura non ci mette pagine
+strategy/_raw/originals.md    _raw/, prima di strategy/     lo deposita un agente, perché elenca gli originali, e la cura non ci mette pagine
 strategy/bozze/idea.md        strategy/bozze/, prima        lo scrive un agente, e la cura non ci mette pagine
                               di strategy/
 people/anna.md                people/, in tutte e due       è curato
@@ -169,11 +169,9 @@ quattro perché la seconda decisione ne vuole due:
   non è da correggere: sarebbe riscrivere un fatto, per giunta dentro lo strato 0.
 
 Un avviso sul nome, perché qui i referenti diventano due: in questo file «manifest» senza
-qualificazione è sempre `triage.json`. Il **manifest del lotto** di cui parlano le regole del
-repo di destinazione è un'altra cosa — il file che nello strato 0 descrive un gruppo di originali
-con la somma di controllo e la casa canonica di ciascuno, e che prende il posto dell'originale
-quando l'originale non è versionabile. Si distinguono solo per il qualificatore, quindi il
-qualificatore non si omette.
+qualificazione è sempre `triage.json`. L'elenco degli originali di un repo, con la somma di controllo e
+il posto di ciascuno, è un'altra cosa: si chiama `originals.md`, e in un repo nato prima può chiamarsi
+manifest del lotto.
 
 ## La chiave `repos[].gate`: tre livelli per classe di file
 

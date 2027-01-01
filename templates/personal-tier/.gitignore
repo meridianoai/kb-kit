@@ -1,46 +1,29 @@
-# Solo testo versionato, e i file col livello di cifratura nel nome. Gli altri binari dello strato 0 restano locali al nodo: l'artefatto
-# durevole cross-nodo è il .md estratto (ADR 0001, Decisione 3). Aggiungi un'eccezione
-# esplicita per i binari che vuoi davvero versionare (es. i PDF di un CV).
-*
-!*/
-!*.md
-!*.txt
-!*.rst
-!.gitignore
-!.gitattributes
-!.git-crypt/**
+# Qui non si nasconde un documento: uno ignorato da git resta su un disco solo, e nessun controllo del commit
+# lo vede. Che cosa entra lo dice il CLAUDE.md, e un binario aggiunto lo ferma il pre-commit, che dice dove va.
 
-# Un file col nome di un livello cifrato entra di qualunque tipo: ignorarlo in silenzio lo lascerebbe
-# solo sul disco di chi l'ha salvato (un referto in pdf, una scansione).
-!*.secret.*
-!*.confidential.*
-
-# Harness del tier: la skill e il symlink per i runtime dello standard aperto. Il symlink
-# non è né una directory né un .md, quindi senza questa riga non verrebbe versionato.
-!.claude/**
-!.agents/skills
-
-# La dichiarazione di tier, che il privacy guard legge e che è committata per costruzione:
-# il tier è una proprietà del repo, non della macchina. Serve perché qui sopra si versiona
-# per eccezione: senza questa riga il `*` la ingoia, `git add` la rifiuta e il guard rifiuta
-# ogni commit dicendo che non è tracciata.
-!.kit-tier
-
-# Fin dove sono state lette le voci manuali del changelog del kit: `template-check` chiede di
-# committarlo, e senza questa riga il `*` lo ingoia.
-!.changelog-seen
-
-# I tre file di regole con cui il tier dichiara il perimetro dei controlli del kit sulle sue pagine:
-# la cura li scrive quando promuove una pagina, e senza queste righe il `*` li ingoia e la cura si
-# rifiuta di scriverli, quindi nessuna pagina curata di un tier risulta presidiata.
-!.index-rules
-!.deixis-rules
-!.frontmatter-rules
-
-# Per-nodo, mai committati. Vanno DOPO le eccezioni: l'ultima regola che matcha vince,
-# e `!*.md` da sola rimetterebbe dentro CLAUDE.local.md, come `!.claude/**` le impostazioni locali
-# di Claude Code e i worktree che apre dentro il clone.
+# Per-nodo, mai committati
 CLAUDE.local.md
 .local/
+
+# Ciò che gli strumenti lasciano qui, e che in git finirebbe in chiaro o per sbaglio
+.env
+.env.local
+.venv/
+node_modules/
+
+# File per-clone di Claude Code: le impostazioni personali, e i worktree che apre dentro il clone
 **/.claude/settings.local.json
 .claude/worktrees/
+
+# Hook generato per-clone, e la denylist privata dei cloni non ancora passati a `.local/privacy-denylist.txt`
+hooks/pre-push
+hooks/privacy-patterns.local
+
+# OS/editor junk
+.DS_Store
+*.swp
+*~
+
+# Python caches
+__pycache__/
+.pytest_cache/

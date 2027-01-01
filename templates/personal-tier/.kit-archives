@@ -1,0 +1,16 @@
+# Gli archivi di questo repo, letti dal pre-commit e da template-check.
+#
+# In git entra testo. I documenti, le immagini, le registrazioni e le esportazioni stanno in un
+# archivio, e qui un `originals.md` dice che cosa sono e dove stanno. Ne serve almeno uno:
+#
+#   archive: <nome> | <servizio e posto> | <che cosa ci va>
+#
+# Una riga per archivio. Con uno solo, che cosa ci va si può omettere. Il nome è quello che ogni
+# riga di `originals.md` ripete. Chi consulta questo repo deve poter aprire l'archivio, quindi
+# uno riservato è un archivio a sé, con scritto che cosa ci va.
+#
+#   images: <cartella>
+#
+# Facoltativa: la cartella di questo repo in cui un logo o una foto di profilo, fino a 1 MB,
+# possono stare in git.
+archive: <archive>

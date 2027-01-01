@@ -23,7 +23,7 @@ voce e il resto del titolo è un trattino lungo.
     ---
     type: source
     title: "Requisiti di onboarding dei fornitori"
-    sources: ["_raw/2026-03-04-verbale-di-collaudo.pdf"]
+    sources: ["_raw/originals.md"]
     summary: "I quattro requisiti che un fornitore soddisfa prima del primo ordine"
     updated: 2026-09-12
     ---
@@ -41,7 +41,7 @@ voce e il resto del titolo è un trattino lungo.
     ## journal — log/2026-09-12-<username>--onboarding-fornitori.md  nuovo
     ```text
     ## [2026-09-12] finding | La copertura assicurativa annuale ferma la maggior parte delle pratiche
-    Derivato dal verbale di collaudo in _raw/. La pagina la mantiene <nome di persona>.
+    Derivato dal verbale di collaudo elencato in _raw/originals.md. La pagina la mantiene <nome di persona>.
     ```
 
     ## regole — .index-rules, .frontmatter-rules, .deixis-rules

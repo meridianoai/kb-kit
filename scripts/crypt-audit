@@ -11,8 +11,8 @@ Il rifiuto del file cifrato che entra in chiaro sta nel pre-commit di un clone (
 scrive dalla chat, dall'API o dal sito del forge non passa da nessun hook: un file sotto un pattern `filter=git-crypt`
 scritto cosi' entra in chiaro, e la storia lo conserva. Questo strumento fa lo stesso controllo su commit gia' fatti
 (per i nomi, le aree e la chiave condivisa: «I nomi e le aree», piu' sotto), senza chiave e senza eseguire niente del
-repo, ed e' quello che il workflow dei controlli sul forge lancia su ogni PR e dopo ogni push su `main` (ADR 0018,
-Decisione 5).
+repo, ed e' quello che il workflow dei controlli sul forge lancia su ogni PR e dopo ogni push su `main`, tranne quelli
+fatti col `GITHUB_TOKEN` di un workflow (ADR 0018, Decisione 5).
 
 Il nome: `audit` e' la forma degli strumenti accanto, `crypt` il filtro che controlla (`git-crypt`).
 

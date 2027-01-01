@@ -338,6 +338,40 @@ quelli che una kb registra per sé, come il controllo «leggi prima di scrivere�
 **Chi aggiorna a mano** chiude ogni repo con un commit il cui oggetto finisce con `kit (<commit>)`, anche dove non c'è
 altro da committare (`git commit --allow-empty`): è ciò che l'avviso legge, e senza direbbe il repo indietro ogni giorno.
 
+## Portare fuori da git gli originali che ci sono già
+
+In git entra testo, e gli originali stanno negli archivi che il repo dichiara in `.kit-archives`. La regola vale per
+ciò che entra da adesso: **i binari che un repo ha già restano dove sono**, si leggono, si spostano e si modificano come
+prima (le due cose insieme, in due commit), e nessuno strumento chiede di toglierli. Chi possiede la kb può decidere di portarli fuori, un gruppo alla volta.
+L'ordine è la parte che conta: si toglie un file solo quando la sua copia è stata aperta e confrontata.
+
+1. **L'elenco.** Da un clone sbloccato, nella radice del repo, tutto ciò che non ha un'estensione da testo:
+
+   ```sh
+   git -c core.quotePath=false ls-files | grep -ivE '\.(md|markdown|txt|rst|adoc|log|csv|tsv|jsonl?|ndjson|ya?ml|toml|ini|cfg|conf|xml|sql|html?|css|js|py|sh|tex|bib|ics|vcf|srt|vtt)$'
+   ```
+
+   Restano gli script e i file di configurazione senza estensione. Una credenziale resta in git, cifrata, e un logo resta se `.kit-archives` dichiara la sua cartella con `images:`.
+2. **Copia** ogni file nell'archivio scelto. Un file cifrato, da un clone sbloccato, esce in chiaro: va in un archivio
+   che apre solo chi può leggerlo, e se cifrarlo anche lì lo decide chi possiede la kb.
+3. **Verifica la copia**: la scarichi dall'archivio, la apri, e confronti il suo sha256 con quello del file nel repo
+   (`sha256sum <file>`, su macOS `shasum -a 256 <file>`). Se sono diversi, la copia non è quel file e si rifà; fa
+   eccezione un documento d'ufficio, che un servizio può riscrivere mentre lo riceve: se la copia è giusta, nella riga va il suo.
+4. **Scrivi la riga** in `_raw/originals.md` (di un'area con un `_raw/` suo, lì dentro), o nel suo gemello cifrato per un file riservato, nella forma che dice la
+   regola del repo, e correggi chi lo citava: `git grep -nF '<nome del file>'` li trova. Committa.
+5. **Solo adesso** lo togli, con `git rm -- <file>` e un secondo commit. `refs-audit` dice se è rimasto un link rotto.
+   In un'istanza di org togliere un file lo unisce chi decide, come ogni cancellazione.
+
+Togliere un file non lo toglie dalla storia: chi clona lo scarica ancora, e chi poteva leggerlo può ancora. Riscrivere la
+storia costringe a rifare ogni clone, e il kit non lo chiede.
+
+**Un tier personale ha anche un `.gitignore` da cambiare.** Quello di prima ignorava tutto tranne un elenco: un documento
+fuori dall'elenco restava sul disco senza che niente lo dicesse, e ora si vede. Sostituisci quel file con quello del
+template, **tenendo in fondo le righe che avevi scritto tu**, poi guarda `git status` prima di qualunque `git add`: i file
+che compaiono sono quelli che il tier non ha mai versionato. **Fra loro possono esserci token e cache in chiaro**, di solito
+in `credentials/` e in `tools/`: quelli si ignorano per nome, subito. Degli altri si decide se entrano o se vanno in un archivio.
+Finché il `*` di prima resta, `template-check` lo dice.
+
 ## Il profilo d'uso di un'istanza di org
 
 Il kit ha due profili d'uso. Nel **semplice**, il default, chi contribuisce chiede a Claude, da

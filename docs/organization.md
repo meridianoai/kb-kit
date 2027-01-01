@@ -223,6 +223,55 @@ lì non ha ancora niente da dire. Lo aprirebbe una richiesta vera fra due person
 un contratto in due copie identiche, ha funzionato una volta e fallito una volta, ed è un'altra copia da
 presidiare.
 
+## Gli archivi: dove stanno gli originali, e come si scelgono
+
+In git entra testo. Documenti, fogli, immagini, registrazioni ed esportazioni stanno in un **archivio**, e
+ogni repo dichiara i suoi: ne serve almeno uno, e lo sceglie chi possiede l'istanza. Di solito va bene il
+servizio di file che l'organizzazione usa già. Quattro domande, prima di dichiararlo:
+
+1. **Chi lo deve aprire?** Chi consulta un repo deve poter aprire gli originali che quel repo cita. Due repo
+   con audience diverse vogliono due spazi con accessi diversi, quindi due archivi.
+2. **Chi lo amministra?** Serve una persona, con un nome, che dia e tolga gli accessi.
+3. **Che cosa succede quando qualcuno se ne va?** I file devono appartenere all'organizzazione e non
+   all'account di una persona, o se ne vanno con quell'account.
+4. **Un file ha un indirizzo che resta valido se lo si sposta o lo si rinomina?** Se sì, quello è il posto
+   da scrivere nella riga di `originals.md`. Se no si scrive il percorso, e chi sposta un file corregge la riga.
+
+Due esempi, con ciò che dice la documentazione ufficiale letta il 2027-01-01:
+
+- **SharePoint**: si usa la raccolta di un sito, non la OneDrive di una persona. Quando si elimina un account,
+  i suoi file in SharePoint restano accessibili ([Microsoft](https://learn.microsoft.com/en-us/microsoft-365/identity/delete-a-user)),
+  mentre la sua OneDrive si conserva per 30 giorni, se nessuno ha cambiato quel termine, e poi va nel cestino
+  ([Microsoft](https://learn.microsoft.com/en-us/sharepoint/retention-and-deletion)). Un indirizzo che di norma segue il file
+  quando si sposta è il Document ID: un amministratore lo deve attivare, anche nel sito dove il file arriva
+  ([Microsoft](https://support.microsoft.com/en-us/sharepoint/admin/enable-and-configure-unique-document-ids)).
+- **Google Drive**: si usa un Drive condiviso, non il My Drive di una persona. I file di un Drive condiviso
+  sono dell'organizzazione e restano anche se chi li ha aggiunti se ne va
+  ([Google](https://support.google.com/a/users/answer/7212025)). L'identificatore di un file, quello che sta nel suo
+  link, resta lo stesso anche se il file cambia nome ([Google](https://developers.google.com/workspace/drive/api/guides/about-files)).
+
+Per una kb personale valgono le stesse domande, e la terza diventa: che cosa succede se si rompe il disco? Un
+disco solo non è un archivio.
+
+**Come si dichiara.** In `.kit-archives`, alla radice del repo, una riga per archivio: il nome, il servizio e il
+posto, e che cosa ci va. Con uno solo:
+
+```
+archive: documents | SharePoint, sito Archivio, raccolta Documenti
+```
+
+Con più di uno, di ciascuno si dice che cosa ci va, e un archivio riservato è un archivio a sé:
+
+```
+archive: contracts | SharePoint, sito Amministrazione | contratti e offerte
+archive: projects | Google Drive, Drive condiviso Progetti | disegni, foto, consegne
+archive: restricted | SharePoint, sito Direzione | documenti del personale: lo apre solo la direzione
+```
+
+Un originale riservato può stare nell'archivio in chiaro o cifrato, e il kit non lo impone: in chiaro lo legge
+chiunque abbia accesso a quello spazio, e chi lo ospita; cifrato, chi perde la chiave lo perde. Il nome dell'archivio
+è quello che le righe di `originals.md` ripetono, quindi non si cambia dopo.
+
 ## L'access matrix: che cos'è, e che cosa decide
 
 È la tabella dell'umbrella che incrocia **ruoli, function repo e servizi**, e si compila **prima**

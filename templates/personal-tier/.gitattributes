@@ -35,7 +35,7 @@ _raw/** -text
 # chiave nuova non si sblocca. I passi, in ordine, stanno nella guida del kit sulla cifratura.
 # Cifrare una cartella intera è un'eccezione, che si dichiara nella soglia del `CLAUDE.md`: la sua
 # riga (`finance/** filter=git-crypt diff=git-crypt -text`) si aggiunge qui sotto, prima di quelle
-# dei livelli, nel commit che crea la cartella.
+# dei livelli (con una chiave diversa da quella generale e da `confidential`, dopo), nel commit che crea la cartella.
 # Un'area in cui i documenti sono quasi sempre riservati si dichiara così, e il pre-commit del kit,
 # sui cloni con gli hook attivi, rifiuta un file che ci entrerebbe in chiaro; la seconda riga lascia fuori le schede. L'attributo non
 # cifra: a cifrare sono le righe dei livelli.

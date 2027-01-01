@@ -102,6 +102,16 @@ descrizione dei domini dati, il «Copre» e il «Non copre», con il repo che ti
 cosa esclusa: sono affermazioni per conto del repo, e il reviewer del gate le giudicherà.
 Proponile, e falle leggere prima di scriverle nel manifest.
 
+**Chiedi dove stanno gli originali**, per un'org e per una kb personale, ed è una domanda che non si
+indovina: in git entra testo, e documenti, immagini, registrazioni ed esportazioni stanno in un archivio.
+Ne serve almeno uno, e possono essere più di uno. Raccomandata: il servizio di file che
+l'organizzazione usa già, in uno spazio che appartiene a lei e non a una persona. Che cosa guardare, con due
+esempi, sta in `docs/organization.md` del kit, «Gli archivi». Di ciascuno scrivi in `archives` il nome, il
+servizio e il posto (`location`) e che cosa ci va (`covers`). Chi consulta un repo deve poter aprire i suoi
+archivi: se un repo ha un'audience più stretta, chiedi se il suo è un altro, e in quel caso lo dichiara la sua
+voce. Se la persona non lo sa ancora, ci si ferma qui: un archivio scritto per andare avanti manda gli
+originali in un posto che nessuno ha scelto.
+
 **Chiedi per ogni function repo chi ne possiede il contenuto**, cioè chi decide che cosa è vero
 lì, e scrivilo in `content_owner`: un nome di persona, non un ruolo. Può essere l'owner
 dell'istanza o un'altra persona, e lo dice chi risponde: la chiave è obbligatoria e non ha un
@@ -113,7 +123,7 @@ Le risposte diventano un file JSON, e il file è l'unico modo in cui lo strument
 decisione: nessun argomento di riga di comando porta una scelta di merito. Lo schema, chiave
 per chiave, sta nell'intestazione di `scripts/setup-instance` e non si ricopia qui; le chiavi
 obbligatorie sono lo slug, il nome in prosa, il nome sul forge, il percorso dell'umbrella,
-chi possiede l'istanza, e una voce per funzione con nome, descrizione, Copre, Non copre,
+chi possiede l'istanza, gli archivi, e una voce per funzione con nome, descrizione, Copre, Non copre,
 audience e content owner; nel profilo rigoroso anche il nodo primario. **Una chiave sconosciuta
 viene rifiutata**, così un refuso non sparisce in silenzio.
 
@@ -360,18 +370,17 @@ Che cosa cambia nei passi:
   chi lo legge (`audience`, che completa «lo legge …»), che cosa ci va (`covers`, «ci va …»), i
   segni da cui si riconosce un suo materiale (`signs`, facoltativo: senza, l'access matrix dice «da
   compilare»), se ha un overlay LLM-wiki (`overlay`, `true` o `false`: con l'overlay il tier nasce
-  con `index.md`), e il prefisso del branch su cui triage e cura lavorano (`branch`, che finisce con
+  con `index.md`), e i suoi archivi, se non sono quelli di tutta la kb (`archives`), e il prefisso del branch su cui triage e cura lavorano (`branch`, che finisce con
   `/`, per esempio `u/`; facoltativo: senza, lo chiedono a ogni giro). Chi scrive è uno
   solo: niente content owner, ruoli né profilo della società, e un tier in cui scrivono più persone
   è un function repo di un'org;
-- **passo 2**: le chiavi sono `kind`, `kb_name` (il nome della kb, nei titoli), `primary_node` e
+- **passo 2**: le chiavi sono `kind`, `kb_name` (il nome della kb, nei titoli), `primary_node`, `archives` e
   `repos`, più `date`, `tier`, `orgs_dir` (la cartella sotto la radice che contiene le istanze di
   organizzazioni, ignorata dalla radice; senza, la riga del `.gitignore` si toglie) e `voice` (il
   rimando alla voce di scrittura in `writing/voices.md`), facoltative. Le chiavi di un'org si
   rifiutano dicendo perché non si applicano, e lo schema intero sta nell'intestazione dello
   strumento;
-- **passo 3**: gli hook del kit attivi e versionati in ogni repo, anche nei tier, che versionano
-  per eccezione; nessun guard su `main` e nessun review gate, perché scrive una persona sola. Su
+- **passo 3**: gli hook del kit attivi e versionati in ogni repo, anche nei tier; nessun guard su `main` e nessun review gate, perché scrive una persona sola. Su
   una kb personale `template-check` gli hook li confronta come per un'org, salvo che un repo senza
   la cartella `hooks/` non lo segnala: quella che lo strumento crea non va tolta. Lo stato
   atteso:

@@ -364,7 +364,7 @@ La riga dopo comincia con `pattern git-crypt del .gitattributes lo cifra`.
 
 **Causa.** Il file si chiama come uno riservato, o quasi (`x.SECRET.md`, `x.secret` senza estensione,
 `x.secret (1).md`, `x.secret1.md`, `x-secret.md`, `secrets.yaml`), e nessuna riga del `.gitattributes` lo cifra: il nome promette una
-protezione che non c'è. Succede anche a un nome giusto, come `referto.confidential.pdf`, se al
+protezione che non c'è. Succede anche a un nome giusto, come `referto.confidential.md`, se al
 `.gitattributes` del repo manca la riga di quel livello.
 
 **Rimedio.** Se il nome è già giusto, si aggiunge al `.gitattributes` la riga che il template del kit porta
@@ -505,6 +505,20 @@ PR si toglie dal branch prima di unirla. Se è già su `main`, il commit che lo 
 dopo che c'era entrato: prima si avvisa, e ciascuno sposta la sua in `.local/`, aggiorna e la rimette (nel rigoroso, il passo 8 di `onboarding.md`).
 
 **Quando ha funzionato.** `git ls-files .claude/settings.local.json` non risponde niente, e il file è ancora sul disco.
+
+### `!!! kit-precommit: questo commit aggiunge a git file che questa kb tiene in un archivio.`
+
+**Causa.** Il repo ha un file `.kit-archives`, e il commit aggiunge un documento, un'immagine, una registrazione o un altro
+binario. Decide l'estensione, e dove l'estensione non dice niente lo decide git, che tratta da binario un file con un byte
+NUL all'inizio, o con l'attributo `binary` o `-diff` in un `.gitattributes`. Un `.md`, un `.csv` e un `.json` non si fermano mai; un `.svg` sì, perché è un'immagine.
+
+**Rimedio.** Si copia il file in uno degli archivi che il messaggio elenca, si apre la copia, si scrive la riga in
+`_raw/originals.md` (di un file riservato, in `_raw/originals.secret.md` o `.confidential.md`; di un'area con un `_raw/` suo, lì dentro), e lo si toglie dal commit con il comando stampato, `git --literal-pathspecs rm --cached -- <file>`, che lo lascia sul
+disco. Due casi restano in git: una credenziale, cifrata dal suo nome (`certificato.secret.p12`; se sta in un PDF, i valori si scrivono in un `.secret.md`), e un logo o una foto di
+profilo fino a 1 MB, nella cartella che `.kit-archives` dichiara con `images:`. Se l'archivio dichiarato non è quello
+giusto, si corregge `.kit-archives`, non il commit.
+
+**Quando ha funzionato.** Il commit passa, e `git ls-files` non elenca il file.
 
 ### `!!! kit-precommit: reading the staged changes did not succeed, so`
 
@@ -680,7 +694,7 @@ controllo arriva dopo: quel file è già nella storia, sul forge, e se è entrat
   `main`, controlla con `crypt-audit --index` che entri cifrato, e apre una PR nuova; la vecchia si chiude senza unirla. Dalla
   chat e dal sito non si può rifare: rientrerebbe in chiaro. Un commit che lo toglie o lo cifra sullo
   stesso branch non basta, perché la versione in chiaro resta nella storia che la PR porta. Se il livello nel nome è già
-  giusto (`referto.confidential.pdf`), manca la riga che lo cifra: si aggiunge quella che il template del kit porta.
+  giusto (`referto.confidential.md`), manca la riga che lo cifra: si aggiunge quella che il template del kit porta.
 - **Non è riservato** (`IN CHIARO` per il nome, o `SENZA LIVELLO`): chi mantiene il `.gitattributes` lo dichiara
   con la riga che dicono le due voci del commit su questi casi, sotto «Lavoro quotidiano». Quella riga arriva su `main` **prima** del
   file, con una PR a parte, poi il branch unisce `main`: il controllo legge le regole anche

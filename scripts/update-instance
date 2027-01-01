@@ -187,7 +187,9 @@ ANCORA = re.compile(r"kit \(([0-9a-f]{7,40})\)(?: \(#[0-9]+\))?$")
 MISURA = ('{pr: any(.[]; .type == "pull_request"), code_owner: any(.[]; .type == "pull_request" and .parameters.require_code_owner_review == true), kit: any(.[]; .type == "required_status_checks" and any(.parameters.required_status_checks[]; .context == "kit: controlli"))}')
 
 # le chiavi del manifest che un `setup-instance` vecchio non conosce e rifiuta: si tolgono dalla base, che le ignora
-CHIAVI_NUOVE = ("kit_profile", "maintainers", "kb_kit_repo", "kb_kit_ref", "kb_kit_private")
+CHIAVI_NUOVE = ("kit_profile", "maintainers", "kb_kit_repo", "kb_kit_ref", "kb_kit_private", "archives", "images")
+# il nome che prende l'archivio quando il manifest non lo porta ancora: la costruzione riesce, e il piano lo chiede
+DA_DICHIARARE = "da-dichiarare"
 SOLO_RIGOROSO = ("primary_node", "mirror_nodes", "commit_signature")
 
 
@@ -1041,8 +1043,8 @@ def limite_del_changelog(kit_k, n, radice, tname, i):
             elif s[-1][1] is not None:
                 assenti += 1
             continue
-        if path == TC.PROFILO:
-            continue   # il template spedisce il semplice, e un repo rigoroso lo dichiara: diverso non vuol dire vecchio
+        if path in (TC.PROFILO, TC.ARCHIVI):
+            continue   # il valore e' dell'istanza. Il template spedisce il semplice, e un repo rigoroso lo dichiara: diverso non vuol dire vecchio
         if i[path][1].startswith(CIFRATO):
             cifrati += 1
             continue
@@ -1099,6 +1101,12 @@ def solo_la_riga_attesa(radice, tipo, uscita):
     guardato = any(x.startswith("-- template-check:") and x.endswith(", 0 controlli non eseguiti --") for x in tutte)
     return (tipo == "function-repo" and righe == [ATTESA_COL_CIFRATO] and guardato
             and cifra_il_journal(radice))
+
+
+def solo_gli_archivi(uscita):
+    """Se `template-check` e' uscito 1 per il solo `.kit-archives` (#1426), che il piano porta gia'."""
+    righe = [x for x in uscita.decode("utf-8", "replace").split("\n") if x.startswith(("MANCA", "DIVERGE", "RESIDUO", "VECCHIO"))]
+    return len(righe) == 1 and righe[0].split()[1].rstrip(":") == TC.ARCHIVI
 
 
 def segnaposto_nuovi(azioni, i):
@@ -1232,6 +1240,12 @@ class Costruzioni:
                 continue
             if k in self.manifest and '"%s"' % k in sorgente:
                 m[k] = self.manifest[k]
+        if '"archives"' not in sorgente:
+            for f in m["functions"]:
+                f.pop("archives", None)
+                f.pop("images", None)
+        elif "archives" not in m:
+            m["archives"] = [{"name": DA_DICHIARARE, "location": DA_DICHIARARE}]
         if "date" not in m and data:
             m["date"] = data
         if funzioni is not None:
@@ -1578,6 +1592,18 @@ def piano_del_repo(nome, b, k, i, profilo, manifest, lavoro):
             continue
         if path == TC.PROFILO and vi is not None and TC.leggi_profilo(vi[1])[0] == profilo:
             continue
+        if path == TC.ARCHIVI:
+            if vi is not None:
+                continue   # lo dice l'istanza: se non si legge, lo segnala template-check
+            archivi = TC.leggi_archivi(vk[1])[0] if vk is not None else None
+            if not archivi or archivi[0] == [DA_DICHIARARE, DA_DICHIARARE]:
+                azioni.append(("nota", path, None, "l'istanza non dichiara dove stanno documenti, immagini ed esportazioni."
+                               " Si chiede a chi la possiede, e si scrive: una riga `archive: <nome> | <servizio e posto> |"
+                               " <che cosa ci va>` per archivio, sotto i commenti del file del template"))
+                continue
+            # anche se la base lo porta: dichiarato nel manifest al secondo giro, usciva come tolto apposta dall'istanza
+            azioni.append(("scrivi", path, vk, ""))
+            continue
         altrove = [c for c in ("CODEOWNERS", "docs/CODEOWNERS") if c in i]
         if path == ".github/CODEOWNERS" and profilo == "simple" and vi is None and altrove:
             # GitHub legge `.github/CODEOWNERS` per primo: scriverlo farebbe smettere di valere quello dell'istanza
@@ -1746,7 +1772,8 @@ forge sono verdi. Passando al semplice:
   della deriva, delle affermazioni e delle scritture annidate, la skill di blocco e il suo link;
   dai function repo la regola sulle dichiarazioni. I due CLAUDE.md diventano corti. Il testo
   che avete scritto voi resta;
-- che cosa fa il forge: un workflow controlla ogni PR e ogni `main`; il branch si cancella dopo
+- che cosa fa il forge: un workflow controlla ogni PR e ogni push su `main`, tranne quelli fatti
+  col `GITHUB_TOKEN` di un altro workflow; il branch si cancella dopo
   il merge; i branch personali di lunga durata `u/<username>` si uniscono o si chiudono. Dove il
   piano lo regge (un repo pubblico, o GitHub Team) un ruleset rende i controlli obbligatori e la
   classe protetta la ferma il forge, dove il repo ha il CODEOWNERS della classe, e solo
@@ -2291,10 +2318,15 @@ def main(argv):
                           " (%s)." % manca)
             if not azioni:
                 print("   niente da cambiare")
+            if all(a[1] == TC.ARCHIVI for a in azioni):
+                # anche col solo `.kit-archives` da scrivere: un allineamento disfatto si vedeva come quella riga sola, e
+                # applicarla dava al repo un'ancora nuova sui file di prima
                 if not apply:
                     r = subprocess.run([sys.executable, os.path.join(KIT_N, "scripts", "template-check"), radice,
                                         "--template", tipo], capture_output=True)
-                    if r.returncode == 1 and solo_la_riga_attesa(radice, tipo, r.stdout):
+                    if r.returncode == 1 and azioni and solo_gli_archivi(r.stdout):
+                        pass   # e' la riga del piano qui sotto
+                    elif r.returncode == 1 and solo_la_riga_attesa(radice, tipo, r.stdout):
                         print("   template-check esce 1 per la sola riga `manca la riga 'log.md merge=union'`: e' attesa in"
                               " un function repo che cifra `log.md`, e non si aggiunge")
                     elif r.returncode == 1:

@@ -29,8 +29,8 @@ qui non serve altra documentazione.
    MCP hosted, o browser automation per i task UI-only.
 3. **Node** — quale nodo *può* eseguire la capability. Alcune sono ancorate per costruzione:
    API locali di un OS desktop, browser già loggato, detenzione di una chiave.
-4. **Landing** — dove atterra l'output: directory raw di pipeline (fuori dalla kb) oppure
-   `<area>/_raw/`. Il routing successivo è del flusso di triage: **un solo contratto di
+4. **Landing** — dove atterra l'output: una directory raw di pipeline o un archivio di `.kit-archives`, fuori
+   dalla kb, con la riga in `<area>/_raw/originals.md`. Il routing successivo è del flusso di triage: **un solo contratto di
    atterraggio**, nessun percorso per-connettore.
 
 ## App registry

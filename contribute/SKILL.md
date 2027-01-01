@@ -74,7 +74,7 @@ cancella in silenzio ciò che qualcun altro ha unito nel frattempo. Per questo i
    ownership» (chi è il content owner del repo), la riga «Domini di scrittura» (dove si scrive
    liberamente e che cosa è strato curato) e «Perimetro» (che cosa sta in questo repo e che cosa
    no). Se scriverai nello strato curato leggi anche `.claude/rules/curated-layer.md`; se
-   depositerai in `_raw/`, `.claude/rules/intake.md`. Per ultimi ogni file che modificherai. La
+   depositerai in `_raw/`, `.claude/rules/intake.md` e `.kit-archives`. Per ultimi ogni file che modificherai. La
    voce di journal va dove il `CLAUDE.md` dice, e col nome che la testa di `log.md` dà, che leggi
    anche quando la voce va in `log/` (lì stanno anche i link e le correzioni): col journal
    in `log/` è un file nuovo,
@@ -229,11 +229,16 @@ flusso sopra, con le regole del repo.
 - **niente file eseguibili**: `push_files` scrive ogni file col modo di un file normale, quindi a
   uno script toglierebbe il permesso di esecuzione. Se un file da modificare è eseguibile (nel
   diff della PR esce come cambio di modo), ti fermi, e lo fa chi lavora da Claude Code;
-- **niente file binari**: `push_files` manda il contenuto come testo, quindi un PDF o un'immagine
-  non entrano. Chi deve depositare un binario lo fa da Claude Code, dal sito, o con una issue che
-  lo porta in allegato dove l'istanza usa quella strada;
+- **niente file binari**, né dalla chat né caricandoli dal sito: in git entra testo. Un PDF, un foglio o
+  un'immagine li carica la persona in uno degli archivi che `.kit-archives` del repo dichiara (gli nomini
+  quale, leggendolo dal branch), e ti dà il posto e lo sha256 della copia scaricata da lì, uguale a quello del file; tu scrivi la riga in
+  `_raw/originals.md` con le regole di `.claude/rules/intake.md`, e se serve l'estratto. Se la persona lo
+  sha256 non lo sa calcolare, quell'archivio non lo apre, o il repo non ne dichiara nessuno, la riga non si
+  scrive, chi ha il file lo tiene, e si apre una issue a chi possiede il repo, che nomina il posto e mai il contenuto. Un
+  originale riservato dalla chat non si registra, perché la sua riga sta in un file cifrato: si apre la stessa issue;
 - **niente riscritture in `_raw/`**: un file che ci sta già non si modifica né si toglie, perché `_raw/` è
-  immutabile; ci si aggiunge soltanto, con le regole di `.claude/rules/intake.md`;
+  immutabile; ci si aggiunge soltanto, con le regole di `.claude/rules/intake.md`. Una riga in più in
+  `originals.md` è un'aggiunta;
 - **niente motore di ingestion né audit**: in chat non c'è una shell. Gli audit girano sul forge,
   ed è il controllo del passo 5;
 - **niente hook**: in chat non girano né quelli di git né quelli di Claude Code. La regola che uno
@@ -292,7 +297,7 @@ Claude porta la modifica fino a `main`: non si ferma alla PR.
    `template-check` non si unisce mai.
 
 La PR resta aperta, assegnata a chi decide, se: il file sta sotto un pattern cifrato (dalla chat mai); tocca `.git-crypt/`,
-`.github/`, `hooks/`, `tools/`, `credentials/`, `.kit-tier`, `.kit-profile`, i file di regole, `.refs-allow`,
+`.github/`, `hooks/`, `tools/`, `credentials/`, `.kit-tier`, `.kit-profile`, `.kit-archives`, i file di regole, `.refs-allow`,
 `.refs-ignore`, `.refs-external`, un blocco del kit o, in ogni cartella, `.gitattributes`, `.claude/`, `.agents/`,
 `.codex/`, `.mcp.json`, `CLAUDE.md`, `CLAUDE.local.md`, `AGENTS.md`, `AGENTS.override.md` (la unisce un maintainer); cambia
 o toglie righe di un curato di cui chi chiede non è content owner, o le chiede dalla chat (la unisce il content owner); un

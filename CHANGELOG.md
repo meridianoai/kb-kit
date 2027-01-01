@@ -14,6 +14,65 @@ come si verifica di essere arrivati.
 **Questo file parte dal primo rilascio di questo repository**, e non è una perdita: quello che è
 successo prima è già dentro i file che hai in mano. Le versioni sono quelle di `.kb-kit-source`,
 non le date di lavorazione del kit.
+## 2027-01-01 (trecentoquarantatreesimo giro: in git entra testo, e documenti, immagini ed esportazioni stanno in un archivio che ogni repo dichiara in `.kit-archives`; dove gli hook sono attivi, un commit che aggiunge un binario si ferma)
+### In git entra testo, e gli originali stanno in un archivio
+
+**ISTANZE.** È una regola nuova, decisa da chi mantiene il kit. Un originale in git pesa su ogni clone, git non ne mostra le differenze, e toglierlo non lo toglie dalla storia. Nei tier personali era peggio: il `.gitignore` ignorava un PDF senza dirlo, e il file restava su un disco solo.
+
+Sta fuori da git un file che è un binario, che è arrivato da fuori così com'è, o che si rigenera da ciò che il repo contiene. Nel repo resta una riga in `_raw/originals.md`: che cosa contiene, quando serve aprirlo, in quale archivio sta e dove, e lo sha256. Il resto entra, in qualunque formato di testo: un `.csv`, un `.json`, uno script. Resta una credenziale, cifrata, anche se è un binario; se sta in un PDF, i suoi valori si scrivono in un `.secret.md`. Resta un logo fino a 1 MB, nella cartella che dichiari.
+
+- **Ogni repo dichiara i suoi archivi in `.kit-archives`**, uno o più, e `template-check` esce `MANCA .kit-archives` finché il file non c'è, `DIVERGE` se non è compilato. Ce l'hanno l'umbrella, ogni function repo e ogni tier personale; la radice di una kb personale no.
+- **Dove c'è quel file e gli hook sono attivi, `git commit` si ferma se aggiunge un binario**, e il messaggio dice dove va e dà i comandi. Dove il file non c'è, il controllo tace.
+- **I binari che un repo ha già restano dove sono**: si modificano, si spostano e si cifrano come prima, e niente chiede di toglierli. Spostarne uno e cambiarlo insieme vuole due commit.
+- **Non si ferma** chi scrive da un clone senza hook, dal sito o dalla chat: lì vale la regola scritta.
+
+**Che cosa rifare.**
+
+1. Decidi dove stanno gli originali. È una scelta di chi possiede la kb, e di solito va bene il servizio di file che si usa già: `docs/organization.md`, «Gli archivi», dice che cosa guardare, con SharePoint e Google Drive come esempi.
+2. **In un tier personale, prima di tutto, sostituisci il `.gitignore`**, tenendo in fondo le righe che hai scritto tu: quello di prima ignora anche `.kit-archives`, e finché il suo `*` resta `template-check` lo dice. Dopo, `git status` mostra file che il tier non ha mai versionato. Guardali prima di `git add`: fra loro possono esserci token e cache in chiaro, in `credentials/` e in `tools/`, e quelli si ignorano per nome.
+3. Copia `.kit-archives` dal template in ogni repo, e al posto di `archive: <archive>` scrivi una riga per archivio. `kb:update` lo chiede, e non lo indovina.
+4. Copia `hooks/kit-precommit.sh` in ogni repo, e fondi i testi cambiati: in un function repo `CLAUDE.md`, `.claude/rules/intake.md` e `.claude/rules/curated-layer.md` (nel rigoroso dai template `CLAUDE-strict.md` e `intake-strict.md`), nell'umbrella `CLAUDE.md` (`CLAUDE-strict.md`) e, nel rigoroso, `onboarding.md`, in un tier personale `CLAUDE.md` e la sua skill. `template-check` segnala l'hook e i blocchi che mancano.
+5. Nel semplice, se l'umbrella e i function repo hanno un `.github/CODEOWNERS`, aggiungi `/.kit-archives` accanto a `/.kit-profile`: la dichiarazione la cambia un maintainer. Se lo fa `update-instance` con `--maintainers`, il blocco intero arriva in coda, e quello vecchio sopra si toglie a mano.
+6. Se vuoi portare fuori gli originali che hai già in git, l'ordine sta in `docs/updating.md`, «Portare fuori da git gli originali che ci sono già»: copia, verifica della copia, riga, e solo dopo si toglie.
+
+### `setup-instance` vuole gli archivi
+
+**ISTANZE (manuale).** Il manifest di `setup-instance` ha una chiave obbligatoria in più, `archives`, e una facoltativa, `images`; tutte e due possono stare anche nella voce di un repo solo. Chi ha conservato il manifest dell'istanza la aggiunge prima di `--add-function`. `update-instance` funziona anche senza: in quel caso scrive tutto il resto e lascia scritto che l'archivio è da dichiarare. Un repo che tiene un manifest di lotto per le registrazioni non lo riscrive: la forma vecchia vale ancora.
+
+### Dove va la riga di una cartella cifrata con una chiave sua
+
+**ISTANZE.** Cambia un commento in `.gitattributes` di un function repo e di un tier personale, e nessuna riga che cifra. Diceva di mettere la riga di una cartella cifrata per intero prima di quelle dei livelli. È giusto con la chiave generale e con `confidential`. Con un'altra chiave la riga va **dopo**: prima, un file `.secret.` di quella cartella prende la chiave generale, e chi ha solo la chiave della cartella non lo apre. Se hai una cartella così, guarda dov'è la sua riga: `git check-attr filter -- <cartella>/x.secret.md` dice quale chiave prende. Se la sposti, i file `.secret.` e `.confidential.` che ci sono già vanno ricifrati. In `.claude/rules/intake.md` di un function repo e nel `CLAUDE.md` di un tier la regola lo dice da sé, e non rimanda più a quel commento, che un'istanza nata prima non ha.
+
+## 2027-01-01 (trecentoquarantaduesimo giro: una ricetta per rileggere `main` a orario con un modello e aprire una segnalazione per ogni errore, e una PR aperta da un workflow non riceve i controlli)
+### Rileggere `main` a orario, con un modello
+
+**ISTANZE (manuale).** Riguarda chi ha un server e vuole che qualcuno rilegga ciò che arriva su `main`, soprattutto nel profilo semplice. Chi non la vuole non fa niente.
+
+- **`docs/hosting.md`, «La rilettura dopo il merge, per intero», porta uno script da copiare.** A orario guarda se su `main` c'è qualcosa di nuovo, lo rilegge con un modello, e per ogni errore che trova apre una issue: al content owner, o a chi mantiene l'istanza se riguarda una regola, un workflow o un file riservato. Nella kb non scrive niente: a correggere è una persona. Gli avvisi restano nel log.
+- **Senza commit nuovi non chiama il modello**, e non costa niente. Con commit nuovi lo chiama una volta per repo: quanto costa è misurato nella pagina. È provata con un forge finto, mai contro GitHub. Un giro che si ferma dopo la rilettura la fa ripagare al giro dopo: la pagina dice quando succede, e dove si vede.
+- **La pagina dice che cosa può succedere**, se un testo della kb prova a dare istruzioni al modello, perché un utente del server serve solo repo con gli stessi lettori, e contro che cosa non vale: un segreto incollato in chiaro, ciò che il reviewer non legge, ciò che entra fra un giro e l'altro.
+
+### Il review gate: che cosa vale un `1` di `--range`, e una riga in più dopo un `--merge`
+
+**ISTANZE (manuale).** Riguarda chi lancia `scripts/review-gate`. Non c'è nessun file da copiare.
+
+- **`review-gate --range` esce `1` anche per un errore**, non solo per un `FAIL`: il verdetto c'è solo se l'uscita porta la riga `== ESITO: FAIL`. `docs/gate.md` in un punto diceva di spostare la base dopo ogni `1`, e così un intervallo che nessuno aveva letto risultava riletto.
+- **Con `--merge`, il review gate nomina un file rimasto in una cartella col nome vecchio**, quando un lato ha rinominato la cartella e l'altro ci ha aggiunto il file, se git è 2.38 o successivo e avrebbe spostato lui quel file. Su una sottocartella nuova, o su una rinomina che git non riconosce, tace. Il merge è quello di prima.
+
+**Che cosa rifare.** Se hai un lavoro tuo che legge le uscite di `review-gate --range`, controlla che dopo un `1` cerchi quella riga.
+
+### Una PR aperta da un workflow non riceve i controlli
+
+**ISTANZE.** Cambiano `.github/workflows/kit-checks.yml`, in ogni repo, e `onboarding.md` dell'umbrella. È solo testo: i controlli sono quelli di prima.
+
+- **«I controlli girano su ogni PR» non vale per una PR che un workflow apre col suo `GITHUB_TOKEN`**: da lì GitHub non avvia quello del kit. Con un ruleset la PR resta ferma ad aspettare un controllo che non parte; senza, si unisce e nessun controllo l'ha guardata. Vale anche per un push su `main` fatto con quel token. Adesso lo dicono i testi che facevano quella promessa.
+- **Il rimedio** è far aprire la PR con il token di un account a parte o di una GitHub App. Su una PR già aperta, una persona la chiude e la riapre.
+
+**Che cosa rifare.**
+
+1. Riporta `.github/workflows/kit-checks.yml` in ogni repo e `onboarding.md` nell'umbrella, con `kb:update` o a mano: `template-check` li segnala.
+2. Se un tuo workflow apre PR verso `main`, guarda con quale token.
+
 ## 2027-01-01 (trecentoquarantunesimo giro: dove gli hook sono attivi, `git commit` si ferma se mette in git le impostazioni personali di Claude Code; il passo 1 di `clone-update.md` e il cambio di branch del rientro si fermano invece di riscrivere in silenzio quelle di chi ne ha di sue)
 ### `.claude/settings.local.json` in git riscriveva quello degli altri
 
@@ -267,7 +326,7 @@ Se avevi impostato il segreto `KB_KIT_TOKEN` senza `KB_KIT_REPO`, adesso non si 
 **ISTANZE (manuale).** Riguarda chi ha modifiche che arrivano su `main` senza che un modello le abbia lette, per esempio un'istanza nel profilo semplice, e chi si accorge che a un merge è mancato un giro.
 
 - **`review-gate --range <base>..<testa>` rilegge i commit dopo `<base>` fino a `<testa>`**, con gli stessi criteri e lo stesso formato di verdetto. Un merge solo si rilegge con `'<merge>^1..<merge>'`. Trova che cosa va corretto; non unisce, non spinge e non fa `git fetch`, e con `--merge` si rifiuta.
-- **Le uscite sono pensate per un lavoro automatico.** `0`: il reviewer ha avuto tutto e non ha trovato niente da correggere. `1`: c'è da correggere, e l'esito dice su quali file la correzione va a una persona. `2`: nessun verdetto, si rilancia lo stesso intervallo. `3`: niente da correggere in ciò che ha letto, ma una parte non l'ha letta (file cifrati, submodule, binari, file in Git LFS, un diff grande che non ha aperto tutto), e la guarda una persona. `4`: fra i due estremi non cambia niente.
+- **Le uscite sono pensate per un lavoro automatico.** `0`: il reviewer ha avuto tutto e non ha trovato niente da correggere. `1`: c'è da correggere, e l'esito dice su quali file la correzione va a una persona; vale solo con la riga `== ESITO: FAIL`, e senza è un errore da leggere come `2`. `2`: nessun verdetto, si rilancia lo stesso intervallo. `3`: niente da correggere in ciò che ha letto, ma una parte non l'ha letta (file cifrati, submodule, binari, file in Git LFS, un diff grande che non ha aperto tutto), e la guarda una persona. `4`: fra i due estremi non cambia niente.
 - **Contro che cosa non vale**: un segreto incollato in chiaro, che al merge è già sul forge; ciò che il reviewer non legge; ciò che entra fra un giro e l'altro. Un errore di contenuto resta su `main` finché il giro non passa.
 - **Un file che allora era in chiaro e che oggi è cifrato ferma il giro** (`2`), o il reviewer potrebbe aprirlo: il messaggio dice fino a dove rileggere. Non lo riconosce se nel frattempo ha cambiato nome.
 - `docs/gate.md`, «Rileggere un intervallo già su `main`», dice che cosa succede con ogni forma di intervallo e quanto costa un giro. Un lavoro a orario che la lanci il kit non lo spedisce, e `docs/hosting.md`, dove parla di chi legge le modifiche nel semplice, rimanda lì.

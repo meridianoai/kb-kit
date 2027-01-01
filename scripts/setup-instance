@@ -48,6 +48,13 @@ JSON, un oggetto. Chiavi sconosciute si rifiutano, cosi' un refuso non sparisce 
                           repo una dichiarazione che nessuno ha fatto e che non si distingue
                           da una scelta
 
+    archives          lista non vuota: dove stanno documenti, immagini ed esportazioni, che in git non
+                      entrano (ADR 0019). Per ciascuno `name`, `location` (il servizio e il posto) e
+                      `covers` (che cosa ci va, obbligatorio se sono piu' di uno). Finisce in
+                      `.kit-archives` di ogni repo
+    images            (opzionale) la cartella del repo per loghi e foto di profilo fino a 1 MB. Una voce
+                      di `functions` puo' portare `archives` e `images` suoi, al posto di questi
+
     mirror_nodes      (opzionale, default «nessuno ancora»)
     commit_signature  (opzionale, «richiesta» o «non richiesta», default la seconda)
                       Questi due e `primary_node` li scrive solo il CLAUDE.md del rigoroso: nel
@@ -107,6 +114,8 @@ copia: l'elenco e' `RESTANO_NEL_KIT` di `template-check`, letto da li').
         branch            (opzionale) il prefisso del branch su cui triage e cura lavorano, che
                           finisce con `/`; senza, la voce di `triage.json` non lo porta, e un
                           default scriverebbe una convenzione che nessuno ha scelto
+    archives, images  come per un'org, in `.kit-archives` di ogni tier; una voce di `repos` puo' avere i
+                      suoi. La radice non tiene materiale e non ha il file
     date              (opzionale, YYYY-MM-DD, default oggi)
     tier              (opzionale, «private» o «public», default «private»): il `.kit-tier`
     orgs_dir          (opzionale) la cartella sotto la radice che contiene istanze di
@@ -125,12 +134,9 @@ domande.
 Le chiavi di un'org (`functions`, `roles`, `profile`, `owner`, `github_org`, `visibility`, ...) con
 `kind: personal` si rifiutano dicendo perche', e quelle personali senza `kind: personal` anche:
 ignorate, uscirebbe costruita una kb con meta' delle scelte. Gli hook del kit si attivano in ogni
-repo come per un'org, e nei tier, che versionano per eccezione, si versionano con `git add -f`;
-nessun guard su `main` (un solo scrittore, nessun review gate prescritto) e nessun comando del
+repo come per un'org; nessun guard su `main` (un solo scrittore, nessun review gate prescritto) e nessun comando del
 forge, che per una kb personale non e' obbligatorio. Su una kb personale `template-check` gli hook
-li confronta come per un'org, salvo che un repo senza la cartella `hooks/` non lo segnala, e che in
-un tier un file nuovo di `hooks/`, ignorato dal `.gitignore`, risulta presente anche se nessun
-clone lo riceve.
+li confronta come per un'org, salvo che un repo senza la cartella `hooks/` non lo segnala.
 `--add-function` non vale con questo `kind`, e pretende come destinazione l'umbrella di un'org
 riconosciuto dalla regola di `template-check` (`_umbrella`, letta da li': `onboarding.md`,
 `clone-update.md`, o `.kit-profile` con `access-matrix.md` nel profilo semplice), quindi rifiuta anche una radice personale nata prima del suo template.
@@ -352,7 +358,7 @@ def versionati(kit, prefisso):
 CHIAVI = {"org", "org_name", "github_org", "path_umbrella", "primary_node", "owner",
           "functions", "mirror_nodes", "commit_signature", "date", "clones_path", "tier",
           "visibility", "kind", "profile", "roles", "kit_profile", "maintainers",
-          "kb_kit_repo", "kb_kit_ref", "kb_kit_private"}
+          "kb_kit_repo", "kb_kit_ref", "kb_kit_private", "archives", "images"}
 # #1203: nodo e firma stanno solo nel CLAUDE.md del rigoroso. Nel semplice nessun file li porta, quindi il manifest
 # non li chiede e, se li porta, li rifiuta: accettati, sarebbero scelte che nessun file registra
 SOLO_RIGOROSO = ("primary_node", "mirror_nodes", "commit_signature")
@@ -360,7 +366,8 @@ MAINTAINER = re.compile(r"^@[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?(?:/[A-Za-z0
 REPO_DEL_KIT = re.compile(r"^[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?/[A-Za-z0-9._-]+$")
 REF_DEL_KIT = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._/-]*$")
 CHIAVI_FUNZIONE = {"name", "description", "covers", "excludes", "audience", "team",
-                   "content_owner"}
+                   "content_owner", "archives", "images"}
+CHIAVI_ARCHIVIO = {"name", "location", "covers"}
 CHIAVI_PROFILO = {"legal_name", "legal_form", "vat", "registered_office", "pec",
                   "representative", "founded"}
 CHIAVI_RUOLO = {"role", "access", "services"}
@@ -369,8 +376,8 @@ CHIAVI_RUOLO = {"role", "access", "services"}
 # non in `tiers`, che un refuso confonderebbe con `tier`, il regime del privacy guard.
 KIND = ("company", "community", "personal")
 CHIAVI_PERSONALE = {"kind", "kb_name", "primary_node", "date", "tier", "orgs_dir", "voice",
-                    "repos"}
-CHIAVI_TIER = {"name", "audience", "covers", "signs", "overlay", "branch"}
+                    "repos", "archives", "images"}
+CHIAVI_TIER = {"name", "audience", "covers", "signs", "overlay", "branch", "archives", "images"}
 # `hooks/` e `writing/` sono cartelle della radice personale: un tier con quel nome ci finirebbe
 # dentro
 RISERVATI_PERSONALE = ("hooks", "writing")
@@ -399,6 +406,37 @@ def _nome_in_yaml(v, chiave, dove="il manifest"):
         esci_uso("%s: `%s` non puo' contenere ` #` ne' `: `: finisce nel frontmatter YAML delle "
                  "skill, dove troncherebbe o spezzerebbe la descrizione" % (dove, chiave))
     return v
+
+
+def _archivi(m, dove="il manifest", di_sopra=None):
+    """Le righe di `.kit-archives` (ADR 0019): quelle di `m`, o quelle del manifest se un repo non ne dichiara di sue. La
+    grammatica la controlla il lettore di `template-check`, che e' quello che poi legge il file."""
+    di_sopra = (di_sopra or "").splitlines()
+    voci = m.get("archives")
+    if "archives" not in m and di_sopra:
+        voci = []
+    elif not isinstance(voci, list) or not voci:
+        esci_uso("%s: `archives` manca o non e' una lista non vuota. Documenti, immagini ed esportazioni non entrano in"
+                 " git: serve almeno un archivio, e quale lo decide chi possiede la kb" % dove)
+    righe = [] if voci else [r for r in di_sopra if r.startswith("archive:")]
+    for i, a in enumerate(voci):
+        qui = "%s, `archives[%d]`" % (dove, i)
+        if not isinstance(a, dict):
+            esci_uso("%s non e' un oggetto" % qui)
+        ignote = sorted(set(a) - CHIAVI_ARCHIVIO)
+        if ignote:
+            esci_uso("chiavi sconosciute in %s: %s" % (qui, ", ".join(ignote)))
+        righe.append("archive: " + " | ".join(_stringa(a, k, qui) for k in ("name", "location", "covers")
+                                               if k != "covers" or k in a))
+    if "images" in m:
+        righe.append("images: " + _stringa(m, "images", dove))
+    else:
+        righe += [r for r in di_sopra if r.startswith("images:")]
+    testo = "\n".join(righe) + "\n"
+    _, perche = TC.leggi_archivi(testo.encode("utf-8"))
+    if perche:
+        esci_uso("%s: gli archivi non si possono dichiarare cosi': nel file che ne esce, %s" % (dove, perche))
+    return testo
 
 
 def _data_vera(v):
@@ -512,6 +550,7 @@ def leggi_manifest(path):
         "visibility": _stringa(m, "visibility") if "visibility" in m else "private",
         "kind": _stringa(m, "kind") if "kind" in m else "company",
         "kit_profile": _stringa(m, "kit_profile") if "kit_profile" in m else "simple",
+        "archives": _archivi(m),
         "dichiarate": set(m),
     }
     if cfg["commit_signature"] not in ("richiesta", "non richiesta"):
@@ -576,6 +615,7 @@ def leggi_manifest(path):
             "audience": _stringa(f, "audience", dove),
             "team": _stringa(f, "team", dove) if "team" in f else None,
             "content_owner": _stringa(f, "content_owner", dove),
+            "archives": _archivi(f, dove, cfg["archives"]),
         })
     noti = [f["name"] for f in cfg["functions"]]
     ruoli = m.get("roles", [])
@@ -625,6 +665,7 @@ def leggi_manifest_personale(m):
         "tier": _stringa(m, "tier") if "tier" in m else "private",
         "orgs_dir": _stringa(m, "orgs_dir") if "orgs_dir" in m else None,
         "voice": _stringa(m, "voice") if "voice" in m else None,
+        "archives": _archivi(m),
         "dichiarate": set(m),
     }
     if not SLUG.match(cfg["primary_node"]):
@@ -670,6 +711,7 @@ def leggi_manifest_personale(m):
             "signs": _stringa(t, "signs", dove) if "signs" in t else None,
             "overlay": overlay,
             "branch": _stringa(t, "branch", dove) if "branch" in t else None,
+            "archives": _archivi(t, dove, cfg["archives"]),
         })
     return cfg
 
@@ -819,6 +861,8 @@ def rendi_umbrella(cfg, tpl, files):
             dest = ".claude/skills/%s-block/SKILL.md" % slug
         elif rel == ".kit-profile":
             testo = scrivi_profilo(testo, cfg)
+        elif rel == TC.ARCHIVI:
+            testo = replace_once(testo, "\narchive: <archive>\n", "\n" + cfg["archives"], "umbrella/.kit-archives")
         if rel.endswith(".md"):
             testo = sostituzioni_comuni(testo, cfg)
         out[dest] = testo
@@ -840,7 +884,7 @@ def scrivi_profilo(testo, cfg):
 # righe, `/nome` e `**/nome`: la documentazione di GitHub mostra la seconda solo per le cartelle annidate. Lo stesso elenco lo
 # porta `is_harness_meta` di `review-gate`: le differenze volute stanno in `TestFileCheComandano` di `test_setup_instance.py`.
 CLASSE_PROTETTA = (".gitattributes", "/.git-crypt", "/.github", "/hooks", "/.claude", "**/.claude", "/.agents", "**/.agents",
-                   "/.codex", "**/.codex", "/tools", "/credentials", ".mcp.json", "/.kit-tier", "/.kit-profile",
+                   "/.codex", "**/.codex", "/tools", "/credentials", ".mcp.json", "/.kit-tier", "/.kit-profile", "/.kit-archives",
                    "/.frontmatter-rules", "/.index-rules", "/.deixis-rules", "/.refs-allow", "/.refs-ignore",
                    "/.refs-external", "CLAUDE.md", "CLAUDE.local.md", "AGENTS.md", "AGENTS.override.md")
 
@@ -935,6 +979,8 @@ def rendi_function_repo(cfg, f, tpl, files):
             dest = ".claude/skills/%s-%s-ops/SKILL.md" % (slug, fn)
         elif rel == ".kit-profile":
             testo = scrivi_profilo(testo, cfg)
+        elif rel == TC.ARCHIVI:
+            testo = replace_once(testo, "\narchive: <archive>\n", "\n" + f["archives"], fn + "/.kit-archives")
         if rel.endswith(".md"):
             testo = sostituzioni_comuni(testo, cfg, fn)
         out[dest] = testo
@@ -1034,7 +1080,7 @@ def rendi_tier(cfg, t, tpl, files):
                                  nome + "/CLAUDE.md riga del tier")
             testo = replace_once(
                 testo, "<il materiale che chi legge il repo non deve vedere, ma chi viene\n"
-                "  autorizzato sì, per esempio un referto o un estratto conto>",
+                "  autorizzato sì, per esempio le note di una visita o un riepilogo dei conti>",
                 "da compilare, cioè il materiale che chi legge il repo non deve vedere, ma chi "
                 "viene\n  autorizzato sì", nome + "/CLAUDE.md soglia confidential")
             testo = replace_once(
@@ -1051,6 +1097,8 @@ def rendi_tier(cfg, t, tpl, files):
             testo = togli_nota_di_istanziazione(testo, nome + " skill")
             testo = testo.replace("<tier>", nome).replace("<nodo>", cfg["primary_node"])
             dest = ".claude/skills/%s-ops/SKILL.md" % nome
+        elif rel == TC.ARCHIVI:
+            testo = replace_once(testo, "\narchive: <archive>\n", "\n" + t["archives"], nome + "/.kit-archives")
         out[dest] = testo
     out["log.md"] = ("# Log — %s\n\n## [%s] init | Tier istanziato dal kit%s\n"
                      % (nome, cfg["date"], ", con l'overlay LLM-wiki" if t["overlay"] else ""))
@@ -1876,12 +1924,6 @@ def costruisci_personale(cfg, dest, apply, kit, tc, hooks):
             prepara_repo(radice, kit, hooks, cfg["tier"])
             committa(radice, "privacy: dichiara il tier del repo", nome_lic, ".kit-tier")
             tpl = "personal-umbrella" if radice == dest else "personal-tier"
-            if radice != dest:
-                # il `.gitignore` del tier versiona per eccezione e prende anche `hooks/`: senza
-                # `-f` gli hook resterebbero solo su questo disco, e un clone non li riceverebbe
-                r = g(radice, "add", "-f", "--", "hooks")
-                if r.returncode != 0:
-                    raise Fermo("%s: git add -f hooks: %s" % (radice, r.stderr.strip()))
             committa(radice, "Istanza dal template %s del kit (%s)" % (tpl, kit_ref), nome_lic, ".")
             print("%s: 2 commit, hook attivi"
                   % una_riga(os.path.relpath(radice, os.path.dirname(dest))))
@@ -2244,13 +2286,14 @@ def main():
         esci_uso("uso: setup-instance <manifest.json> <destinazione> [--add-function] [--apply] "
                  "[--kit <clone>]")
     manifest, dest = args
+    kit = os.path.realpath(kit or os.path.dirname(QUI))
+    global TC
+    tc = TC = modulo("template-check", kit)
     cfg = leggi_manifest(manifest)
     if aggiunta and cfg["kind"] == "personal":
         esci_uso("--add-function costruisce un function repo dentro l'umbrella di un'org: per un "
                  "tier in piu' in una kb personale lo strumento non ha un modo, e il tier si "
                  "costruisce dalla guida del template del tier")
-    kit = os.path.realpath(kit or os.path.dirname(QUI))
-    tc = modulo("template-check", kit)
     if aggiunta:
         radice_nuova = controlla_umbrella(cfg, dest, tc)
     elif os.path.exists(dest) and (not os.path.isdir(dest) or os.listdir(dest)):

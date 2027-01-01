@@ -80,6 +80,11 @@ record e non si ripete.
    dichiarazione oggi è **documentazione**, non enforcement: la scrivi per chi legge il repo,
    non perché uno strumento la applichi.
 
+   **Gli originali che sono già in git restano in git**, e nessun commit si ferma per loro. Da qui in avanti
+   quelli nuovi vanno in un archivio, che dichiari in `.kit-archives` (`docs/organization.md`, «Gli archivi»): dal
+   commit che porta quel file, e dove gli hook sono attivi, un binario aggiunto viene rifiutato. Come si portano fuori quelli
+   vecchi, se lo vuoi, sta in `docs/updating.md`, «Portare fuori da git gli originali che ci sono già».
+
 6. **Conflitti di convenzione: vince l'albero.** Se una cartella o un file dell'albero
    preesistente ha già un nome diverso da quello che il kit userebbe come default per la
    stessa cosa, non rinominarlo. Dichiaralo per sottoalbero, con il motivo, nel `README.md` o

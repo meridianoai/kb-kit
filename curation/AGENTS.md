@@ -117,7 +117,8 @@ a chi la conferma.
 
 ## L'input, che è di due specie
 
-- **un originale nominato**: un path dentro lo strato 0 del repo;
+- **un originale nominato**: un path dentro lo strato 0 del repo, o una riga del suo `originals.md`. In quel
+  caso il file sta in un archivio: te lo dà chi lo apre, lo leggi da fuori del repo, e la pagina cita la riga;
 - **l'elenco che `ingest-audit` stampa**, da cui se ne sceglie **una**.
 
 Sulla seconda va detta una cosa, e ripetuta: quell'elenco **non è una lista di compiti

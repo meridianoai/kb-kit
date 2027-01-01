@@ -322,6 +322,11 @@ Da dove sa che cosa il kit spedisce in `hooks/`: da git su un clone, dalle righe
 di `.kb-kit-source` su una copia installata, che git non ce l'ha. Se nessuno dei due risponde,
 quel controllo non e' stato eseguito, e `0 divergenze` da solo non vorrebbe dire niente.
 
+Gli archivi (ADR 0019): dove il template spedisce `.kit-archives` (umbrella, function repo, tier personale), il file dice in
+quali archivi stanno documenti, immagini ed esportazioni, che in git non entrano. Il valore e' dell'istanza: senza il file la
+riga e' `MANCA`, e un file che `leggi_archivi` non legge, compreso quello del template non compilato, o che il
+`.gitattributes` dichiara cifrato, e' `DIVERGE`. Contano tutti e due. Che l'archivio esista e si apra non si verifica.
+
 Il profilo d'uso (#1187): dove il template spedisce `.kit-profile` (umbrella e function repo), il file si confronta col
 template solo per la presenza, perche' il valore e' dell'istanza. Senza il file la riga e' `MANCA .kit-profile`, che
 conta, con un rimedio che nomina i due valori: ricopiarlo dal template sceglie il profilo semplice, e chi vuole restare
@@ -457,6 +462,54 @@ def leggi_profilo(dati):
     if valore is None:
         return None, "non dichiara nessun profilo: manca la riga `profile:`"
     return valore, None
+
+
+# Gli archivi del repo (ADR 0019): dove stanno gli originali, che in git non entrano. Una riga `archive:` per archivio, con
+# il nome, il servizio e il posto, e che cosa ci va, separati da `|`. I valori hanno spazi, quindi la grammatica e' quella di
+# `.kit-profile` con il valore fino a fine riga. Il valore e' dell'istanza: la sezione 9-bis lo legge, e non lo confronta.
+ARCHIVI = ".kit-archives"
+
+
+def leggi_archivi(dati):
+    """(archivi, None) se `dati` (i byte del file) dichiarano almeno un archivio, con `archivi` lista di liste di due o tre
+    testi, altrimenti (None, perche')."""
+    if b"\0" in dati:
+        return None, ("porta byte NUL%s, e la dichiarazione la leggono anche strumenti senza la chiave"
+                      % (" (e' cifrato con git-crypt)" if dati.startswith(b"\0GITCRYPT") else ""))
+    try:
+        testo = dati.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        return None, "non decodifica come UTF-8"
+    archivi, immagini = [], None
+    for n, riga in enumerate(testo.split("\n"), 1):
+        riga = riga.strip(" \t\r")
+        if not riga or riga.startswith("#"):
+            continue
+        chiave, due_punti, valore = (x.strip(" \t") for x in riga.partition(":"))
+        if not due_punti or chiave not in ("archive", "images"):
+            return None, "la riga %d non e' ne' `archive: ...` ne' `images: ...`, le due sole che il kit conosce" % n
+        if not valore or any(re.match(r"\s*<[^<>]*>\s*$", x) for x in valore.split("|")):
+            return None, "la riga %d, `%s:`, e' ancora da compilare" % (n, chiave)
+        if chiave == "images":
+            if immagini is not None:
+                return None, "dichiara `images` piu' di una volta (riga %d)" % n
+            immagini = valore
+            pulito = valore[2 if valore.startswith("./") else 0:]
+            if valore.startswith("/") or os.path.normpath(pulito) != re.sub("/$", "", pulito) or re.match(r"[.]{1,2}(/|$)", pulito) \
+                    or re.search(r'["*?\[]', pulito):
+                return None, "la riga %d, `images:`, non nomina una cartella di questo repo col suo percorso semplice" % n
+            continue
+        parti = [x.strip(" \t") for x in valore.split("|")]
+        if len(parti) not in (2, 3) or not all(parti):
+            return None, "la riga %d non ha la forma `archive: <nome> | <servizio e posto> | <che cosa ci va>`" % n
+        if parti[0] in [a[0] for a in archivi]:
+            return None, "la riga %d ripete il nome di un altro archivio, e un riferimento non direbbe quale dei due" % n
+        archivi.append(parti)
+    if not archivi:
+        return None, "non dichiara nessun archivio: manca la riga `archive:`"
+    if len(archivi) > 1 and min(map(len, archivi)) < 3:
+        return None, "dichiara piu' di un archivio, e di uno non dice che cosa ci va"
+    return archivi, None
 
 
 # Un file del template che porta il testo dell'istanza in due varianti, una per profilo d'uso (#1188): il file col nome
@@ -9311,6 +9364,12 @@ def controlla(repo, tpl, tpl_name, passo):
                                      % ("Al suo posto c'e' un link che non arriva a un file: toglilo, e r"
                                         if os.path.islink(target) else "R")
                                      if rel == PROFILO and not presente(target) else
+                                     " (questo repo non dichiara in quale archivio stanno documenti, immagini ed esportazioni,"
+                                     " e finche' non lo fa nessun controllo li tiene fuori da git. Se l'ultimo commit lo"
+                                     " porta come file, rimettilo con `git checkout HEAD -- .kit-archives`; altrimenti scrivilo, una"
+                                     " riga `archive: <nome> | <servizio e posto> | <che cosa ci va>` per archivio, e"
+                                     " committalo. Quale sia lo decide chi possiede la kb)"
+                                     if rel == ARCHIVI and not presente(target) else
                                      " (c'e' ma e' una cartella, non un profilo)" if profilo_cartella
                                      else " (c'e' ma %s; Claude Code intanto non carica la skill)" % cartella
                                      if cartella else
@@ -9632,6 +9691,13 @@ def controlla(repo, tpl, tpl_name, passo):
                 if manca:
                     print("DIVERGE  %s: manca la riga %r" % (rel, riga))
                     problems += 1
+            if rel == ".gitignore" and "*" in righe_dot and _nome_del_template(tpl, tpl_name) == "personal-tier":
+                # #1426: fino al 2027-01-01 il template versionava per eccezione, e un documento fuori dall'elenco restava su un
+                # disco solo senza che niente lo dicesse. Aggiunte le righe nuove sotto, il file usciva a zero divergenze
+                print("DIVERGE  .gitignore: la riga `*` ignora ogni file che le righe `!` non nominano, e un documento ignorato"
+                      " resta su questo disco senza avviso (sostituisci il file con quello del template, con in fondo le righe"
+                      " tue, e guarda `git status` prima di `git add`: possono comparire token in chiaro)")
+                problems += 1
             if tutto and not os.path.islink(dst):
                 # #942: una riga presente puo' non avere piu' effetto, se una dopo di lei la annulla
                 cifrati = []
@@ -11966,6 +12032,32 @@ def controlla(repo, tpl, tpl_name, passo):
                                                       " template, o scrivi `profile: strict`",
                                                       PROFILO), nota))
                     problems += 1
+
+        # 9-bis. gli archivi dichiarati (ADR 0019): il valore e' dell'istanza, e si guarda solo che ci sia e si legga
+        dst = os.path.join(repo, ARCHIVI)
+        if ((ARCHIVI in versionati_tpl) if versionati_tpl is not None else (ARCHIVI in spediti_1)) \
+                and presente(dst) and (os.path.islink(dst) or not os.path.isdir(dst)):
+            dati, perche, nota = _leggi(dst, ARCHIVI)
+            if perche:
+                forma_detta.add(ARCHIVI)
+            elif not os.path.islink(dst):
+                _, perche = leggi_archivi(dati)
+                # cifrato per un attributo: su un clone sbloccato si legge, e l'hook, che legge l'indice, no
+                attr = git("-C", repo, "check-attr", "filter", "--", ARCHIVI)
+                if attr.returncode == 0 and CIFRATO_PER_ATTRIBUTO.search(attr.stdout):
+                    perche = ("un pattern del .gitattributes lo dichiara cifrato, e la dichiarazione la leggono anche"
+                              " strumenti senza la chiave")
+            if perche and ("cifrato" in perche):
+                print("DIVERGE  %s: %s (in fondo al .gitattributes aggiungi la riga `/.kit-archives !filter !diff`; poi, da"
+                      " un clone sbloccato e dalla radice del repo, `git rm --cached -- .kit-archives` e `git add --"
+                      " .gitattributes .kit-archives`, e committa i due insieme)%s" % (ARCHIVI, perche, nota))
+                problems += 1
+            elif perche:
+                print("DIVERGE  %s: %s%s%s"
+                      % (ARCHIVI, perche,
+                         rimedio_sul_contenuto(ARCHIVI, "dev'essere un file, non un link, con una riga `archive: <nome> | <servizio"
+                                               " e posto> | <che cosa ci va>` per archivio: correggilo, e committalo"), nota))
+                problems += 1
 
         # 10. il workflow dei controlli sul forge (#1189), byte per byte, come gli hook della sezione 7. E' l'unico controllo
         #    che gira per chi scrive dalla chat, dall'API o dal sito, e lo fa con la versione che sta su `main`

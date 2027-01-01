@@ -22,6 +22,8 @@
 .local/privacy-denylist.txt                    # prerequisito per-clone del guard (gitignored): non e' mai un file tracciato
 _raw/CLAUDE.md                                 # riferimento che il kit di sviluppo dichiara accettato: non e' un file di questo repository
 _raw/claude.md                                 # riferimento che il kit di sviluppo dichiara accettato: non e' un file di questo repository
+_raw/originals.md                              # riferimento che il kit di sviluppo dichiara accettato: non e' un file di questo repository
+_raw/originals.secret.md                       # riferimento che il kit di sviluppo dichiara accettato: non e' un file di questo repository
 adr/0001-architettura-llm-wiki.md              # esiste nel kit di sviluppo, fuori dal perimetro distribuito
 adr/0002-multi-person-distribution.md          # esiste nel kit di sviluppo, fuori dal perimetro distribuito
 adr/0003-ingestion-engine-e-profili.md         # esiste nel kit di sviluppo, fuori dal perimetro distribuito
@@ -35,6 +37,7 @@ adr/0011-audio-derivative-contract.md          # esiste nel kit di sviluppo, fuo
 adr/0012-deposit-provenance-contract.md        # esiste nel kit di sviluppo, fuori dal perimetro distribuito
 adr/0013-distribution-repo.md                  # esiste nel kit di sviluppo, fuori dal perimetro distribuito
 adr/0018-simple-and-strict-profiles.md         # esiste nel kit di sviluppo, fuori dal perimetro distribuito
+adr/0019-originals-archive.md                  # esiste nel kit di sviluppo, fuori dal perimetro distribuito
 conventions/LLM-WIKI.md                        # riferimento che il kit di sviluppo dichiara accettato: non e' un file di questo repository
 design/interlink-pollination-portability.md    # riferimento che il kit di sviluppo dichiara accettato: non e' un file di questo repository
 hooks/pre-push                                 # riferimento che il kit di sviluppo dichiara accettato: non e' un file di questo repository

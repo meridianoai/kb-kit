@@ -24,7 +24,7 @@ Claude porta la modifica fino a `main`: non si ferma alla PR.
    `template-check` non si unisce mai.
 
 La PR resta aperta, assegnata a chi decide, se: il file sta sotto un pattern cifrato (dalla chat mai); tocca `.git-crypt/`,
-`.github/`, `hooks/`, `tools/`, `credentials/`, `.kit-tier`, `.kit-profile`, i file di regole, `.refs-allow`,
+`.github/`, `hooks/`, `tools/`, `credentials/`, `.kit-tier`, `.kit-profile`, `.kit-archives`, i file di regole, `.refs-allow`,
 `.refs-ignore`, `.refs-external`, un blocco del kit o, in ogni cartella, `.gitattributes`, `.claude/`, `.agents/`,
 `.codex/`, `.mcp.json`, `CLAUDE.md`, `CLAUDE.local.md`, `AGENTS.md`, `AGENTS.override.md` (la unisce un maintainer); cambia
 o toglie righe di un curato di cui chi chiede non è content owner, o le chiede dalla chat (la unisce il content owner); un
@@ -65,9 +65,9 @@ razionali di design sono nella documentazione dell'org, **non distribuita qui**:
 - Layout tier-root: `index.md` (catalogo; **index-first**: leggilo prima di ogni query/ingest), entity/concept
   page in `people/`, `orgs/`, `concepts/` (create on demand) e il journal, una voce per file in `log/`: nome e
   ordine di lettura li dice la testa di `log.md`, che tiene le voci di prima (vocabolario degli `<op>` sotto).
-- **Domini di scrittura**: gli agenti scrivono liberamente `_raw/` (originali da ingerire, creata on demand) e
-  l'overlay (`index.md`, le voci di `log/`, `people/`, `orgs/`, `concepts/`). Nello strato curato (domini dati,
-  README, tools) scrivono per chi lo chiede, e chi non ne è content owner **aggiunge**, un documento nuovo o
+- **Domini di scrittura**: gli agenti scrivono liberamente `_raw/` (creata on demand: l'elenco degli
+  originali, che stanno negli archivi di `.kit-archives` e non in git, e i testi che `intake.md` fa entrare interi) e l'overlay
+  (`index.md`, le voci di `log/`, `people/`, `orgs/`, `concepts/`). Nello strato curato (domini dati, README, tools) scrivono per chi lo chiede, e chi non ne è content owner **aggiunge**, un documento nuovo o
   righe nuove; ciò che cambia o toglie righe che c'erano lo unisce il content owner.
 - **Vocabolario degli `<op>` del journal** (elenco **estendibile**: chi conia un valore
   nuovo lo aggiunge qui, cosi' il prossimo lo trova invece di reinventarlo; un campo che
@@ -191,7 +191,7 @@ resto: chi lavora qui senza la chiave, persona o agente, vede il contesto e sa c
 `.secret.` lo apre chi ha la chiave di default; `.confidential.` chi riceve la chiave separata `confidential`, che
 da quando esiste va data anche a chi ha la default, e finché non esiste vale la default. **Un nome cifra solo se il
 `.gitattributes` ha la sua riga**: se `git check-attr filter -- x.confidential.pdf` risponde `unspecified`, il file
-entra in chiaro. L'estensione resta in fondo (`contratto.secret.pdf` è coperto, `contratto.secret` no). Dove la
+entra in chiaro. L'estensione resta in fondo (`contratto.secret.md` è coperto, `contratto.secret` no). Dove la
 cifratura non è accesa (di norma `git ls-files .git-crypt` è vuoto) il pre-commit rifiuta un file così, sui
 cloni con gli hook attivi. Il prezzo di questa scelta, e la scheda in chiaro che accompagna un file
 cifrato, stanno in fondo a `.claude/rules/intake.md`.

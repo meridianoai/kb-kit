@@ -100,7 +100,7 @@ le ultime venti righe e basta, senza dirlo, e gli `ERRORE` stanno in testa: quat
 in `.refs-allow` bastavano a togliere l'unico link rotto del branch.
 
 **`index-audit` il gate non lo esegue, ed è una scelta misurata.** Il controllo c'è già, in
-`kit-checks.yml`, che lo lancia a ogni PR verso `main` e a ogni push su `main`: se unisce il gate con
+`kit-checks.yml`, che lo lancia a ogni PR verso `main` e a ogni push su `main` (non a quelli fatti col `GITHUB_TOKEN` di un workflow: `docs/hosting.md`): se unisce il gate con
 `--merge`, senza una PR, arriva subito dopo l'unione. E al reviewer non serve per non sbagliare,
 come invece l'allowlist di refs-audit, che leggendo i file non si deduce. Misurato il 2026-12-30: su 1.313 diff uniti in 25
 repo che dichiarano `.index-rules` non è mai uscito `1`, né sul branch né sulla base; sui 356 commit
@@ -802,8 +802,9 @@ HEAD staccato e il lock: `git switch --no-overwrite-ignore <il tuo branch>`, poi
 
 ### Le uscite
 
-Le legge anche un lavoro automatico, che ha solo quelle. **Dopo `0`, `1`, `3` e `4` l'intervallo è stato guardato e il giro dopo può partire dalla
-sua testa. Dopo ogni altro codice no**: si riparte dalla stessa base.
+Le legge anche un lavoro automatico. **L'intervallo è stato guardato, e il giro dopo può partire dalla sua testa, dopo `0`, `3` e `4`, e dopo un `1`
+che porta la riga `== ESITO: FAIL`. Dopo un `1` senza quella riga, e dopo ogni altro codice, no**: si riparte dalla stessa base. Un lavoro a orario che lo fa già sta in
+`docs/hosting.md`, «La rilettura dopo il merge, per intero».
 
 | Codice | Significato | Cosa fare |
 |---|---|---|
@@ -1423,7 +1424,7 @@ restano gli attributi: un driver può cambiare la parola che git mette dopo `@@`
 una riga dell'output lo nomina. Quindi un lockfile tenuto fuori dai diff con `-diff` il reviewer lo legge. Se non è UTF-8 non parte, e
 un `WARN` lo nomina: lo legge una persona, anche se il gate l'ha già unito. Di un file con un byte nullo, prima o dopo la modifica, cioè un'immagine ma anche una nota
 salvata in UTF-16, il reviewer sa solo che è cambiato: una riga dell'output lo nomina. Dentro i domini di scrittura quel file **lo unisce il gate**, senza che
-nessuno ne abbia visto il contenuto: è voluto, perché depositare un PDF in `_raw/` è il lavoro normale di un agente. Un file cifrato resta escluso, qualunque attributo abbia. Se git non finisce di dare il diff il gate esce 2, prima della review.
+nessuno ne abbia visto il contenuto: è voluto, perché un binario nuovo lo ferma il pre-commit, nei repo che hanno `.kit-archives` e sui cloni con gli hook attivi, e non il gate. Un file cifrato resta escluso, qualunque attributo abbia. Se git non finisce di dare il diff il gate esce 2, prima della review.
 
 **Un file di testo che non è in UTF-8 dipende da chi rivede.** `codex` rifiuta un prompt con un solo byte fuori posto, e fino al 2026-12-30 il gate usciva 2 a
 ogni rilancio senza dire quale file. Adesso, con `codex`, un file che ha righe così nel diff ne resta fuori con «Binary files differ» al loro posto, e un `WARN` lo
@@ -1721,9 +1722,9 @@ prima del comando, e il file va copiato fuori dal repo prima di lanciarli.
 **Con `--merge`, un file nuovo resta dove chi l'ha aggiunto l'ha messo.** Se `main` ha rinominato la cartella in cui il branch aggiunge un
 file, o il branch ha rinominato quella in cui lo ha aggiunto `main`, di suo git lo metterebbe nella cartella nuova, o si fermerebbe: in un posto che nessuno ha rivisto, e riscrivendo un file ignorato che
 stesse lì. Il gate unisce con `merge.directoryRenames=false`, qualunque valore abbia la tua configurazione: il file resta nella cartella col nome vecchio, che in `main`
-c'è ancora, o ricompare, e se va spostato lo si fa con un commit suo. Una modifica a un file che l'altro lato ha spostato lo segue come prima.
-Resta un caso raro in cui il merge del gate riscrive un file ignorato: un lato ha un file dove l'altro ha una cartella con lo stesso nome, e il file ignorato si chiama
-come quello più `~HEAD`.
+c'è ancora, o ricompare; con git 2.38 o successivo il gate nomina sotto l'esito i file che git di suo avrebbe spostato, e tace sugli altri (per esempio un file in una sottocartella nuova, o una rinomina che git non riconosce): se non c'è la riga, non vuol dire che non ne sia rimasto nessuno. Se un file va spostato lo si fa con un commit suo. Una modifica a un file che l'altro lato ha spostato lo segue come prima.
+Resta un caso raro in cui il merge del gate riscrive un file ignorato: un lato ha un file, o un link simbolico, dove l'altro ha una cartella con lo stesso nome. Git
+sposta quel file accanto, e gli aggiunge `~HEAD` se è di `main`, `~` e il suo sha se è del branch: un file ignorato che si chiama già così si perde.
 
 Fuori dall'elenco, perché non regge la regola ma dice quando il gate la lascia scoperta: se il
 ritorno non riesce a riaprire il branch di partenza (un altro worktree lo ha aperto nel frattempo, o

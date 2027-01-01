@@ -18,7 +18,7 @@ esserne il prodotto.
 
 | strato | che cos'è | chi lo scrive | rispetto al grafo |
 |---|---|---|---|
-| 0 — originali | i binari, gli export, i documenti così come sono arrivati | nessuno: è immutabile | escluso |
+| 0 — originali | i documenti, gli export, le immagini così come sono arrivati: stanno in un archivio, e in `_raw/` c'è il loro elenco | nessuno: è immutabile | escluso |
 | 1 — contenuto curato | i documenti che **affermano** qualcosa per conto del repo | l'umano, o un agente che passa da review | è l'input |
 | 2 — overlay | `index.md`, il journal (`log/`, `log.md`) e le pagine di entità e concetto | anche gli agenti, ed è l'unico strato dove lo fanno da soli | è il grafo |
 
@@ -30,9 +30,23 @@ I **domini di scrittura** ne discendono, e sono la regola che un'istanza applica
 agenti scrivono soltanto lo strato 0 e l'overlay; lo strato curato lo scrive l'umano, o ci arriva
 passando da una review.
 
+## In git entra testo, e gli originali stanno in un archivio
+
+Un file resta fuori da git se è un binario, se è materiale così com'è arrivato da fuori, o se si rigenera da
+ciò che la kb contiene già. Sta in uno degli archivi che il repo dichiara in `.kit-archives`, e in
+`_raw/originals.md` una riga dice che cosa contiene, quando serve aprirlo, in quale archivio e dove, e lo
+sha256. Un originale in git lo scarica ogni clone, git non ne mostra le differenze, e toglierlo non lo toglie
+dalla storia.
+
+La regola per esteso, con i casi particolari, è in `templates/org-annex/function-repo/.claude/rules/intake.md` e
+nel `CLAUDE.md` di `templates/personal-tier/`; come si sceglie un archivio, in
+[organization.md](organization.md), «Gli archivi». Il pre-commit del kit, dove gli hook sono attivi, rifiuta un
+binario aggiunto a un repo che ha quel file. Un repo che ne versiona già si usa come prima.
+
 ## Perché lo strato 0 è immutabile
 
-Il proprietario dello strato 0 è **nessuno**: gli originali si depositano e non si toccano più.
+Il proprietario dello strato 0 è **nessuno**: gli originali si depositano e non si toccano più. All'elenco
+si aggiungono righe, e portare un originale in un archivio, a copia verificata, ne cambia il posto e non il contenuto.
 Immutabile vuol dire anche che non si rinomina un file, salvo il livello di cifratura che il nome
 porta ([encryption.md](encryption.md)), e che non se ne normalizzano nemmeno i
 fine riga — una normalizzazione è una modifica come un'altra, e su un materiale conservato come

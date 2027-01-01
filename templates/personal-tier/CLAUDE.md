@@ -24,31 +24,64 @@ da lì vuol dire riscrivere la storia del repo e di ogni suo clone.
 <!-- kit:normativo -->
 ## Dove stanno gli originali
 
-Un originale (un documento ricevuto, un export, una registrazione trascritta) si conserva com'è,
-col nome e la forma con cui è arrivato; se la soglia di questo tier lo vuole cifrato, al nome si
-aggiunge il livello e nient'altro (`referto.pdf` diventa `referto.confidential.pdf`). Se il nome
-d'arrivo dice già ciò che si cifra (una diagnosi, un importo), si sostituisce con uno che dice la
-categoria: il nome di un file cifrato si legge in chiaro, e quello d'arrivo, se serve, si annota in un
-file cifrato allo stesso livello. In una cartella cifrata per intero il livello non si aggiunge: il
+**In git entra testo, e il resto sta in un archivio.** Un sì a una di queste tre domande tiene fuori
+un file:
+
+1. è un **binario**, cioè un documento, un foglio di calcolo, un'immagine, una registrazione, un
+   database, un file compresso?
+2. è un **originale**, cioè materiale così com'è arrivato da fuori?
+3. è un'**esportazione**, cioè si rigenera da ciò che questo tier contiene già?
+
+Altrimenti entra, in qualunque formato di testo: una pagina, un `.csv`, un `.json`, uno script, una
+configurazione e la sua piccola istantanea, che serve a confrontare il prima e il dopo. Gli archivi di
+questo tier li dichiara `.kit-archives`, uno o più, con che cosa va in ciascuno. Tre casi che si
+sbagliano:
+
+- **una credenziale non va mai in un archivio**: resta qui, cifrata, anche se il file è un binario
+  (`certificato.secret.p12`). Se sta in un PDF o in un'immagine, i suoi valori si scrivono in un `.secret.md`;
+- **delle immagini resta solo l'identità**: un logo o una foto di profilo, fino a 1 MB, nella cartella
+  che `.kit-archives` dichiara con `images:`. Ogni altra, `.svg` compreso, sta in un archivio, e la
+  pagina dice a parole che cosa mostra;
+- **un originale convertito per intero in testo resta un originale**: pesa quanto lui, e una ricerca
+  che ci trova un termine lo carica tutto. Qui entra un estratto di ciò che serve, che dice da quale
+  originale viene.
+
+**Di ogni originale il tier tiene una riga**, in un `originals.md` per cartella, sotto `_raw/`:
+
+| nome | che cosa contiene | quando serve aprirlo | archivio | posto | sha256 |
+|---|---|---|---|---|---|
+
+L'archivio è uno dei nomi di `.kit-archives`. Il posto è quello che ritrova chi ha già accesso, mai un
+link che apre il file a chiunque. Di un originale riservato la riga sta in `originals.confidential.md` o
+`originals.secret.md`, cifrata; dove la cifratura non è accesa sta in `originals.md`, e dice solo la
+categoria, l'archivio e a chi chiederlo. L'ordine conta: si copia il file nell'archivio, si apre la copia
+scaricata da lì, si confronta il suo sha256 con quello del file in mano, si scrive la riga, e solo allora
+l'altra copia si può cancellare. Un servizio può riscrivere un documento d'ufficio mentre lo riceve: se la
+copia è giusta e lo sha256 no, nella riga va quello della copia. Chi quell'archivio non lo apre si ferma e lo chiede a chi possiede la kb: non deposita
+il file qui «intanto».
+
+**Un documento cita un originale dalla sua riga**: `sources: ["_raw/originals.md"]` nel frontmatter (o
+l'elenco cifrato, se la riga è lì), e
+nella frase il nome del file e il punto (la pagina, il foglio). Che l'archivio abbia ancora quel file, e
+che sia lui, lo verifica ogni tanto chi possiede la kb, dallo sha256.
+
+Un originale si conserva com'è, col nome con cui è arrivato. `originals.md` sta di default in `_raw/`
+alla radice del tier, insieme al solo testo arrivato da fuori che entra per intero, la trascrizione di una
+registrazione. Un'area con un regime di cifratura suo tiene invece un `_raw/` dentro di lei, perché la
+cifratura la decide il path. Un tier che tiene `_raw/` altrove lo dichiara in questo file, perché gli
+strumenti del kit li cercano lì, e aggiunge a `.gitattributes`, con la conferma di chi possiede la kb,
+una riga `<area>/_raw/** -text` per ciascuno che non sia già cifrato: senza, un testo arrivato con fine
+riga CRLF viene riscritto al commit.
+
+**Se la soglia di questo tier vuole cifrato un file che entra**, al nome si aggiunge il livello e
+nient'altro (`visite.md` diventa `visite.confidential.md`). Il nome di un file cifrato si legge in
+chiaro: se dice già ciò che si cifra (una diagnosi, un importo), si sostituisce con uno che dice la
+categoria. In una cartella cifrata per intero il livello non si aggiunge: il
 file è già cifrato, e il nome può spostarlo sotto un'altra chiave; fanno eccezione i file
 di `credentials/`, che gli script cercano per nome, `.secret.` compreso: se quella cartella ha una
 chiave sua, diversa da `confidential` (e da `confidential-2` e così via, dopo una revoca), nel
 `.gitattributes` la sua riga va sotto quelle dei livelli. Con la chiave di default o con `confidential` va
-sopra, come dice il commento di quel file.
-Il posto di default è `_raw/` alla radice del tier. Un
-originale che appartiene a una sottocartella di lavoro o a un'area con un regime di cifratura suo
-sta invece dentro di lei, in un suo `_raw/`, e la ragione è la cifratura: la decide il path, quindi
-un originale di un'area cifrata per intero depositato nel `_raw/` alla radice entra con il regime di
-quel `_raw/`, cioè in chiaro se non porta un livello nel nome. Un tier che tiene gli originali fuori dal default lo
-dichiara in questo file, perché gli strumenti del kit li cercano in `_raw/`, e aggiunge a
-`.gitattributes`, con la conferma di chi possiede la kb, una riga `<area>/_raw/** -text` per
-ciascuno che `.gitattributes` non escluda già dalla normalizzazione dei fine riga: la riga del
-template per lo strato 0 vale solo per il `_raw/` alla radice, mentre un'area cifrata per intero e
-un file col livello nel nome sono già esclusi. Senza, un originale di testo arrivato con fine
-riga CRLF in un'area in chiaro viene riscritto al commit, cioè non si conserva com'è. Il `.gitignore` del template versiona solo testo e i
-file col livello nel nome, di qualunque tipo: un altro originale binario (un PDF, una foto, un foglio
-di calcolo) resta sul nodo dove sta, e nel repo entra il testo che se ne estrae, salvo un'eccezione
-dichiarata in quel `.gitignore`.
+sopra: in quel file vince l'ultima riga che combacia.
 <!-- /kit:normativo -->
 
 <!-- kit:normativo -->
@@ -72,8 +105,8 @@ c'è anche in un clone che non cifra. Se ne manca una, quel file entra in
 chiaro, salvo che i controlli del kit, dove sono attivi, lo rifiutino al commit.
 
 **Dove valgono tutte e tre**, un file nuovo si mette sotto cifratura dal nome; la prima si chiede per il
-path che il file avrà (`git check-attr filter -- health/referto.confidential.pdf`). Il nome conserva l'estensione
-vera (`contratto.secret.pdf` è coperto, `contratto.secret` no) e dice uno di due livelli:
+path che il file avrà (`git check-attr filter -- health/visite.confidential.md`). Il nome conserva l'estensione
+vera (`accessi.secret.md` è coperto, `accessi.secret` no) e dice uno di due livelli:
 
 - **`.secret.`**, e il file `secrets.md` di un'area: la cerchia più stretta, chi ha la chiave di
   default del tier, di norma solo chi possiede la kb. Una credenziale sta qui, mai nell'altro;
@@ -144,7 +177,7 @@ blocco qui sopra):
 - si cifra **sempre**, come `.secret.`: credenziali, chiavi, token, documenti d'identità. **In una nota in
   chiaro nessun controllo li riconosce**, salvo una chiave privata con l'intestazione: la regola la applica chi scrive;
 - si cifra come `.confidential.`: <il materiale che chi legge il repo non deve vedere, ma chi viene
-  autorizzato sì, per esempio un referto o un estratto conto>;
+  autorizzato sì, per esempio le note di una visita o un riepilogo dei conti>;
 - si cifra **per cartella intera**: <nessuna; è un'eccezione, e si scrive qui col motivo>;
 - **non** si cifra: <il materiale che chi legge il tier tratta in chiaro>.
 
@@ -155,15 +188,13 @@ che è in chiaro lo legge chiunque arrivi al repo, chi ospita il remote e il for
 compresi, e un file sensibile senza il livello nel nome entra in chiaro. Dove il
 `.gitattributes` dichiara l'area sensibile (`finance/** kit-sensitive`) il pre-commit lo rifiuta, sui cloni
 con gli hook attivi, tranne i tipi di file che la dichiarazione lascia fuori, di solito
-le pagine `.md`. Un PDF o un foglio di calcolo nuovo, senza livello nel nome, non arriva nemmeno lì:
-il `.gitignore` di questo tier, se non gli hai aggiunto un'eccezione, lo lascia fuori dal repo, e resta solo
-sul disco. Uno che il repo traccia già, invece, il `.gitignore` non lo ferma. Il file si divide quando solo
+le pagine `.md`. Il file si divide quando solo
 una parte è riservata.
 
 **Ciò che è cifrato si dichiara in chiaro.** Una cosa che dura (una persona, una pratica, un
 contratto) ha una scheda in chiaro che dice quale file riservato esiste, a che livello, che cosa
 contiene per categoria e quando serve, mai il contenuto. Anche il nome di un file cifrato si legge in
-chiaro: dice la categoria (`visita-specialistica.confidential.pdf`), mai il fatto. Chi ha bisogno di un
+chiaro: dice la categoria (`visita-specialistica.confidential.md`), mai il fatto. Chi ha bisogno di un
 dato riservato che non può aprire lo chiede, non lo stima. Se la soglia qui sopra vieta quel nome nelle
 pagine in chiaro, vale la soglia: la scheda dice la categoria, e il nome resta nel file cifrato.
 
@@ -232,16 +263,13 @@ un motore fa rispettare i vincoli, e un foglio di calcolo è una presentazione, 
 | forma del dato | dove sta la verità | come si verifica |
 |---|---|---|
 | prosa, decisioni, conoscenza operativa | markdown con frontmatter | il controllo periodico |
-| dati relazionali con vincoli (più tabelle, centinaia di righe e oltre) | SQLite | i vincoli del motore (`CHECK`, chiavi esterne, `UNIQUE`) |
-| analisi su file voluminosi (CSV, Parquet) | DuckDB, interrogando i file dove sono | — |
-| un foglio da consegnare a una persona | CSV versionato come sorgente, e il foglio come esportazione | il ricalcolo del foglio esportato |
+| dati relazionali con vincoli (più tabelle, centinaia di righe e oltre) | SQLite: il file in un archivio, e qui il suo dump testuale (`.sql`) | i vincoli del motore (`CHECK`, chiavi esterne, `UNIQUE`) |
+| analisi su file voluminosi (CSV, Parquet) | in un archivio, e DuckDB li interroga dove sono | — |
+| un foglio da consegnare a una persona | CSV versionato come sorgente; il foglio è un'esportazione, e in git non entra | il ricalcolo del foglio esportato |
 | ricerca semantica su un corpus grande | un indice sopra le fonti, mai fonte lui stesso | — |
 
-Un foglio ricevuto da qualcun altro è un originale e si conserva intatto fra gli originali; un dato
-che si scrive e si mantiene qui segue la tabella. Il `.gitignore` del template versiona solo
-markdown, `.txt`, `.rst` e i file col livello nel nome: un CSV o un database in chiaro che fa da
-fonte entra nel repo solo con un'eccezione
-dichiarata in quel `.gitignore` (per esempio `!*.csv`), altrimenti resta sul nodo.
+Un foglio ricevuto da qualcun altro è un originale e si conserva intatto in un archivio; un dato
+che si scrive e si mantiene qui segue la tabella.
 <!-- /kit:normativo -->
 
 ## I link fra pagine
@@ -267,5 +295,5 @@ cambia qui. Vincola chi scrive, e nessun controllo lo guarda.
 
 Le regole di questo tier che il triage del kit non conosce, e le sue divergenze dal triage, stanno
 qui o in una regola `intake.md` fra le regole di Claude Code del tier: il triage le legge prima di
-scrivere, e su questo tier hanno ragione loro. Per esempio: <un documento fiscale o legale
-ricevuto prende il livello nel nome prima di entrare fra gli originali>.
+scrivere, e su questo tier hanno ragione loro. Per esempio: <la riga di un documento fiscale o
+legale ricevuto sta sempre in `originals.confidential.md`>.

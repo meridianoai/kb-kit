@@ -32,10 +32,11 @@ il lato kit.
 
 | quando | che cosa | dove sta scritto |
 |---|---|---|
-| a ogni commit in un repo dell'istanza | i sei controlli della skill di blocco dell'org (nel profilo rigoroso; nel semplice girano sul forge, su ogni PR) | la skill di blocco che l'umbrella rigoroso materializza, § «Prima di committare» |
+| a ogni commit in un repo dell'istanza | i sei controlli della skill di blocco dell'org (nel profilo rigoroso; nel semplice girano sul forge, su ogni PR, ma non su quelle aperte col `GITHUB_TOKEN` di un workflow: `docs/hosting.md`) | la skill di blocco che l'umbrella rigoroso materializza, § «Prima di committare» |
 | dopo ogni giro di triage | `ingest-audit` sul repo che ha ricevuto, per sapere che cosa è entrato e nessuno ha indicizzato | `docs/curation.md`, passo 6 |
 | ogni settimana | `ingest-audit` su ogni function repo, e uno sguardo al watermark | `docs/curation.md`, passo 6 |
 | ogni settimana | nel profilo rigoroso, una persona mergia in `main` il branch del job di ingestion, passando dal gate; nel semplice una persona, salvo dove l'istanza ha aggiunto un passo che lo unisce da solo (il kit non lo spedisce) e valgono tre condizioni | `docs/hosting.md`, § «Dove scrive il job»; `docs/gate.md` |
+| ogni settimana, dove gira la rilettura dopo il merge | chi deve correggere riceve la issue appena si apre; chi mantiene l'istanza guarda quelle «Rilettura di main» rimaste aperte, e nel log del job l'ultima riga `ESITO:` con la data sotto (se è vecchia il job non parte più; se dopo c'è un `inizio:` senza il suo `ESITO:`, quel giro è stato fermato o è ancora in corso), gli avvisi `[WARN]` e i difetti del kit `[UPSTREAM]` | `docs/hosting.md`, § «La rilettura dopo il merge, per intero» |
 | ogni mese | l'indice riletto **voce per voce**, e un giro dei sei controlli **sui soli repo in cui nessuno ha committato nel frattempo** | la skill di blocco per i sei, nel rigoroso (nel semplice, l'intestazione di ciascuno strumento); `docs/curation.md`, passo 7, per i cinque che leggono il repo; `docs/updating.md`, passo 2, per `template-check` |
 | dopo un aggiornamento del kit | il giro di `docs/updating.md`, per intero | `docs/updating.md` |
 

@@ -268,7 +268,7 @@ capo.
    possa verificare.
    **I controlli sul forge non chiedono niente**, se il kit lo prendi dal repository di
    distribuzione. Ogni repo porta `.github/workflows/kit-checks.yml`, che su ogni PR verso `main` (su un
-   repo pubblico solo con la policy che la coda stampa, al passo 4) e dopo ogni push su `main` fa, senza modello, i controlli che gli hook fanno su un clone, per chi
+   repo pubblico solo con la policy che la coda stampa, al passo 4) e dopo ogni push su `main`, tranne quelli fatti col `GITHUB_TOKEN` di un altro workflow, fa, senza modello, i controlli che gli hook fanno su un clone, per chi
    scrive dalla chat, dall'API o dal sito e non passa da nessun hook: il privacy guard sull'albero,
    gli audit, il controllo dei file riservati entrati in chiaro (`crypt-audit`: sotto un pattern cifrato, col livello
    nel nome e nessun pattern che li cifri, o in un'area dichiarata `kit-sensitive`; rileva e
@@ -361,6 +361,11 @@ capo.
      c'è e `DIVERGE` se dichiara un valore che non conosce. Una modifica a questo file la deve
      unire una persona: nel profilo rigoroso lo impone anche il gate, che su questo file chiede
      il merge umano; nel semplice lo impone soltanto un forge configurato per farlo.
+   - `.kit-archives`, alla radice di ogni repo, dichiara gli archivi in cui stanno documenti, immagini,
+     registrazioni ed esportazioni, che in git non entrano: una riga `archive:` per archivio, col nome, il
+     servizio e il posto, e che cosa ci va. Ne serve almeno uno, e lo sceglie chi possiede l'istanza: come si
+     sceglie lo dice `docs/organization.md` del kit, «Gli archivi». `template-check` esce `MANCA` senza il file e
+     `DIVERGE` finché non è compilato.
    - `CLAUDE.md` ha due testi, uno per profilo d'uso: `CLAUDE.md` nel template è quello del profilo
      semplice, corto, e accanto sta `CLAUDE-strict.md`, quello del rigoroso. Copia **uno solo** dei due,
      col nome `CLAUDE.md`, nel repo: per il rigoroso, `CLAUDE-strict.md` ricopiato come `CLAUDE.md`. L'altro non
@@ -519,12 +524,12 @@ capo.
    cloni: copia in `hooks/` i file che il kit
    tiene nella sua cartella `hooks/` **tranne `pre-commit`, `prepare-commit-msg` e `pre-merge-commit`** (che sono gli slot: sotto) e
    committali, è così che arrivano a chi clona.
-   Sono quattro controlli con rimedi diversi: il **privacy guard** sul contenuto staged, il
+   Sono cinque controlli con rimedi diversi: il **privacy guard** sul contenuto staged, il
    **rifiuto dei commit mentre un review gate tiene il repo su HEAD staccato**, nel working
    tree che il gate sta rivedendo e non negli altri worktree dello stesso clone (in quella
    finestra un commit atterra dove nessun branch lo seguirà, e il push del branch riesce
    senza portarlo), il **rifiuto di un commit che mette in git `.claude/settings.local.json`**, le
-   impostazioni di una persona sola, e il **rifiuto di un file dichiarato cifrato il cui blob staged è in
+   impostazioni di una persona sola, il **rifiuto di un binario aggiunto a un repo che ha `.kit-archives`**, e il **rifiuto di un file dichiarato cifrato il cui blob staged è in
    chiaro**, che è ciò che rende sicuro il primo stadio del passo 4 sui cloni dove gira. Lo stesso
    controllo rifiuta un nome che dice un livello e che nessun pattern cifra, un file in chiaro in un'area
    `kit-sensitive`, un `.secret.` finito sotto la chiave `confidential`, e, dove il clone ha la chiave per accorgersene, un file cifrato con quella di un altro

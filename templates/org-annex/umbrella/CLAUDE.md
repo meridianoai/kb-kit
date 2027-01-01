@@ -24,7 +24,7 @@ Claude porta la modifica fino a `main`: non si ferma alla PR.
    `template-check` non si unisce mai.
 
 La PR resta aperta, assegnata a chi decide, se: il file sta sotto un pattern cifrato (dalla chat mai); tocca `.git-crypt/`,
-`.github/`, `hooks/`, `tools/`, `credentials/`, `.kit-tier`, `.kit-profile`, i file di regole, `.refs-allow`,
+`.github/`, `hooks/`, `tools/`, `credentials/`, `.kit-tier`, `.kit-profile`, `.kit-archives`, i file di regole, `.refs-allow`,
 `.refs-ignore`, `.refs-external`, un blocco del kit o, in ogni cartella, `.gitattributes`, `.claude/`, `.agents/`,
 `.codex/`, `.mcp.json`, `CLAUDE.md`, `CLAUDE.local.md`, `AGENTS.md`, `AGENTS.override.md` (la unisce un maintainer); cambia
 o toglie righe di un curato di cui chi chiede non è content owner, o le chiede dalla chat (la unisce il content owner); un
@@ -35,9 +35,11 @@ kit non si corregge qui: va nelle issue del suo repository, per meccanica e senz
 ## Conventions
 
 - Nuovo function repo: `<github-org>/kb-<function>`, clonato in `<path-umbrella>/<function>/`.
+- **In git entra testo**: documenti, immagini, registrazioni ed esportazioni stanno negli archivi che
+  `.kit-archives` dichiara, e la regola intera è in `intake.md`, fra le regole di ogni function repo.
 - Materiale sensibile: git-crypt nel repo pertinente (pattern `.gitattributes`:
   `*.secret.*` e `secrets.md` per chi ha la chiave di default del repo, `*.confidential.*` per chi
-  riceve la chiave `confidential`, dove il repo l'ha creata). Il suffisso conserva l'estensione vera, quindi vale anche su un binario; cifrare una
+  riceve la chiave `confidential`, dove il repo l'ha creata). Il suffisso conserva l'estensione vera; cifrare una
   cartella intera è un'eccezione, che il function repo dichiara nella propria soglia. La cifratura si
   accende repo per repo, in un secondo stadio: finché un repo non l'ha accesa, un file che un
   pattern prende viene **rifiutato** al commit sui cloni che hanno attivato gli hook del kit

@@ -33,24 +33,20 @@ lo strumento lo stampa in coda. I passi restano la specifica, e servono a chi ad
 c'è già.
 
 1. Copia nella radice del repo del tier: **`CLAUDE.md`**, `.claude/`, `.agents/`,
-   **`.gitattributes` e `.gitignore`**. Il `CLAUDE.md` porta le regole comuni ai tier: un tier
-   senza riceve le regole solo dalla skill di triage, quando parte. I due dotfile non sono un
-   accessorio: portano la cifratura armata, la normalizzazione dei fine riga, la carve-out sullo
-   strato 0 e sui binari, e la regola "solo testo versionato, più i file col livello nel nome". Un tier istanziato senza di loro è
+   **`.gitattributes`, `.gitignore` e `.kit-archives`**. Il `CLAUDE.md` porta le regole comuni ai tier: un tier
+   senza riceve le regole solo dalla skill di triage, quando parte. I tre dotfile non sono un
+   accessorio: portano la cifratura armata, la normalizzazione dei fine riga, ciò che non si versiona
+   e l'archivio degli originali. Un tier istanziato senza di loro è
    un repo che promette integrità e non la fa. `.agents/skills` è un **symlink versionato** a
    `../.claude/skills`: serve perché i runtime che seguono lo standard aperto trovino la skill
    senza duplicarla. Su Windows richiede `git config core.symlinks true` e i privilegi per crearli;
    senza, arriva come file di testo contenente il path e la skill non viene scoperta, in silenzio.
    Se il tier vive solo su nodi POSIX il caso non si pone.
 
-   Il `.gitignore` di questo template **versiona per eccezione** (`*` più una whitelist),
-   quindi un file nuovo alla radice nasce ignorato finché non lo si dichiara. La riga
-   `!.kit-tier` c'è già e va tenuta: è la dichiarazione di tier che il privacy guard
-   legge, ed è committata per costruzione. Senza quella riga `git add` la rifiuta e il
-   guard rifiuta ogni commit dicendo che non è tracciata, cioè la dichiarazione è
-   inadottabile proprio nel template dove il tier È l'unità di istanza. Vale come
-   precedente per qualunque artefatto per-repo che il kit aggiunga domani: qui si dichiara
-   o non esiste.
+   In `.kit-archives` scrivi dove stanno documenti, immagini ed esportazioni, che in git non entrano: una
+   riga `archive:` per archivio, e ne serve almeno uno. Da lì in poi il pre-commit, dove gli hook sono
+   attivi, rifiuta un binario aggiunto e dice dove va. Il `.gitignore` non ignora nessun documento, apposta:
+   uno ignorato resta su un disco solo, e nessun controllo lo dice.
 2. Rinomina la cartella skill in `<tier>-ops` e allinea `name:` nel frontmatter (DEVE
    coincidere col nome cartella). Elimina il blocco-nota di istanziazione dentro `SKILL.md`.
 3. Compila l'**App registry**: una riga per app, cinque campi obbligatori (transport, secret

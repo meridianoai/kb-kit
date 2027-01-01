@@ -129,4 +129,4 @@ Stanno nel frontmatter e sono dati, non rimandi. **Il valore è un link Markdown
 
 ## Regola `_raw/`
 
-Lo strato 0 (`_raw/`, originali immutabili) è **escluso** dal grafo: i binari non vengono grafati da Obsidian; eventuali `.md` dentro `_raw/` si escludono via "Excluded files" del vault e dall'indicizzazione degli agenti.
+Lo strato 0 è **escluso** dal grafo. Gli originali stanno in un archivio, e `_raw/` ne tiene l'elenco (`originals.md`) e i testi che entrano per intero, come una trascrizione: i `.md` dentro `_raw/` si escludono via "Excluded files" del vault e dall'indicizzazione degli agenti.

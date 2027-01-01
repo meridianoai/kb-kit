@@ -162,8 +162,11 @@ embedding, e lo governa il template dell'agente che lo consuma. *Dove vive nel k
 ha ricontrollato. È anche il nome del sottocomando che lo esegue. *Dove vive nel kit*:
 `ingestion/references/pipeline-contract.md`.
 
-**`_raw/`** — la cartella dello strato 0 nel layout che il kit spedisce: originali immutabili,
-esclusi dal grafo e dall'indice per convenzione e per la configurazione del vault, non da uno
+**archivio** — il posto fuori da git in cui stanno documenti, immagini, registrazioni ed esportazioni, che
+il repo dichiara in `.kit-archives`. *Dove vive nel kit*: `docs/organization.md`, «Gli archivi».
+
+**`_raw/`** — la cartella dello strato 0 nel layout che il kit spedisce: l'elenco degli originali
+(`originals.md`) e i testi che entrano per intero, esclusi dal grafo e dall'indice per convenzione e per la configurazione del vault, non da uno
 strumento. *Dove vive nel kit*: `ontology/ontology.md`, sezione «Regola `_raw/`», e `docs/model.md`.
 
 **render target** (o **documento derivato**) — una classe di file: si rigenera dal template e non si

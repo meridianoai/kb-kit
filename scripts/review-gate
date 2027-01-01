@@ -23,7 +23,8 @@
 #       con errore),
 #       3 richiede merge umano (file tier-human nel diff, o livello 2-3 dalla politica del
 #       gate letta da triage.json, #571, o righe non UTF-8 che codex non ha avuto, #1374), 4 niente da riesaminare.
-# Exit con --range: 0 PASS e il reviewer ha avuto tutto il diff, 1 FAIL (c'e' da correggere), 2 nessun verdetto, 3 PASS ma una parte del
+# Exit con --range: 0 PASS e il reviewer ha avuto tutto il diff, 1 FAIL (c'e' da correggere) solo con la riga `== ESITO: FAIL`, e senza e'
+#       un errore che vale 2, 2 nessun verdetto, 3 PASS ma una parte del
 #       diff il reviewer non l'ha letta e la guarda una persona, 4 fra i due estremi non cambia niente. Che cosa ne fa un lavoro
 #       automatico lo dice docs/gate.md, «Rileggere un intervallo gia' su main».
 set -euo pipefail
@@ -1549,7 +1550,7 @@ is_secret_by_convention() {
 # `.frontmatter-rules`, `.index-rules` e `.kit-tier` mancavano e uscivano
 # `(fuori dai domini di scrittura)`, che e' l'etichetta dello strato curato (#460);
 # `.deixis-rules` e' entrato con lo strumento che lo legge, prima di poter sbagliare.
-# `.kit-profile` lo stesso, col blocco che lo ha introdotto (#1187).
+# `.kit-profile` lo stesso, col blocco che lo ha introdotto (#1187), e `.kit-archives` (#1426).
 # Il rinvio e' per NOME e non per posizione apposta: «gli ultimi tre» si e' staccato da solo
 # non appena la lista ne ha acquisito un quarto in mezzo. Il TIER non cambia - erano human prima e lo sono adesso, quindi il merge
 # non c'entra - a cambiare e' la RAGIONE stampata accanto, che il criterio «Domini di scrittura»
@@ -1578,7 +1579,7 @@ is_secret_by_convention() {
 # L'altro elenco dei file che comandano e' `CLASSE_PROTETTA` di `setup-instance`: le differenze volute, ciascuna con la ragione,
 # stanno in `TestFileCheComandano` di `test_setup_instance.py`, che fallisce su un nome aggiunto o tolto da un elenco solo (#1277).
 is_harness_meta() { local esito=1; shopt -s nocasematch; is_secret_by_convention "$1" && esito=0
-  case "$1" in CLAUDE.md|*/CLAUDE.md|CLAUDE.local.md|*/CLAUDE.local.md|AGENTS.md|*/AGENTS.md|AGENTS.override.md|*/AGENTS.override.md|.claude|.claude/*|*/.claude|*/.claude/*|.agents|.agents/*|*/.agents|*/.agents/*|.codex|.codex/*|*/.codex|*/.codex/*|.git-crypt|.git-crypt/*|.gitattributes*|*/.gitattributes|.gitignore|.frontmatter-rules|.frontmatter-rules-strict|.index-rules|.deixis-rules|.changelog-seen|.kit-tier|.kit-profile|.refs-allow|.refs-allow-strict|.refs-external|.refs-ignore|CLAUDE-strict.md|README.md|README-strict.md|onboarding.md|tools|tools/*|credentials|credentials/*|.github|.github/*|harness.json) esito=0;; esac; shopt -u nocasematch; return $esito; }
+  case "$1" in CLAUDE.md|*/CLAUDE.md|CLAUDE.local.md|*/CLAUDE.local.md|AGENTS.md|*/AGENTS.md|AGENTS.override.md|*/AGENTS.override.md|.claude|.claude/*|*/.claude|*/.claude/*|.agents|.agents/*|*/.agents|*/.agents/*|.codex|.codex/*|*/.codex|*/.codex/*|.git-crypt|.git-crypt/*|.gitattributes*|*/.gitattributes|.gitignore|.frontmatter-rules|.frontmatter-rules-strict|.index-rules|.deixis-rules|.changelog-seen|.kit-tier|.kit-profile|.kit-archives|.refs-allow|.refs-allow-strict|.refs-external|.refs-ignore|CLAUDE-strict.md|README.md|README-strict.md|onboarding.md|tools|tools/*|credentials|credentials/*|.github|.github/*|harness.json) esito=0;; esac; shopt -u nocasematch; return $esito; }
 
 # is_encrypted chiede a git invece di ricostruire i pattern del .gitattributes a mano
 # (#211, risposta consigliata della issue - gia' prescritta per lo stesso motivo da
@@ -2302,8 +2303,8 @@ fi
 # indistinguibile da uno vero per la stessa ragione dichiarata nella nota dei blocchi.
 # Un submodule, da una parte o dall'altra, vale come l'harness in qualunque classe (#1379): il diff ne porta il solo identificativo del commit, e
 # uno nuovo in un dominio di scrittura entrava in main senza che nessuno ne avesse visto un file. Lo dice il modo, non una lettura fallita.
-# Le altre voci di cui il reviewer non vede il contenuto (un binario) restano al livello della loro classe: un PDF in `_raw/` e' il
-# lavoro normale degli agenti, e il gate lo dice con una riga sua.
+# Le altre voci di cui il reviewer non vede il contenuto (un binario) restano al livello della loro classe: uno nuovo lo ferma il
+# pre-commit, nei repo con `.kit-archives` e sui cloni con gli hook attivi, e il gate lo dice con una riga sua.
 # Il livello del diff e' il massimo dei livelli dei suoi file, e si stampano i file che lo
 # decidono: un livello senza la sua ragione si legge come un'opinione del gate.
 # Che cosa era alla base il file che la riga del diff toglie o cambia, se vale il livello dell'harness; niente se no.
@@ -4942,6 +4943,20 @@ esito() { _sospeso=1; DECISO=1   # un segnale fra queste righe toglieva l'esito,
           righe_d_esito "$1"; _esito_detto=1
           # Chi leggeva se n'e' andato (#1361): l'esito esce su stderr, che con `| grep -m1` e' ancora aperto. Con `2>&1 |` resta il codice d'uscita.
           [[ -z "$USCITA_CHIUSA" ]] || { echo "review-gate: $USCITA_CHIUSA; il gate e' andato avanti lo stesso, e ha finito cosi':" >&2; righe_d_esito "$1" >&2; }; }
+# Con `directoryRenames=false` un file nuovo resta nella cartella che l'altro lato ha rinominato, e quella in main c'e' ancora o ricompare
+# (#1250). Si riconosce dal merge che git avrebbe fatto di suo: lì quel path non c'e'. Solo i file che la base comune non aveva. Con un git
+# senza `merge-tree --write-tree` (prima del 2.38) tace, come su cio' che git non avrebbe spostato, e il merge e' fatto comunque.
+file_nella_cartella_vecchia() {
+  local _alt _mb _f _n=0
+  _alt=$(git -c merge.directoryRenames=true merge-tree --write-tree "$main_prima" "$REF" 2>/dev/null || true); _alt=${_alt%%$'\n'*}
+  _mb=$(git merge-base "$main_prima" "$REF" 2>/dev/null || true)
+  [[ "$_alt" =~ ^[0-9a-f]{40,64}$ && -n "$_mb" ]] || return 0
+  while IFS= read -r -d '' _f; do
+    ! git cat-file -e "$_mb:$_f" 2>/dev/null || continue
+    [[ $((_n++)) -gt 0 ]] || echo "   Una cartella e' stata rinominata da un lato mentre l'altro ci aggiungeva un file. Il file e' rimasto nella cartella col nome vecchio, che in $MAIN c'e' ancora o ricompare; se va spostato, e' un commit a parte:"
+    printf '     %q\n' "$_f"
+  done < <(git diff --no-ext-diff --no-renames --diff-filter=D --name-only -z "$merge_fatto" "$_alt" 2>/dev/null || true)
+}
 righe_d_esito() {
           echo "== ESITO: $1 · $REVIEWER_DETTO =="; [[ -n "$MOSSO_NOTA" ]] && echo "$MOSSO_NOTA"
           [[ -n "$REMOTO_NOTA" ]] && echo "$REMOTO_NOTA"
@@ -5214,6 +5229,7 @@ if [[ "$MERGE" -eq 1 ]]; then
     MOSSO_NOTA="review-gate: ATTENZIONE, $BRANCH si e' mosso dopo i controlli del gate: in $MAIN e' entrato lo sha rivisto $REF, non la punta di adesso."
   fi
   esito "PASS, mergiato in $MAIN e pushato"
+  file_nella_cartella_vecchia
 else
   esito "PASS (usa --merge per mergiare)"
 fi

@@ -51,8 +51,8 @@ la regola al ramo intero li perde, e non se ne accorge, perché non li ha mai el
 
 **Cosa entra al posto di un registro**, e sono due cose diverse:
 
-- uno **snapshot datato**, quando è l'evidenza di una decisione che questo repo tiene: congelato
-  in `_raw/` come ogni altro originale, e non «tanto per averlo»;
+- uno **snapshot datato**, quando è l'evidenza di una decisione che questo repo tiene: conservato
+  come ogni altro originale, e non «tanto per averlo»;
 - il **derivato** che afferma qualcosa su quel materiale — un caso, una lezione, una metrica — e
   che lo **cita** invece di copiarlo.
 
@@ -68,13 +68,55 @@ dove è gitignored. È lì apposta, perché chi riceve un documento spesso non s
 quale audience appartiene, e quella è esattamente la decisione che il triage prende. Uno
 staging per function repo la chiederebbe prima, cioè annullerebbe il triage.
 
-**Il materiale che viene da fuori atterra in `_raw/`, sempre**, mai direttamente nello
-strato curato. La cura — estratto, sintesi, scheda — è un file **nuovo** che linka
-l'originale. Non è pedanteria d'archivio: il confronto con lo strato 0 è il criterio
-principale di ogni review di fedeltà, e se l'originale non entra non c'è contro cosa
-verificare.
+**In git entra testo, e il resto sta in un archivio.** Un sì a una di queste tre domande tiene fuori
+un file:
 
-**Un audio non entra come audio.** La soglia di sensibilità si decide contro il contenuto, e il
+1. è un **binario**, cioè un documento, un foglio di calcolo, un'immagine, una registrazione, un
+   database, un file compresso?
+2. è un **originale**, cioè materiale così com'è arrivato da fuori?
+3. è un'**esportazione**, cioè si rigenera da ciò che questo repo contiene già?
+
+Altrimenti entra, in qualunque formato di testo: una pagina, un `.csv`, un `.json`, uno script, una
+configurazione e la sua piccola istantanea, che serve a confrontare il prima e il dopo. Gli archivi di
+questo repo li dichiara `.kit-archives`, uno o più, con che cosa va in ciascuno. Tre casi che si
+sbagliano:
+
+- **una credenziale non va mai in un archivio**: resta qui, cifrata, anche se il file è un binario
+  (`certificato.secret.p12`). Se sta in un PDF o in un'immagine, i suoi valori si scrivono in un `.secret.md`;
+- **delle immagini resta solo l'identità**: un logo o una foto di profilo, fino a 1 MB, nella cartella
+  che `.kit-archives` dichiara con `images:`. Ogni altra, `.svg` compreso, sta in un archivio, e la
+  pagina dice a parole che cosa mostra;
+- **un originale convertito per intero in testo resta un originale**: pesa quanto lui, e una ricerca
+  che ci trova un termine lo carica tutto. Qui entra un estratto di ciò che serve, che dice da quale
+  originale viene.
+
+**Di ogni originale il repo tiene una riga**, in un `originals.md` per cartella, sotto `_raw/`:
+
+| nome | che cosa contiene | quando serve aprirlo | archivio | posto | sha256 |
+|---|---|---|---|---|---|
+
+L'archivio è uno dei nomi di `.kit-archives`. Il posto è quello che ritrova chi ha già accesso, mai un
+link che apre il file a chiunque. Di un originale riservato la riga sta in `originals.confidential.md` o
+`originals.secret.md`, cifrata; dove la cifratura non è accesa sta in `originals.md`, e dice solo la
+categoria, l'archivio e a chi chiederlo. L'ordine conta: si copia il file nell'archivio, si apre la copia
+scaricata da lì, si confronta il suo sha256 con quello del file in mano, si scrive la riga, e solo allora
+l'altra copia si può cancellare. Un servizio può riscrivere un documento d'ufficio mentre lo riceve: se la
+copia è giusta e lo sha256 no, nella riga va quello della copia. Chi quell'archivio non lo apre si ferma e lo chiede a chi possiede il repo: non deposita
+il file qui «intanto».
+
+**Un documento cita un originale dalla sua riga**: `sources: ["_raw/originals.md"]` nel frontmatter (o
+l'elenco cifrato, se la riga è lì), e
+nella frase il nome del file e il punto (la pagina, il foglio). Che l'archivio abbia ancora quel file, e
+che sia lui, lo verifica ogni tanto chi possiede il repo, dallo sha256.
+
+Due testi entrano in `_raw/` per intero, ciascuno sotto il proprio contratto, scritto più sotto: la
+trascrizione di una registrazione, e il materiale preso da un sistema.
+
+**Il materiale che viene da fuori non entra mai direttamente nello strato curato.** La cura (estratto,
+sintesi, scheda) è un file **nuovo** che cita l'originale: il confronto con lo strato 0 è il criterio
+principale di ogni review di fedeltà, e senza quella riga non c'è contro cosa verificare.
+
+**Di un audio entra la trascrizione.** La soglia di sensibilità si decide contro il contenuto, e il
 contenuto di un audio non si legge: la classificazione, che è un passo obbligatorio, non si può
 fare. La trascrizione viene quindi **prima** dell'ingresso, e un audio non ancora trascritto non
 si deposita «intanto»: resta nello staging e si produce una richiesta a chi possiede il repo,
@@ -132,20 +174,15 @@ Tre cose rendono il punto applicabile, e senza una qualsiasi delle tre non lo è
   dall'elenco. Una versione che qualcuno incrementa a mano no: cambia quando ci si ricorda,
   e il caso da cui questa regola nasce è quello in cui nessuno ha motivo di ricordarsene.
 
-**Quando l'originale non è versionabile, il suo manifest ne prende il posto.** L'audio è
-grande per natura, e decidere di non versionarlo è il caso normale, non quello limite.
-Allora in `_raw/` entra il **manifest del lotto**: un file che per ciascun originale porta la
-somma di controllo, la casa canonica dove l'originale vive, e quanto basta a riconoscere che
-il file trovato là è quello — durata e dimensione — sotto un **identificatore che seleziona un
-originale solo**, perché il nome con cui il derivato dichiara ciò che rende deve pescare una
-riga e non due. La trascrizione sta accanto a quello, e la
-review di fedeltà torna ad avere un oggetto, che è la ragione della regola qui sopra e non la
-sua lettera.
+**Di una registrazione la riga di `originals.md` dice, in «che cosa contiene», anche durata e dimensione**, sotto un
+**identificatore che seleziona un originale solo**, perché il nome con cui il derivato dichiara ciò che
+rende deve pescare una riga e non due. La trascrizione sta accanto a quel file. Un manifest di lotto
+scritto prima, con gli stessi dati, vale ancora.
 
-Non compra tutto, e vale saperlo: il manifest non è l'audio. Una review fatta contro il
-manifest verifica che il derivato dichiari da dove viene e che l'originale sia ritrovabile e
-riconoscibile; **non** verifica il testo contro il parlato. Quella la fa solo chi riascolta,
-ed è la ragione per cui il punto 4 dice che l'autorevole resta l'audio.
+Non compra tutto, e vale saperlo: quella riga non è l'audio. Una review fatta contro di lei verifica che
+il derivato dichiari da dove viene e che l'originale sia ritrovabile e riconoscibile; **non** verifica il
+testo contro il parlato. Quella la fa solo chi riascolta, ed è la ragione per cui il punto 4 dice che
+l'autorevole resta l'audio.
 
 **Cosa si può correggere di un derivato già depositato.** Il corpo no, mai: è il punto 2.
 **La sua intestazione sì**, a una condizione: la correzione deve rendere vera una
@@ -161,11 +198,12 @@ capoverso qui sotto), e vale la pena dire **contro cosa**, o le si allarga al pr
 originale depositato non si tocca mai, nemmeno per rinominarlo, se non per cambiargli livello. Il
 **corpo** di un derivato non si tocca mai, perché è la riproduzione. Solo la sua
 **intestazione** si corregge, e solo perché un derivato non è arrivato da fuori: lo ha
-fabbricato questo repo, e l'intestazione è l'etichetta che ci ha messo sopra. Per il
+fabbricato questo repo, e l'intestazione è l'etichetta che ci ha messo sopra. Portare un originale
+in un archivio, a copia verificata, non lo tocca: cambia dove sta. Per il
 resto il nome del file sta fuori dalla deroga in tutti e tre i casi, perché è come il file si ritrova.
 
 **Un file che la soglia del `CLAUDE.md` vuole cifrato porta il livello nel nome**, e il nome si decide
-**prima** di depositarlo: `contratto.pdf` entra come `contratto.secret.pdf`, e non gli si aggiunge
+**prima** di depositarlo: `accessi.md` entra come `accessi.secret.md`, e non gli si aggiunge
 altro. Se il nome d'arrivo dice già ciò che si cifra (una diagnosi, un importo), entra con uno che
 dice la categoria, perché il nome di un file cifrato si legge in chiaro; quello d'arrivo, se serve, si
 annota in un file cifrato allo stesso livello. Dopo il deposito il nome cambia solo se cambia il
@@ -175,7 +213,7 @@ cifrato, e il nome può spostarlo sotto un'altra chiave. Fanno eccezione i file 
 cartella è cifrata per intero. Se quella cartella ha una chiave sua, diversa da
 `confidential` (e da `confidential-2` e così via, dopo una revoca), nel `.gitattributes` la sua riga va
 sotto quelle dei livelli: messa sopra, un `.secret.` lì dentro prende la chiave di default. Con la
-chiave di default o con `confidential` va sopra, come dice il commento di quel file.
+chiave di default o con `confidential` va sopra: in quel file vince l'ultima riga che combacia.
 
 **Il materiale che arriva da un sistema, e non da una persona, dichiara la propria provenienza nel
 proprio corpo.** Vale quando l'originale vive in un sistema che ha un'identità e una revisione — un
@@ -206,7 +244,7 @@ Tre vincoli sull'ordine e sulla forma, e nessuno dei tre è cosmetico:
   innocuo; nell'ordine opposto il marcatore copre una modifica che il contenuto non ha, e quella
   modifica non sarà segnalata mai più. Senza questa riga chi implementa ha una probabilità su due
   di scegliere la direzione che perde;
-- **l'indice di ciò che è già entrato si deriva dai file depositati, non si mantiene.** Un elenco
+- **l'indice di ciò che è già entrato da un sistema si deriva dai file depositati, non si mantiene.** Un elenco
   a parte diverge dal primo deposito che nessuno gli riporta;
 - **il lotto è piatto.** Rispecchiare in cartelle la gerarchia della sorgente sarebbe una copia
   *parziale* di ciò che `source_ancestors` dice per intero, e una copia parziale si legge come
@@ -327,23 +365,11 @@ file entrato nel repo sbagliato resta nella history di quel repo. La richiesta *
 destinazione e mai il contenuto**: la root è l'handbook clonato da ogni onboardato, cioè
 l'audience più larga, e descriverci del materiale ristretto ne consegna una parte a tutti.
 
-**Due cose che questo flusso incontra e che non sono decise.** Chi ci incappa scrive cosa
-ha fatto nella sua voce di journal e non inventa una regola sul momento: una risposta
-improvvisata qui ne diventerebbe una seconda casa, e le due sono aperte nella
-documentazione di architettura dell'org, non distribuita con questo repo.
-
-1. **Cosa succede rilanciando lo stesso file due volte**: su cosa si riconosce «lo stesso
-   materiale», e cosa farne quando lo si riconosce.
-2. **Quando lo strato 0 tiene anche una trascrizione diffabile di un binario d'ufficio** —
-   un docx, un pdf, un foglio. Il caso che la sezione sull'ammissione di `curated-layer.md` decide è quello del
-   documento che **congela una decisione**: non cambia più, quindi è una fonte e resta in
-   `_raw/`. Quello che non è fissato è se valga la pena affiancargli lì dentro una
-   trascrizione che si possa diffare e revisionare, e con quale fedeltà — finché non lo è,
-   un documento che vincola il seguito può stare in un formato che nessuna review legge.
-   **Per l'audio la domanda non è aperta**, ed è una classe diversa: lì il derivato non è un
-   di più da valutare, è la condizione d'ingresso, e i suoi vincoli stanno sopra. (L'altro
-   caso, il foglio che si continua a editare nel suo strumento, cambia eccome: lì la domanda
-   è chi lo aggiorna, e la risposta è che lo fa qualcuno fuori di qui.)
+**Una cosa che questo flusso incontra non è decisa**: cosa succede rilanciando lo stesso file due
+volte, cioè su cosa si riconosce «lo stesso materiale» (lo sha256 riconosce il file identico, non la sua
+revisione) e cosa farne quando lo si riconosce. Chi ci incappa scrive cosa ha fatto nella sua voce di
+journal e non inventa una regola sul momento: la domanda è aperta nella documentazione di architettura
+dell'org, non distribuita con questo repo.
 <!-- /kit:normativo -->
 
 ## Un file cifrato si dichiara in chiaro

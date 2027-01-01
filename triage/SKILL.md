@@ -78,7 +78,7 @@ registro ci stanno documenti, e quelli entrano come qualunque altro. Chi esclude
 li perde senza accorgersene, perché non li ha mai elencati.
 
 **Al posto di un registro entrano due cose diverse**: uno **snapshot datato**, quando è l'evidenza
-di una decisione che la kb tiene — congelato in `_raw/` come ogni altro originale, non «tanto per
+di una decisione che la kb tiene — conservato come ogni altro originale, non «tanto per
 averlo»; e il **derivato** che afferma qualcosa su quel materiale — un caso, una lezione, una
 metrica — e che lo **cita** invece di copiarlo. Mai il registro.
 
@@ -123,7 +123,7 @@ Sulla sensibilità, le due precisazioni che tengono la regola dalla parte giusta
   «nel dubbio cifra» applicato dopo aver classificato scarta il risultato della propria misura,
   e cifrare uno strato intero per proteggere un file su undici è successo davvero.
 
-Il rimedio per-file è il livello nel nome, e vale anche sui binari: `.secret.` per la cerchia più
+Il rimedio per-file è il livello nel nome: `.secret.` per la cerchia più
 stretta, `.confidential.` per ciò che può leggere anche chi viene autorizzato, dove il
 `.gitattributes` del repo porta quel pattern (`git check-attr filter -- <path>` lo dice). Se stai per proporre un
 pattern di cartella, fermati: quello è il pattern largo, e costa a tutti quelli che quella
@@ -131,8 +131,10 @@ cartella devono leggerla.
 
 ## 4. Propose
 
-Presenta il piano **prima di scrivere**: per ogni file, destinazione, path finale, nome, e se
-va in chiaro o cifrato. Un umano conferma. Niente scritture prima della conferma.
+Presenta il piano **prima di scrivere**: per ogni file, destinazione, che cosa entra (il file stesso se
+è un testo che la kb mantiene, altrimenti la sua riga in `originals.md`, con l'archivio scelto fra
+quelli di `.kit-archives` del repo), path finale, nome, e se va in chiaro o cifrato. Se le sue regole
+parlano di archivi e il repo non ne dichiara nessuno, si chiede a chi lo possiede quale sia: non si indovina. Un umano conferma. Niente scritture prima della conferma.
 
 **Il piano elenca anche i file che non entrano**, con il motivo, accanto a quelli che entrano.
 Sono la parte del piano che l'umano è più in grado di smentire, perché sa cose sul materiale che
@@ -185,20 +187,24 @@ la prima.
 
 ## 6. Apply
 
-Il materiale che viene da fuori atterra in `_raw/`, **sempre**, mai direttamente nello strato
-curato. La cura — estratto, sintesi, scheda — è un file **nuovo** che linka
-l'originale: il confronto con lo strato 0 è il criterio principale di ogni review di fedeltà, e
-se l'originale non entra non c'è contro cosa verificare. Una cartella `_raw/` dentro un'area curata,
+**In git entra testo, e il resto sta in un archivio.** Un binario, un originale così com'è arrivato e
+un'esportazione si copiano nell'archivio che il piano ha scelto, si apre la copia, se ne confronta lo
+sha256, e nel repo entra una riga in `originals.md`, sotto `_raw/`. Le tre domande che decidono, la forma
+della riga e i casi particolari (una credenziale, un logo, un testo grande) stanno nelle regole del repo di
+destinazione, che hai letto al passo «Leggi la destinazione»: in un function repo `intake.md`, in un tier
+personale il `CLAUDE.md`. Se quelle regole sono di prima e dicono altro, vale ciò che dicono, e lo dici a chi
+possiede il repo. Entra per intero, e accanto, solo ciò che quelle regole nominano, come la trascrizione di
+una registrazione.
+
+Il materiale che viene da fuori non entra mai direttamente nello strato curato. La cura (estratto,
+sintesi, scheda) è un file **nuovo** che cita l'originale: il confronto con lo strato 0 è il criterio
+principale di ogni review di fedeltà, e senza quella riga non c'è contro cosa verificare. Una cartella `_raw/` dentro un'area curata,
 `<area>/_raw/`, è strato 0 e non curato: fra `curated` e `agent_writable` del manifest decide la voce
 che si incontra per prima risalendo dal file (`references/manifest.md`, «Chi vince fra `curated` e
 `agent_writable`»).
 
-**Con una deroga, per il materiale che non è versionabile**, e per l'audio è il caso normale
-perché l'audio è grande: lì in `_raw/` entra il **manifest del lotto** — somma di controllo,
-casa canonica e quanto basta a riconoscere l'originale trovato là — e il derivato sta accanto a
-quello, che prende il posto dell'originale come oggetto della review. Le regole del repo di
-destinazione la portano per esteso, insieme al limite che ha: il manifest non è l'audio, quindi
-quella review verifica che l'originale sia ritrovabile, non il testo contro il parlato.
+**Se l'archivio non lo puoi scrivere da qui**, prepari la riga con lo sha256 del file e chiedi a chi te
+l'ha dato, o a chi possiede il repo se quell'archivio non lo apre, di copiarlo, controllare che la copia scaricata da lì abbia quello sha256, e dirti il posto: la riga entra dopo, e il file resta nello staging.
 
 Dopo aver depositato sotto un pattern cifrato, la verifica che conclude, sul blob nell'indice e
 non sul file:
@@ -257,12 +263,8 @@ un'organizzazione che non è nel semplice** la PR passa dal review gate, che que
 
 ## Cosa fare quando il flusso incontra un caso non deciso
 
-Due ce ne sono, e sono note: **rilanciare sullo stesso file** (su cosa si riconosce, e cosa
-farne) e **se a un binario d'ufficio che congela una decisione vada affiancata una trascrizione
-diffabile**, sempre in `_raw/`, e con quale fedeltà. Quel binario non diventa un curato: non
-cambia più, quindi è una fonte, e le regole del repo di destinazione lo dicono. **Per l'audio
-la seconda non è aperta**, ed è una classe diversa: lì il derivato è la condizione d'ingresso e
-non una scelta, e i suoi vincoli stanno nelle regole del repo di destinazione. Non inventare
+Uno è noto: **rilanciare sullo stesso file**, cioè su cosa si riconosce lo stesso materiale, e cosa
+farne. Non inventare
 una regola sul momento: fai la cosa che ti sembra giusta, **scrivi nella voce di journal cosa hai fatto e
 perché**, e segnalalo a chi mantiene l'istanza. Una risposta improvvisata che resta nei file
 diventa una seconda casa della decisione, ed è peggio del buco.

@@ -35,12 +35,13 @@ dichiara nessun content owner, il default non c'è: il documento dichiara un nom
 davvero quella.
 
 Ne contiene una prima, e va posta per prima perché smista la classe più numerosa: **cambia?**
-Un documento che non cambia mai non è un curato senza manutentore, è una **fonte**, e le
-fonti stanno in `_raw/`. Un verbale, una trascrizione, il recap di una riunione, un contratto
-firmato, un report consegnato: nessuno di questi si aggiorna, per definizione.
+Un documento che non cambia mai non è un curato senza manutentore, è una **fonte**, e di una
+fonte il repo tiene la riga in `originals.md`, sotto `_raw/`, o la trascrizione. Un verbale, una
+trascrizione, il recap di una riunione, un contratto firmato, un report consegnato: nessuno di questi
+si aggiorna, per definizione.
 
-**L'artefatto resta grezzo, la decisione che ha prodotto gradua.** L'artefatto sta in `_raw/`;
-ciò che vincola il seguito diventa una voce di journal o un documento curato che linka
+**L'artefatto resta grezzo, la decisione che ha prodotto gradua.** L'artefatto è strato 0;
+ciò che vincola il seguito diventa una voce di journal o un documento curato che cita
 l'originale. Dare a questa classe una cartella dentro il curato non è la via d'uscita:
 sarebbe un terzo strato senza audience dichiarata né ciclo di vita.
 
@@ -58,9 +59,8 @@ verificare al posto di chi decide:
 **Un file curato porta il nome di ciò di cui parla, non quello dell'artefatto da cui è stato
 derivato.** L'artefatto ha un nome perché è arrivato con quello; il file curato è nuovo, e il
 suo nome è la prima cosa che qualcuno legge per decidere se aprirlo. Il nome dell'originale
-non si perde: resta in `_raw/`, dove il materiale conserva il nome con cui è arrivato (di un file
-cifrato dice `intake.md`), e il
-legame fra i due file lo porta il link che il curato dichiara verso l'originale.
+non si perde: resta nell'archivio e nella riga di `originals.md` (di un file cifrato dice
+`intake.md`), e il legame lo porta `sources`, che dal curato rimanda a quell'elenco.
 
 **Adottare questa convenzione richiede una scelta esplicita fra due**, perché una convenzione
 senza passata governa solo il futuro e lascia sbagliata la parte già sbagliata, con

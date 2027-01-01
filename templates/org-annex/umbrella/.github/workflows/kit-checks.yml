@@ -27,6 +27,8 @@
 #   strumenti vengono dal clone del kit e si lanciano per path assoluto, Python con `-I`, e i file
 #   della PR sono un checkout che si legge come dato;
 # - dopo ogni push su main, sull'intervallo che il push ha portato;
+# - non su una PR o un push che un altro workflow fa col suo GITHUB_TOKEN: GitHub da lì non avvia questo workflow. Chi
+#   apre PR da un workflow usa il token di un'altra identità, o quella PR arriva a main senza questi controlli;
 # - il job che legge la PR ha `contents: read` e nessun segreto. Il kit pubblico lo clona da sé, senza
 #   credenziali. Un kit dichiarato in KB_KIT_REPO lo clona un job a parte, `kit`, il solo che ha il
 #   segreto e che la PR non la vede, e lo passa come artifact. Senza quella variabile il job `kit` compare

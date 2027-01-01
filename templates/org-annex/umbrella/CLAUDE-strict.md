@@ -16,9 +16,11 @@ Vedi README.md per la mappa repo.
   deve stare fra le email verificate dell'account del forge, altrimenti la firma e' valida
   ma i commit restano non attribuiti.
 - Nuovo function repo: `<github-org>/kb-<function>`, clonato in `<path-umbrella>/<function>/`.
+- **In git entra testo**: documenti, immagini, registrazioni ed esportazioni stanno negli archivi che
+  `.kit-archives` dichiara, e la regola intera è in `intake.md`, fra le regole di ogni function repo.
 - Materiale sensibile: git-crypt nel repo pertinente (pattern `.gitattributes`:
   `*.secret.*` e `secrets.md` per chi ha la chiave di default del repo, `*.confidential.*` per chi
-  riceve la chiave `confidential`, dove il repo l'ha creata). Il suffisso conserva l'estensione vera, quindi vale anche su un binario; cifrare una
+  riceve la chiave `confidential`, dove il repo l'ha creata). Il suffisso conserva l'estensione vera; cifrare una
   cartella intera è un'eccezione, che il function repo dichiara nella propria soglia. La cifratura si
   accende repo per repo, in un secondo stadio: finché un repo non l'ha accesa, un file che un
   pattern prende viene **rifiutato** al commit sui cloni che hanno attivato gli hook del kit

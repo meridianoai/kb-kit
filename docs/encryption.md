@@ -40,7 +40,9 @@ ciò che non può aprire sa che esiste e lo chiede a chi può. Di una cartella c
 restano solo i nomi dei file: perde anche tutto ciò che riservato non è.
 
 Il livello sta nel nome del file, in qualunque cartella, e l'estensione vera resta in fondo, quindi
-vale anche sui binari (`contratto.secret.pdf` è coperto, `contratto.secret` no):
+vale anche su un binario, come il file di una credenziale (`certificato.secret.p12` è coperto, `certificato.secret` no).
+Un documento riservato che non è testo in git non entra: sta in un archivio, e qui la sua riga va in un elenco cifrato
+([organization.md](organization.md), «Gli archivi»):
 
 | nome | chi lo apre in una kb personale | chi lo apre in un'org | chiave |
 |---|---|---|---|
@@ -72,7 +74,7 @@ in una frase non la riconosce nessuno (`docs/hosting.md`, «Quali segreti ricono
 che dura (una persona, una pratica, un contratto) ha una scheda in chiaro che dice quale file
 riservato esiste, a che livello, che cosa contiene per categoria e quando serve. Il **nome** di un
 file cifrato si legge in chiaro, e con lui la data e l'autore del commit: dice la categoria, mai il
-fatto. `visita-specialistica.confidential.pdf` va bene, un nome che porta la diagnosi l'ha già detta. Se la soglia
+fatto. `visita-specialistica.confidential.md` va bene, un nome che porta la diagnosi l'ha già detta. Se la soglia
 del repo vieta i nomi di persona nelle pagine in chiaro, vale la soglia: la scheda dice la categoria.
 Se una regola di `.frontmatter-rules` prende la cartella delle schede, prende anche le parti cifrate in
 `.md` che ci stanno accanto: quelle senza frontmatter si tolgono con una riga `!<glob>` (`docs/curation.md`, passo 3).
@@ -143,7 +145,7 @@ per il commit e non il file sul disco, e gli hook non dicono niente dei file che
 
 Per ciò che arriva dal sito del forge, dall'API o dalla chat, che dagli hook non passa, un'istanza di org ha il
 controllo sul forge: fa le stesse domande del commit, tranne quella sulla chiave che apre un file e quella sul testo che era cifrato, su ciò che ogni PR e ogni push su
-`main` aggiungono o cambiano, e sui `.secret.` che una riga nuova mette sotto la chiave `confidential`. Rileva e non previene: quando è rosso il file è già nella storia
+`main` aggiungono o cambiano (tranne quelli fatti col `GITHUB_TOKEN` di un workflow), e sui `.secret.` che una riga nuova mette sotto la chiave `confidential`. Rileva e non previene: quando è rosso il file è già nella storia
 (`docs/hosting.md`). E legge le regole anche dal `main` di prima, quindi un'eccezione arriva su `main` prima del
 file che assolve. Una kb personale quel controllo non ce l'ha: lì il comando qui sopra va lanciato ogni tanto.
 
