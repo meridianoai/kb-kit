@@ -23,9 +23,10 @@ repository**, che è la loro destinazione d'uso vera.
 
 ## Che cos'è la cura, e dove comincia
 
-La cura è un file **nuovo**, che linka l'originale: non è mai una modifica dell'originale. Non è
+La cura è un file **nuovo**, che cita l'originale: non è mai una modifica dell'originale. Non è
 pedanteria d'archivio — il confronto con lo strato 0 è il criterio principale di ogni review di
-fedeltà, e senza la riga che dice dove sta l'originale non c'è contro cosa verificare.
+fedeltà, e senza sapere dove sta l'originale non c'è contro cosa verificare: lo dice la sua riga
+in `originals.md`, o il percorso in `_raw/` se è rimasto in git.
 
 Lo strato curato è **l'unico dei tre in cui un documento afferma qualcosa per conto del repo**: lo
 strato 0 riproduce, l'overlay linka. Da lì la conseguenza che rende questo gesto costoso quando si
@@ -70,7 +71,7 @@ manutentore è la domanda sbagliata.
 
 **Quando un materiale grezzo ha comunque prodotto qualcosa che vincola il seguito**, l'artefatto
 resta dov'è e ciò che vincola gradua: diventa una voce di journal, oppure un documento curato che
-linka l'originale. Dare a questa classe una cartella propria dentro lo strato curato non è la via
+cita l'originale. Dare a questa classe una cartella propria dentro lo strato curato non è la via
 d'uscita — sarebbe un quarto strato senza audience dichiarata.
 
 **Restano tre domande di giudizio**, dichiarate come tali perché nessuno strumento può rispondere
@@ -297,7 +298,7 @@ due contiene l'altro, quale sia l'ultima non si sa: lo dice, ed elenca i file ca
 I domini che nessuno ha indicizzato si riconoscono invece dal marcatore letterale
 `(non ancora indicizzato)` accanto alla loro riga in `index.md`.
 
-**`scripts/ingest-audit` fa le due cose in un colpo solo**, e le fa sull'ultimo commit (`HEAD`): l'indice, il journal e
+**`scripts/ingest-audit` fa le due cose in un colpo solo**, dice anche quali originali sono fuori posto (più sotto), e legge dall'ultimo commit (`HEAD`): l'indice, il journal e
 il confronto vengono tutti da lì, e un file modificato e non ancora committato non conta. Si esegue dalla radice del function
 repo, e i suoi esiti si leggono così — **non** sono tutti sulla stessa scala:
 
@@ -306,7 +307,8 @@ repo, e i suoi esiti si leggono così — **non** sono tutti sulla stessa scala:
 ```
 
 - **codice 2** — il repo non ha, nell'ultimo commit, `index.md` e un journal (`log.md` o `log/`): non è un repo con overlay, o non ci è
-  stato onboardato. Non c'è niente da misurare.
+  stato onboardato. Di indice e pendenze non c'è niente da misurare; se il repo dichiara i suoi archivi, come un'umbrella, l'elenco
+  degli originali fuori posto esce lo stesso.
 - **codice 0, e dice che non trova nessun watermark** — il primo ingest non è avvenuto. Va
   considerato pendente tutto lo strato 0 e 1 elencato in `index.md`.
 - **codice 0, con un watermark** — elenca i file di strato 0 e 1 cambiati dopo quel punto, oppure
@@ -317,6 +319,23 @@ repo, e i suoi esiti si leggono così — **non** sono tutti sulla stessa scala:
   voci `ingest` dello stesso giorno arrivate insieme, e in un clone superficiale quando la storia che c'è non basta a
   dire quale sia l'ultima: lì `git fetch --unshallow`, e si rilancia. Non vuol dire «niente da fare»: vuol dire che la
   misura non si può fare, e che finché resta così quello strumento non risponde alla domanda.
+
+**Prima di tutto questo elenca gli originali fuori posto**, in un repo che dichiara i suoi archivi in `.kit-archives`. Il codice di
+uscita non cambia, e una kb in ordine legge «niente da segnalare».
+
+- `IGNORATO`: un documento, un'immagine o una registrazione (lo dice l'estensione, con l'elenco del pre-commit) che git ignora, e che quindi sta su quel disco solo. È la sola parte che
+  guarda il disco e non l'ultimo commit, quindi la risposta cambia da un clone all'altro. Non guarda `_triage/`, `credentials/`, le cartelle che
+  cominciano con un punto, come `.local/`, e quelle che uno strumento rigenera, come `node_modules/` e `dist/`, né un altro repo clonato lì dentro. Un file con lo stesso nome di una riga di `originals.md` lo conta e
+  non lo elenca: lo dà per quello già archiviato, e se è un altro documento non lo sa.
+- `RIGA`: una riga di `originals.md` senza nome, posto o sha256, o che nomina un archivio non dichiarato. Una riservata porta
+  `riservato` al posto dello sha256, la categoria nella colonna del nome e a chi chiederlo in quella del posto.
+- `PAGINA`: una pagina che ha `originals.md` fra i suoi `sources`, e nessuno dei documenti che nomina ha una riga lì, nell'elenco citato, o sta nel repo. Se uno ce l'ha e un
+  altro no, tace: una pagina nomina anche documenti che non sono suoi originali. Tace anche se l'elenco citato non si trova in questo repo.
+- `ORIGINALE`: un'email, una pagina web salvata o un disegno esportato, sotto `_raw/`, che per git sono testo e il commit lascia passare. Quelli che
+  c'erano prima del commit che ha dichiarato gli archivi li conta in una riga e non li elenca, e i `.txt` di prima non li guarda. Di un file che dichiara in `source_kind` da quale sistema viene non dice niente. Un PDF o un'immagine in `_raw/` qui non escono: li ferma il
+  commit, e il controllo sul forge.
+
+Di un elenco cifrato che il clone non apre dice che non l'ha guardato, e di una riga dice il posto, mai il testo.
 
 **E un elenco di pendenze non è un elenco di compiti**: vale quanto dice la prima sezione di questa
 pagina sul rapporto fra deposito e cura.
@@ -585,5 +604,5 @@ la decide chi mantiene l'istanza su ciò che quella pagina dice.
 
 Il perché di queste scelte sta nelle decisioni di progettazione del repository di sviluppo del kit,
 che non viaggiano con questo repository: `adr/0008-curated-layer-standard.md` (ammissione, nome,
-registro dello strato curato), `adr/0005-intake-triage.md` (perché la cura è un file nuovo che linka
+registro dello strato curato), `adr/0005-intake-triage.md` (perché la cura è un file nuovo che cita
 l'originale) e `adr/0012-deposit-provenance-contract.md` (perché la cura è una fase a sé).

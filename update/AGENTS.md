@@ -148,7 +148,10 @@ Si misura, non si chiede.
   come si sceglie lo dice `docs/organization.md`, «Gli archivi». La risposta la scrivi nel file del template,
   al posto di `archive: <archive>`, o in `archives` del manifest se l'istanza ne usa uno. Senza una risposta il
   file non si scrive, `template-check` continua a dire `MANCA .kit-archives`, e la domanda va nel rapporto. La radice
-  di una kb personale non tiene materiale e non ha il file. **Gli originali che il repo ha già in git
+  di una kb personale non tiene materiale e non ha il file. **Prima di scrivere il file, cerca chi aggiunge binari a quel
+  repo senza una persona davanti**: un job che salva gli allegati, uno script che genera immagini. Dal giorno della
+  dichiarazione il suo commit si ferma. Li fa vedere `git log --since=3.months --diff-filter=A --name-only --format='== %an, %s'`.
+  Se ce n'è uno, prima lo si porta a scrivere in un archivio, o il repo dichiara dopo: lo decide chi possiede la kb. **Gli originali che il repo ha già in git
   restano dove sono** e nessun commit si ferma per loro: come si portano fuori, quando lo decide chi possiede
   la kb, sta in `docs/updating.md`, «Portare fuori da git gli originali che ci sono già». Lì c'è anche che
   cosa cambia nel `.gitignore` di un tier personale: quello vecchio nasconde i documenti senza dirlo.

@@ -29,16 +29,19 @@ un file:
 
 1. è un **binario**, cioè un documento, un foglio di calcolo, un'immagine, una registrazione, un
    database, un file compresso?
-2. è un **originale**, cioè materiale così com'è arrivato da fuori?
-3. è un'**esportazione**, cioè si rigenera da ciò che questo tier contiene già?
+2. è un **originale**, cioè materiale così com'è arrivato da fuori? I dati di testo che uno strumento di
+   questo tier raccoglie, come il JSON di un'API, non lo sono;
+3. è un'**esportazione**, cioè si rigenera da ciò che questo tier contiene già? Il `.csv` che uno script ricava da
+   quei dati non lo è.
 
 Altrimenti entra, in qualunque formato di testo: una pagina, un `.csv`, un `.json`, uno script, una
 configurazione e la sua piccola istantanea, che serve a confrontare il prima e il dopo. Gli archivi di
-questo tier li dichiara `.kit-archives`, uno o più, con che cosa va in ciascuno. Tre casi che si
+questo tier li dichiara `.kit-archives`, uno o più, con che cosa va in ciascuno. Finché
+quel file manca, l'originale lo tiene chi ce l'ha, e si chiede a chi possiede la kb. Tre casi che si
 sbagliano:
 
 - **una credenziale non va mai in un archivio**: resta qui, cifrata, anche se il file è un binario
-  (`certificato.secret.p12`). Se sta in un PDF o in un'immagine, i suoi valori si scrivono in un `.secret.md`;
+  (`certificato.secret.p12`). Se sta in un PDF, in un'immagine, in un archivio compresso o in un database, i suoi valori si scrivono in un `.secret.md`;
 - **delle immagini resta solo l'identità**: un logo o una foto di profilo, fino a 1 MB, nella cartella
   che `.kit-archives` dichiara con `images:`. Ogni altra, `.svg` compreso, sta in un archivio, e la
   pagina dice a parole che cosa mostra;
@@ -54,7 +57,7 @@ sbagliano:
 L'archivio è uno dei nomi di `.kit-archives`. Il posto è quello che ritrova chi ha già accesso, mai un
 link che apre il file a chiunque. Di un originale riservato la riga sta in `originals.confidential.md` o
 `originals.secret.md`, cifrata; dove la cifratura non è accesa sta in `originals.md`, e dice solo la
-categoria, l'archivio e a chi chiederlo. L'ordine conta: si copia il file nell'archivio, si apre la copia
+categoria, nella colonna del nome, l'archivio, a chi chiederlo, in quella del posto, e `riservato` in quella dello sha256. L'ordine conta: si copia il file nell'archivio, si apre la copia
 scaricata da lì, si confronta il suo sha256 con quello del file in mano, si scrive la riga, e solo allora
 l'altra copia si può cancellare. Un servizio può riscrivere un documento d'ufficio mentre lo riceve: se la
 copia è giusta e lo sha256 no, nella riga va quello della copia. Chi quell'archivio non lo apre si ferma e lo chiede a chi possiede la kb: non deposita
@@ -62,7 +65,8 @@ il file qui «intanto».
 
 **Un documento cita un originale dalla sua riga**: `sources: ["_raw/originals.md"]` nel frontmatter (o
 l'elenco cifrato, se la riga è lì), e
-nella frase il nome del file e il punto (la pagina, il foglio). Che l'archivio abbia ancora quel file, e
+nella frase il nome del file e il punto (la pagina, il foglio). Uno rimasto in git da prima si cita col suo
+percorso, `sources: ["_raw/<file>"]`, finché non passa in un archivio. Che l'archivio abbia ancora quel file, e
 che sia lui, lo verifica ogni tanto chi possiede la kb, dallo sha256.
 
 Un originale si conserva com'è, col nome con cui è arrivato. `originals.md` sta di default in `_raw/`

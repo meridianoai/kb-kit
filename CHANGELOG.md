@@ -14,6 +14,55 @@ come si verifica di essere arrivati.
 **Questo file parte dal primo rilascio di questo repository**, e non è una perdita: quello che è
 successo prima è già dentro i file che hai in mano. Le versioni sono quelle di `.kb-kit-source`,
 non le date di lavorazione del kit.
+## 2027-01-01 (trecentoquarantaquattresimo giro: un binario aggiunto da una PR a un repo che dichiara i suoi archivi è rosso sul forge, e `ingest-audit` segnala gli originali fuori posto)
+### Un binario aggiunto da una PR è rosso sul forge
+
+**ISTANZE.** Il pre-commit ferma un binario sui soli cloni con gli hook attivi: chi scriveva dal sito, dalla chat o da un clone senza hook lo metteva in git lo stesso, e dalla storia non si toglie più. Adesso `kit: controlli` ha un passo in più, «binari aggiunti», con le stesse regole e lo stesso elenco di estensioni del pre-commit. Parte quando partono gli altri controlli: non su una PR aperta col `GITHUB_TOKEN` di un workflow, e non in un tier personale, che quel workflow non lo riceve.
+
+- **Vale dove c'è `.kit-archives`.** Dove manca il passo è verde, e lo scrive. Una PR che toglie quel file non lo spegne: vale quello che `main` aveva quando il branch è partito. Per questo una PR aperta prima della dichiarazione resta verde, e il rosso arriva sul push dopo il merge.
+- **Conta che cosa la PR aggiunge in tutto.** I binari che `main` ha già si cambiano e si spostano come prima, purché l'estensione resti la stessa, e uno aggiunto per sbaglio si toglie con un altro commit sulla stessa PR.
+- **Togliere `.kit-archives` nello stesso commit del binario non spegne più il pre-commit**: vale quello dell'ultimo commit. Un repo che non vuole più dichiarare archivi toglie il file in un commit, o in una PR, senza binari.
+- **Un push diretto su `main`** ha già portato il file: il rosso arriva dopo, e non ferma niente.
+
+**Che cosa rifare.**
+
+1. **Ricopia `.github/workflows/kit-checks.yml`** dal template, nell'umbrella e in ogni function repo: finché non lo fai il passo non c'è, e niente te lo fa notare salvo `template-check`. `kb:update` lo fa. Un tier personale quel workflow non lo riceve.
+2. Se hai fissato `KB_KIT_REF`, o tieni una copia tua del kit in `KB_KIT_REPO`, portali a questa versione **prima**: col workflow nuovo e un kit di prima il passo è rosso, e lo dice.
+3. Copia `hooks/kit-precommit.sh` in ogni repo. Riconosce altri formati di documento anche dove il percorso è cifrato, per primo il documento firmato (`.p7m`), che lì passava. Il messaggio dice prima dei passi che una credenziale non va in un archivio, e dice anche come si esce quando una credenziale sta in un archivio compresso o in un database, e i nomi che porta come esempio sono nomi che il commit accetta.
+
+### `ingest-audit` segnala gli originali fuori posto
+
+**ISTANZE (manuale).** L'output comincia con una sezione nuova, «Originali fuori posto»: dove `.kit-archives` manca dice che non ha guardato, e se mancano anche `index.md` o il journal esce 2 come prima, senza la sezione. L'uscita non cambia, e una kb in ordine legge «niente da segnalare». Dice quattro cose:
+
+- `IGNORATO`: un documento, un'immagine o una registrazione (lo dice l'estensione, con l'elenco del pre-commit) che git ignora, e che quindi sta su un disco solo. Quelli con lo stesso nome di una riga di `originals.md` si contano soltanto;
+- `RIGA`: una riga di `originals.md` senza nome, posto o sha256, o che nomina un archivio non dichiarato;
+- `PAGINA`: una pagina che ha `originals.md` fra i suoi `sources`, e nessuno dei documenti che nomina ha una riga in quell'elenco o sta nel repo;
+- `ORIGINALE`: un'email, una pagina web salvata o un disegno esportato, sotto `_raw/`. Quelli che c'erano prima del commit che ha dichiarato gli archivi si contano in una riga sola, e fra quelli i `.txt` non si guardano. Dopo, un `.txt` esce se comincia con le intestazioni di un'email.
+
+Un PDF versionato in `_raw/` qui non esce: lo fermano il commit e il controllo sul forge. Dal clone del kit lancialo una volta su ogni repo, umbrella e tier personali compresi: `<kit>/scripts/ingest-audit <repo>`. Dove c'è `.kit-archives` e mancano `index.md` o il journal esce ancora 2, ma la sezione c'è. Di un elenco cifrato che il clone non apre dice che non l'ha guardato. Come si leggono le quattro voci sta in `docs/curation.md`, passo 6. Nell'umbrella del profilo rigoroso cambia anche `.claude/skills/org-block/SKILL.md` (nell'istanza `<slug>-block`), che dice che queste voci si sistemano, mentre le pendenze no: fondila.
+
+### Prima di dichiarare gli archivi, cerca chi scrive binari da solo
+
+**ISTANZE (manuale).** Il giro che ha portato `.kit-archives` non lo diceva: in un repo dove un job salva da solo degli allegati, o uno script genera immagini, il suo commit si ferma dal giorno della dichiarazione. Prima di scrivere il file guarda chi ha aggiunto binari negli ultimi mesi: `git log --since=3.months --diff-filter=A --name-only --format='== %an, %s'`. Se trovi un flusso così, prima portalo a scrivere in un archivio, oppure dichiara dopo. `kb:update` adesso lo cerca prima di scrivere il file.
+
+### Tre cose che la regola sugli originali non diceva
+
+**ISTANZE.** In `.claude/rules/intake.md` di un function repo (nel rigoroso dal template `intake-strict.md`) e nel `CLAUDE.md` di un tier personale:
+
+- **finché `.kit-archives` manca**, l'originale lo tiene chi ce l'ha, e si chiede a chi possiede la kb;
+- **i dati di testo che uno strumento del repo raccoglie**, come il JSON di un'API, e il `.csv` che uno script ne ricava, entrano. Le tre domande, lette alla lettera, li tenevano fuori;
+- **un originale rimasto in git** si cita col suo percorso, `sources: ["_raw/<file>"]`, finché non passa in un archivio. Le pagine che lo fanno già sono giuste.
+
+**Da rifare**: fondi i due testi, insieme al punto qui sotto. Se avevi scritto una frase tua su uno di questi casi, toglila.
+
+### La riga di un originale riservato, dove la cifratura non è accesa
+
+**ISTANZE.** Quella riga sta nell'elenco in chiaro e dice solo la categoria, l'archivio e a chi chiederlo. Adesso la regola dice dove: la categoria nella colonna del nome, a chi chiederlo in quella del posto, e in quella dello sha256 la parola `riservato`: senza, non si distingue da una riga a cui lo sha256 manca, e `ingest-audit` la segnala. Cambiano `.claude/rules/intake.md` di un function repo (nel rigoroso dal template `intake-strict.md`) e il `CLAUDE.md` di un tier personale, che dicono anche dove vanno i valori di una credenziale chiusa in un archivio compresso o in un database. **Da rifare**: fondi i due testi, e se hai già righe così mettile in questa forma.
+
+### `template-check` avvisa, e i testi dicevano che diventa rosso
+
+**ISTANZE.** «Come si porta una modifica a main», nel `CLAUDE.md` dell'umbrella e in quello di ogni function repo del profilo semplice, parlava di un rosso di `template-check`. Da quando i controlli sono un job solo è un avviso, e quindi una PR con un controllo rosso non si unisce mai. Chi ha ancora il workflow di prima, con `kit: template-check (consultivo)` a sé, prende insieme il workflow nuovo. **Da rifare**: fondi quel blocco nei due file. In `.deixis-rules` di un function repo cambia solo un commento, che nominava `log.md` come posto delle voci nuove del journal: sono in `log/`. `template-check` quel commento non lo confronta, e si può lasciare.
+
 ## 2027-01-01 (trecentoquarantatreesimo giro: in git entra testo, e documenti, immagini ed esportazioni stanno in un archivio che ogni repo dichiara in `.kit-archives`; dove gli hook sono attivi, un commit che aggiunge un binario si ferma)
 ### In git entra testo, e gli originali stanno in un archivio
 

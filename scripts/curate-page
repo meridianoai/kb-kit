@@ -918,7 +918,7 @@ def applica(piano, args, repo):
                         % una_riga(pagina))
     elif chi == "_raw":
         problemi.append("la destinazione sta in `%s/`, una cartella di originali, che non e' mai strato "
-                        "curato: una pagina curata e' un file nuovo, fuori da li', che linka l'originale: %s"
+                        "curato: una pagina curata e' un file nuovo, fuori da li', che cita l'originale: %s"
                         % (una_riga(dove), una_riga(pagina)))
     elif chi == "agent_writable":
         problemi.append("della destinazione decide `%s`, che il manifest dichiara in `agent_writable`: li' "

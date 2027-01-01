@@ -191,7 +191,7 @@ poni, mostri la risposta che proponi, e la fai confermare.
 
 **Il caso intermedio è il più frequente e va nominato**: un materiale grezzo che ha comunque
 prodotto qualcosa che vincola il seguito. L'artefatto resta dov'è, e ciò che vincola gradua: una
-voce di journal, oppure una pagina curata che linka l'originale. Una cartella propria dentro il
+voce di journal, oppure una pagina curata che cita l'originale. Una cartella propria dentro il
 curato non è la via d'uscita.
 
 ### 2. Il nome
@@ -375,7 +375,7 @@ repo d'organizzazione nato prima dei profili, e lì il gate c'è.
 - **Non scrive il watermark.** `coverage:` è di una voce `ingest`, non di un giro di cura, e la
   misura lo conferma: le pendenze di `ingest-audit` escono identiche prima e dopo. Cambiano solo
   i numeri di riga dell'indice, perché la voce nuova sta sopra le righe dei domini pendenti.
-- **Non tocca lo strato 0.** Una pagina curata è un file nuovo che linka l'originale, mai una
+- **Non tocca lo strato 0.** Una pagina curata è un file nuovo che cita l'originale, mai una
   modifica dell'originale.
 - **Non deposita.** Far entrare materiale da fuori è la skill di triage, e le due si incontrano
   solo nella voce di journal che quella chiude con `seed` e questa non scrive mai.

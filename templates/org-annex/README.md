@@ -273,7 +273,7 @@ capo.
    gli audit, il controllo dei file riservati entrati in chiaro (`crypt-audit`: sotto un pattern cifrato, col livello
    nel nome e nessun pattern che li cifri, o in un'area dichiarata `kit-sensitive`; rileva e
    non previene: il blob è già nella storia del branch), la ricerca delle credenziali in chiaro (`secret-audit`, che le trova
-   quando sono già sul forge), le impostazioni personali di Claude Code di qualcuno entrate in git, e
+   quando sono già sul forge), le impostazioni personali di Claude Code di qualcuno entrate in git, i binari aggiunti a un repo che dichiara i suoi archivi, e
    `template-check`, che al massimo avvisa. **Su un repo privato un giro costa un minuto di
    Actions, e una modifica di solito due**, circa 0,012 dollari; su uno pubblico niente (`docs/hosting.md` del kit, «Quanto costano i
    controlli sul forge»). Gli strumenti li prende da un clone del kit, e il file è uguale in ogni
@@ -873,7 +873,9 @@ quale marketplace.
 - **Account individuale**: si apre Customize > Plugins > Add > Add marketplace > Add from a repository, con `meridianoai/kb-kit`
   direttamente, perché qui un marketplace pubblico va bene, e si installa `kb`. Nessuno lo rende obbligatorio: lo installa chi usa
   l'account. L'avviso di «Add marketplace» offre «Grant access», cioè installare la GitHub App di Claude sul repository della
-  marketplace per l'aggiornamento automatico. Senza, «Check for updates» aggiorna a mano. Costano cose diverse: la
+  marketplace per l'aggiornamento automatico. Senza, si aggiorna a mano: Customize > Plugins > Add > Manage marketplaces, nel menu di
+  `kb-kit` «Check for updates», e poi si guarda dal contenuto, come qui sopra, che la versione nuova sia arrivata. Se non arriva, si
+  toglie il marketplace, lo si rimette e si reinstalla `kb`. Che basti il solo «Check for updates» non è provato. Costano cose diverse: la
   App chiede un'installazione sul repository, il controllo a mano chiede di ricordarsene a ogni rilascio del kit. Il
   kit non misura quale delle due convenga a un account individuale, e non ne prescrive una.
 

@@ -141,7 +141,8 @@ mantiene l'istanza.
 chiesto di aprirlo dalla pagina dei controlli della PR e di incollarti il log del passo rosso: il file sta di solito sopra la riga di errore. Se il file sta nel diff, è della tua modifica: la
 correggi come in un conflitto, con un branch nuovo da `main`, il passo 2 per intero da lì, le
 modifiche corrette in un commit solo, e la PR nuova al posto della vecchia. Se non sta nel diff, o
-`main` è rosso allo stesso modo, il rosso non è tuo, e vale il punto 6 del blocco copiato in fondo. **Se non sai dire quale file segnala**, è un rosso che
+`main` è rosso allo stesso modo, il rosso non è tuo, e vale il punto 6 del blocco copiato in fondo. **Se il passo «binari aggiunti» elenca dei file**, la modifica aggiunge a git ciò che va in un archivio: sul branch nuovo la rifai senza
+quel file, e non lo cancelli da quello vecchio. Della copia e della riga vale ciò che «Che cosa dalla chat non si fa» dice dei file binari. **Se non sai dire quale file segnala**, è un rosso che
 non sai correggere: ti fermi. **Se il rosso è di `crypt-audit` e nomina un file, non lo correggi tu**, nemmeno quando il file è
 della tua modifica: il repo lo tratta come riservato, e dalla chat rientrerebbe in chiaro. Lasci la PR aperta senza unirla e dici a chi ha
 chiesto quale file è e che cosa dice la riga del log. `IN CHIARO` o `SENZA LIVELLO`: sul forge si legge già, e lo rifà chi ha un clone
@@ -152,7 +153,7 @@ che va cambiata presso il servizio che l'ha data, perché toglierla dal file non
 fa tornare il verde: la modifica si rifà senza, su un branch nuovo da `main`, con una PR nuova. Se è un falso allarme, la PR resta aperta: lo dichiara un
 maintainer. Il controllo `kit: template-check (consultivo)` c'è sulle
 istanze col workflow di prima; in quello di adesso è un passo di `kit: controlli`, che al massimo avvisa, e lì non hai niente da fare. Dove il controllo c'è non ferma il
-merge: un suo rosso dice che il repo è indietro rispetto al kit, e diventa una issue per chi
+merge, e il «mai» del blocco in copia non vale per lui: un suo rosso dice che il repo è indietro rispetto al kit, e diventa una issue per chi
 mantiene l'istanza su questo stesso repository. Prima di aprirla con `issue_write` cerchi con
 `list_issues` se ce n'è già una aperta, e se c'è la lasci com'è.
 
@@ -187,7 +188,7 @@ La PR resta aperta, e chi ha chiesto sa perché e chi deve decidere, quando:
   content owner, o un maintainer se il file è della classe protetta. Lo togli dal tuo branch con `delete_file`, prima del `push_files` del passo 3: fa un commit a sé, e lo squash ne porta uno solo su `main`. Mai
   svuotandolo con `push_files`. Se lo strumento non c'è o è bloccato, lo toglie da Claude Code o dal sito chi unirebbe la PR. In
   `_raw/`, sotto un pattern cifrato e fra le voci di journal dalla chat non si toglie niente, nemmeno in una PR;
-- **un controllo diverso da `template-check` resta rosso e non sai correggerlo.**
+- **un controllo resta rosso e non sai correggerlo**, salvo `kit: template-check (consultivo)`, dove c'è.
 
 Fermarsi vuol dire: la PR resta aperta, con `update_pull_request` e `reviewers` chiedi la review a
 chi decide se ne conosci lo username, e altrimenti lo scrivi nella descrizione della PR; poi dici a
@@ -231,7 +232,8 @@ flusso sopra, con le regole del repo.
   diff della PR esce come cambio di modo), ti fermi, e lo fa chi lavora da Claude Code;
 - **niente file binari**, né dalla chat né caricandoli dal sito: in git entra testo. Un PDF, un foglio o
   un'immagine li carica la persona in uno degli archivi che `.kit-archives` del repo dichiara (gli nomini
-  quale, leggendolo dal branch), e ti dà il posto e lo sha256 della copia scaricata da lì, uguale a quello del file; tu scrivi la riga in
+  quale, leggendolo dal branch), e ti dà il posto e lo sha256 della copia scaricata da lì, uguale a quello del file (un servizio può riscrivere un documento d'ufficio: se la
+  copia è giusta, vale il suo); tu scrivi la riga in
   `_raw/originals.md` con le regole di `.claude/rules/intake.md`, e se serve l'estratto. Se la persona lo
   sha256 non lo sa calcolare, quell'archivio non lo apre, o il repo non ne dichiara nessuno, la riga non si
   scrive, chi ha il file lo tiene, e si apre una issue a chi possiede il repo, che nomina il posto e mai il contenuto. Un
@@ -289,18 +291,18 @@ Claude porta la modifica fino a `main`: non si ferma alla PR.
 4. PR; merge quando il controllo del kit è verde, il diff tocca solo ciò che è stato chiesto e,
    sullo strato curato, chi ha chiesto ha approvato quel diff.
 5. PR in conflitto: branch nuovo da `main`, file riletti da lì, stesse modifiche, PR nuova.
-6. Un rosso di `template-check` è una issue per il maintainer, e non ferma il merge. Un altro rosso
+6. Un avviso di `template-check` è una issue per il maintainer, e non ferma il merge. Un controllo rosso
    su ciò che la modifica non ha toccato (il file che segnala non sta nel diff, o `main` è rosso
    allo stesso modo) si corregge **prima**, in una PR a parte, se quel file è nell'overlay,
    nell'indice o nel journal; unita quella, la PR della modifica si rifà come al punto 5. Fuori da
-   quei file, o se non sai correggerlo, ti fermi: una PR con un controllo rosso diverso da
-   `template-check` non si unisce mai.
+   quei file, o se non sai correggerlo, ti fermi: una PR con un controllo rosso non si
+   unisce mai.
 
 La PR resta aperta, assegnata a chi decide, se: il file sta sotto un pattern cifrato (dalla chat mai); tocca `.git-crypt/`,
 `.github/`, `hooks/`, `tools/`, `credentials/`, `.kit-tier`, `.kit-profile`, `.kit-archives`, i file di regole, `.refs-allow`,
 `.refs-ignore`, `.refs-external`, un blocco del kit o, in ogni cartella, `.gitattributes`, `.claude/`, `.agents/`,
 `.codex/`, `.mcp.json`, `CLAUDE.md`, `CLAUDE.local.md`, `AGENTS.md`, `AGENTS.override.md` (la unisce un maintainer); cambia
 o toglie righe di un curato di cui chi chiede non è content owner, o le chiede dalla chat (la unisce il content owner); un
-altro controllo resta rosso e non si sa correggerlo. I commit di Claude portano il trailer `Co-Authored-By`. Un difetto del
+controllo resta rosso e non si sa correggerlo. I commit di Claude portano il trailer `Co-Authored-By`. Un difetto del
 kit non si corregge qui: va nelle issue del suo repository, per meccanica e senza nominare l'istanza.
 <!-- /copia -->

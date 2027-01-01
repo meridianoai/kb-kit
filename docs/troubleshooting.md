@@ -508,17 +508,24 @@ dopo che c'era entrato: prima si avvisa, e ciascuno sposta la sua in `.local/`, 
 
 ### `!!! kit-precommit: questo commit aggiunge a git file che questa kb tiene in un archivio.`
 
+Sul forge, nel passo «binari aggiunti» di `kit: controlli`, dice «questa modifica» al posto di «questo commit».
+
 **Causa.** Il repo ha un file `.kit-archives`, e il commit aggiunge un documento, un'immagine, una registrazione o un altro
 binario. Decide l'estensione, e dove l'estensione non dice niente lo decide git, che tratta da binario un file con un byte
 NUL all'inizio, o con l'attributo `binary` o `-diff` in un `.gitattributes`. Un `.md`, un `.csv` e un `.json` non si fermano mai; un `.svg` sì, perché è un'immagine.
 
 **Rimedio.** Si copia il file in uno degli archivi che il messaggio elenca, si apre la copia, si scrive la riga in
 `_raw/originals.md` (di un file riservato, in `_raw/originals.secret.md` o `.confidential.md`; di un'area con un `_raw/` suo, lì dentro), e lo si toglie dal commit con il comando stampato, `git --literal-pathspecs rm --cached -- <file>`, che lo lascia sul
-disco. Due casi restano in git: una credenziale, cifrata dal suo nome (`certificato.secret.p12`; se sta in un PDF, i valori si scrivono in un `.secret.md`), e un logo o una foto di
+disco. Due casi restano in git: una credenziale, cifrata dal suo nome (`certificato.secret.p12`; se sta in un PDF, in un'immagine, in un archivio compresso o in un database, i valori si scrivono in un `.secret.md`; se il repo non cifra ancora non si committa, e si chiede a chi possiede la kb), e un logo o una foto di
 profilo fino a 1 MB, nella cartella che `.kit-archives` dichiara con `images:`. Se l'archivio dichiarato non è quello
-giusto, si corregge `.kit-archives`, non il commit.
+giusto, si corregge `.kit-archives`, non il commit. Toglierlo nello stesso commit non serve: vale quello dell'ultimo commit.
 
-**Quando ha funzionato.** Il commit passa, e `git ls-files` non elenca il file.
+Sul forge il file è già nel branch: si copia e si scrive la riga allo stesso modo, e poi lo si toglie con un altro commit sulla stessa PR.
+Una credenziale in chiaro che è arrivata fin lì si cambia presso il servizio che l'ha data: toglierla dal branch non la toglie dalla storia.
+Lì il controllo guarda che cosa la PR aggiunge in tutto, non i singoli commit: un binario che c'era già, spostato e cambiato, passa se l'estensione resta la stessa. Su un push che è già in `main` il rosso non ferma niente, e sparisce
+con il push dopo: il file va tolto lo stesso.
+
+**Quando ha funzionato.** Il commit passa, e `git ls-files` non elenca il file. Sul forge, il passo esce verde.
 
 ### `!!! kit-precommit: reading the staged changes did not succeed, so`
 

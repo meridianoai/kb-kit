@@ -19,7 +19,7 @@ kit_main() {
 # aggiunto a una kb che ha dichiarato il suo archivio (#1426), il rifiuto di un
 # file dichiarato cifrato il cui blob staged e' in chiaro (#570) o il cui nome, area o chiave non
 # tornano (#1308), il rifiuto delle impostazioni personali di Claude Code (#929), e il privacy guard.
-# Uscita: 0 si puo' committare, 1 no.
+# Uscita: 0 si puo' committare, 1 no. Con le due opzioni piu' sotto non e' un commit, e le uscite sono scritte li'.
 # Gli esiti qui li legge il file, e un `grep` che non trova niente esce 1: con errexit acceso
 # finiva li', e il commit era rifiutato sotto la riga `clean` o senza una riga. Ad accenderlo e'
 # l'ambiente di chi committa (un `set -e` nel file che `BASH_ENV` nomina, `SHELLOPTS` esportata) o
@@ -79,6 +79,24 @@ set +e -uo pipefail
 unset CDPATH
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
+# Le estensioni che decidono che cos'e' un binario in una kb (#1426): un elenco solo, per il commit, per il forge e per
+# `scripts/ingest-audit`, che le chiede con `--original-extensions`. Dove un percorso e' cifrato decide solo questo elenco, quindi
+# fuori resta cio' che e' anche una chiave o un testo (`.key`, `.pub`, `.dot`, `.pot`)
+orig_est_testo="md markdown txt rst adoc csv tsv json jsonl ndjson yaml yml toml ini cfg conf log xml sql html htm css js py sh tex bib ics vcf srt vtt"
+orig_est_immagine="png jpg jpeg jpe jfif gif webp svg svgz ico icns bmp tif tiff heic heif avif"
+orig_est_altro="pdf doc docx docm dotx odt ott rtf pages xls xlsx xlsm xlsb xltx ods numbers ppt pptx pptm ppsx potx odp epub msg psd ai eps indd mp4 m4v mov avi mkv webm mpg mpeg wmv mp3 wav m4a aac ogg oga opus flac wma aiff amr zip tar gz tgz bz2 xz 7z rar zst db sqlite sqlite3 duckdb parquet p7m m7m tsd dotm xps oxps xlt xltm pps ppsm potm odg vsd vsdx mpp mdb accdb pst dwg azw3 3gp caf"
+# Due usi che non sono un commit (#1433). `--added-originals <base>` fa il solo controllo sui binari, su cio' che l'indice ha
+# e <base> no: lo lancia il forge, su un checkout della testa. Esce 0, 1 se ne trova, 2 se non ha guardato (1 se non riesce
+# nemmeno a cominciare): a distinguerli e' la riga che stampa, ed e' quella che il workflow cerca. Ogni altro
+# argomento si ignora, come prima: chi lancia questo file da un `pre-commit` suo puo' passargli dei nomi di file.
+orig_base=""
+case "${1:-}" in
+  --original-extensions) printf 'originals: %s %s\n' "$orig_est_immagine" "$orig_est_altro"; exit 0 ;;
+  --added-originals)
+    orig_base="$(git rev-parse -q --verify "${2:-}^{commit}" 2>/dev/null)" && [ "$#" -eq 2 ] \
+      || { echo "kit-precommit: l'uso e' '--added-originals <commit di base>', e quel commit deve esserci in questo clone" >&2; exit 2; } ;;
+esac
+
 # Lock del review gate: blocco duro, esce con il proprio messaggio. Va per primo perche'
 # se un gate sta girando questo commit e' irrecuperabile comunque, e la sua diagnosi non
 # deve arrivare sotto quella del privacy guard, che prescrive tutt'altro rimedio.
@@ -92,7 +110,9 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # Lo stesso guasto aveva trattamenti opposti nei due controlli, perche' il layer 1 il suo
 # `[ ! -r ]` con la diagnosi del kit ce l'ha da sempre. Il verdetto non cambia (era un rifiuto e
 # resta un rifiuto), cambia che a stamparlo e' il kit. (#271)
-if [ ! -f "$HERE/gate-lock-precheck.sh" ]; then
+if [ -n "$orig_base" ]; then
+  :   # non e' un commit: un gate in corso non c'entra
+elif [ ! -f "$HERE/gate-lock-precheck.sh" ]; then
   # nome relativo alla root, dove git esegue gli hook: "$HERE" e' assoluto e porterebbe a
   # schermo utente e filesystem di chi committa, in un messaggio fatto per essere incollato
   echo "avviso: manca hooks/gate-lock-precheck.sh: il controllo sul lock del review gate" >&2
@@ -222,7 +242,7 @@ fi
 # QUATTRO CONTROLLI SUL NOME E SULLA CHIAVE (#1308), perche' un documento riservato salvato senza
 # livello nel nome entrava in chiaro col commit a 0. `scripts/crypt-audit --index` fa le stesse
 # domande a tutto l'indice, e la suite confronta le due risposte.
-#   - un nome che dice un livello (`x.secret.md`, `x.confidential.pdf`, `secrets.md`) o ci somiglia
+#   - un nome che dice un livello (`x.secret.md`, `x.confidential.csv`, `secrets.md`) o ci somiglia
 #     (`x.SECRET.md`, `x.secret`, `x.secret (1).md`, `x.secret1.md`, `x-secret.md`, `secrets.yaml`, una cartella
 #     `x.secret/`), in chiaro e sotto nessun pattern: rifiutato. Chi lo vuole in chiaro lo dichiara con
 #     `/<path> -filter`. Non riconosce un errore di battitura, ne' la parola in un altro punto del nome
@@ -513,39 +533,47 @@ crypt_e_cifrato() { [ -n "$(printf '%s\n' "$1" | crypt_con_intestazione)" ]; }
 # Passano: `.git-crypt/`; un'immagine fino a 1 MB nella cartella che `.kit-archives` dichiara con `images:`; cio' che l'ultimo
 # commit o un ramo unito ha gia', anche cambiato; e un file spostato, rinominato o cifrato, cioe' accanto a uno tolto nello
 # stesso commit, con gli stessi byte, o con la stessa estensione e lo stesso peso (un cifrato pesa 22 byte in piu').
-# CONTRO CHI vale: contro la distrazione, sui commit che lanciano `pre-commit`. Chi scrive dal sito o senza hook non lo incontra.
-if git rev-parse -q --verify :0:.kit-archives > /dev/null 2>&1; then
+# CONTRO CHI vale: contro la distrazione, sui commit che lanciano `pre-commit`. Chi scrive dal sito o senza hook lo incontra sul
+# forge, dove `kit-checks.yml` lancia questo stesso pezzo sulla PR (#1433). Li' conta cio' che la PR aggiunge in tutto: un
+# file che un suo commit aggiunge e un altro toglie non c'e'. E da due commit fusi in uno non si sa piu' se un file tolto e uno
+# aggiunto sono lo stesso, spostato e poi cambiato: basta che l'estensione sia la stessa, e uno tolto ne fa passare uno.
+# Una dichiarazione tolta insieme a un binario aggiunto vale ancora: quella dell'ultimo commit, o della base. Chi la toglie
+# davvero lo fa in un commit, o in una PR, senza binari.
+orig_dich=":0:.kit-archives"; orig_tolta=""
+if ! git rev-parse -q --verify "$orig_dich" > /dev/null 2>&1; then orig_dich="${orig_base:-HEAD}:.kit-archives"; orig_tolta=si; fi
+if git rev-parse -q --verify "$orig_dich" > /dev/null 2>&1; then
   orig_non_guardato() {   # $1 = il comando che e' fallito
     rm -rf "$crypt_tmpd"
+    if [ -n "$orig_base" ]; then
+      echo "!!! kit-precommit: '$1' e' fallito: i binari aggiunti NON sono stati cercati. L'errore e' qui sopra."
+      exit 2
+    fi
     echo "!!! kit-precommit: '$1' e' fallito, quindi il controllo sui binari aggiunti a questa kb NON ha guardato"
     echo "    questo commit. Il commit e' rifiutato per questo, e non per un file: l'errore e' qui sopra."
     exit 1
   }
   orig_valori() {   # $1 = la chiave: i valori che `.kit-archives` le da' nell'indice, uno per riga, senza quelli da compilare
-    git cat-file blob :0:.kit-archives | LC_ALL=C tr -d '\r' | LC_ALL=C sed "1s/^$(printf '\357\273\277')//" \
+    git cat-file blob "$orig_dich" | LC_ALL=C tr -d '\r' | LC_ALL=C sed "1s/^$(printf '\357\273\277')//" \
       | LC_ALL=C sed -n "s/^[[:space:]]*$1[[:space:]]*:[[:space:]]*//p" | LC_ALL=C sed -e 's/[[:space:]]*$//' -e '/^</d' -e '/^$/d'
   }
   orig_immagini="$(orig_valori images | LC_ALL=C sed -n 1p)"; orig_immagini="${orig_immagini#./}"; orig_immagini="${orig_immagini%/}"
   # un file e' aggiunto se non c'e' ne' nell'ultimo commit ne' in un ramo che questo merge unisce
   orig_rami=0; : > "$crypt_tmpd/orig-raw"
-  for orig_t in "" $(crypt_teste); do
+  for orig_t in "$orig_base" $([ -n "$orig_base" ] || crypt_teste); do
     git diff --cached --raw -z --no-renames --no-abbrev ${orig_t:+"$orig_t"} >> "$crypt_tmpd/orig-raw" \
       || orig_non_guardato "git diff --cached --raw"
     orig_rami=$((orig_rami + 1))
   done
-  git diff --cached --numstat -z --no-renames --diff-filter=AT --no-ext-diff --no-textconv > "$crypt_tmpd/orig-num" \
+  git diff --cached --numstat -z --no-renames --diff-filter=AT --no-ext-diff --no-textconv ${orig_base:+"$orig_base"} > "$crypt_tmpd/orig-num" \
     || orig_non_guardato "git diff --cached --numstat"
   # un path per riga, con un a capo scritto \001. In uscita: `<specie> <sha> <estensione> <path>`, con la specie D per un file
   # tolto, I per un'immagine, S per un'altra estensione da fermare, G per cio' che dice git
   { LC_ALL=C tr '\n\000' '\001\n' < "$crypt_tmpd/orig-num"; echo "//"; LC_ALL=C tr '\n\000' '\001\n' < "$crypt_tmpd/orig-raw"; } \
-    | LC_ALL=C awk -v rami="$orig_rami" '
+    | LC_ALL=C awk -v rami="$orig_rami" -v tes="$orig_est_testo" -v imm="$orig_est_immagine" -v alt="$orig_est_altro" '
       BEGIN {
-        split("md markdown txt rst adoc csv tsv json jsonl ndjson yaml yml toml ini cfg conf log xml sql html htm css js py sh tex bib ics vcf srt vtt", a, " ")
-        for (i in a) testo[a[i]]
-        split("png jpg jpeg jpe jfif gif webp svg svgz ico icns bmp tif tiff heic heif avif", b, " ")
-        for (i in b) immagine[b[i]]
-        split("pdf doc docx docm dotx odt ott rtf pages xls xlsx xlsm xlsb xltx ods numbers ppt pptx pptm ppsx potx odp epub msg psd ai eps indd mp4 m4v mov avi mkv webm mpg mpeg wmv mp3 wav m4a aac ogg oga opus flac wma aiff amr zip tar gz tgz bz2 xz 7z rar zst db sqlite sqlite3 duckdb parquet", c, " ")
-        for (i in c) altro[c[i]]
+        split(tes, a, " "); for (i in a) testo[a[i]]
+        split(imm, b, " "); for (i in b) immagine[b[i]]
+        split(alt, c, " "); for (i in c) altro[c[i]]
       }
       $0 == "//" && !raw { raw = 1; next }
       !raw { if (substr($0, 1, 4) == "-\t-\t") binario[substr($0, 5)]; next }
@@ -569,18 +597,21 @@ if git rev-parse -q --verify :0:.kit-archives > /dev/null 2>&1; then
     LC_ALL=C paste -d ' ' "$crypt_tmpd/orig-peso" "$crypt_tmpd/orig-candidati" > "$crypt_tmpd/orig-pesi"
     LC_ALL=C sed -n 's/^G \([0-9a-f]*\) .*/\1/p' "$crypt_tmpd/orig-candidati" | crypt_con_intestazione > "$crypt_tmpd/orig-cifrati" \
       || orig_non_guardato "git cat-file --batch"
-    KIT_IMMAGINI="$orig_immagini" LC_ALL=C awk '
+    KIT_IMMAGINI="$orig_immagini" LC_ALL=C awk -v forge="$orig_base" '
+      BEGIN { d = ENVIRON["KIT_IMMAGINI"] }
       giro == 0 { cifrato[$1]; next }
       { p = $0; for (i = 0; i < 4; i++) sub(/^[^ ]* /, "", p) }
-      giro == 1 { if ($2 == "D") { tolti[$4 " " $1]++; chiave[$3, ++uguali[$3]] = $4 " " $1 }; next }
+      giro == 1 { if ($2 == "D") { tolti[$4 " " $1]++; stessa[$4]++; chiave[$3, ++uguali[$3]] = $4 " " $1 }; next }
       $2 == "D" || ($2 == "G" && $3 in cifrato) { next }
+      # un\047immagine ammessa passa da sola, e non prende il posto di una tolta
+      $2 == "I" && $1 + 0 <= 1048576 && d != "" && index(p, d "/") == 1 { next }
       # prima ogni file con gli stessi byte di uno tolto, poi gli altri: uno tolto ne fa passare uno, in qualunque ordine
-      giro == 2 { if (uguali[$3] > 0) { tolti[chiave[$3, uguali[$3]--]]--; passato[p] }; next }
+      giro == 2 { if (uguali[$3] > 0) { c = chiave[$3, uguali[$3]--]; tolti[c]--; sub(/ .*/, "", c); stessa[c]--; passato[p] }; next }
       p in passato { next }
+      # sul forge conta la sola estensione
+      forge != "" { if (stessa[$4]-- <= 0) print p; next }
       { n = split($1 " " ($1 - 22) " " ($1 + 22), q, " ")
         for (i = 1; i <= n; i++) if (tolti[$4 " " q[i]] > 0) { tolti[$4 " " q[i]]--; next }
-        d = ENVIRON["KIT_IMMAGINI"]
-        if ($2 == "I" && $1 + 0 <= 1048576 && d != "" && index(p, d "/") == 1) next
         print p }' giro=0 "$crypt_tmpd/orig-cifrati" giro=1 "$crypt_tmpd/orig-pesi" \
       giro=2 "$crypt_tmpd/orig-pesi" giro=3 "$crypt_tmpd/orig-pesi" > "$crypt_tmpd/orig-fermati" \
       || orig_non_guardato "awk"
@@ -588,8 +619,11 @@ if git rev-parse -q --verify :0:.kit-archives > /dev/null 2>&1; then
       orig_riga="$orig_p"; orig_p="$(printf '%s.' "$orig_p" | LC_ALL=C tr '\001' '\n')"; orig_p="${orig_p%.}"
       # un \001 che era nel nome, e non al posto di un a capo
       [ "$orig_p" = "$orig_riga" ] || git --literal-pathspecs ls-files --error-unmatch -- "$orig_p" > /dev/null 2>&1 || orig_p="$orig_riga"
+      # un a capo o un altro carattere di controllo sul forge comincerebbe una riga sua, che il log puo' leggere come un comando
+      orig_detto="$orig_p"
+      if [ -n "$orig_base" ]; then case "$orig_p" in *[[:cntrl:]]*) orig_detto="$(printf '%q' "$orig_p")" ;; esac; fi
       orig_elenco="$orig_elenco
-    - $orig_p"
+    - $orig_detto"
       orig_comando="$orig_comando $(printf '%q' "$orig_p")"
     done < "$crypt_tmpd/orig-fermati"
   fi
@@ -597,9 +631,18 @@ if git rev-parse -q --verify :0:.kit-archives > /dev/null 2>&1; then
     rm -rf "$crypt_tmpd"
     orig_archivi="$(orig_valori archive | LC_ALL=C sed -e 's/[[:space:]]*|[[:space:]]*/: /' -e 's/[[:space:]]*|[[:space:]]*/. Ci va: /' -e 's/^/       - /')"
     orig_impronta=sha256sum; command -v sha256sum > /dev/null 2>&1 || orig_impronta="shasum -a 256"
-    echo "!!! kit-precommit: questo commit aggiunge a git file che questa kb tiene in un archivio.$orig_elenco"
+    orig_cosa="questo commit"; orig_esito=" Il commit e' rifiutato per questo."; orig_passi="Dalla radice del repo:"
+    orig_cred="e poi"
+    [ -z "$orig_base" ] || { orig_cosa="questa modifica"; orig_esito=""; orig_passi="Che cosa fare:"
+      orig_cred="e se non e' cifrata cambiala presso il servizio che l'ha data, perche' e' gia' nella storia. Poi"; }
+    echo "!!! kit-precommit: $orig_cosa aggiunge a git file che questa kb tiene in un archivio.$orig_elenco"
     echo "    In git entra testo. Un documento, un'immagine, una registrazione o un'esportazione stanno in un archivio, e qui una"
-    echo "    riga dice che cosa contengono e dove stanno. Il commit e' rifiutato per questo. Dalla radice del repo:"
+    echo "    riga dice che cosa contengono e dove stanno.$orig_esito"
+    echo "    Una credenziale non va in un archivio: per lei vale il solo passo 4, senza una copia da verificare, $orig_cred"
+    echo "    torna qui cifrata, col livello nel nome (certificato.secret.p12). Se e' dentro un PDF, un'immagine, un archivio"
+    echo "    compresso o un database, scrivi i suoi valori in un '.secret.md'. Se questo repo non cifra ancora, chiedi a chi"
+    echo "    possiede la kb dove metterla."
+    echo "    $orig_passi"
     if [ -n "$orig_archivi" ]; then
       echo "    1. Copia ogni file nel suo archivio:"
       printf '%s\n' "$orig_archivi"
@@ -607,27 +650,45 @@ if git rev-parse -q --verify :0:.kit-archives > /dev/null 2>&1; then
       echo "    1. '.kit-archives' non dice dov'e' l'archivio di questa kb, o non si legge: chiedilo a chi la possiede, scrivilo"
       echo "       li' in una riga 'archive:', e copiaci ogni file."
     fi
-    echo "    2. Apri la copia scaricata da li', e controlla che abbia la stessa impronta del file che hai qui:"
-    echo "        $orig_impronta --$orig_comando"
+    if [ -n "$orig_base" ]; then
+      echo "    2. Apri la copia scaricata da li', e controlla che abbia la stessa impronta, lo sha256, del file di partenza."
+    else
+      echo "    2. Apri la copia scaricata da li', e controlla che abbia la stessa impronta del file che hai qui:"
+      echo "        $orig_impronta --$orig_comando"
+    fi
     echo "       Un servizio puo' riscrivere un documento d'ufficio: se la copia e' giusta, nella riga va la sua impronta."
     echo "    3. Scrivi una riga per file in '_raw/originals.md': nome, che cosa contiene, quando serve aprirlo,"
     echo "       archivio, posto nell'archivio, sha256. Un'area con un '_raw/' suo ha li' i suoi elenchi."
     # detto sempre: quali lo siano non si ricava dal nome ne' dalla cartella (gate, giri 1 e 3)
     echo "       Di un file riservato la riga va invece in '_raw/originals.secret.md' o '_raw/originals.confidential.md',"
     echo "       secondo chi deve leggerla. Se la cifratura non e' accesa resta in '_raw/originals.md', e dice solo la"
-    echo "       categoria, l'archivio e a chi chiederlo."
-    echo "    4. Togli i file dal commit, e ricommitta:"
-    echo "        git --literal-pathspecs rm --cached --$orig_comando"
-    echo "       Restano sul tuo disco: '--cached' li toglie solo da git. Cancellali quando la copia e' verificata."
+    echo "       categoria, nella colonna del nome, l'archivio, a chi chiederlo, in quella del posto, e 'riservato' in quella dello sha256."
+    if [ -n "$orig_base" ]; then
+      echo "    4. Solo a copia verificata, togli i file con un'altra modifica: di una PR, sul suo branch e prima di unirla. Il"
+      echo "       controllo riparte da solo."
+    else
+      echo "    4. Togli i file dal commit, e ricommitta:"
+      echo "        git --literal-pathspecs rm --cached --$orig_comando"
+      echo "       Restano sul tuo disco: '--cached' li toglie solo da git. Cancellali quando la copia e' verificata."
+    fi
     if [ -n "$orig_immagini" ]; then
       echo "    Un logo o una foto di profilo, fino a 1 MB, puo' stare in '$orig_immagini/'."
     else
       echo "    Un logo o una foto di profilo, fino a 1 MB, puo' stare nella cartella che '.kit-archives' dichiara con 'images:'."
     fi
-    echo "    Una credenziale non va in un archivio: resta qui, cifrata, col livello nel nome (certificato.secret.p12). Se e'"
-    echo "    dentro un PDF o un'immagine, scrivi i suoi valori in un '.secret.md'."
+    if [ -n "$orig_tolta" ]; then
+      echo "    '.kit-archives' qui viene tolto, e vale ancora com'era. Se questo repo non deve piu' dichiarare archivi, toglilo"
+      echo "    da solo, senza aggiungere file come questi, e prima."
+    fi
     exit 1
   fi
+fi
+if [ -n "$orig_base" ]; then
+  # la riga dice al workflow che questa copia conosce l'opzione: una di prima la ignora, ed esce 0 senza aver guardato
+  rm -rf "$crypt_tmpd"
+  if git rev-parse -q --verify "$orig_dich" > /dev/null 2>&1; then echo "-- binari aggiunti: nessuno --"
+  else echo "-- binari aggiunti: non cercati, perche' ne' la testa ne' la base dichiarano archivi in '.kit-archives' --"; fi
+  exit 0
 fi
 # La riga del `.gitattributes` che dichiara il path $1, con l'attributo $2: fra virgolette se serve
 crypt_riga() {
@@ -995,8 +1056,8 @@ if [ -n "$crypt_nomi" ]; then
   echo "    pattern git-crypt del .gitattributes lo cifra: entrerebbe IN CHIARO nella storia."
   printf '%s\n' "${crypt_nomi#$'\n'}"
   echo "    Se e' riservato, il livello si scrive '.secret.' o '.confidential.', in minuscolo, nel"
-  echo "    nome del file e prima dell'estensione vera ('contratto.secret.pdf'; un numero sta prima del"
-  echo "    livello, 'contratto1.secret.pdf'), e il .gitattributes"
+  echo "    nome del file e prima dell'estensione vera ('contratto.secret.md'; un numero sta prima del"
+  echo "    livello, 'contratto1.secret.md'), e il .gitattributes"
   echo "    deve avere la riga che lo cifra: quella che il template del kit porta. Rinominalo con"
   echo "    'git mv', poi 'git add --renormalize -- <file>'. Se non e' riservato, cambiagli nome, o"
   echo "    dichiaralo in chiaro con una riga '/<path> -filter' in fondo al .gitattributes della radice, nello"
@@ -1009,7 +1070,7 @@ if [ -n "$crypt_area" ]; then
   echo "    sensibile (l'attributo 'kit-sensitive')."
   printf '%s\n' "${crypt_area#$'\n'}"
   echo "    Se e' riservato, dagli il livello nel nome, prima dell'estensione: '.secret.' o"
-  echo "    '.confidential.' ('estratto-conto.confidential.pdf'). Se in quell'area puo' stare in"
+  echo "    '.confidential.' ('estratto-conto.confidential.md'). Se in quell'area puo' stare in"
   echo "    chiaro, dichiaralo con una riga '/<path> -kit-sensitive' dopo quella dell'area, nello"
   echo "    stesso commit."
   crypt_prima_su_main

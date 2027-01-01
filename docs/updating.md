@@ -342,7 +342,7 @@ altro da committare (`git commit --allow-empty`): è ciò che l'avviso legge, e 
 
 In git entra testo, e gli originali stanno negli archivi che il repo dichiara in `.kit-archives`. La regola vale per
 ciò che entra da adesso: **i binari che un repo ha già restano dove sono**, si leggono, si spostano e si modificano come
-prima (le due cose insieme, in due commit), e nessuno strumento chiede di toglierli. Chi possiede la kb può decidere di portarli fuori, un gruppo alla volta.
+prima (le due cose insieme, in due commit, e nella stessa PR senza cambiare estensione), e nessuno strumento chiede di toglierli. Chi possiede la kb può decidere di portarli fuori, un gruppo alla volta.
 L'ordine è la parte che conta: si toglie un file solo quando la sua copia è stata aperta e confrontata.
 
 1. **L'elenco.** Da un clone sbloccato, nella radice del repo, tutto ciò che non ha un'estensione da testo:

@@ -162,7 +162,7 @@ dal sito o dalla chat senza passare da un hook. CHIAVE VECCHIA, SENZA PATTERN e 
 guarda da qui ogni volta che si unisce un branch nato prima di una revoca.
 
   IN CHIARO      un file o un link sotto un pattern `filter=git-crypt` senza l'intestazione; oppure un file il cui nome dice
-                 un livello (`x.secret.md`, `x.confidential.pdf`, `secrets.md`) o ci somiglia (`x.SECRET.md`, `x.secret`,
+                 un livello (`x.secret.md`, `x.confidential.csv`, `secrets.md`) o ci somiglia (`x.SECRET.md`, `x.secret`,
                  `x.secret (1).md`, `x.secret1.md`, `x-secret.md`, `secrets.yaml`, una cartella `x.secret/`) e che nessun pattern cifra.
                  I file di git (`.gitignore` e simili) non contano, nemmeno in una cartella cosi'.
                  Non si riconoscono un errore di battitura, ne' la parola in un altro punto del nome
@@ -1143,8 +1143,8 @@ def main(argv):
         print("  PR, finche' e' rossa non si unisce.")
         if in_chiaro_per_nome:
             print("  IN CHIARO e SENZA LIVELLO: chi legge il repository quel file lo puo' leggere.")
-            print("  - Se il file e' riservato: chi ha un clone sbloccato lo salva col livello nel nome (`x.secret.pdf`, o")
-            print("    `x.confidential.pdf`) su un branch nuovo da main, controlla che entri cifrato (`crypt-audit --index`), e")
+            print("  - Se il file e' riservato: chi ha un clone sbloccato lo salva col livello nel nome (`x.secret.md`, o")
+            print("    `x.confidential.md`) su un branch nuovo da main, controlla che entri cifrato (`crypt-audit --index`), e")
             print("    la PR vecchia si chiude senza unirla. Dal sito, dall'API e dalla chat non si puo': rientrerebbe in chiaro.")
             print("    Se il livello nel nome c'e' gia' ed e' scritto giusto, manca la riga che lo cifra: quella del template del kit.")
             print("  - Se non lo e': chi mantiene il `.gitattributes` lo dichiara con una riga `/<path> -filter` per il")

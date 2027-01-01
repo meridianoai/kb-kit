@@ -61,6 +61,12 @@
 # Un `.claude/settings.local.json` che l'intervallo aggiunge è rosso: sono le impostazioni di una persona, e in git
 # riscriverebbero quelle degli altri. Uno che la base aveva già no.
 #
+# Un binario (un documento, un'immagine, una registrazione, un archivio compresso) che l'intervallo aggiunge a un repo che
+# dichiara i suoi archivi in `.kit-archives` è rosso, con le stesse regole del pre-commit: sta in un archivio, e in git resta
+# la riga che lo descrive. Ciò che la base aveva già non conta, nemmeno spostato e cambiato, se l'estensione resta la stessa. Conta il risultato dell'intervallo e non ogni suo commit: un
+# file aggiunto e poi tolto passa, e se si unisce senza squash resta nella storia. Tolta `.kit-archives` nella stessa PR,
+# vale quella della base, cioè del punto da cui il branch è partito.
+#
 # `template-check` è consultivo: dice se il repo è indietro rispetto al kit, e il rimedio (la skill di aggiornamento) è di
 # chi mantiene l'istanza, non di chi ha aperto la PR. Esce come avviso, mai come rosso.
 #
@@ -344,6 +350,32 @@ jobs:
           if [ -n "$trovati" ]; then
             printf '%s\n' "$trovati" | sed 's/^/AGGIUNTO  /'
             echo "::error title=impostazioni personali::questo intervallo mette in git delle impostazioni personali di Claude Code (i file sono nel log di questo step): a chi ne ha di sue l'aggiornamento le riscriverebbe senza un avviso. Se è una PR, il file si toglie dal branch prima di unirla; se è già su main, si toglie con un'altra modifica. Ciò che vale per tutti sta in .claude/settings.json"
+            exit 1
+          fi
+      - name: binari aggiunti (originali)
+        if: ${{ !cancelled() && env.REPO != '' }}
+        working-directory: ${{ runner.temp }}/repo
+        run: |
+          set -uo pipefail
+          if [ -z "$BASE_SHA" ]; then
+            echo "::notice title=binari aggiunti::senza una base da cui confrontare non si sa quali file ha portato questo intervallo: non sono stati cercati"
+            exit 0
+          fi
+          rc=0
+          bash "$KIT/hooks/kit-precommit.sh" --added-originals "$BASE_SHA" > "$RUNNER_TEMP/originals.out" 2>&1 || rc=$?
+          # i nomi dei file e degli archivi li scrive la PR: fra queste due righe il log non esegue nessun comando
+          fine=$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')
+          echo "::stop-commands::$fine"
+          cat "$RUNNER_TEMP/originals.out"
+          printf '\n::%s::\n' "$fine"
+          if [ "$rc" -eq 1 ] && grep -q '^!!! kit-precommit: questa modifica aggiunge a git file' "$RUNNER_TEMP/originals.out"; then
+            echo "::error title=binari aggiunti::questo intervallo aggiunge a git dei file che questa kb tiene in un archivio: quali, e che cosa fare, sono nel log di questo step. Se è una PR, si tolgono dal branch prima di unirla; se sono già su main, con un'altra modifica"
+            exit 1
+          elif [ "$rc" -ne 0 ]; then
+            echo "::error title=binari aggiunti::uscita $rc: i binari aggiunti non sono stati cercati"
+            exit 1
+          elif ! grep -q '^-- binari aggiunti: ' "$RUNNER_TEMP/originals.out"; then
+            echo "::error title=binari aggiunti::il kit che il workflow ha preso è più vecchio di questo workflow, e questo controllo non ce l'ha. Non dipende da questa modifica: chi mantiene l'istanza porta KB_KIT_REF, o il repository di KB_KIT_REPO, a una versione che ce l'ha, e rilancia tutti i job"
             exit 1
           fi
       - name: secret-audit (segreti in chiaro)

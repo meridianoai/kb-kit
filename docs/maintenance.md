@@ -34,7 +34,7 @@ il lato kit.
 |---|---|---|
 | a ogni commit in un repo dell'istanza | i sei controlli della skill di blocco dell'org (nel profilo rigoroso; nel semplice girano sul forge, su ogni PR, ma non su quelle aperte col `GITHUB_TOKEN` di un workflow: `docs/hosting.md`) | la skill di blocco che l'umbrella rigoroso materializza, § «Prima di committare» |
 | dopo ogni giro di triage | `ingest-audit` sul repo che ha ricevuto, per sapere che cosa è entrato e nessuno ha indicizzato | `docs/curation.md`, passo 6 |
-| ogni settimana | `ingest-audit` su ogni function repo, e uno sguardo al watermark | `docs/curation.md`, passo 6 |
+| ogni settimana | `ingest-audit` su ogni repo che dichiara i suoi archivi o ha un overlay, e uno sguardo al watermark | `docs/curation.md`, passo 6 |
 | ogni settimana | nel profilo rigoroso, una persona mergia in `main` il branch del job di ingestion, passando dal gate; nel semplice una persona, salvo dove l'istanza ha aggiunto un passo che lo unisce da solo (il kit non lo spedisce) e valgono tre condizioni | `docs/hosting.md`, § «Dove scrive il job»; `docs/gate.md` |
 | ogni settimana, dove gira la rilettura dopo il merge | chi deve correggere riceve la issue appena si apre; chi mantiene l'istanza guarda quelle «Rilettura di main» rimaste aperte, e nel log del job l'ultima riga `ESITO:` con la data sotto (se è vecchia il job non parte più; se dopo c'è un `inizio:` senza il suo `ESITO:`, quel giro è stato fermato o è ancora in corso), gli avvisi `[WARN]` e i difetti del kit `[UPSTREAM]` | `docs/hosting.md`, § «La rilettura dopo il merge, per intero» |
 | ogni mese | l'indice riletto **voce per voce**, e un giro dei sei controlli **sui soli repo in cui nessuno ha committato nel frattempo** | la skill di blocco per i sei, nel rigoroso (nel semplice, l'intestazione di ciascuno strumento); `docs/curation.md`, passo 7, per i cinque che leggono il repo; `docs/updating.md`, passo 2, per `template-check` |
@@ -46,7 +46,7 @@ blocco li porta tutti e sei dentro l'istanza, dove chi committa se
 li trova senza doverli cercare.
 
 **`ingest-audit` sta fuori da quei sei e non è un controllo pre-commit**: non si esegue prima di
-committare, e la sua risposta non è un compito. I suoi quattro esiti li spiega `docs/curation.md`,
+committare, e le pendenze che elenca non sono un compito. Gli originali fuori posto, che elenca per primi dove il repo dichiara i suoi archivi, sì. I suoi quattro esiti li spiega `docs/curation.md`,
 passo 6, e qui si rimanda invece di ricopiarli.
 
 **`ingest-audit` misura la cura, non il grafo**, ed è la riga senza cui un'istanza automatizzata
@@ -106,6 +106,7 @@ si legge come si legge il suo esito.
 | domanda | strumento | dove si legge come |
 |---|---|---|
 | che cosa è entrato e nessuno ha indicizzato | `scripts/ingest-audit` | `docs/curation.md`, passo 6 |
+| un documento è ignorato da git, una riga di `originals.md` o una pagina che la cita non tornano, un'email o una pagina salvata è rimasta in `_raw/` | `scripts/ingest-audit` | `docs/curation.md`, passo 6 |
 | l'indice nomina tutte le pagine, e solo pagine che esistono | `scripts/index-audit` | `docs/curation.md`, passo 4 e passo 7 |
 | il frontmatter porta le chiavi che il repo pretende | `scripts/frontmatter-audit` | `docs/curation.md`, passo 3 e passo 7 |
 | i riferimenti risolvono, e le dichiarazioni servono ancora | `scripts/refs-audit` | `docs/curation.md`, passo 7 |

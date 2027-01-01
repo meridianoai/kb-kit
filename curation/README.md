@@ -97,6 +97,6 @@ di `ingestion/`, e per lo stesso motivo.
 `adr/0008-curated-layer-standard.md` (ammissione, nome, registro dello strato curato, e
 l'addendum che dice contro chi vale la promessa del gate sui commit di un giro di cura),
 `adr/0005-intake-triage.md` (il prefisso di famiglia delle skill engine, e perché la cura è un
-file nuovo che linka l'originale), `adr/0012-deposit-provenance-contract.md` (perché la cura è
+file nuovo che cita l'originale), `adr/0012-deposit-provenance-contract.md` (perché la cura è
 una fase a sé rispetto al deposito) e `adr/0009-layer-zero-placement.md` (dove sta lo strato 0,
 che il manifest non dichiara e che il kit assume).

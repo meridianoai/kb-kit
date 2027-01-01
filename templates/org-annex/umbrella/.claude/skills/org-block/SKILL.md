@@ -113,13 +113,16 @@ il numero coincida.
 
 ## 1-bis. Quando ti chiedi cosa non è ancora entrato nella kb
 
-C'è un settimo strumento, e **non è un controllo pre-commit**: non si esegue prima di committare e
-la sua risposta non è un compito. Risponde a un'altra domanda, «cosa di questo repo non è ancora
+C'è un settimo strumento, e **non è un controllo pre-commit**: non si esegue prima di committare, e
+le pendenze che elenca non sono un compito. Risponde a un'altra domanda, «cosa di questo repo non è ancora
 entrato nella kb», e si prende in mano quando quella domanda te la fai.
 
 ```sh
 <kit>/scripts/ingest-audit .
 ```
+
+**Per primi elenca gli originali fuori posto**, dove il repo dichiara i suoi archivi in `.kit-archives`, anche se poi esce 2:
+un documento che git ignora, una riga di `originals.md` che non porta all'originale. Quelli si sistemano, e ogni voce dice come.
 
 **Non legge nessun file di regole**, quindi la convenzione «uscita 3 non è un pass» del punto
 sopra qui non vale, e i suoi esiti si leggono così:

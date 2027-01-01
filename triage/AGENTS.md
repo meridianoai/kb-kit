@@ -176,7 +176,7 @@ la prima.
 
 **In git entra testo, e il resto sta in un archivio.** Un binario, un originale così com'è arrivato e
 un'esportazione si copiano nell'archivio che il piano ha scelto, si apre la copia, se ne confronta lo
-sha256, e nel repo entra una riga in `originals.md`, sotto `_raw/`. Le tre domande che decidono, la forma
+sha256 (un servizio può riscrivere un documento d'ufficio: se la copia è giusta, vale il suo), e nel repo entra una riga in `originals.md`, sotto `_raw/`. Le tre domande che decidono, la forma
 della riga e i casi particolari (una credenziale, un logo, un testo grande) stanno nelle regole del repo di
 destinazione, che hai letto al passo «Leggi la destinazione»: in un function repo `intake.md`, in un tier
 personale il `CLAUDE.md`. Se quelle regole sono di prima e dicono altro, vale ciò che dicono, e lo dici a chi
@@ -191,7 +191,7 @@ che si incontra per prima risalendo dal file (`references/manifest.md`, «Chi vi
 `agent_writable`»).
 
 **Se l'archivio non lo puoi scrivere da qui**, prepari la riga con lo sha256 del file e chiedi a chi te
-l'ha dato, o a chi possiede il repo se quell'archivio non lo apre, di copiarlo, controllare che la copia scaricata da lì abbia quello sha256, e dirti il posto: la riga entra dopo, e il file resta nello staging.
+l'ha dato, o a chi possiede il repo se quell'archivio non lo apre, di copiarlo, controllare che la copia scaricata da lì abbia quello sha256 (o, se il servizio l'ha riscritta ed è giusta, di dirti il suo), e dirti il posto: la riga entra dopo, e il file resta nello staging.
 
 Dopo aver depositato sotto un pattern cifrato, la verifica che conclude, sul blob nell'indice e
 non sul file:

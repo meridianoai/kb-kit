@@ -3,8 +3,10 @@
 #   (1) domini mai ingeriti  = marker "(non ancora indicizzato)" in index.md
 #   (2) pendenze incrementali = git diff --name-only <ultimo coverage>..HEAD
 #       sui path di strato 0/1 (esclusi overlay, harness e meta)
+#   (3) originali fuori posto, nei repo che dichiarano i loro archivi in `.kit-archives` (#1433): vedi `originali` piu' sotto
 # Uso: ingest-audit [<repo-path>]   (default: cwd; risale sempre alla root del repo)
-# Exit: 0 ok (anche con pendenze, elencate), 2 repo non valido/non onboardato, 3 watermark rotto, o un clone
+# Exit: 0 ok (anche con pendenze o originali fuori posto, elencati), 2 repo non valido/non onboardato (la parte 3 esce lo
+# stesso, se il repo ha `.kit-archives`), 3 watermark rotto, o un clone
 # superficiale che non basta a dire quale sia l'ultima voce, o l'indice, il journal
 # o l'albero di HEAD che non si leggono (cifrati su un clone senza la chiave, un filtro `required` che fallisce, un
 # tree che manca).
@@ -58,6 +60,7 @@ esac
 # prima: con l'ordine invertito `ingest-audit --merg <repo>` accuserebbe `<repo>` di essere
 # di troppo invece di nominare la flag che non esiste. (#291)
 [ "$#" -le 1 ] || { echo "ingest-audit: argomento di troppo: '$2' (questo comando prende un solo path)" >&2; exit 2; }
+kit=$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")/.." && pwd)
 cd "$REPO" 2>/dev/null || { echo "ingest-audit: path non valido: $REPO" >&2; exit 2; }
 top=$(git rev-parse --show-toplevel 2>/dev/null) || { echo "ingest-audit: '$REPO' non è dentro un repo git" >&2; exit 2; }
 cd "$top"
@@ -128,7 +131,9 @@ voci_per_arrivo=$(printf '%s\n' "$nomi_di_voce" "$voci_in_head" "$arrivi" | awk 
   $1 == "A"           { arrivo[$2] = n; next }
   $1 ~ /^R/           { arrivo[$3] = ($2 in voce) ? arrivo[$2] : n }
   END { for (f in in_head) printf "%d\t%s\n", arrivo[f], f }' | sort -t $'\t' -k1,1n -k2,2)
-if ! in_head index.md || { ! in_head log.md && [[ -z "$journal_in_log" ]]; }; then
+overlay=si
+if ! in_head index.md || { ! in_head log.md && [[ -z "$journal_in_log" ]]; }; then overlay=""; fi
+if [[ -z "$overlay" ]] && ! in_head .kit-archives; then
   echo "ingest-audit: index.md o il journal (log.md, log/) non trovati in HEAD: repo non ancora onboardato all'overlay" >&2
   echo "  (scaffold: templates/org-annex/function-repo/)" >&2
   exit 2
@@ -151,21 +156,291 @@ if ! git --attr-source=HEAD rev-parse -q --verify HEAD >/dev/null 2>&1; then
   attr_da_head=()
   echo "Nota: questo git non ha --attr-source (git 2.40 o dopo): il filtro di index.md e del journal lo sceglie il .gitattributes sul disco, non quello di HEAD" >&2
 fi
-leggi() {
+prova_a_leggere() {   # 1 se il filtro fallisce, 2 se il file e' cifrato e questo clone non lo decifra
   # `${a[@]+"${a[@]}"}`: un array vuoto sotto `set -u` col bash 3.2 di macOS darebbe «unbound variable»
-  if ! { contenuto=$(git ${attr_da_head[@]+"${attr_da_head[@]}"} cat-file --filters "HEAD:$1" 2>/dev/null); } 2>/dev/null; then
+  { contenuto=$(git ${attr_da_head[@]+"${attr_da_head[@]}"} cat-file --filters "HEAD:$1" 2>/dev/null); } 2>/dev/null || return 1
+  [[ "$contenuto" != GITCRYPT* ]] || return 2
+}
+leggi() {
+  local rc=0
+  prova_a_leggere "$1" || rc=$?
+  if [[ "$rc" == 1 ]]; then
     echo "-- $2 non si legge: $1 (il filtro di HEAD:$1 esce con errore). Niente misurato --" >&2
     exit 3
   fi
-  if [[ "$contenuto" == GITCRYPT* ]]; then
+  if [[ "$rc" == 2 ]]; then
     echo "-- $2 non si legge: $1 e' cifrato con git-crypt e questo clone non lo decifra. Niente misurato --" >&2
     exit 3
   fi
 }
 
+# GLI ORIGINALI FUORI POSTO (#1433). In git entra testo; un documento sta in un archivio, e nel repo resta una riga di
+# `_raw/originals.md` (ADR 0019). Il pre-commit e il forge fermano un binario aggiunto; qui si segnala cio' che da un commit non
+# si vede, o che chiede un giudizio, e l'uscita non cambia:
+#   IGNORATO    un documento, un'immagine o una registrazione che git ignora: sta su questo disco solo. Lo dice l'estensione,
+#               e l'elenco e' quello del pre-commit. Non si guardano le cartelle per-nodo (quelle col punto davanti, come
+#               `.local/` e `.venv/`, e quelle che uno strumento rigenera, `node_modules/`, `venv/`, `dist/`), `credentials/`,
+#               `_triage/`, che e' il punto di arrivo del materiale, e un altro repo clonato qui dentro. Un file con lo stesso nome di una riga si conta e
+#               basta: che sia lo stesso documento non lo dice nemmeno lo sha256, perche' un servizio puo' riscrivere la copia.
+#   RIGA        una riga senza nome, posto o sha256, o che nomina un archivio che `.kit-archives` non dichiara. Di un
+#               originale riservato che sta nell'elenco in chiaro c'e' `riservato` nella colonna dello sha256, la categoria in
+#               quella del nome e a chi chiederlo in quella del posto.
+#   PAGINA      una pagina che ha un `originals.md` fra i suoi `sources` e nomina dei documenti, nessuno dei quali ha una riga
+#               in quell'elenco, ne' sta nel repo. Se uno ce l'ha tace, anche quando un altro non ce l'ha: una pagina nomina anche documenti
+#               che suoi originali non sono (un modello, un file generato), e da qui non si distinguono.
+#   ORIGINALE   un'email, una pagina web salvata o un disegno esportato, sotto `_raw/`: per git e' testo e il pre-commit lo
+#               lascia passare. Un `.txt` solo se comincia con le intestazioni di un'email. Tace se dichiara da quale sistema
+#               viene (`source_kind`). Quelli che c'erano prima del commit che ha dichiarato gli archivi si contano e basta, i `.txt` nemmeno.
+# Delle righe e delle pagine esce il posto, mai il testo: un elenco cifrato non si ristampa in chiaro. Di un elenco che questo
+# clone non decifra si dice che non e' stato guardato. Un testo grande non si segnala: sotto `_raw/` stanno per intero le
+# trascrizioni e cio' che viene da un sistema, e nei repo veri quasi tutti quelli oltre 50 KB erano cosi'.
+originali() {
+  local est archivi elenchi righe="" nomi per_elenco trovati="" ciechi=0 paths f rc prima taglio omonimi nuovi vecchi=0 mute=0 pagine cieche="" tracciati cifrate testi chiuse
+  echo "-- Originali fuori posto --"
+  if ! in_head .kit-archives; then
+    echo "(non guardati: questo repo non dichiara i suoi archivi in .kit-archives)"; echo
+    return 0
+  fi
+  est=$(bash "$kit/hooks/kit-precommit.sh" --original-extensions 2>/dev/null </dev/null | sed -n 's/^originals: //p' || true)
+  if [[ -z "$est" ]] || ! prova_a_leggere .kit-archives; then
+    echo "(non guardati: $([[ -n "$est" ]] && echo "'.kit-archives' non si legge" || echo "l'elenco delle estensioni non si legge da hooks/kit-precommit.sh. Questo strumento si lancia dal clone del kit, non da una copia o da un link"))"; echo
+    return 0
+  fi
+  archivi=$(tr -d '\r' <<<"$contenuto" | sed -n -e $'1s/^\xef\xbb\xbf//' -e 's/^[[:space:]]*archive[[:space:]]*:[[:space:]]*//p' \
+            | sed -e 's/|.*//' -e 's/[[:space:]]*$//' -e '/^</d' -e '/^$/d')
+  # con `-z`, o git riscrive fra virgolette un nome con una virgoletta, un tab o una barra rovescia. Un a capo diventa \001
+  paths=$(git ls-tree -r -z --name-only HEAD 2>/dev/null | tr '\n\000' '\001\n') || { interrotti "l'elenco dei file di HEAD"; return 0; }
+
+  # le righe degli elenchi: `<elenco>:<riga> TAB <nome> TAB <che cosa manca>`
+  elenchi=$(grep -E '(^|/)_raw/(.*/)?originals(\.secret|\.confidential)?\.md$' <<<"$paths" || true)
+  while IFS= read -r f; do
+    [[ -n "$f" ]] || continue
+    if ! prova_a_leggere "$f"; then ciechi=$((ciechi + 1)); cieche+="${f##*/}"$'\n'; continue; fi
+    righe+=$(ELENCO="$f" ARCHIVI="$archivi" awk '
+      function pulita(c,   t) {
+        # di un link vale il testo
+        while (match(c, /\[[^]]*\]\(([^()]|\([^()]*\))*\)/)) { t = substr(c, RSTART + 1, RLENGTH - 1); sub(/\]\(.*$/, "", t)
+                                                             c = substr(c, 1, RSTART - 1) t substr(c, RSTART + RLENGTH) }
+        gsub(/\001/, "|", c); gsub(/[`*]/, "", c); gsub(/\\_/, "_", c); gsub(/^[ \t]+|[ \t]+$/, "", c); return c }
+      function celle(k,   r) { r = testo[k]; gsub(/\\[|]/, "\001", r); sub(/^[ \t]*[|]/, "", r); sub(/[|][ \t]*$/, "", r); return split(r, c, "|") }
+      function intestazione(k,   n, i, t) {
+        n = celle(k); delete col
+        for (i = 1; i <= n; i++) { t = tolower(pulita(c[i])); if (t == "name") t = "nome"; if (t == "archive") t = "archivio"
+                                   if (t == "location") t = "posto"; col[t] = i }
+        buona = ("nome" in col) && ("archivio" in col) && ("posto" in col) && ("sha256" in col); viste += buona }
+      function riga(k,   nome, arch, posto, sha, manca, riservata) {
+        celle(k); nome = pulita(c[col["nome"]]); arch = pulita(c[col["archivio"]]); posto = pulita(c[col["posto"]])
+        sha = tolower(pulita(c[col["sha256"]])); gsub(/[(]?sha-?256[)]?:?|[ ]/, "", sha); manca = ""
+        riservata = sha == "riservato"   # al posto del nome ha la categoria, e al posto del posto a chi chiederlo
+        if (nome == "" || nome == "-" || nome == "—") manca = manca (riservata ? ", la categoria nella colonna del nome" : ", il nome")
+        if (posto == "" || posto == "-" || posto == "—") manca = manca (riservata ? ", a chi chiederlo nella colonna del posto" : ", il posto")
+        if (!riservata && (length(sha) != 64 || sha ~ /[^0-9a-f]/)) manca = manca ", lo sha256"
+        if (manca != "") manca = "manca" substr(manca, 2)
+        if (!(tolower(arch) in noto)) manca = manca (manca == "" ? "" : "; ") (arch == "" ? "non dice in quale archivio sta" : "nomina un archivio che .kit-archives non dichiara")
+        gsub(/\t/, " ", nome); print ENVIRON["ELENCO"] ":" dove[k] "\t" nome "\t" manca }
+      BEGIN { n = split(ENVIRON["ARCHIVI"], a, "\n"); for (i = 1; i <= n; i++) if (a[i] != "") noto[tolower(a[i])] }
+      { sub(/\r$/, "") }
+      NR == 1 { sub(/^\357\273\277/, "") }
+      # cio che sta in un commento su piu righe o in un blocco di codice non e una riga
+      nota { if (/-->/) nota = 0; stacco = 1; next }
+      !codice && /^ ? ? ?<!--/ { nota = !/-->/; stacco = 1; next }
+      /^[ \t]*(```|~~~)/ { codice = !codice }
+      codice || (!/^[ \t]*[|]/ && !/^[ \t]*:?-+:?[ \t]*[|][ \t:|-]*$/) { stacco = 1; next }
+      { testo[++k] = $0; dove[k] = NR; capo[k] = stacco || k == 1; stacco = 0; separa[k] = /^[ \t:|-]*$/ && /-/ }
+      # una riga vuota o un commento in mezzo non chiude la tabella: la chiude un\047altra intestazione, cioe una riga col separatore sotto
+      END { for (i = 1; i <= k; i++) {
+              if (separa[i]) continue
+              if (capo[i] && (!letta++ || separa[i + 1])) intestazione(i); else if (buona) riga(i) } }
+      END { if (!viste) print ENVIRON["ELENCO"] "\t\tnon ha la tabella con le colonne nome, archivio, posto e sha256, quindi le sue righe non si leggono" }' <<<"$contenuto")$'\n'
+  done <<<"$elenchi"
+  # `<elenco> TAB <nome>`, e una riga senza nome per ogni elenco: uno vuoto c'e' lo stesso
+  per_elenco=$(awk -F '\t' '$2 != "" { sub(/:[0-9]+$/, "", $1); print $1 "\t" $2 }' <<<"$righe"); nomi=$(cut -f 2 <<<"$per_elenco")
+  per_elenco+=$'\n'$(sed $'s/$/\t/' <<<"$elenchi")
+
+  # un documento che git ignora
+  trovati=$(git ls-files -z --others --ignored --exclude-standard | tr '\n\000' '\001\n' | EST="$est" awk '
+    BEGIN { n = split(ENVIRON["EST"], a, " "); for (i = 1; i <= n; i++) est[a[i]] }
+    fase == 1 { ha_riga[$0]; next }
+    { n = split($0, c, "/") }
+    c[n] ~ /^([.]|~[$]|[Tt]humbs[.]db$)/ { next }
+    { for (i = 1; i < n; i++) if (c[i] ~ /^[.]/ || c[i] ~ /^(node_modules|venv|env|__pycache__|dist|build|_triage|credentials)$/) next
+      e = tolower(c[n]); if (sub(/^.*[.]/, "", e) && e in est) print (c[n] in ha_riga ? "omonimo" : "solo") "\t" $0 }' fase=1 <(printf '%s\n' "$nomi") fase=2 -) || { interrotti "l'elenco dei file ignorati"; return 0; }
+  # di una cartella che non riesce ad aprire git avvisa ed esce 0
+  chiuse=$(LC_ALL=C git ls-files --others --ignored --exclude-standard 2>&1 >/dev/null) || { interrotti "l'elenco dei file ignorati"; return 0; }
+  chiuse=$(grep -c 'could not open directory' <<<"$chiuse" || true)
+  omonimi=$(grep -c '^omonimo' <<<"$trovati" || true); trovati=$(sed -n $'s/^solo\t//p' <<<"$trovati")
+  mostra IGNORATO "$trovati" "git ls-files --others --ignored --exclude-standard"
+  if [[ -n "$trovati" ]]; then
+    echo "  → git non lo versiona e non lo dice: sta su questo disco solo. Copialo in un archivio e scrivi la sua riga in"
+    echo "    _raw/originals.md; se serve solo a te, spostalo in .local/. Una credenziale non va in un archivio: i suoi"
+    echo "    valori si scrivono in un .secret.md, se il repo cifra. Poi guarda quale riga lo ignora: git check-ignore -v <file>"
+    [[ "$ciechi" == 0 ]] || echo "    Uno di questi puo' avere gia' la sua riga in un elenco cifrato, che da questo clone non si legge."
+  fi
+
+  # le righe che non tornano
+  righe=$(awk -F '\t' '$3 != "" { print $1 "  " $3 }' <<<"$righe")
+  mostra RIGA "$righe"
+  [[ -z "$righe" ]] || echo "  → senza, l'originale non si ritrova o non si verifica. Gli archivi dichiarati stanno in .kit-archives. Di un originale"
+  [[ -z "$righe" ]] || echo "    riservato che sta nell'elenco in chiaro si scrivono la categoria, a chi chiederlo, e la parola riservato come sha256"
+
+  # una pagina che nomina un documento che nessun elenco ha
+  rc=0
+  cerca_nelle_pagine() {   # $@ = le opzioni e il criterio; le cartelle di strumenti, l'overlay e `_raw/` non sono pagine
+    git grep -lz --no-color --textconv "$@" HEAD -- '*.md' \
+      ':(exclude,glob)**/_raw/**' ':(exclude)index.md' ':(exclude)log.md' ':(exclude)log' ':(exclude)tools' ':(exclude)credentials' \
+      ':(exclude,glob)**/CLAUDE.md' ':(exclude,glob)**/AGENTS.md' ':(exclude,glob)**/.claude/**' ':(exclude,glob)**/.agents/**' 2>/dev/null \
+      | tr '\n\000' '\001\n'
+  }
+  pagine=$(cerca_nelle_pagine -E 'originals(\.secret|\.confidential)?\.md') || rc=$?
+  [[ "$rc" -le 1 ]] || { interrotti "le pagine che citano un originals.md"; return 0; }
+  # una pagina cifrata che questo clone non apre non si sa che cosa citi: si conta fra quelle non guardate. Ha `GITCRYPT` nei
+  # byte e per git e' un binario (`-I` lo salta), mentre una pagina che ne parla e' un testo
+  cifrate=$(cerca_nelle_pagine GITCRYPT) || rc=$?; testi=$(cerca_nelle_pagine -I GITCRYPT) || [[ $? == 1 && "$rc" -le 1 ]] || rc=2
+  [[ "$rc" -le 1 ]] || { interrotti "quali pagine sono cifrate"; return 0; }
+  mute=$(( $(grep -c . <<<"$cifrate" || true) - $(grep -c . <<<"$testi" || true) ))
+  tracciati=$(sed 's|^.*/||' <<<"$paths"); trovati=""
+  while IFS= read -r f; do
+    f=${f#HEAD:}
+    [[ -n "$f" ]] || continue
+    if ! prova_a_leggere "$f"; then mute=$((mute + 1)); continue; fi
+    # se cita un elenco che non si legge, che cosa quell'elenco nomini non si sa
+    if [[ -n "$cieche" ]] && grep -qF -f <(sort -u <<<"$cieche" | sed '/^$/d') <<<"$contenuto"; then mute=$((mute + 1)); continue; fi
+    # gli elenchi passano come file: nell'ambiente, oltre 128 KB, il kernel rifiuta il comando
+    trovati+=$(PAGINA="$f" EST="$est" awk -F '\t' '
+      # lo stesso nome scritto in due modi: maiuscole, virgolette e apostrofi tipografici, una barra rovescia davanti a `_`
+      function norma(c) { gsub(/«|»|“|”/, "\"", c); gsub(/’/, "\047", c); gsub(/\\_/, "_", c); return tolower(c) }
+      # di queste quattro il punto sta quasi sempre in un indirizzo o in un nome di variabile, non in un file
+      BEGIN { n = split(ENVIRON["EST"], a, " "); for (i = 1; i <= n; i++) if (a[i] !~ /^(ai|db|pages|numbers)$/) est[a[i]] }
+      fase == 1 { elenco[++righe] = $1; nome[righe] = norma($2); next }
+      fase == 2 { nel_repo[norma($0)]; next }
+      { sub(/\r$/, "") }
+      FNR == 1 { sub(/^\357\273\277/, "") }
+      FNR == 1 && $0 == "---" { testata = 1; next }
+      testata && /^(---|[.][.][.])$/ {
+        # valgono le righe dei soli elenchi che la pagina cita, dalla radice o dalla sua cartella, e con `../` solo da li. Se uno
+        # non si trova (e di un altro repo) che cosa dica non si sa, e la pagina tace
+        for (c in citati) {
+          cartella = ENVIRON["PAGINA"]; sub(/[^\/]*$/, "", cartella); p = c; su = 0
+          while (p ~ /^([.][.]?)?\//) { if (p ~ /^[.][.]/) { su = 1; sub(/[^\/]*\/$/, "", cartella) }; sub(/^[.]*\//, "", p) }
+          for (i = 1; i <= righe; i++) if (elenco[i] == cartella p || (!su && elenco[i] == p)) { ha_riga[nome[i]]; trovato[c] } }
+        # un percorso con uno spazio o una virgola qui sopra e arrivato senza la sua prima parte: si cerca intero
+        for (c in citati) if (!(c in trovato)) for (i = 1; i <= righe; i++) { n = length(elenco[i]) - length(c)
+          if (n > 0 && substr(elenco[i], n + 1) == c && index(testo_fonti, elenco[i])) { ha_riga[nome[i]]; trovato[c] } }
+        for (c in citati) if (!(c in trovato)) exit
+        # un nome senza estensione (una categoria riservata, una registrazione) si cerca come parola
+        for (c in ha_riga) if (c != "" && c != "-" && c != "—" && c !~ /[.][a-z0-9]+$/) parole[c]
+        testata = 0; next }
+      testata { if (/^[^ \t#-]/) fonti = /^["\047]?sources["\047]?[ \t]*:/
+                r = $0; if (fonti) testo_fonti = testo_fonti "\n" $0
+                while (fonti && match(r, /[^] \t"\047`,[(<]*originals([.]secret|[.]confidential)?[.]md/)) {
+                  c = substr(r, RSTART, RLENGTH); r = substr(r, RSTART + RLENGTH); cita = 1
+                  citati[c] }
+                next }
+      !cita { exit }
+      /^[ ]*(```[^`]*$|~~~)/ { codice = !codice; prec = ""; next }
+      codice { next }
+      # un nome con degli spazi puo cominciare nella riga prima
+      { riga = norma($0); sub(/^[ \t>]+/, "", riga); prima = prec == "" || riga == "" ? "" : prec " "; prec = riga
+        for (c in parole) for (r = " " prima riga " "; i = index(r, c); r = substr(r, i + 1))
+          if (substr(r, i - 1, 1) !~ /[a-z0-9]/ && substr(r, i + length(c), 1) !~ /[a-z0-9]/) { torna = 1; exit }
+        while (match(riga, /[.][a-z0-9]+/)) {
+          e = substr(riga, RSTART + 1, RLENGTH - 1); testa = prima substr(riga, 1, RSTART + RLENGTH - 1)
+          riga = substr(riga, RSTART + RLENGTH); prima = testa
+          # il nome continua, e `dati.tar.gz` non e `dati.tar`. Ma `riunione.m4a.md` e la sua trascrizione, e `a.pdf-3` una pagina
+          if (riga ~ /^([.][a-z0-9]|[_-][a-z0-9_-]*[.][a-z0-9])/ && riga !~ /^[.](md|txt)([^a-z0-9]|$)/) continue
+          # si prova ogni coda che cominci dopo uno spazio o un segno, fino a 255 byte, che e il massimo per un nome di file
+          for (i = length(testa) > 255 ? length(testa) - 254 : 1; i <= length(testa); i++)
+            if (i == 1 || substr(testa, i - 1, 1) ~ /[] \t"\047`([<>|\/:;,=*]/ || (substr(testa, i - 1, 1) == "_" && (i == 2 || substr(testa, i - 2, 1) !~ /[a-z0-9]/))) {
+              coda = substr(testa, i); if (coda in ha_riga || (e in est && coda in nel_repo)) { torna = 1; exit } }
+          if (!(e in est) || riga ~ /^([\/-]|_[a-z0-9])/) continue
+          parola = testa; sub(/^.*[ \t(<"|]/, "", parola); sub(/^.*`/, "", parola)
+          if (parola ~ /\// || parola ~ /[*{}$]|…/ || parola ~ /^[.]/) continue
+          if (!dove) dove = FNR
+        } }
+      END { if (dove && !torna) print ENVIRON["PAGINA"] ":" dove }' \
+      fase=1 <(printf '%s\n' "$per_elenco") fase=2 <(printf '%s\n' "$tracciati") fase=3 <(printf '%s\n' "$contenuto"))$'\n'
+  done <<<"$pagine"
+  trovati=$(sed '/^$/d' <<<"$trovati")
+  mostra PAGINA "$trovati"
+  [[ -z "$trovati" ]] || echo "  → la pagina cita un originals.md, e li' nessuno dei documenti che nomina (il primo e' a quella riga) ha una riga: manca,"
+  [[ -z "$trovati" ]] || echo "    sta in un altro elenco, o il nome e' scritto in un altro modo."
+
+  # un testo che e' un originale. «Prima» e' il commit in cui il repo ha dichiarato i suoi archivi
+  # anche se ci e' arrivato dentro un merge (`-m`). Senza quel commit non si sa che cosa c'era prima
+  f=$(git -c log.showRoot=true log -m --format=%H --diff-filter=A HEAD -- .kit-archives 2>/dev/null | sed '/^$/d' | tail -1) || f=""
+  [[ -n "$f" ]] || { interrotti "il commit che ha dichiarato gli archivi"; return 0; }
+  # conta cio' che c'era nel commit precedente, e se non ce n'e' uno niente. In un clone superficiale il commit del taglio risulta
+  # aver aggiunto tutto, anche cio' che e' arrivato dopo
+  taglio=$(git rev-parse --git-path shallow) && prima=$(git rev-list --parents -n 1 "$f" 2>/dev/null) || { interrotti "il commit prima della dichiarazione"; return 0; }
+  if grep -qxF "$f" "$taglio" 2>/dev/null; then taglio=si
+  else taglio=""; f=$(cut -s -d ' ' -f 2 <<<"$prima"); f=${f:-$(git hash-object -t tree /dev/null)}; fi
+  prima=$(git ls-tree -r -z "$f" 2>/dev/null | tr '\n\000' '\001\n') || { interrotti "l'elenco dei file di prima"; return 0; }
+  nuovi=$(grep -iE '(^|/)_raw/.*\.(eml|mbox|mht(ml?)?|html?|drawio|txt)$' <<<"$paths" || true)
+  if [[ -n "$nuovi" ]]; then
+    # uno di prima ha lo stesso nome, o e' stato spostato: gli stessi byte di uno che al suo posto non c'e' piu', uno per uno
+    nuovi=$(git ls-tree -r -z HEAD | tr '\n\000' '\001\n' | awk '
+      fase == 0 { adesso[$0]; next }
+      fase == 2 { guarda[$0]; next }
+      { sha = $3; p = $0; sub(/^[^\t]*\t/, "", p) }
+      fase == 1 { nome[p]; if (!(p in adesso)) spostati[sha]++; next }
+      p in guarda { print (p in nome || spostati[sha]-- > 0 ? "prima" : "dopo") "\t" p }' \
+      fase=0 <(printf '%s\n' "$paths") fase=1 <(printf '%s\n' "$prima") fase=2 <(printf '%s\n' "$nuovi") fase=3 -) || { interrotti "l'elenco dei file di HEAD"; return 0; }
+    # i `.txt` di prima non si guardano, ma in un clone superficiale non si sa se sono di prima: li' si contano anche loro
+    vecchi=$(grep '^prima' <<<"$nuovi" | grep -cvE "$([[ -n "$taglio" ]] && echo "^$" || echo "[.][tT][xX][tT]$")" || true)
+    nuovi=$(sed -n $'s/^dopo\t//p' <<<"$nuovi")
+  fi
+  trovati=""
+  while IFS= read -r f; do
+    [[ -n "$f" ]] || continue
+    if ! prova_a_leggere "$f"; then mute=$((mute + 1)); continue; fi
+    # la provenienza e' dichiarata: una riga che comincia con quel nome, un commento o un `<meta>`. La parola nel testo non basta
+    if grep -qE "^[^A-Za-z]*source_kind[\"']?[[:space:]]*[:=]|<!--[^>]*source_kind[[:space:]]*:|<meta [^>]*name=[\"']?source_kind" <<<"$contenuto"; then continue; fi
+    # un `.txt` e' un'email se comincia con le sue intestazioni: stanno nelle prime 15 righe, o nelle righe di intestazione di
+    # seguito con cui il file comincia, che nel sorgente di un messaggio possono essere molte
+    contenuto=$(awk '{ sub(/\r$/, "") } NR == 1 { sub(/^\357\273\277/, "") } !n && NF == 0 { next }
+      { n++ } !/^([A-Za-z0-9_.-]+[ \t]*:|[ \t]|From )/ { finite = 1 } n <= 15 || !finite' <<<"$contenuto")
+    if [[ "$f" == *.[tT][xX][tT] ]] && ! { grep -qiE '^[^A-Za-z]*(subject|oggetto)[ *]*:' <<<"$contenuto" \
+         && grep -qiE '^[^A-Za-z]*(from|da|mittente)[ *]*:' <<<"$contenuto"; }; then continue; fi
+    trovati+="$f"$'\n'
+  done <<<"$nuovi"
+  trovati=$(sed '/^$/d' <<<"$trovati")
+  mostra ORIGINALE "$trovati"
+  if [[ -n "$trovati" ]]; then
+    echo "  → ha l'aria di un'email, di una pagina salvata o di un disegno esportato, cioe' di materiale cosi' com'e' arrivato: sta"
+    echo "    in un archivio, con la sua riga. Se viene da un sistema, lo dichiara nel suo testo (source_kind), e qui tace."
+  fi
+  [[ -n "$segnalato" ]] || echo "(niente da segnalare)"
+  if [[ "$vecchi" != 0 && -n "$taglio" ]]; then
+    echo "($vecchi file sotto _raw/ in un formato da originale, come .html, .eml o .txt: il clone e' superficiale, e non si sa quali c'erano gia' quando il repo ha dichiarato gli archivi. Lo dice dopo git fetch --unshallow)"
+    vecchi=0
+  fi
+  [[ "$vecchi" == 0 ]] || echo "($vecchi file sotto _raw/ in un formato da originale, come .html o .eml, c'erano gia' quando il repo ha dichiarato gli archivi: non sono elencati. I .txt di prima non sono guardati)"
+  [[ "$omonimi" == 0 ]] || echo "($omonimi file che git ignora hanno lo stesso nome di una riga di originals.md: si danno per la stessa cosa, e non sono elencati)"
+  [[ "$chiuse" == 0 ]] || echo "(NON guardate: $chiuse cartelle che git non riesce ad aprire. Un documento ignorato li' dentro non si vede. Le nomina git ls-files --others --ignored --exclude-standard)"
+  [[ $((ciechi + mute)) == 0 ]] || echo "(NON guardati, perche' cifrati su questo clone o perche' il filtro fallisce: $ciechi elenchi e $mute fra pagine e testi che dipendono da loro o sono cifrati)"
+  echo
+}
+segnalato=""
+interrotti() {   # questa parte segnala e basta: se un suo comando fallisce lo dice, e domini e pendenze si misurano lo stesso
+  echo "(NON guardati fino in fondo: git non riesce a leggere $1)"; echo
+}
+mostra() {   # $1 = la specie, $2 = i posti, uno per riga, $3 = il comando che li elenca tutti: se c'e', al piu' dieci
+  [[ -n "$2" ]] || return 0
+  local n al; n=$(wc -l <<<"$2" | tr -d ' '); al=${3:+10}; segnalato=si
+  # un nome puo' portare un carattere di controllo, che il terminale eseguirebbe
+  sed -n -e "1,${al:-$n}p" <<<"$2" | tr '\001-\011\013-\037\177' '?' | sed "s/^/$1  /"
+  [[ "$n" -le "${al:-$n}" ]] || echo "$1  ... e altri $((n - 10)) (li elenca, fra tutti gli ignorati, $3)"
+}
+
 head_sha=$(git rev-parse --short HEAD)
 echo "== ingest-audit: $(basename "$(pwd)") @ ${head_sha} =="
 echo
+originali
+if [[ -z "$overlay" ]]; then
+  echo "ingest-audit: index.md o il journal (log.md, log/) non trovati in HEAD: qui non c'e' un overlay, e domini e pendenze" >&2
+  echo "  non si misurano. In un'umbrella e in un tier senza overlay e' giusto cosi'; degli originali dice l'elenco qui sopra." >&2
+  exit 2
+fi
 echo "-- Domini mai ingeriti (marker in index.md) --"
 leggi index.md "L'indice"
 grep -n "non ancora indicizzato" <<<"$contenuto" || echo "(nessuno)"

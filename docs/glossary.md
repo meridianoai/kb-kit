@@ -114,7 +114,7 @@ partire da materiale già entrato. Non è il triage, che è la porta d'ingresso,
 conoscono. *Dove vive nel kit*: `ingestion/README.md`, e `docs/flow.md`.
 
 **`ingest-audit`** — uno strumento che guarda `index.md` e il journal di un repo e dice quali fonti
-nessuno ha indicizzato. **Non ha niente a che vedere con il motore di ingestion**, e nessuno dei due
+nessuno ha indicizzato; e, dove il repo dichiara i suoi archivi, quali originali sono fuori posto. **Non ha niente a che vedere con il motore di ingestion**, e nessuno dei due
 sa dell'altro: i nomi si somigliano e le cose no. *Dove vive nel kit*: `scripts/ingest-audit`, e
 `docs/curation.md` per i suoi esiti.
 
