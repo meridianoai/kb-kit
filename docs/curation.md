@@ -168,13 +168,18 @@ curato non poggia si cita col suo numero.
 **Se due degli originali da cui il curato deriva si contraddicono**, la sezione «Quando due
 originali dicono cose diverse», più sotto, racconta come un'istanza ha risolto il caso.
 
+**I link della pagina**, e le relazioni tipizzate del frontmatter, si scrivono come dice la
+sezione «I link fra pagine» del repo, nel suo `curated-layer.md` o nel suo `CLAUDE.md`; dove non c'è vale
+`ontology/ontology.md`, sezione «Link fra pagine». In breve: link Markdown relativo al file, nella frase che nomina l'altra pagina; ciò che il testo non
+nomina va nella sezione finale che quella regola nomina, mai in un campo `related`.
+
 ## Passo 4 — la voce di indice
 
 Che cosa sia l'indice, e perché si legga per primo, sta in `docs/model.md`. Qui c'è la riga da
 scrivere e i due modi in cui può risultare sbagliata.
 
-La voce è **una riga sola**: un trattino, il titolo reso come link alla pagina, e la sintesi dopo
-un trattino.
+La voce è **una riga sola**: un trattino, il titolo reso come link alla pagina (di una pagina cifrata,
+il nome del file, se l'indice è in chiaro), e la sintesi dopo un trattino.
 
 ```
 - [titolo della pagina](percorso/della/pagina.md) - la sintesi

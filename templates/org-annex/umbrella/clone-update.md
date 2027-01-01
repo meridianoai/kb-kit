@@ -93,7 +93,7 @@ find . -maxdepth 2 -name .git | sed 's|/\.git$||' | sort | while IFS= read -r d;
   elif [ -n "$del" ] && git -C "$d" cat-file -e HEAD:.claude/settings.local.json 2>/dev/null; then
     echo "pull NON fatto: cancellerebbe .claude/settings.local.json, che qui è versionato (passo 8 di onboarding.md)"
   else
-    git -C "$d" merge --ff-only "$u"
+    git -C "$d" merge --ff-only --no-overwrite-ignore "$u"
   fi
 done
 ```
@@ -108,7 +108,8 @@ pull. Il resto dei repo il controllo non lo tocca. I due tempi non sono un vezzo
 `fetch` ha portato si fissa una volta, in `u`, e il controllo e il merge guardano quello. Un `pull`
 scaricherebbe di nuovo, e anche rileggere `@{upstream}` per il merge non basterebbe, perché un
 `fetch` partito nel frattempo da un altro terminale o da un editor lo sposta: in tutti e due i casi
-un commit arrivato dopo il controllo passerebbe senza. E se qualcosa prima del merge non riesce, il
+un commit arrivato dopo il controllo passerebbe senza. `--no-overwrite-ignore` ferma il merge che
+scriverebbe sopra un tuo file ignorato: senza, git lo riscrive e non lo dice. E se qualcosa prima del merge non riesce, il
 ciclo salta quel repo, senza aggiornarlo, e passa al successivo. Un repo clonato quando era ancora
 vuoto, senza commit, il controllo non lo guarda: lì non c'è nessun file da perdere, e il merge lo
 aggiorna.
@@ -173,7 +174,9 @@ causa la dice la riga di `git` che la precede.
 - **`error: The following untracked working tree files would be overwritten by merge:`**, e la
   verifica dice `behind` da solo: un file che non hai mai versionato ha il nome di uno in arrivo, e
   `stash` non lo vede (`No local changes to save`). Lo sposti fuori dal repo, e il primo blocco
-  rilanciato aggiorna.
+  rilanciato aggiorna. Se è `.claude/settings.local.json`, qualcuno l'ha messo in git per sbaglio:
+  rimetti il tuo al suo posto, e lo togli dall'indice come dice il passo 8 di `onboarding.md`, «Se il
+  file è già versionato».
 - **`pull NON fatto: cancellerebbe .claude/settings.local.json`**: è il controllo qui sopra, e il
   pull non è partito. Su quel repo si esegue il gesto per gli altri cloni del passo 8 di
   `onboarding.md`, nel paragrafo «Se il file è già versionato», con la sua verifica e con quello che
@@ -881,13 +884,40 @@ una named key è sbloccata, e lo switch dopo `&&` non partirebbe.
 
 ```sh
 { [ ! -f "$(git rev-parse --git-dir)/git-crypt/keys/default" ] || git-crypt lock; } &&
-  git switch <branch>
+  git switch --no-overwrite-ignore <branch>
 ```
 
 Poi la catena, che trova la chiave di default già bloccata; il branch su cui lavori per ultimo, allo stesso
 modo. Se la chiave di default è sbloccata e il clone non è pulito, il `lock` rifiuta e lo switch
 non parte: si pulisce,
 come prima della catena, e si rifà.
+
+**Se a fermarti è `.claude/settings.local.json`**, metti da parte la tua copia, dalla radice del repo, e
+rilanci:
+
+```sh
+mkdir -p .local &&
+  if [ -e .local/settings.local.json.rientro ]; then
+    echo "FERMO: in .local/ c'è già una copia .rientro"; false
+  else mv .claude/settings.local.json .local/settings.local.json.rientro; fi
+```
+
+Se stampa `FERMO`, non andare avanti: quella copia può essere l'unica che hai. Guardale tutte e due, poi
+dai un altro nome alla `.rientro` e rilancia.
+
+Lo switch lo nomina con `would be overwritten by checkout`. Il `lock`, anche quello della catena, rifiuta
+con `Working directory not clean` se il branch su cui sei lo versiona e tu l'hai cambiato: lì, prima di
+rilanciare, serve anche `git restore --staged --worktree .claude/settings.local.json`, che butta ciò che ne
+avevi messo in staging: se è diverso dal file, prima guardalo con `git show :.claude/settings.local.json`.
+**Quando su quel branch hai finito**, che la catena si sia fermata o no, rimetti la tua al posto di quella
+che c'è:
+
+```sh
+mkdir -p .claude && mv .local/settings.local.json.rientro .claude/settings.local.json
+```
+
+Se quel branch il file lo versiona ancora, prima del tuo prossimo commit lo togli dall'indice, come dice il
+passo 8 di `onboarding.md`, «Se il file è già versionato»: altrimenti quel commit ci porta la tua copia.
 
 **Un branch che porta una concessione della chiave di default fatta prima della rotazione** non si
 porta avanti così com'è: la concessione è la chiave vecchia cifrata per una persona, la catena non
@@ -1393,7 +1423,7 @@ niente, sopra l'umbrella non c'è niente da escludere.
 ---
 Questo documento è la copia, dentro questo repo, del template
 `org-annex/umbrella/clone-update.md` del kit di architettura dell'org, che è documentazione
-interna e non viaggia con questi repo. Versione **2026-12-30**: la data è quella della revisione
+interna e non viaggia con questi repo. Versione **2027-01-01**: la data è quella della revisione
 del template, il suffisso distingue più revisioni nello stesso giorno.
 
 Serve a chi mantiene la copia per sapere da dove viene; a te che leggi non chiede niente.

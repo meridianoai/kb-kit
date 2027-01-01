@@ -45,7 +45,8 @@ path per sintassi, non per euristica, quindi li' non si applica.
 
 Una voce di `.refs-allow` combacia per sottostringa, con due confini:
   - scrive qualcosa di cio' che MANCA. Se nel riferimento nomina solo una cartella che nel repo
-    c'e' (`ops/` in `skills/team-ops/manca.md`), un link rotto resta un ERRORE; un token fra
+    c'e' (`ops/` in `skills/team-ops/manca.md`), o un file che c'e' e che il percorso attraversa
+    (`nota.md` in `nota.md/manca.md`, #1395), un link rotto resta un ERRORE; un token fra
     backtick resta dichiarato, e la voce esce sulla riga LARGHE con quanti ne copre cosi' (#851).
     Non e' un errore e nessuna cifra la conta: si aggiunge una voce piu' precisa, o si corregge
     il riferimento. Una voce che scrive il nome del file (`guida.md`) copre invece anche un
@@ -101,7 +102,7 @@ dopo, fra parentesi angolari, con le parentesi bilanciate, con un frammento o un
 si tolgono. Si controlla lo stesso, come prima, cio' che ha la forma `[testo](percorso)` o
 `[testo](percorso#frammento con spazi)` e che CommonMark non legge come link per una
 parentesi, uno spazio o un escape di troppo; non cio' che sta dentro il titolo di un altro
-link, che e' testo. Fra backtick si controlla anche: un esempio va in un blocco fenced. Tre
+link, che e' testo. Fra backtick si controlla anche, se sta su una riga: un esempio va in un blocco fenced. Quattro
 confini:
   - una destinazione che apre con uno SCHEMA (`https:`, `tel:`, `<schema>:<id>`, da due a
     32 caratteri come negli autolink di CommonMark, maiuscole comprese) non e' un file e non si
@@ -113,9 +114,18 @@ confini:
     volevano un file, che si linka `./foto:mare.png`;
   - `[x](/a.md)` esce rotto anche col file `a.md` alla radice del repo: dove porti la barra in
     testa dipende da chi mostra il markdown (un forge, un sito, un editor). Si scrive relativo;
-  - non si leggono un link spezzato su due righe (salvo dentro il titolo), uno che ha nel testo
-    una `]` spaiata fra backtick, la definizione di un link per riferimento, `[id]: percorso`, e
-    un link in HTML.
+  - la definizione di un link per riferimento, `[id]: percorso`, si controlla se il percorso finisce con
+    una barra o con un'estensione (lettere e cifre, almeno una lettera: `.md`, `.7z`, non `v1.0`), e se nella
+    pagina qualcosa la usa (`[testo][id]`, `[id][]`, `[id]`). Senza le
+    due condizioni `[Mario]: Ciao` in una trascrizione e `[x]: fatto` sopra un elenco di caselle, che per
+    CommonMark sono link, fermerebbero una pagina in ordine. Il prezzo: `[id]: scripts/strumento` tace anche
+    se manca. Una nota a pie' di pagina, `[^1]: testo`, non e' mai una definizione;
+  - l'HTML non si riconosce. Un link scritto in HTML (`<a href="a.md">`) non si legge; uno in Markdown dentro
+    un commento si controlla lo stesso.
+Un link puo' andare a capo, anche in una voce di lista o in una citazione: la riga che esce e' quella
+della destinazione. Non si legge se sta a cavallo di una riga che comincia per `<`.
+Non e' un parser di Markdown intero: confrontato con uno vero su pagine generate a caso, ne perde ancora in
+forme che nessuno scrive, come `[t][id](a.md)` con `id` definita, o una riga di soli `=` in testa a un paragrafo.
 
 Si leggono i `.md` versionati, anche con l'estensione in maiuscolo.
 
@@ -236,10 +246,10 @@ def _escape(m):
 # Il tempo resta lineare anche su una riga scritta per farlo esplodere: ogni regex qui sotto si
 # ancora a una posizione e non torna indietro, e dentro una destinazione si contano al piu' 32
 # parentesi annidate, il tetto di `cmark` (la specifica chiede di reggerne almeno tre).
-SPAZI = re.compile(r"[ \t]*")
+SPAZI = re.compile(r"[ \t\n]*")   # l'a capo c'e' solo in un brano di piu' righe
 PUNTEGGIATURA = re.compile(r"[!-/:-@\[-`{-~]")
 FERMA_LA_NUDA = re.compile(r"[\\()\x00-\x20\x7f]")
-ANGOLARE = re.compile(r"<[^<>\\]*(?:\\.[^<>\\]*)*>")
+ANGOLARE = re.compile(r"<[^<>\\\n]*(?:\\.[^<>\\\n]*)*>")
 # Il titolo nelle tre forme; il gruppo e' vuoto se la riga finisce prima della chiusa.
 TITOLO = re.compile(r"""\"[^"\\]*(?:\\.[^"\\]*)*(\"|\Z)"""
                     r"""|'[^'\\]*(?:\\.[^'\\]*)*('|\Z)"""
@@ -253,35 +263,46 @@ ESCAPE = re.compile(r"\\([!-/:-@\[-`{-~])|(&(?:#[0-9]{1,7}|#[xX][0-9a-fA-F]{1,6}
 SCHEMA = re.compile(r"([A-Za-z][A-Za-z0-9+.-]{1,31}):(//|\s|%20)?")
 
 
+# Le definizioni di un link per riferimento: l'etichetta, e cio' che puo' seguire la destinazione.
+ETICHETTA = re.compile(r"\[((?:[^\[\]\\]|\\.){1,999})\]", re.S)   # 999 e' il tetto di CommonMark
+# Un escape e un autolink si consumano interi: dopo `\\` una `[` apre, dopo `\` no, e una dentro un URL nemmeno.
+ETICHETTA_O_ALTRO = re.compile(r"\\.|<[A-Za-z][A-Za-z0-9+.-]{1,31}:[^\s<>]*>|" + ETICHETTA.pattern, re.S)
+FINE_RIGA = re.compile(r"[ \t]*(?:\n|\Z)")
+NOMINA_UN_FILE = re.compile(r"(?:\.[0-9]*[A-Za-z][A-Za-z0-9]*|/)$")   # senza il tetto di `FINISCE_QUI`: `.markdown`; `v1.0` no
+CORSA = re.compile(r"`+")
+QUADRE_SPENTE = str.maketrans("[]\\", "xxx")
+
+
+def _destinazione(riga, p):
+    """Dove finisce la destinazione che comincia a `p`, anche vuota, o None se li' non ce n'e' una."""
+    if riga.startswith("<", p):
+        m = ANGOLARE.match(riga, p)
+        return m and m.end()
+    livello = 0
+    while True:
+        m = FERMA_LA_NUDA.search(riga, p)
+        p = m.start() if m else len(riga)
+        segno = m.group() if m else ""
+        if segno == "\\":
+            p += 2 if PUNTEGGIATURA.match(riga, p + 1) else 1
+        elif segno == "(" and livello < MAX_PARENTESI:
+            livello += 1
+            p += 1
+        elif segno == ")" and livello:
+            livello -= 1
+            p += 1
+        else:
+            return None if livello else p
+
+
 def _link_di_commonmark(riga, p):
     """(destinazione com'e' scritta, posizione dopo la `)`) del link la cui parentesi tonda apre
     subito prima di `p`; la posizione e' None se la riga finisce dentro il titolo, che puo'
     andare a capo; None se li' un link non c'e'."""
-    p = fine = SPAZI.match(riga, p).end()
-    if riga.startswith("<", p):
-        m = ANGOLARE.match(riga, p)
-        if not m:
-            return None
-        fine = m.end()
-    else:
-        livello = 0
-        while True:
-            m = FERMA_LA_NUDA.search(riga, fine)
-            if not m:
-                return None
-            fine = m.start()
-            if m.group() == "\\":
-                fine += 2 if PUNTEGGIATURA.match(riga, fine + 1) else 1
-            elif m.group() == "(" and livello < MAX_PARENTESI:
-                livello += 1
-                fine += 1
-            elif m.group() == ")" and livello:
-                livello -= 1
-                fine += 1
-            else:
-                break
-        if livello:
-            return None
+    p = SPAZI.match(riga, p).end()
+    fine = _destinazione(riga, p)
+    if fine is None:
+        return None
     q = SPAZI.match(riga, fine).end()
     titolo = TITOLO.match(riga, q) if q > fine else None
     if titolo:
@@ -301,6 +322,11 @@ def link_della_riga(riga):
     `[x](a(2.md)` per CommonMark sono testo, e smettere di guardarli toglierebbe un errore
     vero. E' anche il titolo che va a capo, di cui questa riga non mostra la chiusa. Chi chiede
     se un link COPRE una pagina guarda i soli True."""
+    return ((scritta, valido) for scritta, valido, _ in _link_con_posto(riga))
+
+
+def _link_con_posto(riga):
+    """I link di `link_della_riga`, ognuno con la posizione in cui la destinazione comincia."""
     tonda = riga.rfind(")")
     # le `[` da chiudere (True se di un'immagine), quante delle prime sono spente perche' dopo
     # di loro c'e' gia' un link, e se l'ultima quadra era una `[`
@@ -323,7 +349,7 @@ def link_della_riga(riga):
             p = dopo + 1
             letto = _link_di_commonmark(riga, p) if vera and riga.startswith("(", dopo) else None
             if letto:
-                yield letto[0], letto[1] is not None
+                yield letto[0], letto[1] is not None, SPAZI.match(riga, p).end()
                 dopo = letto[1] or p
                 if letto[1] and not immagine:
                     spente = len(aperte)
@@ -332,10 +358,93 @@ def link_della_riga(riga):
                     stop = FERMA_LA_VECCHIA.search(riga, p)
                     ferma = stop.start() if stop else len(riga)
                 if p < ferma <= tonda and ferma != detta and riga[ferma] in ")#":
-                    yield riga[p:ferma], False
+                    yield riga[p:ferma], False, p
                     detta = ferma   # una volta per chiusa: le altre sono code della stessa
             subito = False
         m = QUADRA.search(riga, dopo)
+
+
+def _senza_codice(testo):
+    """`testo`, lungo uguale, con le quadre e i backslash dentro un code span resi lettere: li' non aprono ne'
+    chiudono un link. Il resto non si tocca, perche' una destinazione si legge com'e' scritta."""
+    corse, per_lunghezza = [m.span() for m in CORSA.finditer(testo)], {}
+    for inizio, fine in corse:
+        per_lunghezza.setdefault(fine - inizio, []).append(inizio)
+    pezzi, qui = [], 0
+    for inizio, fine in corse:
+        if inizio < qui:
+            continue
+        prima = inizio
+        while prima > qui and testo[prima - 1] == "\\":
+            prima -= 1
+        apre = inizio + (inizio - prima) % 2   # un backtick con l'escape e' testo
+        chiude = per_lunghezza.get(fine - apre, [])
+        n = bisect.bisect_left(chiude, fine)
+        if apre < fine and n < len(chiude):
+            pezzi += [testo[qui:fine], testo[fine:chiude[n]].translate(QUADRE_SPENTE)]
+            qui = chiude[n] + fine - apre
+            pezzi.append(testo[chiude[n]:qui])
+    return "".join(pezzi) + testo[qui:]
+
+
+def _definizione(testo, p):
+    """(etichetta, dove comincia la destinazione, dove finisce, dove finisce la definizione) di quella che
+    comincia a `p`, o None."""
+    m = ETICHETTA.match(testo, SPAZI.match(testo, p).end())
+    if not m or not m.group(1).strip() or m.group(1).startswith("^") or not testo.startswith(":", m.end()):
+        return None
+    inizio = SPAZI.match(testo, m.end() + 1).end()
+    fine = _destinazione(testo, inizio)
+    if not fine or fine == inizio:
+        return None
+    q = SPAZI.match(testo, fine).end()
+    titolo = TITOLO.match(testo, q) if q > fine else None
+    chiusa = titolo and titolo.group(titolo.lastindex) and FINE_RIGA.match(testo, titolo.end()) or FINE_RIGA.match(testo, fine)
+    return chiusa and (m.group(1), inizio, fine, chiusa.end())
+
+
+def link_dei_brani(brani):
+    """{numero di riga: [destinazione com'e' scritta]} di cio' che si vede solo dal brano intero, e che per CommonMark e'
+    un link: quelli di `link_della_riga` ci sono anche qui, tranne fra backtick, e in piu' chi va a capo, chi ha nel testo una quadra spaiata
+    fra backtick, e la definizione di un link per riferimento, se nomina un file e nella pagina qualcosa la usa."""
+    trovati, definite, usate = [], {}, set()
+    for brano in brani:
+        testo, fine = "\n".join(riga for _, riga in brano), 0
+        if "[" not in testo:
+            continue
+        a_capo = [m.start() for m in re.finditer("\n", testo)]
+
+        def numero(posto):
+            return brano[bisect.bisect_left(a_capo, posto)][0]
+
+        d = _definizione(testo, 0)
+        while d:
+            scritta = testo[d[1]:d[2]]
+            definite.setdefault(_nome(d[0]), (numero(d[1]), scritta, percorso_del_link(scritta)))
+            fine = d[3]
+            d = _definizione(testo, fine)
+        nudo = " " * fine + _senza_codice(testo[fine:])
+        pezzi, qui, tonde = [], 0, set()      # `nudo`, lungo uguale: una quadra in una destinazione o in un titolo non usa niente
+        for scritta, vero, p in _link_con_posto(nudo):
+            if vero:
+                trovati.append((numero(p), testo[p:p + len(scritta)]))
+                tonde.add(nudo.rfind("(", 0, p))
+                pezzi += [nudo[qui:p], nudo[p:_link_di_commonmark(nudo, p)[1]].translate(QUADRE_SPENTE)]
+                qui = p + len(pezzi[-1])
+        usi = "".join(pezzi) + nudo[qui:]
+        for m in ETICHETTA_O_ALTRO.finditer(usi):
+            if m.group(1) and m.end() not in tonde and not ETICHETTA.match(usi, m.end()):
+                usate.add(_nome(testo[m.start(1):m.end(1)]))
+    per_riga = {}
+    for n, scritta in trovati + [(n, scritta) for nome, (n, scritta, letta) in definite.items()
+                                 if nome in usate and letta and NOMINA_UN_FILE.search(letta[0])]:
+        per_riga.setdefault(n, []).append(scritta)
+    return per_riga
+
+
+def _nome(etichetta):
+    """L'etichetta come CommonMark la confronta: maiuscole e spazi non contano."""
+    return " ".join(etichetta.split()).casefold()
 
 
 def percorso_del_link(scritta):
@@ -403,9 +512,13 @@ RIGA_ORIZZONTALE = re.compile(r" {0,3}([-*_])(?: *\1){2,} *$")
 INTERROMPE = re.compile(r" *(?:[-+*]|0*1[.)]) +[^ ]")
 NON_CONTINUA = re.compile(r" {0,3}(?:#{1,6}(?: |$)|<|`{3,}[^`]*$|~{3,})")
 
+SOTTOLINEA = re.compile(r" {0,3}(?:=+|-+) *$")   # sotto un paragrafo ne fa un titolo, e li' il brano finisce
 
-def fuori_dai_blocchi(testo):
+
+def fuori_dai_blocchi(testo, brani=None):
     """([(numero, riga)] fuori dai blocchi di codice, [riga che ne apre uno che nessuno chiude]).
+    In `brani`, se c'e', mette i paragrafi e i titoli: di ognuno le righe, [(numero, riga)], senza il segno della
+    voce di lista o della citazione che li contiene.
     Lo usa anche `deixis-audit`. Un blocco rientrato di quattro o piu' spazi non sta fra quelli mai
     chiusi: per CommonMark e' codice per il rientro, e una chiusura non la vuole.
 
@@ -420,6 +533,7 @@ def fuori_dai_blocchi(testo):
     dentro = []      # i contenitori aperti: None per una citazione, il rientro del testo per una voce
     blocco = None    # (segno, quanti, numero della riga, rientro massimo di chi lo chiude)
     fuori, mai_chiusi, codice, paragrafo = [], [], False, False
+    brani = [] if brani is None else brani
     for n, vera in enumerate(testo.split("\n"), 1):
         riga = vera.expandtabs(4)
         tenuti = 0
@@ -444,6 +558,7 @@ def fuori_dai_blocchi(testo):
         if (paragrafo and tenuti < len(dentro) and riga.strip()
                 and not any(x.match(riga) for x in (CITA, VOCE, RIGA_ORIZZONTALE, NON_CONTINUA))):
             fuori.append((n, vera))
+            brani[-1].append((n, riga))
             continue
         if blocco and codice and blocco[3] == 3:
             mai_chiusi.append(blocco[2])
@@ -468,8 +583,13 @@ def fuori_dai_blocchi(testo):
             blocco, codice = (m.group(2)[0], len(m.group(2)), n, len(riga) if rientrato else 3), False
             paragrafo = False
             continue
+        continua = paragrafo
         paragrafo = bool(riga.strip() and (paragrafo or not riga.startswith("    "))
                          and not RIGA_ORIZZONTALE.match(riga) and not NON_CONTINUA.match(riga))
+        if paragrafo and continua and not SOTTOLINEA.match(brani[-1][-1][1]):
+            brani[-1].append((n, riga))
+        elif paragrafo or NON_CONTINUA.match(riga):
+            brani.append([(n, riga)])
         fuori.append((n, vera))
     if blocco and codice and blocco[3] == 3:
         mai_chiusi.append(blocco[2])
@@ -564,6 +684,12 @@ def sottomoduli(repo):
     un file versionato con una cartella al suo posto non lo e'."""
     out = subprocess.run(["git", "-C", repo, "ls-files", "-s", "-z"], capture_output=True).stdout
     return {os.fsdecode(v.split(b"\t", 1)[1]) for v in out.split(b"\0") if v.startswith(b"160000 ")}
+
+
+def voci_opache(repo):
+    """I link simbolici e i sottomoduli: git li versiona come una voce sola, e che cosa c'e' sotto da qui non si sa."""
+    out = subprocess.run(["git", "-C", repo, "ls-files", "-s", "-z"], capture_output=True).stdout
+    return {os.fsdecode(v.split(b"\t", 1)[1]) for v in out.split(b"\0") if v.startswith((b"120000 ", b"160000 "))}
 
 
 def nel_sottomodulo(repo, rel, moduli):
@@ -663,7 +789,7 @@ def perche_non_letto(path, e):
 
 def parte_che_esiste(testo, esiste):
     """Quanti caratteri di `testo`, la destinazione com'e' scritta, nominano una cartella che nel repo
-    c'e': fino alla barra compresa, 0 se nessuna. `esiste` risponde di un prefisso, e None vuol dire che di
+    c'e', o un file in mezzo al percorso: fino alla barra compresa, 0 se nessuna. `esiste` risponde di un prefisso, e None vuol dire che di
     cio' che sta sotto non si sa niente: allora non manca niente, e si torna a 0. Un path piu' lungo di
     cosi' non lo apre nessun sistema, e guardarlo tutto costerebbe il quadrato."""
     fine = 0
@@ -1007,7 +1133,7 @@ def main():
     forse = 0      # se non si sa quali siano gli altri repo, o non tutti, i token che potrebbero nominarne uno
     interi, monchi = set(), set()   # righe di .refs-external che compaiono intere, o solo fino al `#`
     file_versionati = set(tracked_all(repo))
-    moduli = sottomoduli(repo)
+    moduli, opache = sottomoduli(repo), voci_opache(repo)
     for rel in tracked(repo):
         path = os.path.join(repo, rel)
         altrove = nel_sottomodulo(repo, rel, moduli)
@@ -1036,25 +1162,30 @@ def main():
             return any(os.path.normpath(p) != "." and resolves(p)
                        for p in (os.path.join(cartella, prefisso), prefisso))
 
-        def e_cartella(p):
-            """E' una cartella di questo repo? Un sottomodulo e un link a una cartella git li versiona come una
-            voce sola: che cosa c'e' sotto da qui non si sa (None), e una voce che ci arriva continua a valere."""
+        def c_e_qui(p):
+            """C'e' in questo repo? Sotto un sottomodulo o un link a una cartella non si sa (None), e una voce che ci
+            arriva continua a valere. Un file ordinario c'e' e basta: un percorso che ci passa dentro e' rotto, e la voce
+            che nomina solo il file o la sua cartella non dice niente di cio' che manca (#1395)."""
             p = os.path.normpath(p)
-            return None if p in file_versionati else p != "." and p in versioned
+            return None if p in opache else p != "." and p in versioned
 
         def cartella_del_token(prefisso):
-            da_qui, dalla_radice = e_cartella(os.path.join(cartella, prefisso)), e_cartella(prefisso)
+            da_qui, dalla_radice = c_e_qui(os.path.join(cartella, prefisso)), c_e_qui(prefisso)
             return None if None in (da_qui, dalla_radice) else da_qui or dalla_radice
 
         def cartella_del_link(prefisso):
             letta = percorso_del_link(prefisso.lstrip("<"))
-            return letta is not None and not letta[1] and e_cartella(os.path.join(cartella, letta[0]))
+            return letta is not None and not letta[1] and c_e_qui(os.path.join(cartella, letta[0]))
 
         # dentro un blocco di codice c'e' un'evidenza o un esempio, non un rimando
-        righe, aperti = fuori_dai_blocchi(text)
+        brani = []
+        righe, aperti = fuori_dai_blocchi(text, brani)
+        nei_brani = link_dei_brani(brani)
         mai_chiusi += ["%s:%d" % (una_riga(rel), n) for n in aperti]
         for n, line in righe:
-            for scritta, _ in link_della_riga(line):
+            nella_riga = [scritta for scritta, _ in link_della_riga(line)]
+            gia = set(nella_riga)
+            for scritta in nella_riga + [s for s in nei_brani.get(n, ()) if s not in gia]:
                 letta = percorso_del_link(scritta)
                 if letta is None:
                     continue
@@ -1194,7 +1325,7 @@ def main():
             "%s (%s)" % (una_riga(v), " e ".join((["%d dichiarati" % t] if t else [])
                                                  + (["%d link rotti che non copre" % link] if link else [])))
             for v, (t, link) in sorted(larghe.items(), key=lambda kv: -sum(kv[1])))
-              + ": di questi riferimenti la voce nomina solo la cartella, che nel repo c'e', e non il file, che manca. "
+              + ": di questi riferimenti la voce nomina solo cio' che nel repo c'e', di solito la cartella, e non il file che manca. "
                 "Per vedere dove sono si mette `# ` davanti a tutte queste voci e si rilancia. Se il file dovrebbe esserci, il rimando "
                 "e' rotto e si corregge; se sta altrove, si aggiunge una voce che ne scriva anche il nome, o l'inizio "
                 "(`cartella/nome`)")

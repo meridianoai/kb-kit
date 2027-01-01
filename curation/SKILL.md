@@ -226,9 +226,15 @@ il passo 1 ha nominato una persona diversa dal content owner del repo, il frontm
 `resolve` sulla chiave di provenienza non si dichiara senza aver prima guardato i valori. Una
 pagina curata dichiara da dove viene, e ciò da cui viene spesso non è un percorso versionato.
 
+**I link della pagina**, e le relazioni tipizzate del frontmatter, si scrivono come dice la
+sezione «I link fra pagine» del repo, nel suo `curated-layer.md` o nel suo `CLAUDE.md`; dove non c'è vale
+`ontology/ontology.md`, sezione «Link fra pagine». In breve: link Markdown relativo al file, nella frase che nomina l'altra pagina; ciò che il testo non
+nomina va nella sezione finale che quella regola nomina, mai in un campo `related`.
+
 ### 4. La voce di indice
 
-**Mostra** la riga nella forma esatta — un trattino, il titolo come link alla pagina, la sintesi
+**Mostra** la riga nella forma esatta — un trattino, il titolo come link alla pagina (di una pagina
+cifrata, il nome del file, se l'indice è in chiaro), la sintesi
 dopo un trattino — **e mostra dove finisce**. Il link parte dalla cartella dell'indice: in
 `<area>/index.md` la destinazione di `<area>/x.md` è `x.md`, e lo strumento rifiuta la forma dalla
 radice. L'`index.md` che il template spedisce ha due

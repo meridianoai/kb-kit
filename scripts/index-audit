@@ -166,12 +166,11 @@ continuazione di una voce di lista - e trattarlo come codice **nasconderebbe cit
 cioe' farebbe uscire orfana una pagina che l'indice nomina davvero. Fra i due modi di sbagliare
 qui si sceglie quello che si vede.
 
-## Il wikilink: perche' e' riconosciuto e perche' oggi non risolve niente
+## Il wikilink: perche' e' riconosciuto
 
-E' riconosciuto perche' il kit lo prescrive in piu' posti: per esempio ADR 0001 e 0002,
-`ontology/ontology.md`, `prompts/review-gate.md` e i due `CLAUDE.md` del function repo, uno per
-profilo. Su nessun corpus costruito su questo kit ne esiste pero' nemmeno uno: e' la misura
-della `#461`, ed e' li' che sta il ciclo che dovra' crearli.
+E' la forma che il kit ha prescritto fino al 2027-01-01 (`#1420`): chi l'ha usata continua a essere
+letto. Da allora un link fra pagine e' un link Markdown, e lo dice `ontology/ontology.md`. Quando
+questo parser e' nato, su nessun corpus costruito sul kit ne esisteva uno: e' la misura della `#461`.
 
 Da quella stessa misura viene un vincolo che questo parser applica. Delle occorrenze di
 `[[` trovate nelle istanze, **tutte** erano classi POSIX (la forma `[[:space:]]`) o frammenti
@@ -195,8 +194,7 @@ path versionati, che per git si distinguono per maiuscola, e un confronto insens
 conseguenza sta scritta qui perche' mordera': un `[[Uno]]` scritto per la pagina `uno.md` esce
 come VOCE MORTA. Quale sia la risoluzione giusta - questa, o quella dell'editor con cui una kb
 si scrive - non si decide di sponda mentre si scrive un parser: e' una delle cose che il ciclo
-della `#461` dovra' fissare, e finche' di wikilink non ne esiste nessuno la domanda non ha
-ancora un caso reale su cui misurarsi.
+della `#461` dovra' fissare.
 
 **L'ambiguita' si giudica fra le pagine, non fra i file versionati**, e la differenza non e'
 sottile: un originale di strato 0 omonimo di una pagina renderebbe ambiguo ogni wikilink

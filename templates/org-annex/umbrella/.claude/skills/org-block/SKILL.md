@@ -160,8 +160,9 @@ grep -e '\[FAIL\]' -e '\[WARN\]' -e '\[UPSTREAM\]' -e 'VERDICT' -e 'COPERTURA' -
   «Quando il gate ha finito». A livello 1 e 2 un `PASS` chiude. I `[WARN]`
   si smistano secondo lo stesso file, sezione «Come si legge il verdetto del review gate».
 - `[UPSTREAM]`, sotto qualunque verdetto → rilievi su ciò che il kit ti spedisce e tu non
-  possiedi: i file copiati byte per byte, e le righe che stanno dentro un blocco normativo,
-  che il gate dichiara come `<file>:<prima>-<ultima>`. Non si correggono qui, si aprono come
+  possiedi: i file copiati byte per byte, le righe che stanno dentro un blocco normativo, e
+  quelle di `onboarding.md` e `clone-update.md` che il gate riconosce nel template. Le dichiara
+  come `<file>:<prima>-<ultima>`. Non si correggono qui, si aprono come
   issue sul tracker del kit. Stessa sezione dello stesso file. Il filtro qui sopra li cerca
   apposta: senza, spariscono. Le voci `COPERTURA` e `^review-gate: ` cercano la
   **copertura** e le righe che il gate stampa di suo, e le voci `politica del gate` e

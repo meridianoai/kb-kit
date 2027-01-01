@@ -14,6 +14,253 @@ come si verifica di essere arrivati.
 **Questo file parte dal primo rilascio di questo repository**, e non è una perdita: quello che è
 successo prima è già dentro i file che hai in mano. Le versioni sono quelle di `.kb-kit-source`,
 non le date di lavorazione del kit.
+## 2027-01-01 (trecentoquarantunesimo giro: dove gli hook sono attivi, `git commit` si ferma se mette in git le impostazioni personali di Claude Code; il passo 1 di `clone-update.md` e il cambio di branch del rientro si fermano invece di riscrivere in silenzio quelle di chi ne ha di sue)
+### `.claude/settings.local.json` in git riscriveva quello degli altri
+
+**ISTANZE.** Cambiano `hooks/kit-precommit.sh` e `.github/workflows/kit-checks.yml`, uguali in ogni repo, e nell'umbrella `onboarding.md` e `clone-update.md`, che ha solo il profilo rigoroso. Quel file è di una persona, su un clone solo. Se un commit lo metteva in git, chi aggiornava se lo trovava riscritto con quello di un altro, senza un avviso e senza una copia da nessuna parte: git non dice niente quando riscrive un file ignorato.
+
+- **`git commit` si ferma se lo aggiunge**, e il messaggio dà il comando che lo toglie da git lasciandolo sul disco. Si ferma anche un'unione che lo rimette dove uno dei due rami l'aveva tolto: di solito è un conflitto `modify/delete` chiuso con `git add`. Toglierlo passa sempre, e passa un'unione che lo porta da un `main` che lo versiona già.
+- **Un repo che oggi lo versiona si usa come prima**: finché il file resta dov'è, un commit non si ferma per questo.
+- **Sul forge, «kit: controlli» diventa rosso** se una PR, o una spinta su `main`, lo aggiunge. Serve per chi scrive dalla chat, dal sito o da un clone senza hook. Se c'era già da dove il ramo è partito, non è rosso.
+- **Può ancora entrare** da dove il controllo non gira, se chi unisce non guarda il rosso: un clone senza hook, `--no-verify`, `git am`, un fast-forward, un `revert`, un `cherry-pick` o un rebase senza conflitti, e un'unione di ciò che il tuo ramo ha già sul remoto. Per quello il passo 1 di `clone-update.md` porta `--no-overwrite-ignore`: git si ferma e nomina il file, invece di riscriverlo. Vale per ogni file ignorato. Un `git pull` lanciato da solo non ha quella difesa.
+- **Chi unisce senza conflitti un ramo che lo porta ha già perso il suo**, anche quando il commit si ferma, perché git scrive il disco prima. Il messaggio del rifiuto lo dice.
+
+**Che cosa rifare.**
+
+1. Copia `hooks/kit-precommit.sh` e `.github/workflows/kit-checks.yml` in ogni repo, e dove li hai `onboarding.md` e `clone-update.md` nell'umbrella. `template-check` li segnala finché non sono quelli nuovi. Un clone che tiene la copia del kit in `.git/hooks/` non rifà niente: quello slot chiama `hooks/kit-precommit.sh`.
+2. In ogni repo lancia `git ls-files ':(glob)**/.claude/settings.local.json'`. Se risponde, il file è in git. Prima si avvisa chi ha un clone, perché al loro aggiornamento il commit che lo toglie lo cancella dal disco: ciascuno sposta il suo in `.local/`, aggiorna, e lo rimette. Poi si toglie con `git rm --cached -- <file>` e un commit, e il tuo resta sul disco. Nel rigoroso i comandi, con la verifica, sono nel passo 8 di `onboarding.md`, «Se il file è già versionato».
+
+### Il rientro dopo una rotazione, con più branch
+
+**ISTANZE.** Cambia `clone-update.md`, passo 7. Chi rientrava con più branch che versionano ancora quel file perdeva la propria copia allo `git switch`. Ora il comando porta `--no-overwrite-ignore` e si ferma prima, e il testo dice dove mettere la copia, quando rimetterla, e che cosa fare se a rifiutare è `git-crypt lock` perché il file è modificato. Anche `kb:update`, quando passa a un branch personale rimasto indietro, adesso si ferma invece di riscriverla: lì non c'è niente da copiare.
+
+### Il testo di un link fra pagine
+
+**ISTANZE.** La sezione «I link fra pagine», in `curated-layer.md` di un function repo e nel `CLAUDE.md` di un tier personale, adesso dice anche quale testo mostra un link. Si copia una volta sola, come dice il giro trecentotrentanovesimo: se l'avevi già copiata, aggiungi quella frase. `kb:curate`, per la voce di una pagina cifrata in un indice in chiaro, mostra adesso il nome del file, e si aggiorna col plugin.
+
+## 2027-01-01 (trecentoquarantesimo giro: `refs-audit` legge anche un link che va a capo e uno per riferimento, e una voce di cartella non nasconde più un link che passa dentro un file; `crypt-access` fermato da un `SIGINT`, un `SIGTERM` o un `SIGHUP` non lascia più un commit)
+### I link che nessuno controllava
+
+**ISTANZE (manuale).** Cambia che cosa dice `scripts/refs-audit`, e non c'è nessun file da copiare. Su una kb in ordine l'esito resta quello di prima; può uscire un `ERRORE` che ieri non c'era, e di solito è un link rotto che nessuno vedeva: sulle pagine di repository veri non è uscito nessun errore di troppo, su testi generati a caso circa 4 su mille danno un link che Markdown non legge come tale.
+
+- **Un link che va a capo si controlla**, anche in una voce di lista o in una citazione. Prima, in una pagina con le righe a larghezza fissa, un link spezzato fra il testo e la destinazione era rotto e usciva pulito. La riga nell'errore è quella della destinazione.
+- **Un link per riferimento si controlla**: `[testo][id]` nel testo e `[id]: percorso` altrove nella pagina. Solo se il percorso finisce con una barra o con un'estensione (lettere e cifre, almeno una lettera), e se nella pagina qualcosa usa quell'etichetta: così `[Mario]: Ciao` in una trascrizione e `[x]: fatto` sopra un elenco di caselle restano prosa. Una nota a piè di pagina, `[^1]: testo`, non si controlla.
+- **Si controlla un link col testo che ha una quadra spaiata fra backtick**, come ``[la `]` finale](pagina.md)``.
+- **Una voce di `.refs-allow` che nomina solo una cartella non copre più un link che passa dentro un file**: con la voce `<cartella>/`, il link `<cartella>/nota.md/manca.md` è rotto, perché `nota.md` è un file, e usciva fra i dichiarati. Lo stesso per una voce che nomina solo il file in mezzo al percorso. La riga `LARGHE` dice quale voce è.
+
+Restano fuori un link scritto in HTML (`<a href="…">`, `<img src="…">`), uno a cavallo di una riga che comincia per `<`, e una definizione che porta a un file senza estensione, o con una di sole cifre (`[id]: scripts/strumento`, `[id]: registro.1`). `refs-audit` non è un parser di Markdown intero, e qualche forma insolita la perde ancora: la docstring fa due esempi.
+
+**Che cosa rifare**: lancia `scripts/refs-audit` in ogni repo. Se esce un `ERRORE` nuovo, correggi il link; se è voluto, la voce di `.refs-allow` scrive anche il nome di ciò che manca.
+
+### `crypt-access` interrotto mentre git stava partendo
+
+**ISTANZE (manuale).** Cambia `scripts/crypt-access`, e non c'è nessun file da copiare. Chi fermava il solo strumento (`kill <pid>`, o un programma che lo lancia e lo interrompe) nell'istante in cui `grant` o `revoke` faceva partire git poteva trovarsi un commit nato qualche secondo dopo: git restava in vita. Ora l'interruzione aspetta che git sia partito, lo ferma, e il branch torna al commit di prima. Lo stesso segnale, mandato al solo strumento mentre git o git-crypt scrivono nel repo prima o dopo il commit, aspetta che finiscano, e poi si torna indietro: prima poteva restare un `.git/index.lock`. Vale per `SIGINT`, `SIGTERM` e `SIGHUP`. **Non vale per un `SIGKILL`**, che nessun programma può intercettare: è quello di `kill -9`, e anche di `subprocess.run(timeout=…)` in Python, e lì git può ancora restare in vita. **Per un Ctrl-C da terminale non cambia niente**: arriva anche a git, quindi quel commit non lo lasciava, e se ferma git mentre scrive un `.git/index.lock` può ancora restare.
+
+**Che cosa rifare**: niente, salvo che tu abbia interrotto così un `grant` o un `revoke`, qualunque cosa abbia risposto. In quel caso apri `git log` su quel branch: un commit che comincia per `crypt:` e che non volevi può essere nato dopo il messaggio.
+
+## 2027-01-01 (trecentotrentanovesimo giro: un link fra pagine si scrive in Markdown, nella frase o in una sezione «See also»; i wikilink già scritti si continuano a leggere)
+### Come si scrive un link fra pagine
+
+**ISTANZE.** Cambiano `.claude/rules/curated-layer.md` e il `CLAUDE.md` del function repo (nel template `CLAUDE.md` e `CLAUDE-strict.md`, uno per profilo), e il `CLAUDE.md` del tier personale. Il testo nuovo sta fuori dai blocchi normativi, che ogni istanza porta uguali, perché questo lo puoi adattare: il nome della sezione lo scegli tu. `template-check` quindi non lo segnala, una kb che oggi è in ordine resta in ordine, e a dirti che cosa copiare è questa voce.
+
+- **Un link fra pagine è un link Markdown relativo al file**: comincia con `./` o `../`, mai con `/`, che su GitHub si rompe. In `index.md` il `./` si può omettere. Il kit prima chiedeva un wikilink, che fuori da Obsidian non è un link.
+- **Il testo del link è il titolo della pagina a cui porta**, se nella frase un altro non si legge meglio. Di una pagina cifrata, in un file in chiaro, è il nome del file: il titolo uscirebbe dalla cifratura. È un default per chi scrive, e nessuno strumento lo controlla.
+- **Sta nella frase che nomina l'altra pagina**, una volta per sezione, mai in un titolo né in un blocco di codice. Se il testo non ne parla, va in fondo alla pagina, in una sezione `## See also`, col motivo accanto.
+- **`related` esce dal frontmatter.** Le relazioni tipizzate (`worksFor`, `knows`, `client`, `broader`) restano lì, e il loro valore è il solo link, fra virgolette: senza, il frontmatter non si legge. `sources` resta un elenco di percorsi. Più valori sono una lista, un link per voce.
+
+```yaml
+worksFor: "[Nome](../orgs/nome.md)"
+knows: ["[Nome Uno](./nome-uno.md)", "[Nome Due](./nome-due.md)"]
+```
+
+- **I wikilink già scritti si continuano a leggere**: `index-audit` li conta come prima, e nessuno strumento segnala un wikilink perché è un wikilink. Il revisore del gate controlla che un link porti a una pagina che c'è, in tutte e due le forme, e non giudica quale usi. Fra repo diversi resta com'è: repo e percorso, in testo semplice.
+
+La regola intera è in `ontology/ontology.md`, sezione «Link fra pagine».
+
+**Che cosa rifare.**
+
+1. Copia dal template la sezione «I link fra pagine»: in ogni function repo in fondo a `.claude/rules/curated-layer.md`, in ogni tier nel `CLAUDE.md`. Nel `CLAUDE.md` di ogni function repo aggiorna i due punti «L'overlay LINKA» e «Confine del grafo». Se la tua sezione finale ha già un altro nome, scrivi il tuo in «I link fra pagine»: è l'unico posto di quel repo.
+2. Se usi Obsidian, nelle impostazioni del vault, «Files and links», spegni «Use [[Wikilinks]]» e metti «New link format» sul percorso relativo al file. Con le impostazioni di partenza, quando rinomini una pagina Obsidian riscrive i link col solo nome del file, e fuori da Obsidian si rompono.
+3. **Convertire le pagine è una scelta tua, coi tuoi tempi**: niente lo chiede, e le due forme convivono. Se lo fai:
+   - prima guarda se uno strumento tuo legge una relazione dal frontmatter togliendo le doppie quadre: con un link Markdown si tiene il valore intero, e va corretto prima delle pagine;
+   - un link a un file con lo stesso nome di uno alla radice (`README.md`, `index.md`) vuole il `./`, o Obsidian può aprire quello della radice;
+   - una voce di `related` verso un altro repo resta testo: un nome fra parentesi angolari va fra backtick, o nella pagina resa sparisce.
+
+## 2027-01-01 (trecentotrentottesimo giro: con una riga `allow:` in `.kit-tier` il controllo della privacy non impiega più il triplo)
+### Il controllo della privacy, più veloce a parità di esito
+
+**ISTANZE.** Cambia `hooks/privacy-precheck.sh`, uguale in ogni repo.
+
+- **Una sola riga `allow:` rendeva il controllo quasi tre volte più lento.** I valori dichiarati si toglievano da tutto il testo, un carattere alla volta e due volte. Adesso il controllo cerca prima gli indirizzi e gli IP, e toglie i valori dichiarati dalle sole righe in cui ne ha trovati. Su 138 file e 3,5 MB, con una riga `allow:`, si passa da circa 4 secondi a meno di uno; senza `allow:`, da 1,6 a 0,6. Vale per l'audit `tree`, che gira anche sul forge, e per il controllo a ogni commit.
+- **L'esito non cambia**: le stesse righe fermano il commit, con lo stesso messaggio e lo stesso codice di uscita. Un valore accanto a uno dichiarato, sulla stessa riga, resta visto.
+- **Dove non si guadagna**: un repo in cui quasi ogni riga porta un valore dichiarato, come una grande rubrica, impiega circa il 10% in più di prima.
+
+**Che cosa rifare**: copia `hooks/privacy-precheck.sh` in ogni repo; `template-check` lo segnala `DIVERGE` finché non è quello nuovo. Un clone che tiene la copia del kit in `.git/hooks/` la ricopia anche lì.
+
+## 2027-01-01 (trecentotrentasettesimo giro: nel merge del review gate, e nei comandi che stampa, un file ignorato non si perde più senza avviso, tranne un caso raro)
+### Altri due punti in cui il review gate perdeva un file ignorato
+
+**ISTANZE (manuale).** Riguarda chi lancia `scripts/review-gate`. Non c'è nessun file da copiare.
+
+- **Con `--merge`, un file ignorato si perdeva se una cartella era stata rinominata.** Se il branch aggiunge una pagina in una cartella che `main` nel frattempo ha rinominato, o `main` ne aggiunge una in una cartella che il branch ha rinominato, git porta la pagina in quella col nome nuovo: un tuo file ignorato che stava lì, con lo stesso nome, veniva riscritto, anche quando il merge poi si fermava. Adesso il gate unisce lasciando la pagina dove chi l'ha aggiunta l'ha messa: quella del branch entra dove il revisore l'ha letta. Resta un caso raro: un lato ha un file dove l'altro ha una cartella con lo stesso nome, e il tuo file ignorato si chiama come quello più `~HEAD`.
+- **Quindi un merge che prima si fermava adesso riesce**, e in `main` c'è ancora, o ricompare, la cartella col nome vecchio, con dentro la pagina nuova. Vale in tutti e due i versi: guardalo anche quando è il tuo branch ad aver rinominato. Se va spostato, è un commit a parte. Chi aveva `merge.directoryRenames=true` nella configurazione di git si trovava il file nella cartella nuova: con `--merge` non più. Gli altri merge danno lo stesso risultato di prima, salvo un caso raro in meglio: con file scambiati fra due cartelle git poteva togliere da `main` un file che i due lati hanno, e adesso resta.
+- **I comandi che il gate stampa** per portare avanti un branch, aprirlo o recuperare dei commit riscrivevano un file ignorato senza dirlo. Dove git sa fermarsi, cioè `git switch` e `git merge --ff-only`, adesso portano `--no-overwrite-ignore`: git nomina il file, lo sposti fuori dal repo e rilanci. Un `git rebase`, un `git cherry-pick`, un `git reset --keep` e un `git merge` che crea un commit non sanno fermarsi: lì il gate avvisa prima del comando, e il file lo copi tu.
+- **Il merge fatto a mano dopo un `PASS`** adesso comincia con `git switch --no-overwrite-ignore main`, in `docs/gate.md` e nella skill `kb:update`, che dicono anche quando copiare prima il file.
+
+**Che cosa rifare.**
+
+1. Aggiorna il plugin, o fai `git pull` nel clone del kit da cui lanci il gate.
+2. Se un tuo script legge quei comandi dall'uscita del gate, adesso hanno un'opzione in più.
+
+## 2027-01-01 (trecentotrentaseiesimo giro: il review gate non cancella più un file ignorato che il branch porta, e i messaggi dell'hook dicono che cosa butta un abort)
+### Lavoro che si perdeva senza un avviso
+
+**ISTANZE.** Cambiano `hooks/kit-precommit.sh`, uguale in ogni repo, e l'uscita del review gate, per chi lo usa.
+
+- **Il review gate cancellava un file ignorato da git che il branch in review porta.** Succedeva con un `.env` o una lista locale che sta solo sul tuo disco: `git status` non lo mostra, il passaggio al branch lo riscriveva e il ritorno lo toglieva, e il gate usciva come sempre. Adesso si ferma con uscita 2 prima della review, anche se il contenuto è lo stesso: git nomina il file, e il messaggio dice di spostarlo fuori dal repo e rilanciare. Un file ignorato che il branch non porta non ferma la review. Questo vale per i passaggi da un branch all'altro che fa il gate: il merge di `--merge` con una cartella rinominata, e i comandi che il gate stampa, li corregge il giro trecentotrentasettesimo.
+- **Lo stesso dopo la review**, anche se la interrompi: se nel frattempo è nato un file ignorato dove il branch di partenza ne ha uno suo, il gate non lo riscrive. Git nomina il file, e le righe `!!` dicono dove è rimasto il clone (su HEAD staccato, o su `main` se `--merge` lo aveva già aperto) e danno il comando per tornare. Con `--merge`, se un file ignorato sta dove `main` ne ha uno suo, il merge non si fa. E un giro lanciato da un HEAD già staccato adesso lo dice.
+- **Il `pre-commit` consigliava un abort senza dire che cosa butta, o dicendolo in parte.** A metà di un'unione, di un cherry-pick, di un revert o di un rebase adesso lo dice: i conflitti già risolti, le altre modifiche in staging e i file nuovi già in staging; in un cherry-pick o un revert anche i commit già fatti in quell'operazione; in un rebase anche i commit fatti lì e tutte le modifiche non committate ai file tracciati. E dice di copiare prima fuori dal repo ciò che serve. `docs/troubleshooting.md` lo dice con le stesse parole; il review gate sta in `docs/gate.md`.
+
+**Che cosa rifare**:
+
+1. **Copia `hooks/kit-precommit.sh`** in ogni repo: `template-check` lo segnala `DIVERGE` finché non è quello nuovo. Un clone che tiene la copia del kit in `.git/hooks/` la ricopia anche lì.
+2. **Se usi il review gate, aggiorna il kit da cui lo lanci**: la correzione sta lì.
+
+## 2027-01-01 (trecentotrentacinquesimo giro: dove il journal sta in `log/`, `log.md` esce da `agent_writable`, e il messaggio di un rebase fermato dice che cosa butta l'abort)
+### `log.md` in `agent_writable`, e `git rebase --abort`
+
+**ISTANZE.** Cambiano `hooks/prepare-commit-msg`, uguale in ogni repo, ciò che stampano `setup-instance --add-function` e `update-instance`, e la skill `kb:update`.
+
+- **In un repo col journal in `log/`, `log.md` restava fra i file che gli agenti scrivono.** Lì tiene le voci di prima e non ne riceve altre: un agente che seguiva l'elenco poteva metterci una voce nuova, dove nessuno la cerca. La voce di `triage.json` che `setup-instance` propone per un repo aggiunto adesso non lo porta, e porta `log/` anche quando la prima voce del file non dichiara `journal`. La guida di aggiornamento, `kb:update` e `update-instance` dicono che `log.md` esce dall'elenco.
+- **Un repo che cifra `log.md` e non ancora le voci di `log/` non cambia**: le voci si scrivono ancora in `log.md`. L'elenco cambia insieme al journal, quando il `.gitattributes` del repo cifra anche `log/*.md`: `log.md` ne esce, e `log/` non ci entra.
+- **Il messaggio di un `git rebase --continue` fermato dai controlli** offriva `git rebase --abort` senza dire che cosa butta: i conflitti già risolti e i commit fatti in quel rebase, tutte le modifiche non committate ai file tracciati, e i file nuovi già in staging. Adesso lo dice, e dice di copiare prima fuori dal repo ciò che serve.
+
+**Che cosa rifare**:
+
+1. **Copia `hooks/prepare-commit-msg`** in ogni repo: `template-check` lo segnala `DIVERGE` finché non è quello nuovo. Un clone che tiene la copia del kit in `.git/hooks/` la ricopia anche lì. Un `prepare-commit-msg` tuo, con le righe del kit aggiunte, resta com'è, nel repo o in `.git/hooks/`.
+2. **Se hai un `triage.json`**, guarda la voce di ogni repo che scrive il journal in `log/`: quella con `"journal": "log/"`, e quella senza la chiave `journal` se il repo versiona `log/.gitkeep` o una voce di `log/`. Se il suo `agent_writable` ha `log.md`, toglilo, e se il repo non cifra il journal controlla che ci sia `log/`. Nessuno strumento lo segnala. Dove il journal sta ancora in `log.md`, cioè in un tier personale o in un repo che non cifra ancora le voci di `log/`, non si tocca niente.
+
+## 2027-01-01 (trecentotrentaquattresimo giro: il review gate riconosce come testo del kit le righe di `onboarding.md` e `clone-update.md` uguali al template, e un difetto lì lo manda al kit)
+### Le righe del kit in `onboarding.md` e `clone-update.md`
+
+**ISTANZE.** Riguarda le istanze nel profilo rigoroso, che usano il review gate. Cambiano l'uscita del gate e, nell'umbrella, `.claude/rules/review-gate.md` e la skill `.claude/skills/org-block/SKILL.md`, che nella tua istanza ha il nome della tua organizzazione.
+
+- **Il gate bocciava una riga che l'istanza non poteva correggere.** `onboarding.md` e `clone-update.md` arrivano interi dal kit e si rigenerano. Il gate riconosceva come testo del kit solo i blocchi marcati: un difetto in un'altra riga, identica al template, usciva `[FAIL]` sulla PR che portava l'aggiornamento, e restava a ogni giro. Adesso il gate dice al revisore quali righe sono del kit, e lui lì scrive `[UPSTREAM]`: non entra nel verdetto, e l'azione è una segnalazione al kit.
+- **Restano `[FAIL]`, fuori dai blocchi marcati, le righe tue**: quelle che hai riempito, aggiunto o cambiato, quelle con un segnaposto lasciato da riempire, e i punti dove hai tolto testo del kit, o l'hai sostituito. Dentro i blocchi non cambia niente. Nel dubbio una riga conta come tua: le poche righe del kit rimaste isolate fra le tue, o accanto a un punto dove hai tolto testo, restano `[FAIL]` anche se sono uguali al template.
+- **Essere indietro non conta.** Il confronto si fa con la revisione del template che il documento dichiara in fondo, `Versione **<data>**`, non con quella di oggi. Quella riga quindi non si cambia a mano, e nel documento non se ne nomina un'altra nella stessa forma: con due il confronto non si fa.
+- **Il gate dice che cosa ha confrontato**: per ogni documento la revisione e gli intervalli di righe, oppure `NON confrontati` e perché. In quel caso vale la regola di prima.
+
+**Che cosa rifare**, nell'umbrella di un'istanza rigorosa:
+
+1. **Aggiorna il kit da cui lanci il gate.** La correzione sta lì, e vale dal giro dopo.
+2. **Porta i due blocchi cambiati**, in `.claude/rules/review-gate.md` e nella skill: `template-check` li chiede.
+3. **Se il gate scrive che la storia del kit è troncata**, lancia `git fetch --unshallow` nel clone del kit che hai usato. Succede se il gate gira dalla copia che Claude Code tiene per il plugin, e l'istanza è indietro.
+
+Se hai una PR ferma su un `[FAIL]` di questi, rilancia il gate col kit aggiornato. `docs/gate.md`, «I documenti derivati», dice i limiti.
+
+## 2026-12-31 (trecentotrentatreesimo giro: altre frasi che promettevano più del vero, in un messaggio dell'hook, nella guida di onboarding e nelle regole su che cosa è cifrato)
+### Frasi più larghe del vero
+
+**ISTANZE.** Cambiano un messaggio di `hooks/kit-precommit.sh`, uguale in ogni repo, l'`onboarding.md` dell'umbrella nel profilo rigoroso, le regole d'ingresso di ogni function repo e il `CLAUDE.md` di ogni tier personale.
+
+- **`onboarding.md` diceva che leggendo le label di un repo solo ci si accorge se un altro repo ne ha di diverse.** Non è vero: quel comando legge un repo, e un valore che sta solo su un altro si traduce in meno issue trovate, senza un errore. Adesso dice che l'uniformità è prescritta e non verificata, e che una divergenza la dice chi la incontra.
+- **Il `CLAUDE.md` di un tier personale contava due condizioni perché un file sia cifrato, poi ne nominava tre.** La terza, che il `.gitattributes` porti una riga che prende quel nome, arrivava dopo la frase che prometteva la cifratura. Adesso è la prima delle tre, le frasi che seguono valgono solo dove valgono tutte, e la domanda a git si fa per il path intero.
+- **I file di `credentials/`, in una cartella con una chiave sua.** Le regole dicevano che il livello resta nel nome, e non dove va la riga della cartella nel `.gitattributes`: sotto quelle dei livelli. Il commento del `.gitattributes`, che dice sopra, vale per la chiave di default e per `confidential`. Messa sopra, un `.secret.` lì dentro prende la chiave di default, cioè lo apre chi ha quella. Se invece la chiave della cartella è `confidential`, o `confidential-2` e così via dopo una revoca, la riga resta sopra: messa sotto, il commit rifiuta un `.secret.` lì dentro.
+- **Un file cifrato cambiato da un clone senza la sua chiave, a metà di un'unione, di un cherry-pick o di un revert.** Il messaggio consigliava l'abort da solo, che a volte si ferma con `not uptodate`. Se la modifica porta anche un file in chiaro sotto un pattern di cui quel clone ha la chiave, adesso rimanda ai due comandi stampati in fondo; e, fuori da un rebase, dice che cosa lanciare se l'abort si ferma. A metà di un rebase nomina `git rebase --abort`. Avvisa anche che l'abort butta le altre modifiche in staging, e in un rebase tutte.
+- **L'esempio di `triage.json` nel contratto del triage** elencava `log.md` fra i file che gli agenti scrivono, in un repo col journal in `log/`, dove `log.md` non riceve più voci. Dall'esempio è uscito.
+
+**Che cosa rifare**, in ogni repo:
+
+1. **Copia `hooks/kit-precommit.sh`**: `template-check` lo segnala `DIVERGE` finché non è quello nuovo.
+2. **Nell'umbrella di un'istanza rigorosa, porta `onboarding.md`**: la frase sta fuori dai blocchi, e `template-check` lo segnala `VECCHIO` per la versione in fondo, adesso `2026-12-31.1`. Nel profilo semplice quel file non c'è.
+3. **Porta i blocchi cambiati**: in `.claude/rules/intake.md` di ogni function repo (nel template anche `intake-strict.md`) e nel `CLAUDE.md` di ogni tier personale. `template-check` li chiede.
+4. **Se in un repo la cartella `credentials/` ha una chiave sua, diversa da `confidential` (e da `confidential-2` e così via, dopo una revoca)**, guarda quale vince: `git check-attr filter -- credentials/x.secret.md` deve rispondere `git-crypt-<nome>`. Se risponde `git-crypt`, un `.secret.` lì dentro prende la chiave di default: la riga si sposta con la conferma di chi possiede il repo. La risposta vale per la riga, non per i file già committati: quelli di prima della riga, o dello spostamento, vanno ricifrati. `docs/encryption.md` dice come, e che cosa resta nella storia.
+
+Il resto (`docs/encryption.md`, `docs/troubleshooting.md`, `triage/references/manifest.md`) non chiede niente: arriva col plugin.
+
+## 2026-12-31 (trecentotrentaduesimo giro: frasi false tolte dagli strumenti e dai testi che un'istanza riceve, e l'avviso quando il `.gitattributes` non cifra un nome che il `CLAUDE.md` dà per cifrato)
+### Gli strumenti e i testi dicevano cose non vere
+
+**ISTANZE.** Cambiano l'uscita di `template-check` e di `update-instance`, un messaggio di `hooks/kit-precommit.sh`, uguale in ogni repo, e alcune frasi nei file dell'umbrella, di ogni function repo e di ogni tier personale.
+
+- **Il `CLAUDE.md` di un function repo prometteva una cifratura che poteva non esserci.** Diceva che un file `.confidential.` sta sotto la chiave di default finché la sua non esiste. È vero solo se il `.gitattributes` porta la riga `*.confidential.*`, e un repo nato prima di quella riga non ce l'ha: `update-instance` scrive il `CLAUDE.md` e il `.gitattributes` lo propone soltanto. Chi univa il primo e rimandava il secondo aveva un `CLAUDE.md` che dava per cifrato un file che sarebbe entrato in chiaro, fermato solo dal controllo al commit, dove gli hook sono attivi. Adesso il testo dice la condizione, e il piano di `update-instance` porta una riga `ATTENZIONE: da decidere PRIMA di unire`.
+- **`template-check`, su un clone appena fatto e indietro, diceva «sul disco quel testo è già diverso»**, per il `CLAUDE.md` e per gli altri file che hanno un testo per profilo. Non era vero, e mandava a cercare una modifica locale che non c'era. Le divergenze sono le stesse di prima.
+- **`update-instance`, se il `CLAUDE.md` è un link** (per esempio ad `AGENTS.md`), diceva «link cambiato dall'istanza e dal kit». Adesso dice in quale file sta il tuo testo, e che la differenza si porta lì a mano. `docs/updating.md`, passo 3, dice come.
+- **La cartella coi testi proposti per il `.gitattributes`** resta sul disco dopo `update-instance --apply`, e nessuno lo diceva: quando l'hai letta, cancellala.
+- **Un'unione rifiutata per due ragioni insieme**, un testo che era cifrato e un file in chiaro sotto un pattern, consigliava prima `git merge --abort` da solo, che si ferma, e in fondo i due comandi giusti. Adesso il primo messaggio rimanda a quei due.
+- **`log.md` era insieme scrivibile e chiuso.** Il `CLAUDE.md` lo elencava fra i file in cui gli agenti scrivono; le voci nuove del journal vanno in `log/`. Dall'elenco è uscito.
+- **I nomi delle credenziali.** In una cartella cifrata per intero il livello nel nome non si mette. Fanno eccezione i file di `credentials/`: gli script li cercano per nome, `.secret.` compreso.
+- **La scheda in chiaro di una persona** non prevale sulla soglia del repo: se la soglia vieta quel nome nelle pagine in chiaro, la scheda dice la categoria.
+
+**I rimandi da un repository a un altro: la forma controllata è una sola**, e la voce che la introduceva, più sotto, diceva che è quella che le istanze scrivono già. Non vale per tutte. `refs-audit` guarda se il file c'è solo dove il rimando comincia con la cartella in cui l'altro repository è clonato (`` `marketing/pagina.md` ``). Col nome che il repository ha sul forge (`` `kb-marketing/pagina.md` ``) dice al più «path fuori perimetro», e con le due parti separate (`` `kb-marketing` + `pagina.md` ``) non dice niente: un rimando rotto resta invisibile.
+
+**Che cosa rifare**, in ogni repo:
+
+1. **Aggiorna con la skill `kb:update`.** Se il piano porta `ATTENZIONE: da decidere PRIMA di unire`, la riga del `.gitattributes` si decide in quello stesso aggiornamento. Se l'aggiornamento l'hai già fatto, guarda: `git check-attr filter -- x.confidential.pdf` deve rispondere `git-crypt`, o `git-crypt-<nome>`. Il comando risponde per quel nome, alla radice: se il repo ha pattern per singole estensioni, o una cartella ha un `.gitattributes` suo, rifallo con un nome di quelli. Con `unspecified`, un file con quel nome entra in chiaro: lo ferma solo il controllo al commit, dove gli hook sono attivi.
+2. **Copia `hooks/kit-precommit.sh`**: `template-check` lo segnala `DIVERGE` finché non è quello nuovo.
+3. **Porta le frasi cambiate.** In `.claude/rules/intake.md` l'eccezione sulle credenziali sta in un blocco del kit, e `template-check` la chiede. **Queste altre non le chiede**, perché stanno fuori dai blocchi. Nei repo di un'istanza di org le porta `update-instance`; altrove, e a mano, si copiano dal template:
+   - il `CLAUDE.md` di ogni function repo, nei due profili (nel template `CLAUDE.md` e `CLAUDE-strict.md`): la soglia e i domini di scrittura;
+   - il `CLAUDE.md` dell'umbrella, nei due profili: la riga sul materiale sensibile;
+   - `.claude/rules/intake.md` di ogni function repo (nel template anche `intake-strict.md`): l'ultima sezione, sulla scheda in chiaro;
+   - `.frontmatter-rules` di ogni function repo (nel template anche `.frontmatter-rules-strict`): tre commenti, che diventavano falsi appena si toglieva il cancelletto o si dichiarava lo strato curato, e uno gemello in `.index-rules`;
+   - il `CLAUDE.md` di un tier personale (`templates/personal-tier/CLAUDE.md`): la frase sulla scheda in chiaro. Le altre due, la condizione sulla riga del `.gitattributes` e l'eccezione sulle credenziali, stanno in blocchi del kit.
+4. **Cerca i rimandi che nessuno controlla**, da ogni repo. Se i tuoi repository sul forge non cominciano con `kb-`, cambia quel prefisso:
+
+   ```sh
+   git grep -lE '`kb-[A-Za-z0-9._-]+(/|` *\+ *`)' -- '*.md'
+   ```
+
+   Stampa i nomi dei file e non le righe, perché un file può essere riservato; da un clone bloccato quelli cifrati non li legge. In ciascuno, ogni rimando a un file di un altro repository scritto in una di quelle due forme si riscrive con la cartella, una barra e il percorso, in un solo paio di backtick. Fa eccezione un rimando a un file dell'umbrella (`kb-meta`), che una cartella sua non ce l'ha: nessuna forma si controlla, e resta com'è. Se non esce niente, nei file che quel clone legge non c'è niente da fare.
+
+In `templates/org-annex/README.md`, che resta nel kit, il passo su `triage.json` adesso dice che «non si scrive adesso» vale per un'istanza che nasce: una che esiste, con più repository, lo scrive quando si aggiorna.
+
+## 2026-12-31 (trecentotrentunesimo giro: togliere per distrazione il livello dal nome di un file riservato ferma il commit, dove gli hook sono attivi, e altri tre buchi della protezione)
+### Un testo che era cifrato non esce in chiaro per distrazione
+
+**ISTANZE.** Cambiano `hooks/kit-precommit.sh` e `hooks/pre-merge-commit`, uguali in ogni repo, e un comando in `.claude/settings.json`: nell'umbrella, in ogni function repo e nella radice di una kb personale. Cambia anche l'uscita di `crypt-audit --index`.
+
+- **Togliere `.secret.` o `.confidential.` dal nome adesso ferma il commit.** `contratto.secret.md` rinominato `contratto.md` entrava in chiaro, e nessun controllo lo diceva. Si ferma un file in chiaro che ha lo stesso testo di uno cifrato della storia, con qualunque nome; uno che
+  nell'ultimo commit era cifrato; e un file nuovo che prende il nome di un cifrato tolto dallo stesso commit, anche se il testo è cambiato.
+  La scheda in chiaro che c'era già accanto alla parte riservata si aggiorna come prima, e un testo che `main` ha già in chiaro non si ferma.
+- **Se il documento non è più riservato, lo si dichiara.** Il messaggio stampa la riga pronta per il `.gitattributes`: `/contratto.md kit-declassified=<id del testo>`. Vale per quel file con quel testo, non spegne altro, e chi rilegge la PR la vede. La decide chi risponde del documento, non un agente da
+  solo. `docs/encryption.md`, «Togliere il livello a un file», ha il gesto intero.
+- **È una difesa dalla distrazione**, da un clone sbloccato con gli hook attivi. Da un clone bloccato i testi non si confrontano: se un file nuovo o cambiato è lungo quanto uno cifrato il commit passa, e stampa `NON HO GUARDATO` col suo nome. Lo stampa per ogni file nuovo o cambiato un clone parziale o fatto con `--depth`. Non vede un testo ricopiato e modificato sotto un altro nome, né un `git cherry-pick` o
+  un `git rebase` senza conflitti, che non lanciano il controllo.
+- **Un numero attaccato al livello si riconosce**: `x.secret1.md` e `x-secret2.md` entravano in chiaro, perché nessuna riga del `.gitattributes` li prende. Adesso il commit li rifiuta come gli altri nomi quasi giusti, e il controllo sul forge li segnala. Il numero va prima del livello: `x1.secret.md`.
+- **L'annullamento che il messaggio di un'unione fermata consigliava usciva con un errore**, proprio quando il ramo portava in chiaro un file riservato: `git merge --abort` rispondeva `not uptodate`. Adesso il messaggio stampa due comandi, il primo sui soli file nominati. Vale anche per un `cherry-pick` e un `revert`.
+- **Con `read-before-write.py` vuoto il controllo prima di scrivere lasciava passare tutto, in silenzio.** Succede a una copia interrotta appena cominciata. Adesso la scrittura è negata, col rimedio, come quando il file manca.
+
+**Che cosa rifare**, in ogni repo:
+
+1. **Copia i due hook e, dove c'è, fondi `.claude/settings.json`** (i tier di una kb personale non lo ricevono dal kit): lo fa la skill `kb:update`. `template-check` li segnala come `DIVERGE` finché non sono a posto. In `.claude/settings.json` cambia il solo comando di `PreToolUse`, quello che nomina `read-before-write.py`: chi copia a mano mette quello del template al posto del suo.
+2. **Lancia una volta `crypt-audit <repo> --index`**, da un clone sbloccato: un nome con un numero attaccato, che finora passava, esce `IN CHIARO`. Si rinomina col livello giusto. Se era già in un commit, le versioni di prima restano leggibili nella storia: una credenziale si cambia.
+3. **Non serve toccare `.gitattributes`.** La riga `kit-declassified` si scrive solo il giorno in cui si toglie il livello a un documento.
+
+Chi ha un automatismo che legge l'uscita di `crypt-audit --index` sappia che `3` adesso vuol dire anche «c'è un file in staging che da questo clone non so giudicare», oltre a «l'indice è vuoto».
+
+## 2026-12-31 (trecentotrentesimo giro: i controlli sul forge costano un minuto a giro invece di tre, e cercano anche le credenziali scritte in chiaro)
+### Un minuto a giro, e un passo che cerca token e chiavi
+
+**ISTANZE.** Riguarda ogni istanza di org: cambia `.github/workflows/kit-checks.yml`, uguale in ogni repo. In più cambiano due frasi che dicevano «nessun controllo li riconosce»: una in `onboarding.md`, il documento dell'umbrella nel profilo rigoroso, e una nella soglia del `CLAUDE.md` di ogni function repo, nei due profili (nel template `CLAUDE.md` per il semplice e `CLAUDE-strict.md` per il rigoroso).
+
+- **Un giro dei controlli costa un minuto fatturato, prima ne costava tre.** GitHub arrotonda ogni job al minuto, e il workflow ne aveva tre da pochi secondi. Adesso è uno, «kit: controlli»; sono due solo se il kit lo prendi da un altro repository, dichiarato in `KB_KIT_REPO`. Una modifica ne costa di solito due, circa 0,012 dollari;
+  su un repository pubblico niente. Un repo può passare il minuto, e allora il giro ne costa due. `docs/hosting.md`, «Quanto costano i controlli sul forge», ha i prezzi e il comando che lo misura sul tuo repo.
+- **Il controllo cerca le credenziali scritte in chiaro**: token, chiavi API, chiavi private, utente e password dentro un indirizzo. Le cerca con betterleaks, un programma che il workflow scarica in una versione fissata e verifica prima di eseguirlo. Guarda anche i nomi dei file. Dice file, riga e regola, mai il valore. **Una credenziale nuova fa rosso il controllo**; una che
+  c'era già su `main` è un avviso.
+- **Trova, non impedisce.** Quando il controllo la vede la credenziale è già sul forge, e va cambiata presso il servizio che l'ha data. Non riconosce una password scritta in una frase o in una tabella, e non legge i file cifrati. Se il programma non si scarica esce un avviso, non un rosso, e in quel giro nessuno ha cercato.
+- **`template-check` non è più un controllo a parte**: è un passo di «kit: controlli», e al massimo avvisa. «kit: clone degli strumenti» compare come saltato, ed è normale, salvo che il kit lo prendi da un altro repository.
+
+**Che cosa rifare**, in quest'ordine:
+
+1. **Aggiorna il plugin a tutti quelli che scrivono dalla chat**, per un'org dalle impostazioni dell'organizzazione. La skill di contributo di prima si ferma davanti a un controllo saltato: col workflow nuovo e la skill vecchia nessuna modifica dalla chat si unisce più.
+2. **Se un ruleset chiede «kit: template-check (consultivo)», toglilo da lì prima di unire il workflow nuovo.** La guida diceva di non metterlo; chi lo ha messo vedrebbe ogni PR ferma ad aspettare un controllo che non esiste più. «kit: controlli» ha lo stesso nome di prima: se il ruleset chiede quello, non c'è niente da fare, né prima né dopo.
+   In ogni repo si vede con `gh api repos/<org>/<repo>/rules/branches/main --jq '.[] | select(.type == "required_status_checks") | .parameters.required_status_checks[].context'`: se quel nome non compare, non c'è niente da fare. Se compare si toglie da «Settings», «Rules» del repo o dell'org. Chi usa la protezione dei branch di prima, e non un ruleset, guarda in «Settings», «Branches».
+3. **Se la variabile `KB_KIT_REF` fissa una versione del kit, portala alla versione da cui prendi il workflow** (è in `.kb-kit-source`, alla radice del kit) prima di unire, o il controllo esce rosso e lo dice: quella di prima non ha lo strumento. La variabile può stare sul repo o sull'org: `gh variable list -R <org>/<repo>` e `gh variable list --org <org>`. Vale anche per un kit tuo, in `KB_KIT_REPO`.
+4. **Copia il workflow in ogni repo**, umbrella compresa: lo fa la skill `kb:update`, e `template-check` lo segnala come `DIVERGE` finché non è identico. `kb:update` porta anche le due frasi. Chi copia a mano sappia che quella del `CLAUDE.md` dei function repo `template-check` non la segnala, perché sta nella lista «La soglia di questa org», che è vostra: se dice ancora «In una nota in chiaro nessun controllo li riconosce», si copia la riga nuova dal template: `templates/org-annex/function-repo/CLAUDE.md`, o `CLAUDE-strict.md` nel profilo rigoroso.
+5. **Guarda il primo giro su `main` di ogni repo**: in «Actions», il job «kit: controlli», il passo «secret-audit (segreti in chiaro)». Una riga `GIA' SU MAIN` è una credenziale che era già lì: se è vera va cambiata, e se è un falso allarme si dichiara. Come, lo dice `docs/troubleshooting.md`, voce «`secret-audit: uscita 1`».
+
+Se avevi impostato il segreto `KB_KIT_TOKEN` senza `KB_KIT_REPO`, adesso non si usa: lo puoi togliere.
+
 ## 2026-12-31 (trecentoventinovesimo giro: `review-gate --range` rilegge con un modello ciò che è già su `main`)
 ### `review-gate --range <base>..<testa>`: rileggere dopo il merge
 

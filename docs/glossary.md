@@ -33,6 +33,11 @@ pre-commit, sui cloni con gli hook attivi, un file che lì entrerebbe in chiaro,
 già entrato, e a `crypt-audit --index`. *Dove vive nel kit*:
 `docs/encryption.md`.
 
+**`kit-declassified`** — l'attributo del `.gitattributes` con cui chi risponde di un documento dichiara che non è più riservato:
+`/<path> kit-declassified=<id del testo>`. Vale per quel file con quel testo. Senza, sui cloni sbloccati con gli hook attivi, il commit che
+toglie il livello a un file riservato di norma si ferma: è una difesa dalla distrazione, coi suoi limiti. *Dove vive nel
+kit*: `docs/encryption.md`, «Togliere il livello a un file».
+
 **audience** — l'insieme di persone che può vedere un materiale. È l'unica delle tre condizioni che
 **obbliga** ad aprire un repo a parte, un function repo in un'org o un tier in una kb personale,
 perché git concede il clone per repo (per i soli segreti basta una named key). *Dove vive nel kit*: `templates/org-annex/README.md`,

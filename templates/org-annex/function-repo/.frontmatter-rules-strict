@@ -49,7 +49,7 @@
 **/SKILL.md  required  name description
 # /kit:normativo
 
-# LA FRESCHEZZA DELL'`updated` DI `index.md` ARRIVA COMMENTATA, e non è timidezza: il template
+# LA FRESCHEZZA DELL'`updated` DI `index.md` NEL TEMPLATE È COMMENTATA, e non è timidezza: il template
 # spedisce il segnaposto `<YYYY-MM-DD>`, che una data non è, quindi con la riga attiva lo
 # strumento esce 1 su un repo appena istanziato - misurato - e la promessa «i file che il kit
 # spedisce escono a zero» smetterebbe di valere. **Togli il cancelletto dopo aver messo in
@@ -64,7 +64,7 @@
 #
 # concepts/*.md  required  type title updated
 #
-# Questa riga arriva COMMENTATA mentre in `.index-rules` il prefisso `concepts/` arriva attivo,
+# Nel template questa riga è COMMENTATA mentre in `.index-rules` il prefisso `concepts/` è attivo,
 # e l'asimmetria è voluta: lì una regola che non seleziona niente esce `VUOTO`, che è lo
 # stato legittimo di un overlay inizializzato e mai popolato; qui esce `INUTILE`, che è rumore
 # su una regola appena prescritta. Stesso stato del repo, due esiti diversi, quindi due modi
@@ -80,7 +80,7 @@
 # !people/*.secret.md
 # !people/*.confidential.md
 
-# LO STRATO CURATO NON È DICHIARATO QUI, e non è una dimenticanza: le sue chiavi sono di
+# LO STRATO CURATO IL TEMPLATE NON LO DICHIARA, e non è una dimenticanza: le sue chiavi sono di
 # questo repo e nessun kit può scriverle al posto suo. Se lo dichiari, due direttive che
 # sembrano ovvie non lo sono, ed entrambe sono state misurate su function repo reali.
 #

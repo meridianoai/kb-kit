@@ -284,6 +284,17 @@ git merge --abort
   `main`, poi rifai l'unione;
 - **un review gate in corso.** Rifai l'unione quando ha finito.
 
+Se l'abort risponde `error: Entry '<file>' not uptodate. Cannot merge.`, niente è cambiato: il ramo porta in chiaro un file
+che il repo dichiara cifrato, e git lo trova diverso sul disco. Il messaggio del commit stampa, prima
+dell'abort, il comando che riporta quei soli file all'ultimo commit: `git restore --staged --worktree -- <file>`. Lancia quello,
+poi di nuovo l'abort. Un file nominato che l'ultimo commit non ha si cancella, come farebbe l'abort.
+
+**Che cosa butta l'abort.** I conflitti già risolti, le altre modifiche in staging e i file nuovi già in staging; le
+altre modifiche non in staging restano. Per un `git cherry-pick` o un `git revert` fermato a metà è lo stesso, col suo
+`--abort`, che butta anche i commit già fatti in quell'operazione. `git rebase --abort` funziona da solo, e butta i conflitti
+già risolti e i commit fatti in quel rebase, tutte le modifiche non committate ai file tracciati, e i file nuovi già in
+staging. Prima copia fuori dal repo ciò che ti serve.
+
 Per il resto correggi il file, rimettilo in staging con `git add -- <file>` e concludi con `git commit`. Per un falso
 positivo confermato del privacy guard, si conclude con `git commit --no-verify`.
 
@@ -296,10 +307,14 @@ cifrato ma ha un contenuto che non sta in nessun branch né tag: di solito qualc
 in coda. Il file continua a cominciare come un file cifrato, ma il testo aggiunto entrerebbe in chiaro
 nella storia. Un file cifrato che arriva da un altro branch, con un merge o un cherry-pick, passa.
 
-**Rimedio.** Copia fuori dal repo ciò che hai aggiunto. Se c'è un merge, un cherry-pick, un revert o un
-rebase a metà, annullalo con `git merge --abort` (o lo stesso `--abort` dell'altro comando) e rifallo
-senza modificare quel file: il comando qui sotto, lì, butterebbe la versione che l'operazione sta
-portando. Altrimenti riporta il file com'era; il comando butta le modifiche a quel file:
+**Rimedio.** Copia fuori dal repo ciò che hai aggiunto. Se c'è un merge, un cherry-pick o un revert a
+metà, annullalo con `git merge --abort` (o lo stesso `--abort` dell'altro comando), o coi due comandi in
+fondo al messaggio se li stampa; a metà di un rebase, sempre con `git rebase --abort`. L'abort
+butta anche i conflitti già risolti e altro lavoro: che cosa, operazione per operazione, lo dice il messaggio. Prima
+copia fuori dal repo ciò che ti serve. Poi rifallo senza modificare quel file. Se l'abort si ferma con `not uptodate`, copia fuori dal
+repo il file che nomina, lancia, dalla radice, `git restore --staged --worktree -- <il file che nomina>`,
+che butta le modifiche a quel file, e ripetilo. Il comando qui sotto, al posto dell'abort, butterebbe la
+versione che l'operazione sta portando. Altrimenti riporta il file com'era; il comando butta le modifiche a quel file:
 
 ```sh
 git restore --staged --worktree --source=HEAD -- <file>
@@ -348,14 +363,14 @@ base della PR, dove la riga non c'è ancora, e con il link e la riga nella stess
 La riga dopo comincia con `pattern git-crypt del .gitattributes lo cifra`.
 
 **Causa.** Il file si chiama come uno riservato, o quasi (`x.SECRET.md`, `x.secret` senza estensione,
-`x.secret (1).md`, `x-secret.md`, `secrets.yaml`), e nessuna riga del `.gitattributes` lo cifra: il nome promette una
+`x.secret (1).md`, `x.secret1.md`, `x-secret.md`, `secrets.yaml`), e nessuna riga del `.gitattributes` lo cifra: il nome promette una
 protezione che non c'è. Succede anche a un nome giusto, come `referto.confidential.pdf`, se al
 `.gitattributes` del repo manca la riga di quel livello.
 
 **Rimedio.** Se il nome è già giusto, si aggiunge al `.gitattributes` la riga che il template del kit porta
 per quel livello, con la conferma di chi possiede il repo. Se è riservato e il nome è quasi giusto,
-rinominalo col livello, `.secret.` o `.confidential.`, in minuscolo e con l'estensione vera in fondo, e
-aggiungilo di nuovo:
+rinominalo col livello, `.secret.` o `.confidential.`, in minuscolo, con l'estensione vera in fondo e un eventuale numero
+prima del livello (`contratto1.secret.md`), e aggiungilo di nuovo:
 
 ```sh
 git mv -- <file> <nome>.secret.<estensione>
@@ -391,6 +406,36 @@ questo il livello nel nome non ce l'ha.
 qui che, coi controlli del kit sul forge, la riga arriva su `main` prima del file.
 
 **Quando ha funzionato.** Il commit successivo non stampa più quel messaggio.
+
+### `!!! kit-precommit: questo file entrerebbe IN CHIARO, e ha il testo, il posto o il nome di uno cifrato.`
+
+**Causa.** Il file nominato non ha un livello nel nome, ed è uscito da uno che era cifrato: rinominato, copiato, o
+tolto e rimesso. Dopo i due punti c'è da quale, o perché.
+
+**Rimedio.** Se è ancora riservato, rimettigli il livello nel nome:
+
+```sh
+git mv -- <file> <nome>.secret.<estensione>
+git add --renormalize -- <nome>.secret.<estensione>
+```
+
+Se è una copia, e il file riservato c'è ancora, togli la copia con `git restore --staged -- <file>` e cancellala. Se il testo è
+finito dentro un file che c'era già, non cancellare il file: togli quel testo, poi `git add <file>`. Se non è più
+riservato, lo decide chi risponde del documento: la riga che il messaggio stampa va in fondo al `.gitattributes` della
+radice, com'è, poi `git add .gitattributes` e il commit. Che cosa comporta lo dice `docs/encryption.md`, «Togliere il livello a
+un file». Se i due testi sono uguali per caso, per esempio una riga sola, la riga è la stessa.
+`git commit --no-verify` non è un rimedio: il testo resterebbe in chiaro nella storia.
+
+**Quando ha funzionato.** Il commit successivo non stampa più quel messaggio.
+
+### `avviso: kit-precommit: NON HO GUARDATO se questi file hanno lo stesso testo di un file cifrato. La`
+
+**Causa.** Il commit è passato. I file nominati sono lunghi quanto uno cifrato che questo clone non sa aprire, o la storia non
+c'è tutta (un clone parziale, o fatto con `--depth`: sopra c'è scritto quale). Può essere un caso.
+
+**Rimedio.** Se il testo non viene da un file riservato, non c'è niente da fare. Se viene da lì, non spingere il commit: annullalo con
+`git reset --soft HEAD~1`, togli il file da ciò che è pronto con `git restore --staged -- <file>`, o il commit dopo se lo
+riprende, e chiedi a chi ha la chiave.
 
 ### `!!! kit-precommit: il nome di questo file dice '.secret.', ma il .gitattributes lo mette sotto`
 
@@ -444,6 +489,22 @@ repo che cifra»; nel rigoroso con il passo 7 del `clone-update.md` dell'umbrell
 `docs/encryption.md`, «Revocare»).
 
 **Quando ha funzionato.** Il commit successivo non stampa più quel messaggio.
+
+### `!!! kit-precommit: questo commit mette in git le impostazioni personali di Claude Code.`
+
+Sul forge la stessa cosa la dice lo step «impostazioni personali di Claude Code» di `kit: controlli`, rosso su una PR o su `main`.
+
+**Causa.** Il commit aggiunge `.claude/settings.local.json`, o un'unione lo rimette dove un ramo l'aveva tolto: di solito un
+conflitto `modify/delete` chiuso con `git add`. Con quel file in git, chi aggiorna il proprio clone si vede riscrivere il suo,
+senza un avviso.
+
+**Rimedio.** Il comando che il messaggio stampa, `git rm -f --cached -- <file>`, e poi di nuovo il commit: `--cached` toglie il file
+da git e lo lascia sul disco. Ciò che vale per tutti si scrive nel `settings.json` accanto. Se il
+file l'ha portato git da un altro ramo, sul disco c'è già quello: il tuo, se ne avevi uno diverso, da git non si recupera. Su una
+PR si toglie dal branch prima di unirla. Se è già su `main`, il commit che lo toglie lo cancella dal disco di chi ha aggiornato
+dopo che c'era entrato: prima si avvisa, e ciascuno sposta la sua in `.local/`, aggiorna e la rimette (nel rigoroso, il passo 8 di `onboarding.md`).
+
+**Quando ha funzionato.** `git ls-files .claude/settings.local.json` non risponde niente, e il file è ancora sul disco.
 
 ### `!!! kit-precommit: reading the staged changes did not succeed, so`
 
@@ -499,8 +560,8 @@ perché la chiave può starci tutta. Legge anche i file binari: lì la riga è `
 numero (nell'audit dell'albero, `[link: <file>]` per il bersaglio di un link, dove anche il punto fra due cifre
 diventa `_`), e nel nome ogni carattere che non è una lettera, una cifra, `/`, `.`, `_` o `-` compare come `_`.
 
-**È la sola forma di segreto che riconosce.** Una password, un token, una chiave API o una chiave privata senza quell'intestazione
-non le riconosce, e può stampare `clean`: l'elenco è in `docs/hosting.md`, «Quali segreti riconosce».
+**È la sola forma di segreto che il commit riconosce.** Una password, un token, una chiave API o una chiave privata senza quell'intestazione
+non le riconosce, e può stampare `clean`. In un'istanza di org un token o una chiave API li cerca il controllo sul forge, dopo il push; una kb personale quel controllo non lo ha. L'elenco è in `docs/hosting.md`, «Quali segreti riconosce».
 
 Non guarda dentro un file che il commit scrive **cifrato** con git-crypt: lì una chiave può stare. Conta
 ciò che è in staging: un file che il `.gitattributes` dichiara cifrato e che entra in chiaro è rifiutato.
@@ -546,6 +607,61 @@ dichiarazioni sta nell'intestazione di `hooks/privacy-precheck.sh`.
 
 **Quando ha funzionato.** Il commit successivo, con `.kit-tier` incluso, stampa `OK:
 privacy-precheck (staged): clean` e git lo crea.
+
+### `secret-audit: uscita 1` (il controllo `kit: controlli` rosso su una PR, o su `main`)
+
+Nel log dello step «secret-audit (segreti in chiaro)» ogni credenziale trovata ha una riga che comincia con `SEGRETO`, con il
+file, la riga e la regola che l'ha riconosciuta. Il valore non si stampa. Sotto c'è una riga `chiave`, che serve solo per un falso allarme.
+
+**Causa.** Un token, una chiave o un indirizzo con la password dentro è scritto in chiaro in un file che la PR, o il push, porta. Il controllo
+arriva dopo: è già sul forge, e chi legge il repository lo può leggere.
+
+**Rimedio.** Nell'ordine:
+
+1. **Si cambia la credenziale presso il servizio che l'ha data**, cioè si revoca quella e se ne crea un'altra. È il solo passo che la rende
+   innocua: toglierla dal file, o chiudere la PR, non la toglie dalla storia né dalle copie che altri hanno già scaricato.
+2. **Si rifà la modifica senza**, su un branch nuovo da `main`, e la PR vecchia si chiude. Un commit che la toglie sullo stesso branch non
+   fa tornare il verde (la riga dice `tolto da un commit dopo: resta nella storia`), perché nei commit di quel branch si legge ancora.
+   La credenziale nuova va dove dice «Dove va una credenziale» di `access-matrix.md`.
+
+**Se è già su `main`** (il rosso è sul push, o la riga è `GIA' SU MAIN`), si fa il passo 1, e poi una PR che la toglie dal file. Il rosso del
+push resta su quel commit; dalla PR dopo il controllo la dà come `GIA' SU MAIN`, che non ferma, finché il file la porta.
+
+**Se è un falso allarme**, cioè un valore che non apre niente, lo dichiara un maintainer: in `.github/secret-audit-allow`, un file di testo che
+all'inizio non c'è, con una riga che è la `chiave` stampata nel log, uno spazio e la ragione: senza la ragione non vale.
+
+```
+<blob>:<riga>:<colonna>:<regola>  esempio copiato dalla documentazione del fornitore
+```
+
+Quella riga arriva su `main` **prima**, con una PR a parte: nella stessa PR del valore non vale, o una PR potrebbe assolvere il proprio segreto.
+Poi si rilancia il controllo della PR ferma, senza toccarla, con «Re-run all jobs». La chiave dice dove sta il valore, non qual è: esenta
+quello, in qualunque file compaia, e nessun altro. Vale per quella versione del file: se intanto `main` ha cambiato lo stesso file, la versione
+che entra col merge è un'altra, il controllo su `main` esce rosso una volta, e si dichiara la chiave che stampa lì. Se il falso allarme è già su `main`, la PR che lo dichiara basta. Una riga che non esenta niente il log la dice, con `Nota`.
+
+**Un esempio con una password finta** (`postgres://utente:password@server/db`) è fermato come uno vero, perché dalla forma non si distinguono. Si scrive col
+segnaposto, `<password>`, e passa.
+
+**Se la riga dice «il nome di un file»**, la credenziale è nel nome, che il log non stampa. Lo dice questo comando, su un clone aggiornato con
+`git fetch`, anche se un commit dopo ha tolto o rinominato il file. Se escono più nomi, quel contenuto li ha avuti tutti.
+
+```sh
+git -c log.showRoot=true log --all -c --raw --no-abbrev --no-renames --format= | grep <blob>
+```
+
+Un nome non ha una chiave da dichiarare: il file cambia nome, su un branch nuovo.
+
+**`DA GUARDARE`** non ferma: è un'etichetta come `password:` seguita da qualcosa. Se è una password vera, si fanno i passi 1 e 2.
+
+**Quando ha funzionato.** L'ultima riga dello step è `-- secret-audit: 0 segreti, …`.
+
+### `secret-audit: i segreti in chiaro NON sono stati cercati in questo giro` (un avviso, il controllo è verde)
+
+**Causa.** Il programma che li cerca non si è scaricato, non ha l'impronta scritta nel workflow, o non parte. Dipende dalla rete o da chi lo pubblica, non dalla
+modifica: per questo non ferma. Gli altri controlli sono stati fatti.
+
+**Rimedio.** Si rilancia il controllo (dalla pagina della run, «Re-run all jobs»). Se l'avviso torna per giorni, chi mantiene l'istanza lo segnala
+al kit. Se parla di un'**impronta diversa**, si segnala subito: il file pubblicato non è più quello che il kit ha verificato. Nel frattempo nessuno cerca le credenziali: le PR di quel periodo si guardano a occhio.
 
 ### `crypt-audit: uscita 1` (il controllo `kit: controlli` rosso su una PR, o su `main`)
 
@@ -655,7 +771,8 @@ versione del kit di prima, o `KB_KIT_REPO` punta a una copia non aggiornata. Que
 nomi e le aree sensibili, e il controllo esce rosso su ogni PR invece di sembrare verde.
 
 **Rimedio.** Chi mantiene l'istanza porta la variabile a una versione che li guarda, o la toglie per prendere
-sempre l'ultima, poi rilancia **tutti** i job del run, non solo quelli falliti: gli strumenti li scarica il primo, che era verde.
+sempre l'ultima, poi rilancia **tutti** i job del run, non solo quelli falliti: con un kit in `KB_KIT_REPO` gli strumenti li scarica un
+job a parte, che era verde.
 
 ```sh
 gh variable set KB_KIT_REF -R <org>/<repo> --body <tag, branch o commit del kit>

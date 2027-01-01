@@ -37,7 +37,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "f=\"${CLAUDE_PROJECT_DIR}/.claude/hooks/read-before-write.py\"; [ -f \"$f\" ] || { printf \"read-before-write: scrittura negata, in questo percorso lo script del controllo non c'è, o non è un file: %s. Chiedi alla persona di aprire una sessione nuova nella cartella del repo in cui vuoi scrivere: dopo /cd, con Claude Code precedente alla 2.1.345, il percorso resta quello della cartella di prima, e lo script nel repo può esserci. Se il messaggio torna nella sessione nuova, lo script manca nel percorso che indica: va rimesso, dalla storia del repo o dal kit.\\n\" \"$f\" >&2; exit 2; }; python3 \"$f\" check",
+            "command": "f=\"${CLAUDE_PROJECT_DIR}/.claude/hooks/read-before-write.py\"; [ -f \"$f\" ] && [ -s \"$f\" ] || { printf \"read-before-write: scrittura negata, in questo percorso lo script del controllo non c'è, è vuoto, o non è un file: %s. Chiedi alla persona di aprire una sessione nuova nella cartella del repo in cui vuoi scrivere: dopo /cd, con Claude Code precedente alla 2.1.345, il percorso resta quello della cartella di prima, e lo script nel repo può esserci. Se il messaggio torna nella sessione nuova, lo script manca o è vuoto nel percorso che indica: va rimesso, dalla storia del repo o dal kit.\\n\" \"$f\" >&2; exit 2; }; python3 \"$f\" check",
             "statusMessage": "read-before-write",
             "onFailure": "block"
           }

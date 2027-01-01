@@ -55,21 +55,25 @@ la legge, quindi la default si dà solo a chi ha titolo a quelle credenziali (`a
 **Il secondo livello nasce spento.** I template portano il pattern `*.confidential.*` sotto la chiave
 di default: un file con quel nome è protetto quanto un `.secret.`, e la seconda chiave si crea quando
 serve a qualcuno (sezione «Accendere il secondo livello»). Da quel momento va data **anche a chi ha
-già la default**, che da sola i `.confidential.` non li apre più.
+già la default**, che da sola i `.confidential.` non li apre più. Un repo nato prima che il
+template portasse quella riga può non averla: se `git check-attr filter -- x.confidential.pdf`
+risponde `unspecified`, un file così entrerebbe in chiaro.
 
 **Il prezzo, che va letto prima di scegliere.** Ciò che è in chiaro lo legge chiunque arrivi al repo,
 compresi chi ospita il remote e il fornitore del modello che ci lavora. E un file sensibile salvato
 senza il livello nel nome entra in chiaro. Dove il repo ha dichiarato l'area sensibile il commit lo
 rifiuta, sui soli cloni con gli hook del kit attivi, tranne le pagine `.md` se la dichiarazione le lascia fuori (sezione «Dichiarare un'area
 sensibile»); per chi scrive senza un clone, in un'istanza di org, lo segnala il controllo sul forge, quando è già entrato. **Una password o un
-token scritti dentro una nota in chiaro nessun controllo li riconosce**: guardano il nome del file, l'area e le chiavi
-private con l'intestazione, non il resto (`docs/hosting.md`, «Quali segreti riconosce»).
+token scritti dentro una nota in chiaro il commit non li riconosce**: guarda il nome del file, l'area e le chiavi private con
+l'intestazione. In un'istanza di org il controllo sul forge riconosce dopo, quando è già entrato, un token o una chiave con una forma nota; una password
+in una frase non la riconosce nessuno (`docs/hosting.md`, «Quali segreti riconosce»).
 
 **Ciò che è cifrato si dichiara in chiaro**, o chi non ha la chiave non sa che cosa chiedere. Una cosa
 che dura (una persona, una pratica, un contratto) ha una scheda in chiaro che dice quale file
 riservato esiste, a che livello, che cosa contiene per categoria e quando serve. Il **nome** di un
 file cifrato si legge in chiaro, e con lui la data e l'autore del commit: dice la categoria, mai il
-fatto. `visita-specialistica.confidential.pdf` va bene, un nome che porta la diagnosi l'ha già detta.
+fatto. `visita-specialistica.confidential.pdf` va bene, un nome che porta la diagnosi l'ha già detta. Se la soglia
+del repo vieta i nomi di persona nelle pagine in chiaro, vale la soglia: la scheda dice la categoria.
 Se una regola di `.frontmatter-rules` prende la cartella delle schede, prende anche le parti cifrate in
 `.md` che ci stanno accanto: quelle senza frontmatter si tolgono con una riga `!<glob>` (`docs/curation.md`, passo 3).
 
@@ -84,7 +88,9 @@ Se una regola di `.frontmatter-rules` prende la cartella delle schede, prende an
 | una cartella intera | solo i nomi dei file; è un'eccezione, per un'area di cui nemmeno il contesto va mostrato |
 
 Per una cartella intera la riga in `.gitattributes` (`<cartella>/** filter=git-crypt diff=git-crypt
--text`) si aggiunge prima di quelle dei livelli, nel commit che crea la cartella. Chi rinuncia al
+-text`) si aggiunge prima di quelle dei livelli, nel commit che crea la cartella, e lo stesso con la
+chiave `confidential` (o `confidential-2` e così via, dopo una revoca). Con un'altra chiave va dopo: messa
+prima, un `.secret.` lì dentro prende la chiave di default. Chi rinuncia al
 secondo livello lascia dov'è la riga `*.confidential.*` del template e non crea la chiave: non deve
 togliere niente, e né `template-check` né `crypt-audit --index` segnalano queste scelte. Tre cose invece si
 segnalano: una riga del template **tolta** (`template-check`); un `.gitattributes` dentro quella cartella, che la riga
@@ -114,8 +120,9 @@ cifra niente**: a cifrare sono le righe dei livelli. E chi scrive un `.git/info/
 sul proprio clone, che git non versiona e fa vincere sul `.gitattributes`, cambia lì la risposta del commit. Ed è una scelta: senza nessuna riga così il controllo
 non guarda nessuna cartella.
 
-**Il commit rifiuta anche tre cose che non chiedono nessuna dichiarazione**: un nome che dice un livello, o
-ci somiglia (`x.SECRET.md`, `x.secret`, `x.secret (1).md`, `x-secret.md`, `secrets.yaml`), e che nessun pattern cifra; un
+**Il commit rifiuta anche quattro cose senza che il repo dichiari prima niente**: un nome che dice un livello, o
+ci somiglia (`x.SECRET.md`, `x.secret`, `x.secret (1).md`, `x.secret1.md`, `x-secret.md`, `secrets.yaml`), e che nessun pattern cifra; un
+testo che era cifrato e che entrerebbe in chiaro sotto un nome senza livello (sezione «Togliere il livello a un file»); un
 `.secret.` finito sotto la chiave `confidential`, o `confidential-2` e così via; un file cifrato con una chiave diversa da quella che il
 `.gitattributes` gli assegna, dove il clone ha la chiave per accorgersene. Un nome così che riservato non è si cambia, o
 si dichiara con una riga `/<path> -filter`, scritta come dice `docs/troubleshooting.md` se il path ha uno spazio, un tab, un a capo, `[`, `*`, `?`, `"` o `\`; in un'area sensibile la
@@ -135,7 +142,7 @@ Va eseguito dopo aver dichiarato un'area e aver fatto `git add .gitattributes`, 
 per il commit e non il file sul disco, e gli hook non dicono niente dei file che c'erano già.
 
 Per ciò che arriva dal sito del forge, dall'API o dalla chat, che dagli hook non passa, un'istanza di org ha il
-controllo sul forge: fa le stesse domande del commit, tranne quella sulla chiave che apre un file, su ciò che ogni PR e ogni push su
+controllo sul forge: fa le stesse domande del commit, tranne quella sulla chiave che apre un file e quella sul testo che era cifrato, su ciò che ogni PR e ogni push su
 `main` aggiungono o cambiano, e sui `.secret.` che una riga nuova mette sotto la chiave `confidential`. Rileva e non previene: quando è rosso il file è già nella storia
 (`docs/hosting.md`). E legge le regole anche dal `main` di prima, quindi un'eccezione arriva su `main` prima del
 file che assolve. Una kb personale quel controllo non ce l'ha: lì il comando qui sopra va lanciato ogni tanto.
@@ -152,7 +159,8 @@ cancella la copia sul disco, e da un clone con la chiave `git checkout -- <file>
 rilievi, tranne `CHIAVE VECCHIA` e `REGOLE CIFRATE`, il rimedio è quello del messaggio gemello del pre-commit, in `docs/troubleshooting.md`. `CHIAVE
 VECCHIA` il pre-commit non la chiede, e il suo rimedio è qui sotto: si cerca ogni volta che si unisce un branch nato prima di una revoca. Il controllo funziona da un clone senza
 chiave, dove però non può provare con quale chiave è cifrato un file; la riga in fondo dice su quanti
-l'ha provato. La storia non la guarda.
+l'ha provato. Della storia guarda una cosa sola, se un testo in staging era cifrato: un file già in chiaro in
+un commit di prima non lo cerca.
 
 `CHIAVE VECCHIA` è un file che il `.gitattributes` tiene ancora sotto la chiave di prima di una revoca, oppure un
 `.gitattributes` con una riga che la nomina, anche se sotto non c'è ancora nessun file: il primo che ci nasce lo
@@ -457,6 +465,55 @@ i `.confidential.` restano leggibili sul disco. **Tutti e due i comandi cancella
 `unlock` la riprende solo se è registrata per una tua chiave GPG o se ne hai il file esportato: prima di
 bloccare il clone in cui una chiave è nata, la verifica è in `docs/gate.md`, dove dice «L'altra strada è
 bloccare il clone».
+
+## Togliere il livello a un file
+
+Un documento può smettere di essere riservato: un contratto pubblicato, una scheda ripulita. **Da quel commit il suo
+testo lo legge chiunque arrivi al repo**, e toglierlo dopo non basta, perché resta nella storia. Lo decide chi risponde
+del documento, non un agente da solo.
+
+Il gesto è la rinomina più una riga in fondo al `.gitattributes` della radice, nello stesso commit. I comandi vanno dalla
+radice del repo, col percorso intero del file:
+
+```sh
+git mv -- contratto.secret.md contratto.md
+git add --renormalize -- contratto.md
+printf '\n/contratto.md kit-declassified=%s\n' "$(git rev-parse :contratto.md)" >> .gitattributes
+git add .gitattributes
+git commit
+```
+
+Senza la riga, su un clone sbloccato con gli hook del kit attivi, il commit si ferma, e il messaggio stampa la riga
+pronta, già scritta come vuole un path con uno spazio o un segno speciale. La riga vale per quel file con quel testo: non
+spegne nessun altro controllo, e chi rilegge la PR la vede. Se il testo cambia prima del commit, la riga si rifà. In un'area
+sensibile (`kit-sensitive`) il commit chiede anche la riga di quell'area, `/<path> -kit-sensitive`. Quando il
+file è su `main` non serve più, e si può togliere. Chi toglie la cifratura a una cartella intera ne scrive una per file: il
+messaggio le stampa tutte.
+
+**Il commit si ferma in tre casi**, per un file in chiaro che nessun pattern prende:
+
+- ha lo stesso testo di un file cifrato che la storia del clone conosce, con qualunque nome: una rinomina, una copia, una
+  cancellazione in un commit e l'aggiunta in quello dopo;
+- nell'ultimo commit, allo stesso path, era cifrato;
+- è un file nuovo, e il suo nome è quello di un file cifrato che il commit toglie, nella stessa cartella e senza il livello,
+  anche se il testo è cambiato. La scheda in chiaro che stava già accanto alla parte riservata si aggiorna come sempre.
+
+Un testo che l'ultimo commit, `main` o il ramo remoto hanno già in chiaro non lo ferma: non è questo commit a portarlo fuori.
+
+**È una difesa dalla distrazione, e ha dei limiti.** Quando il testo è cambiato lo riconosce solo dal posto o dal nome, quindi non lo vede se:
+
+- il file ha preso un altro nome, o è finito in un'altra cartella o dentro un file che c'era già;
+- il riservato è stato tolto in un commit di prima, o il commit porta solo il file nuovo (`git commit -- <file>`).
+
+Vale come testo cambiato anche quello a cui git converte gli a capo all'ingresso (un file con gli a capo di Windows).
+
+Né vede la copia in chiaro di un file riservato che nasce nello stesso commit: un testo cifrato la storia non lo ha ancora.
+
+Da un clone bloccato il testo non si confronta affatto: se un file nuovo o cambiato è lungo quanto uno cifrato, il commit passa e stampa
+`NON HO GUARDATO` col suo nome. In un clone parziale o con la storia tagliata (`git clone --depth`) lo stampa per ogni file
+nuovo o cambiato. Un `git cherry-pick` e un `git rebase` senza conflitti non lanciano il controllo, e chi scrive dal sito o dalla
+chat non lo incontra: lì a vederlo è chi rilegge la PR. `crypt-audit --index` fa la stessa domanda a ciò che è pronto per il commit; dopo il commit non resta
+niente da chiedere.
 
 ## Dare, provare e togliere la chiave `confidential`
 

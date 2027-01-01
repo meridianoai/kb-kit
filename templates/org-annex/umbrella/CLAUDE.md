@@ -42,7 +42,9 @@ kit non si corregge qui: va nelle issue del suo repository, per meccanica e senz
   accende repo per repo, in un secondo stadio: finché un repo non l'ha accesa, un file che un
   pattern prende viene **rifiutato** al commit sui cloni che hanno attivato gli hook del kit
   (un clone senza hook non esegue nessun controllo), perché entrerebbe in chiaro. Quindi i due
-  suffissi si usano solo nei repo che cifrano. Un repo cifra se `git ls-files .git-crypt`
+  suffissi si usano solo nei repo che cifrano, e che nel `.gitattributes` portano quel pattern: uno
+  nato prima può non averlo (`git check-attr filter -- x.confidential.pdf` risponde `unspecified`).
+  Un repo cifra se `git ls-files .git-crypt`
   risponde qualcosa; un repo cifrato con la sola chiave simmetrica quella cartella non ce
   l'ha, e lo dice chi lo ha impostato. Che il tuo ruolo riceva la chiave lo dice
   `access-matrix.md`, non il repo.

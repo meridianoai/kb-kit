@@ -170,7 +170,12 @@ altro. Se il nome d'arrivo dice già ciò che si cifra (una diagnosi, un importo
 dice la categoria, perché il nome di un file cifrato si legge in chiaro; quello d'arrivo, se serve, si
 annota in un file cifrato allo stesso livello. Dopo il deposito il nome cambia solo se cambia il
 livello. **In una cartella cifrata per intero il livello nel nome non si mette**: il file è già
-cifrato, e il nome può spostarlo sotto un'altra chiave.
+cifrato, e il nome può spostarlo sotto un'altra chiave. Fanno eccezione i file di
+`credentials/`: gli script li cercano per nome, `.secret.` compreso, e il livello resta anche se la
+cartella è cifrata per intero. Se quella cartella ha una chiave sua, diversa da
+`confidential` (e da `confidential-2` e così via, dopo una revoca), nel `.gitattributes` la sua riga va
+sotto quelle dei livelli: messa sopra, un `.secret.` lì dentro prende la chiave di default. Con la
+chiave di default o con `confidential` va sopra, come dice il commento di quel file.
 
 **Il materiale che arriva da un sistema, e non da una persona, dichiara la propria provenienza nel
 proprio corpo.** Vale quando l'originale vive in un sistema che ha un'identità e una revisione — un
@@ -349,7 +354,9 @@ l'org può scegliere altro.
 Una cosa che dura (una persona, una pratica, un contratto) ha una scheda in chiaro che dice quale file
 riservato esiste, a che livello (`.secret.` o `.confidential.`), che cosa contiene per categoria e quando
 serve, mai il contenuto. Anche il nome di un file cifrato si legge in chiaro: dice la categoria, mai il
-fatto. Chi ha bisogno di un dato riservato che non può aprire lo chiede, non lo stima.
+fatto. Chi ha bisogno di un dato riservato che non può aprire lo chiede, non lo stima. **Se la soglia del
+`CLAUDE.md` vieta quel nome nelle pagine in chiaro, vale la soglia**: la scheda dice la categoria, e il
+nome resta nel file cifrato.
 
 **Il prezzo di cifrare il singolo file**: ciò che è in chiaro lo legge chiunque arrivi al repo, compresi
 chi ospita il remote e il fornitore del modello, e un file sensibile senza il livello nel nome entra in

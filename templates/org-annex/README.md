@@ -272,8 +272,11 @@ capo.
    scrive dalla chat, dall'API o dal sito e non passa da nessun hook: il privacy guard sull'albero,
    gli audit, il controllo dei file riservati entrati in chiaro (`crypt-audit`: sotto un pattern cifrato, col livello
    nel nome e nessun pattern che li cifri, o in un'area dichiarata `kit-sensitive`; rileva e
-   non previene: il blob è già nella storia del branch), e `template-check` in un job a parte,
-   consultivo, che non va fra i controlli richiesti se un ruleset li rende obbligatori. Gli strumenti li prende da un clone del kit, e il file è uguale in ogni
+   non previene: il blob è già nella storia del branch), la ricerca delle credenziali in chiaro (`secret-audit`, che le trova
+   quando sono già sul forge), le impostazioni personali di Claude Code di qualcuno entrate in git, e
+   `template-check`, che al massimo avvisa. **Su un repo privato un giro costa un minuto di
+   Actions, e una modifica di solito due**, circa 0,012 dollari; su uno pubblico niente (`docs/hosting.md` del kit, «Quanto costano i
+   controlli sul forge»). Gli strumenti li prende da un clone del kit, e il file è uguale in ogni
    istanza: di default il repository di distribuzione, pubblico, dal suo branch principale, senza
    nessuna credenziale. **Solo chi tiene un kit altrove**, per esempio una copia privata, lo dichiara
    con due variabili del repository, e con un segreto se quel repository è privato:
@@ -286,8 +289,8 @@ capo.
 
    Si impostano fra `gh repo create` e la prima spinta, che fa già partire il workflow. Un kit
    privato senza il segreto esce rosso, con un messaggio che lo nomina: è voluto, perché un
-   controllo che non ha preso gli strumenti non ha guardato niente. Il segreto lo legge solo il job
-   che clona il kit, che non vede i file della PR. Che cosa vale il
+   controllo che non ha preso gli strumenti non ha guardato niente. Il segreto vale solo insieme a `KB_KIT_REPO`, e lo legge
+   solo il job che clona il kit, che non vede i file della PR; quel job costa un minuto in più a giro. Che cosa vale il
    controllo dipende dal piano del forge: sul piano gratuito segnala e non ferma il merge; con un
    ruleset che lo rende obbligatorio, ferma il merge solo se anche `.github/` è protetta dalla
    review di chi mantiene l'istanza, perché una PR può aggiungere un workflow suo che registra un
@@ -439,8 +442,10 @@ capo.
      per ognuna dice anche perché non è derivabile; qui non si ricopiano, perché una copia
      della tabella sarebbe sbagliata dal primo cambiamento che nessuno le riporta.
 
-     **Non si scrive adesso, mentre copi i template: si scrive prima del primo giro di triage o
-     di cura.** Dichiara lo strato curato, cioè dove la cura scrive e dove il triage
+     **In un'istanza che nasce non si scrive adesso, mentre copi i template: si scrive prima del primo
+     giro di triage o di cura.** (Un'istanza che esiste già, con più repository e senza questo file, lo
+     scrive quando si aggiorna: le cartelle ci sono, e finché manca `refs-audit` non controlla i rimandi
+     da un repo all'altro.) Dichiara lo strato curato, cioè dove la cura scrive e dove il triage
      deposita solo nelle cartelle `_raw/`, e mentre copi i template quelle cartelle non sono ancora decise. È lo stesso momento che `scripts/setup-instance` stampa in
      coda e che la skill `kb:setup` ripete.
 
@@ -491,8 +496,8 @@ capo.
    arriva più in chiaro da quando il pattern lo dichiara; ciò che era già in storia quando il
    pattern è stato aggiunto resta com'è, e lo elenca il comando del changelog del kit; e un
    segreto incollato in un file che nessun pattern prende passa, se né il nome né l'area lo
-   dicono riservato e se non è una chiave privata con l'intestazione, la sola forma che i controlli
-   riconoscono), e `init` da solo non rende il repo leggibile a nessun
+   dicono riservato e se non è una chiave privata con l'intestazione, la sola forma che il commit
+   riconosce), e `init` da solo non rende il repo leggibile a nessun
    altro: `add-gpg-user` è il passo che concede.
 
    **La verifica che conta è una sola, e non è `check-attr`.** `git check-attr filter --
@@ -514,15 +519,17 @@ capo.
    cloni: copia in `hooks/` i file che il kit
    tiene nella sua cartella `hooks/` **tranne `pre-commit`, `prepare-commit-msg` e `pre-merge-commit`** (che sono gli slot: sotto) e
    committali, è così che arrivano a chi clona.
-   Sono tre controlli con rimedi diversi: il **privacy guard** sul contenuto staged, il
+   Sono quattro controlli con rimedi diversi: il **privacy guard** sul contenuto staged, il
    **rifiuto dei commit mentre un review gate tiene il repo su HEAD staccato**, nel working
    tree che il gate sta rivedendo e non negli altri worktree dello stesso clone (in quella
    finestra un commit atterra dove nessun branch lo seguirà, e il push del branch riesce
-   senza portarlo), e il **rifiuto di un file dichiarato cifrato il cui blob staged è in
+   senza portarlo), il **rifiuto di un commit che mette in git `.claude/settings.local.json`**, le
+   impostazioni di una persona sola, e il **rifiuto di un file dichiarato cifrato il cui blob staged è in
    chiaro**, che è ciò che rende sicuro il primo stadio del passo 4 sui cloni dove gira. Lo stesso
    controllo rifiuta un nome che dice un livello e che nessun pattern cifra, un file in chiaro in un'area
    `kit-sensitive`, un `.secret.` finito sotto la chiave `confidential`, e, dove il clone ha la chiave per accorgersene, un file cifrato con quella di un altro
-   livello.
+   livello. E, da un clone sbloccato, rifiuta un file riservato a cui è stato tolto il livello, salvo che il commit lo dichiari: è una
+   difesa dalla distrazione, e che cosa non vede lo dice `docs/encryption.md`, «Togliere il livello a un file».
 
    **Prima di attivarli, guarda cosa c'è già in `.git/hooks/`** su quel clone:
 
@@ -661,7 +668,7 @@ capo.
      al commit i detector di dati personali (`email`, `ipv4`) non girano più. Restano
      `private-key` e la denylist per-clone, che non li sposta nessun tier. `private-key` cerca
      l'intestazione `BEGIN … PRIVATE KEY` e nient'altro: una password, un token o una chiave API
-     passano, con qualunque tier. `tier: public`,
+     passano, con qualunque tier (un token o una chiave con una forma nota li trova dopo il controllo sul forge). `tier: public`,
      o nessun file, è il comportamento di sempre.
    - `allow: <valore>` per un repo che resta pubblico ma contiene per costruzione qualcosa
      che i detector segnalano — il caso del passo qui sotto: la tabella dei key holder
@@ -1063,7 +1070,7 @@ una chat **nuova** senza incollare niente, e le richieste che la issue elenca.
   `claude-github-mcp-connector` non ha fra i suoi permessi la lettura dei controlli (misurato su due org). I permessi di
   un'app li decide chi la possiede, e un owner dell'org può solo accettare quelli che l'app chiede. Che cosa fare: si apre il
   link che la chat dà, `https://github.com/<owner>/<repo>/pull/<n>/checks`, e le si risponde com'è `kit: controlli` e quali
-  altri controlli non sono verdi; un rosso del solo `kit: template-check (consultivo)` non ferma. Se `kit: controlli` è rosso, lo si apre e le si
+  altri controlli non sono verdi; `kit: clone degli strumenti` saltato è normale, e un rosso del solo `kit: template-check (consultivo)`, dove c'è, non ferma. Se `kit: controlli` è rosso, lo si apre e le si
   incolla il log del passo rosso, dove di solito il file sta sopra la riga di errore. **Contro chi vale**: quel verde è la parola di chi risponde, e il kit non la verifica.
   Dove il ruleset di questa guida è acceso, il forge rifiuta un'unione con `kit: controlli` rosso, e non guarda gli altri; su un repo consultivo, niente.
 - **L'elenco mostra più voci «github».** Dipende dal ramo. **Account individuale**: tre, l'integrazione nativa, il plugin e il connettore del
@@ -1137,7 +1144,7 @@ parte.**
 ## Quale profilo per il function repo: vault o embedding
 
 Questo template istanzia il profilo **vault** (ADR 0003, Decisione 2): overlay a tier-root
-con `index.md`/`log.md`/`log/` minuscoli, wikilink, git-crypt, skill `<org>-<function>-ops`. È il
+con `index.md`/`log.md`/`log/` minuscoli, link Markdown relativi, git-crypt, skill `<org>-<function>-ops`. È il
 profilo giusto quando il repo è letto da umani (Obsidian) e da agenti CLI.
 
 Se invece il function repo è la **knowledge source di un'istanza agente** che recupera per

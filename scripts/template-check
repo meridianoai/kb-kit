@@ -18,6 +18,19 @@ separate da tabulazioni, le cartelle del kit dove sta l'originale.
 La legge `scripts/review-gate` per marcare [UPSTREAM] un rilievo su una copia identica, così la regola è una sola. Esce
 3, con le righe senza cartelle del kit, se il kit non è un clone git: lì gli originali non si chiedono a git.
 
+  template-check --documenti-derivati
+
+stampa i documenti derivati, uno per riga: i markdown che un template consegna interi, col footer di versione, e che
+un'istanza rigenera invece di correggere. Sono quelli di cui la sezione 5 confronta la versione. Esce 3, con la causa, se i
+template del kit non si leggono.
+
+  template-check --righe-del-template <documento derivato>
+
+legge da stdin la copia di un'istanza e stampa quali sue righe vengono dal template: prima `<revisione della copia>`,
+`<revisione del kit>` e le altre righe, quelle dell'istanza, separate da tabulazioni; poi un intervallo `<prima>-<ultima>`
+per riga. Il metro è la revisione che la copia dichiara nel footer, cercata nella storia del kit: un'istanza indietro porta
+comunque testo del kit. Esce 3, con la causa su una riga, se il confronto non si può fare. Le legge `scripts/review-gate`, come le classi verbatim (kb-kit#2).
+
   template-check --albero-ricevuto <dest> <repo-istanza>
 
 costruisce in `<dest>` (che non deve esistere) l'albero che un clone dell'istanza riceve al prossimo commit, e stampa
@@ -385,7 +398,8 @@ un file con l'intestazione di git-crypt non si
 legge come testo, perche' non si sa se sia cifrato: una `Nota` che conta lo dice (#652), e lo stesso
 quando non risponde il repo fuori dall'istanza che contiene il file (#662).
 """
-import codecs, errno, io, os, posixpath, re, shlex, shutil, signal, stat, subprocess, sys, tempfile, time
+import codecs, difflib, errno, io, os, posixpath, re, shlex, shutil, signal, stat, subprocess, sys, tempfile, time
+from collections import Counter
 
 # I dotfile in cui OGNI riga e' del kit, quindi confrontati per intero. Le tre liste di
 # `refs-audit` (.refs-allow, .refs-external, .refs-ignore) sono per-repo per costruzione -
@@ -2269,6 +2283,197 @@ def classi_verbatim():
             if sep and (nome in TEMPLATE_DI_PRIMO_LIVELLO or (nome.startswith("org-annex/") and nome.count("/") == 1)):
                 radici[c].add("templates/%s/%s" % (nome, c))
     return [(VERBATIM_DEL_KIT, [VERBATIM_DEL_KIT])] + [(c, sorted(radici[c])) for c in VERBATIM_DEI_TEMPLATE_TUTTE]
+
+
+class NonConfrontato(Exception):
+    """Perche' di una copia non si sa quali righe vengano dal template"""
+
+
+# I segnaposto che l'istanziazione riempie in un documento derivato: su una riga che ne porta ancora uno il difetto e'
+# dell'istanza, che non l'ha riempito, anche se la riga e' identica al template. `FIRST_SPECIES` non li ha tutti, perche'
+# quelli di un comando di clone non escono come residui; quelli del lettore (`<nome>`, `<sha>`) restano testo del kit. Un
+# test confronta l'elenco con le righe che `setup-instance` cambia davvero.
+DA_RIEMPIRE = re.compile("|".join([re.escape(x) for x in FIRST_SPECIES] + ["<path-dei-cloni-org>", r"<function-\d+>"]))
+
+
+def documenti_derivati():
+    """{path nell'istanza: [path nel kit]} dei markdown di un template col footer di versione (`VERSION`), la stessa domanda
+    della sezione 5: cio' che un'istanza rigenera dal template invece di correggere. Dal commit `HEAD` del kit, e dal disco
+    dove il kit non e' un clone: li' serve solo il nome, per dire che il confronto non si fa. Una skill no: la sua cartella
+    cambia nome, e per path non si trova."""
+    if kit_e_un_clone():
+        ls = git("-C", kit_root(), "ls-tree", "-r", "-z", "--name-only", "HEAD", "--", "templates/")
+        if ls.returncode != 0:
+            raise NonConfrontato("i template del kit non si leggono (`git ls-tree` e' uscito %d)" % ls.returncode)
+        nomi = [os.fsdecode(x) for x in ls.stdout.split(b"\0") if x]
+        testi = _blob_a("HEAD", nomi)
+    else:
+        def illeggibile(e):
+            raise NonConfrontato("i template del kit non si leggono (%s)" % una_riga(e.strerror))
+        nomi = [os.path.relpath(os.path.join(d, f), kit_root())
+                for d, _, ff in os.walk(kit_templates(), onerror=illeggibile) for f in ff]
+        testi = None
+    out = {}
+    for p in sorted(nomi):
+        pezzi = p.split("/")[1:]
+        n = 1 if pezzi[0] in TEMPLATE_DI_PRIMO_LIVELLO else 2
+        rel = "/".join(pezzi[n:])
+        if not rel.endswith(".md") or rel.startswith(".claude/skills/"):
+            continue
+        if testi is None:
+            try:
+                with apri(os.path.join(kit_root(), p), "rb") as fh:
+                    dati = fh.read()
+            except OSError as e:
+                illeggibile(e)
+        else:
+            dati = testi.get(p)
+            if dati is None:
+                raise NonConfrontato("un file dei template del kit non si legge: %s" % una_riga(p))
+        if VERSION.search(dati.decode("utf-8", "replace")):
+            out.setdefault(rel, []).append(p)
+    return out
+
+
+def _blob_a(commit, paths):
+    """{path: byte} dei file che il kit ha a `commit`, con un git solo"""
+    return {p: d for (_, p), d in _blob([(commit, p) for p in paths]).items()}
+
+
+def _blob(voci):
+    """{(commit, path): byte} dei file del kit, con un git solo; chi a quel commit non c'e' manca dalla risposta"""
+    r = git("-C", kit_root(), "cat-file", "--batch",
+            input=os.fsencode("\n".join([":".join(v) for v in voci if "\n" not in v[1]] + [""])))
+    if r.returncode != 0:
+        raise NonConfrontato("la storia del kit non si legge (`git cat-file --batch` e' uscito %d)" % r.returncode)
+    out, pos = {}, 0
+    for voce in voci:
+        if "\n" in voce[1]:
+            continue
+        fine = r.stdout.index(b"\n", pos)
+        testa, pos = r.stdout[pos:fine].split(), fine + 1
+        if len(testa) == 3 and testa[1] == b"blob":
+            out[voce] = r.stdout[pos:pos + int(testa[2])]
+        if len(testa) == 3 and testa[2].isdigit():
+            pos += int(testa[2]) + 1
+    return out
+
+
+def _riempite(del_kit, sue):
+    """Vero se `sue` sono le righe `del_kit` coi soli segnaposto riempiti, anche mandate a capo di nuovo: fuori dai segnaposto
+    il testo del kit c'e' ancora tutto, e in ordine. Gli spazi dentro una riga non contano, una riga vuota tolta si'."""
+    kit, sue = (" ".join(" ".join(r.decode("utf-8", "replace").split()) for r in t) for t in (del_kit, sue))
+    primo, *resto = DA_RIEMPIRE.split(kit)
+    if not resto or not sue.startswith(primo):
+        return False
+    pos = len(primo)
+    for pezzo in resto[:-1]:
+        pos = sue.find(pezzo, pos)
+        if pos < 0:
+            return False
+        pos += len(pezzo)
+    return sue.endswith(resto[-1]) and len(sue) - len(resto[-1]) >= pos
+
+
+def _righe_uguali(base, copia):
+    """(quante righe, gli intervalli) di `copia` che `base` porta uguali, nello stesso ordine, byte per byte.
+
+    Il confronto e' fra sequenze, e nel dubbio una riga non e' del template. Un tratto uguale comincia e finisce su una riga
+    ferma: ha del testo, e nei due file compare una volta sola; una riga vuota, un recinto di codice o una riga ripetuta si
+    allineano anche dove attorno il testo e' dell'istanza. E di righe ferme ne ha almeno tre: un comando che l'istanza ha
+    scritto in un blocco suo, uguale per caso a uno del kit, e' una riga sola. Una riga con un segnaposto da riempire
+    interrompe il tratto. Dove l'istanza ha tolto o sostituito righe del template restano fuori anche la riga ferma prima e
+    quella dopo: un passo che ne presuppone uno tolto sbaglia li', e il difetto e' suo. Riempire un segnaposto non e'
+    sostituire (`_riempite`)."""
+    a, b = base.split(b"\n"), copia.split(b"\n")
+    dice = [any(c.isalnum() for c in r.decode("utf-8", "replace")) and not r.lstrip().startswith(b"```") for r in b]
+    conta_a, conta_b = Counter(a), Counter(b)
+    ferma = [dice[j] and conta_a[r] == conta_b[r] == 1 for j, r in enumerate(b)]
+    fuori = {j for j, r in enumerate(b) if DA_RIEMPIRE.search(r.decode("utf-8", "replace"))}
+    passi = difflib.SequenceMatcher(None, a, b, autojunk=False).get_opcodes()
+    uguali = [(j1, j2) for op, _, _, j1, j2 in passi if op == "equal"]
+    nei_tratti = {j for j1, j2 in uguali for j in range(j1, j2)}
+    for op, i1, i2, j1, j2 in passi:
+        if op == "equal":
+            continue
+        if i1 < i2 and not _riempite(a[i1:i2], b[j1:j2]):
+            for passo, j in ((-1, j1 - 1), (1, j2)):
+                while 0 <= j < len(b):
+                    fuori.add(j)
+                    if ferma[j] and j in nei_tratti:
+                        break
+                    j += passo
+    out = []
+    for j1, j2 in uguali:
+        tratto = []
+        for j in range(j1, j2 + 1):
+            if j < j2 and j not in fuori:
+                tratto.append(j)
+                continue
+            fermi = [x for x in tratto if ferma[x]]
+            if len(fermi) >= 3:
+                out.append((fermi[0] + 1, fermi[-1] + 1))
+            tratto = []
+    return sum(j2 - j1 for j1, j2 in uguali), out
+
+
+def righe_del_template(rel, copia):
+    """(revisione della copia, revisione del kit, le altre righe, intervalli): le righe di `copia`, la copia di un'istanza del documento
+    derivato `rel`, che vengono dal template. `NonConfrontato`, con la causa, se non si puo' dire.
+
+    Il metro e' la revisione che la copia dichiara nel footer, l'unica che nomina e nella riga del template, cercata nella
+    storia del kit, e non il testo di oggi: un'istanza indietro porta comunque testo del kit (ADR 0002). Non e' nemmeno una revisione qualunque: una riga che il
+    kit ha gia' corretto, e che una fusione dell'istanza ha lasciato vecchia sotto un footer nuovo, e' dell'istanza, che ha
+    un'azione da fare. Si guarda prima `--first-parent`, cioe' cio' che e' arrivato su `main`, e la storia intera solo se li'
+    la revisione non c'e': il clone del kit puo' stare su un branch che `main` l'ha unito. Se due commit hanno lasciato lo
+    stesso footer su due testi vale il piu' vicino alla copia."""
+    del_kit = documenti_derivati().get(rel)
+    if not del_kit:
+        raise NonConfrontato("nessun template del kit lo spedisce come documento derivato")
+    if copia.startswith(b"\0GITCRYPT\0"):
+        raise NonConfrontato("e' cifrato")
+    if not kit_e_un_clone():
+        raise NonConfrontato("la copia del kit non e' un clone git, o git si rifiuta di leggerlo, e la storia del template non c'e'")
+    def footer(testo):
+        # la versione, e la riga intera che la porta: una data nominata nel testo non e' il footer
+        testo = testo.decode("utf-8", "replace")
+        m = VERSION.search(testo)
+        return m and (m[1], testo[:m.start()].rsplit("\n", 1)[-1], m[0], testo[m.end():].split("\n", 1)[0].rstrip("\r"))
+
+    sua, nominate = footer(copia), VERSION.findall(copia.decode("utf-8", "replace"))
+    if not sua:
+        raise NonConfrontato("non ha il footer di versione: o non e' una copia del template, o il footer e' stato tolto")
+    if len(nominate) > 1:
+        raise NonConfrontato("la copia nomina piu' di una versione (%s), e quale sia quella del template non si sa" % una_riga(", ".join(nominate)))
+    for strada in (["--first-parent"], ["--full-history"]):
+        voci = []
+        for p in del_kit:
+            log = git("-C", kit_root(), "log", *strada, "--format=%H", "HEAD", "--", p)
+            if log.returncode != 0:
+                raise NonConfrontato("la storia del kit non si legge (`git log` e' uscito %d)" % log.returncode)
+            voci += [(c, p) for c in log.stdout.decode().split()]
+        testi = {d: footer(d) for d in _blob(voci).values()}
+        basi = [d for d, f in testi.items() if f == sua]
+        if basi:
+            break
+    if not basi and any(f and f[0] == sua[0] for f in testi.values()):
+        raise NonConfrontato("la copia nomina la revisione %s, ma non nella riga in cui la scrive il template, che e' stata cambiata o tolta"
+                             % una_riga(sua[0]))
+    if not basi:
+        corto = git("-C", kit_root(), "rev-parse", "--is-shallow-repository").stdout.strip() == b"true"
+        raise NonConfrontato("la copia dichiara la revisione %s, che %s" % (
+            una_riga(sua[0]), "non sta nella storia di questo clone del kit, che e' troncata: `git fetch --unshallow` la completa"
+            if corto else "nella storia di questo clone del kit non c'e': il clone e' indietro, o quella revisione non l'ha mai "
+            "avuta, o il footer e' stato cambiato"))
+    _, tratti = max((_righe_uguali(base, copia) for base in sorted(basi)), key=lambda x: x[0])
+    if not tratti and copia.count(b"\r\n") * 2 > copia.count(b"\n"):
+        raise NonConfrontato("la copia ha i fine riga CRLF, e il template no")
+    altre, prima = [], 1
+    for j1, j2 in tratti + [(copia.count(b"\n") + (not copia.endswith(b"\n")) + 1, 0)]:
+        if prima < j1:
+            altre.append((prima, j1 - 1))
+        prima = j2 + 1
+    return sua[0], footer(_blob_a("HEAD", del_kit)[del_kit[0]])[0], altre, tratti
 
 
 def shipped_hooks():
@@ -4894,19 +5099,20 @@ def controlla(repo, tpl, tpl_name, passo):
     # il profilo d'uso (#1188) decide quale testo del template si chiede ai file che ne hanno uno per profilo. Si legge in cima,
     # prima di chi lo usa, e non dalla sezione 9, che gira dopo e non lascia un valore in giro. Chi non lo dichiara non ne ha
     # scelto uno, e quei file non si confrontano: la Nota della sezione 3 lo dice, e conta
-    # solo nel passo che confronta il contenuto: il passo «istanza» guarda la configurazione locale, e una chiamata a git in
-    # piu' li' (su un repo il cui `.gitattributes` e' una FIFO) cambiava le Note che quel passo da' sullo stato di git
-    profilo_d_uso = profilo_dichiarato(repo) if passo == "albero" else None
-    # quali file del template gli spettano (#1196). Anche nel passo che rilegge il disco, che spiega le righe dell'albero: con
-    # lo stesso profilo filtra gli stessi file, e le sue righe restano quelle dell'albero con la causa accanto
-    profilo_dei_file = profilo_dichiarato(repo) if passo in ("albero", "disco") else None
+    # solo nei passi che confrontano il contenuto: il passo «istanza» guarda la configurazione locale, e una chiamata a git in
+    # piu' li' (su un repo il cui `.gitattributes` e' una FIFO) cambiava le Note che quel passo da' sullo stato di git.
+    # Anche nel passo che rilegge il disco, che spiega le righe dell'albero: senza il profilo non confrontava i file con due
+    # testi, e su un clone pulito e vecchio ogni loro riga usciva come una differenza fra disco e commit (#1403). E li' e' il
+    # profilo dell'albero, non quello del disco: con un `.kit-profile` diverso sul disco il rimedio sarebbe quello dell'altro
+    # testo, sotto un verdetto che parla di questo. Decide anche quali file del template gli spettano (#1196)
+    profilo_d_uso = profilo_dichiarato(_ALBERO_DEL_DISCO if passo == "disco" else repo) if passo in ("albero", "disco") else None
 
     def spediti_al_profilo():
         """I file che il template spedisce a questo repo: senza quelli che riserva a un profilo che il repo non dichiara
         (#1196). La sezione 1 li guarda tutti, per dire `DIVERGE` di quelli che il repo porta e non gli spettano; le altre
         no: un blocco, un residuo o una versione di un file da togliere davano un secondo rimedio che diceva di
         rigenerarlo, e la skill di blocco del rigoroso faceva chiedere i suoi blocchi a ogni skill dell'org."""
-        return [r for r in shipped(tpl) if not fuori_dal_profilo(tpl, r, profilo_dei_file, tpl_name)]
+        return [r for r in shipped(tpl) if not fuori_dal_profilo(tpl, r, profilo_d_uso, tpl_name)]
 
     rigorosi_non_chiesti = []   # i file di un profilo solo che un repo senza profilo dichiarato non porta (#1196)
 
@@ -8794,11 +9000,11 @@ def controlla(repo, tpl, tpl_name, passo):
                            # nell'albero di chi esegue, e dirlo MANCA su ogni istanza mandava a copiarlo.
                            # La stessa domanda delle sezioni 2 e 3-bis
             solo = profilo_del_file(tpl, rel, tpl_name)
-            if solo is not None and profilo_dei_file != solo:
+            if solo is not None and profilo_d_uso != solo:
                 # #1196: un file che il template spedisce in un profilo solo. Un repo che non dichiara un profilo che il kit
                 # legge non ha scelto, e il kit non sceglie per lui: assente non si chiede (la Nota in fondo al ciclo lo
                 # dice), presente si confronta come ogni file spedito, qui sotto
-                if profilo_dei_file is None:
+                if profilo_d_uso is None:
                     if (skills_presenti(repo) if rel.startswith(".claude/skills/")
                             else os.path.lexists(os.path.join(repo, rel))):
                         pass
@@ -8824,7 +9030,7 @@ def controlla(repo, tpl, tpl_name, passo):
                               " la copia del kit %s; se ci avete scritto testo vostro, tenete il solo testo vostro, le righe che"
                               " il file del kit non ha (i blocchi `kit:normativo` e il resto del testo del kit si"
                               " tolgono); o dichiarate `profile: %s` se il repo e' rigoroso"
-                              % (una_riga(v), cosa, solo, profilo_dei_file, PROFILO, copia, solo))
+                              % (una_riga(v), cosa, solo, profilo_d_uso, PROFILO, copia, solo))
                         problems += 1
                     continue
             if link_a_cartella(rel) is not None:
@@ -11951,6 +12157,29 @@ def main():
         for prefisso, cartelle in classi:
             print("\t".join([prefisso, "modo" if prefisso in VERBATIM_COL_MODO else "byte"] + (cartelle or [])))
         sys.exit(3 if any(c is None for _, c in classi) else 0)
+    if args[:1] == ["--documenti-derivati"] and len(args) == 1:
+        try:
+            derivati = documenti_derivati()
+        except (NonConfrontato, GitFermo) as e:
+            print(e)
+            sys.exit(3)
+        for rel in sorted(derivati):
+            if not CTRL.search(rel):
+                print(rel)
+        sys.exit(0)
+    if args[:1] == ["--righe-del-template"] and len(args) == 2:
+        try:
+            copia, del_kit, altre, tratti = righe_del_template(args[1], sys.stdin.buffer.read())
+        except (NonConfrontato, GitFermo) as e:
+            print(e)
+            sys.exit(3)
+        print("%s\t%s\t%s" % (copia, del_kit, ", ".join("%d-%d" % (a, b) if a < b else str(a) for a, b in altre) or "nessuna"))
+        for prima, ultima in tratti:
+            print("%d-%d" % (prima, ultima))
+        sys.exit(0)
+    if args[:1] in (["--documenti-derivati"], ["--righe-del-template"]):
+        print(__doc__, file=sys.stderr)
+        sys.exit(2)
     tpl_name = None
     if "--template" in args:
         i = args.index("--template")

@@ -286,12 +286,13 @@ detiene le chiavi, e finché non è fatto quel materiale non entra in quel repo.
 8. **Attiva i controlli sul tuo clone.** I repo dell'org portano una cartella `hooks/`
    committata: quei file arrivano con il clone, ma **committati non vuol dire attivi**. Git
    esegue gli hook di una directory sola, e finché nessuno gliela indica su quel clone non
-   gira nessuno dei tre controlli che ci sono dentro: il **privacy guard** sul contenuto che
+   gira nessuno dei quattro controlli che ci sono dentro: il **privacy guard** sul contenuto che
    stai per committare, il **rifiuto dei commit mentre una review è in corso**, nel working tree
    che il gate sta rivedendo (in quella finestra è su HEAD staccato, e un commit atterra dove
-   nessun branch lo seguirà; un altro worktree dello stesso clone non è bloccato), e
+   nessun branch lo seguirà; un altro worktree dello stesso clone non è bloccato),
    il **rifiuto di un file dichiarato cifrato** (dal suffisso `.secret.` o `.confidential.`, o da
-   un pattern di cartella) **su un clone dove la cifratura non è accesa**, perché entrerebbe in chiaro.
+   un pattern di cartella) **su un clone dove la cifratura non è accesa**, perché entrerebbe in chiaro, e il
+   **rifiuto di un commit che mette in git le impostazioni personali di Claude Code** (più sotto).
 
    Nessuno strumento te lo segnala: i file ci sono, e il controllo che verifica che ci
    siano resta verde su un clone dove non gira niente.
@@ -408,8 +409,9 @@ detiene le chiavi, e finché non è fatto quel materiale non entra in quel repo.
    dovrebbe stare qui» da «un dato personale che ci sta per lavoro», e in un repo del
    secondo tipo quel rifiuto è rumore quasi puro. Quello che resta al commit — e non lo
    sposta nessun tier — sono le chiavi private con l'intestazione `BEGIN … PRIVATE KEY`, e la
-   denylist per-clone se su questo clone ne hai una. **Una password, un token o una chiave API non li
-   riconosce nessun controllo**, con qualunque tier, e il messaggio può dire `clean`. Non si
+   denylist per-clone se su questo clone ne hai una. **Una password, un token o una chiave API al commit
+   non li riconosce nessun controllo**, con qualunque tier, e il messaggio può dire `clean`. Il controllo sul forge trova un
+   token o una chiave con una forma nota quando è già lì, e allora va cambiato; una password in una frase non la trova. Non si
    scrivono mai in una nota in chiaro: dove vanno lo dice «Dove va una credenziale» di `access-matrix.md`.
    **La perdita va detta**: da quel momento un indirizzo estraneo finito per sbaglio in
    questi repo al commit non lo vede più nessuno.
@@ -569,8 +571,8 @@ detiene le chiavi, e finché non è fatto quel materiale non entra in quel repo.
      `git diff --name-only --diff-filter=U`. Se c'è `.claude/settings.local.json`, sul tuo branch
      avevi committato una modifica al file, e quel conflitto si chiude togliendolo dall'indice,
      con `git rm --cached .claude/settings.local.json`, che lo lascia sul disco. **Non con
-     `git add`**, che `git status` propone insieme a `git rm` e che concluderebbe il merge tenendo
-     il file versionato sul tuo branch. Se c'è una `.gpg` sotto `.git-crypt/keys/default/`, di
+     `git add`**, che `git status` propone insieme a `git rm` e che terrebbe il file versionato sul tuo
+     branch: dove gli hook sono attivi il commit si ferma e lo dice, altrove passa. Se c'è una `.gpg` sotto `.git-crypt/keys/default/`, di
      solito il gesto l'hai fatto dal rientro dopo una rotazione della chiave di default (passo 7 di
      `clone-update.md`), e il tuo branch porta la `.gpg` di una persona scritta prima della
      rotazione: **nemmeno lei si chiude con `git add`**, che terrebbe quella del branch, cioè la
@@ -1054,8 +1056,9 @@ Le tre precauzioni non sono ornamentali, e ognuna copre un troncamento che non s
   elementi qualunque sia il totale, mentre `total_count` dice il numero vero e
   `incomplete_results` resta `false`.
 - **un repo solo** basta per ricavare l'asse **perché** l'asse è prescritto uniforme su tutti i
-  repo dell'org. Se non lo fosse, è qui che te ne accorgi, e la risposta è la riga sopra: si
-  dichiara, non si usa.
+  repo dell'org. È prescritto, non verificato: un valore che sta solo su un altro repo il comando
+  non lo vede, e la ricerca restituisce meno issue senza un errore.
+  Una divergenza fra i repo la dice chi la incontra.
 
 **Nessuna label significa che la issue è in carico a chi è assegnato, e aspetta solo che lo
 faccia.** È il caso più frequente, ed è la riga che tiene l'elenco leggibile: senza, ogni
@@ -1140,7 +1143,7 @@ cloni.
 ---
 Questo documento è la copia, dentro questo repo, del template
 `org-annex/umbrella/onboarding.md` del kit di architettura dell'org, che è documentazione
-interna e non viaggia con questi repo. Versione **2026-12-30**: la data è quella della
+interna e non viaggia con questi repo. Versione **2027-01-01**: la data è quella della
 revisione del template, il suffisso distingue più revisioni nello stesso giorno.
 
 Serve a chi mantiene la copia per sapere da dove viene; a te che leggi non chiede niente.

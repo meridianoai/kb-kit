@@ -27,8 +27,8 @@ sotto dicono il resto:
 |---|---|---|
 | da dove si scrive | dai cloni con i controlli attivi; il sito, l'API e una chat servono a leggere, e una scrittura da lì non incontra i controlli del clone | anche dalla chat e dall'API, dove l'org abilita la scrittura, e dal sito: la modifica arriva a `main` da una PR, e i controlli sono quelli del forge |
 | che cosa guarda la modifica prima di `main` | gli hook del clone, il guard su `main` e il gate, dove sono attivi; poi il workflow sul forge, come nel semplice | il workflow sul forge, su ogni PR e dopo ogni push su `main` (su un repository pubblico, sulle PR solo con la policy degli eventi di Actions, sezione «Che cosa fa il workflow sul forge»); gli hook restano nel repo, e li ha chi li attiva |
-| chiave privata in un commit | **impedita** sui cloni con gli hook attivi, fuori da `hooks/`, che il guard salta, e salvo che il commit la scriva dentro un file cifrato con git-crypt; su un altro clone, o da una scrittura che non passa da un clone, non è fermata | **rilevata**, non fermata prima (salvo su un clone che ha gli hook attivi, dove vale la riga rigorosa, eccezione dei file cifrati compresa): dal workflow, che un file cifrato non lo legge, quando c'è una PR verso `main` o un push su `main`, e solo fuori da `hooks/`, che il guard salta; un push su un altro branch senza PR non lo guarda nessuno |
-| una password, un token o una chiave API scritti in un file in chiaro | **né impediti né rilevati** dai controlli al commit e sul forge (sotto, «Quali segreti riconosce»); solo un valore già scritto nella denylist di quel clone è fermato, e il review gate, che è un modello, può accorgersene dopo il commit | né impediti né rilevati: solo la denylist, come nel rigoroso, su un clone con gli hook attivi |
+| chiave privata in un commit | **impedita** sui cloni con gli hook attivi, fuori da `hooks/`, che il guard salta, e salvo che il commit la scriva dentro un file cifrato con git-crypt; su un altro clone, o da una scrittura che non passa da un clone, non è fermata | **rilevata**, non fermata prima (salvo su un clone che ha gli hook attivi, dove vale la riga rigorosa, eccezione dei file cifrati compresa): dal workflow, che un file cifrato non lo legge, quando c'è una PR verso `main` o un push su `main`, e dentro `hooks/`, che il guard salta, solo se è intera; un push su un altro branch senza PR non lo guarda nessuno |
+| una credenziale scritta in un file in chiaro | un token, una chiave API o una password dentro un indirizzo: non impediti al commit, **rilevati** dal workflow sul forge, quando sono già lì. Una password scritta in una frase o in una tabella: **né impedita né rilevata** (sotto, «Quali segreti riconosce»). Al commit è fermato solo un valore già scritto nella denylist di quel clone, e il review gate, che è un modello, può accorgersene dopo il commit | come nel rigoroso, senza il gate: il workflow **rileva** un token, una chiave o una password dentro un indirizzo; una password in una frase no; la denylist vale su un clone con gli hook attivi |
 | file in chiaro sotto un pattern cifrato, o riservato dal nome o dall'area dichiarata | **impedito** sui cloni con gli hook attivi; una scrittura che non passa da un clone (l'API, il sito) lo porta in chiaro, e il workflow lo **rileva** dopo, come nel semplice | **rilevato**, non fermato prima: «dalla chat mai» è, per un file riservato dal nome o dall'area, una regola della sola skill di contributo, e per uno sotto un pattern cifrato una regola del `CLAUDE.md` del profilo semplice che il kit spedisce e della skill di contributo del plugin, `kb:contribute`, e vale solo se il modello le legge: in chat la skill si carica quando il modello giudica che il compito la richiede, e il `CLAUDE.md` lo legge perché la skill glielo fa leggere; una scrittura dall'API lo porta in chiaro, e il workflow esce rosso sulla PR verso `main` e sul push su `main` che lo portano, ma il blob è già nella storia del branch, e un segreto entrato così va ruotato; un push su un altro branch senza PR non lo guarda nessuno |
 | chi unisce in `main` | una persona, dopo il gate, per ciò a cui la politica del gate assegna livello 2 o 3 e per ogni file tier human | chi ha chiesto la modifica, quando i controlli sono verdi; una persona per la classe protetta (`.git-crypt/`, `.github/`, `hooks/`, `tools/`, `credentials/`, `.kit-tier`, `.kit-profile`, i tre file di regole, `.refs-allow`, `.refs-ignore`, `.refs-external`, i blocchi normativi e, in ogni cartella, `.gitattributes`, `.claude/`, `.agents/`, `.codex/`, `.mcp.json`, `CLAUDE.md`, `CLAUDE.local.md`, `AGENTS.md`, `AGENTS.override.md`); il content owner per le righe cambiate o tolte in un documento curato che non è suo; e non da sola un file sotto un pattern cifrato |
 | branch del job di ingestion | lo unisce una persona, dal gate | lo unisce una persona; **il job** solo dove l'istanza ha aggiunto il passo che unisce (il kit non lo spedisce), e solo se il diff sta nei domini di scrittura degli agenti e non tocca la classe protetta, i controlli sul forge sono verdi e il repo non cifra |
@@ -59,12 +59,20 @@ chi vale copre proprio i casi che ha appena regalato:
   profilo semplice e della skill `kb:contribute` che vale se il modello le legge, e il workflow sul forge lo **rileva** dopo, sulla PR e sul
   push su `main` che lo portano. Un file entrato così resta nella storia del branch, e git-crypt non sa
   revocare: il segreto si ruota.
-- **Quali segreti riconosce, in un file in chiaro**: le chiavi private con l'intestazione `BEGIN … PRIVATE KEY`, cioè quelle in
-  formato PEM, OpenSSH e PGP e quella nel JSON di un account di servizio. **Non riconosce** una password, un token di accesso, una
-  chiave API, una chiave privata in un altro formato (age, WireGuard, PuTTY, la chiave esportata di git-crypt): su quelli il
-  controllo stampa `clean` ed esce 0, sul clone e sul forge, e `clean`
-  vuol dire che non c'è ciò che sa cercare, non che non ci sono segreti. Nemmeno la password dentro l'indirizzo di un database: lì, in un
-  repo che non è `tier: private`, può fermarsi sul nome o sull'IP del server, che scambia per un dato personale. In un'istanza di
+- **Quali segreti riconosce, in un file in chiaro**. Dipende da dove.
+  - **Al commit**, su un clone con gli hook attivi: le chiavi private con l'intestazione `BEGIN … PRIVATE KEY`, cioè quelle in
+    formato PEM, OpenSSH e PGP e quella nel JSON di un account di servizio. Nient'altro: su una password, un token, una chiave API o una
+    chiave privata in un altro formato il controllo stampa `clean` ed esce 0, e `clean` vuol dire che non c'è ciò che sa cercare, non che
+    non ci sono segreti. Sull'indirizzo di un database con la password dentro può fermarsi, in un repo che non è `tier: private`, ma sul nome o
+    sull'IP del server, che scambia per un dato personale.
+  - **Sul forge**, quando il segreto è già lì: anche i token e le chiavi API con una forma riconoscibile (GitHub, GitLab, Anthropic, OpenAI,
+    AWS, Google, Slack, Stripe e gli altri che lo scanner conosce), i JWT, le chiavi age e PuTTY, la chiave esportata di git-crypt, utente e
+    password dentro un indirizzo. Li cerca `secret-audit`, sezione «Che cosa fa il workflow sul forge». Una riga come `password: …` la
+    segnala e non la ferma, perché spesso è una frase.
+  - **Da nessuna parte**: una password in una frase o in una tabella, un PIN, un codice di recupero, un segreto in un'immagine, in un PDF,
+    in un testo salvato in UTF-16, nel messaggio di un commit, nel testo di una PR o in un file cifrato.
+
+  Un segreto trovato sul forge si cambia presso il servizio che l'ha dato: toglierlo dal file non basta, perché resta nella storia. In un'istanza di
   org dove si mettono lo dice «Dove va una credenziale» di `access-matrix.md`, in una kb personale la soglia del tier; se uno è entrato in chiaro ed è stato spinto, si cambia presso il servizio.
 - **Nel profilo semplice la scrittura dalla chat ha un raggio**: materiale non fidato letto nella
   stessa chat può far scrivere al modello, su ogni repository su cui la persona ha il permesso di
@@ -90,9 +98,9 @@ la prima:
 | il triage | no | lo strato 0 e il journal | è propose-first, e le due decisioni che non prende da sola sono se il materiale debba entrare affatto e per quale audience |
 | la cura | no | lo strato curato, l'indice, il journal | è propose-first come il triage: l'ammissione e il nome li conferma una persona, e lo strumento che scrive non committa; `docs/curation.md` |
 | il review gate | a richiesta, ed è del profilo rigoroso: nel semplice restano gli audit sul forge | niente, salvo quando lo si invoca per mergiare | il merge di un file **tier human**, o di un diff a cui la politica del gate assegna livello 2 o 3, resta di una persona, ed è la ragione vera; `docs/gate.md` |
-| i controlli al commit: il privacy guard, il rifiuto di un file dichiarato cifrato, o riservato dal nome o dall'area, che entrerebbe in chiaro o, dove il clone ha la chiave per accorgersene, sotto quella sbagliata, il rifiuto di un commit durante una review | sì, a ogni commit fatto con `git commit`, a ogni `git rebase --continue` e a ogni `git merge` che crea un commit con qualcosa che né `main` né il ramo remoto del proprio hanno ancora, **ma solo sul clone che li ha attivati** con `git config core.hooksPath hooks` | niente: rifiutano il commit | sono hook di git, e la configurazione che li attiva non viaggia col clone: un clone fresco ha la cartella `hooks/` e non ne esegue nessuno. Vedi la sezione «Che cosa salta i controlli» qui sotto |
+| i controlli al commit: il privacy guard, il rifiuto di un file dichiarato cifrato, o riservato dal nome o dall'area, che entrerebbe in chiaro o, dove il clone ha la chiave per accorgersene, sotto quella sbagliata, il rifiuto di un commit che mette in git le impostazioni personali di Claude Code, il rifiuto di un commit durante una review | sì, a ogni commit fatto con `git commit`, a ogni `git rebase --continue` e a ogni `git merge` che crea un commit con qualcosa che né `main` né il ramo remoto del proprio hanno ancora, **ma solo sul clone che li ha attivati** con `git config core.hooksPath hooks` | niente: rifiutano il commit | sono hook di git, e la configurazione che li attiva non viaggia col clone: un clone fresco ha la cartella `hooks/` e non ne esegue nessuno. Vedi la sezione «Che cosa salta i controlli» qui sotto |
 | il guard su `main` al push (profilo rigoroso) | sì, a ogni push, **sul solo clone dove è girato `scripts/install-main-guard`** | niente: rifiuta il push su `main` | il file che lo implementa lo genera lo strumento sul clone, ed è ignorato da git: non arriva col clone, e attivare gli hook del commit non lo installa |
-| i controlli sul forge: privacy guard sull'albero, cinque audit, i file riservati entrati in chiaro, `template-check` | sì, su ogni PR verso `main` e dopo ogni push su `main`, in tutti e due i profili; su un repository pubblico, sulle PR solo con la policy degli eventi di Actions | niente: segnalano, e fermano il merge solo dove un ruleset li rende obbligatori (sezione «Che cosa fa il workflow sul forge») | è un workflow di GitHub Actions, `.github/workflows/kit-checks.yml`, che l'istanza riceve col template; gira sul forge e non su un clone, quindi vede anche una scrittura dal sito o dall'API, ma **dopo** che il file è sul branch |
+| i controlli sul forge: privacy guard sull'albero, cinque audit, i file riservati entrati in chiaro, i segreti in chiaro, le impostazioni personali di Claude Code entrate in git, `template-check` | sì, su ogni PR verso `main` e dopo ogni push su `main`, in tutti e due i profili; su un repository pubblico, sulle PR solo con la policy degli eventi di Actions | niente: segnalano, e fermano il merge solo dove un ruleset li rende obbligatori (sezione «Che cosa fa il workflow sul forge») | è un workflow di GitHub Actions, `.github/workflows/kit-checks.yml`, che l'istanza riceve col template; gira sul forge e non su un clone, quindi vede anche una scrittura dal sito o dall'API, ma **dopo** che il file è sul branch |
 | il controllo «leggi prima di scrivere» | sì, in ogni sessione di Claude Code che sulla tua macchina sta nella **radice** di un repo dell'istanza, aperta lì o arrivata lì con `/cd`, dopo che ne hai accettato la fiducia; una sessione che sta in una sua sottocartella che non sia a sua volta la radice di un repo dell'istanza, aperta lì o portata lì da `/cd`, non lo ha, e scrive senza; per una sessione cloud, la sezione qui sotto | niente: nega la scrittura | è un hook di Claude Code registrato nel `.claude/settings.json` del repo, e Claude Code legge quel file dalla cartella in cui la sessione sta, non da quelle sopra (misurato con la CLI 2.1.322: aperta in una sottocartella dell'umbrella, una sessione ha scritto in un function repo senza averne letto niente, e dalla radice la stessa scrittura è stata negata; aperta nella radice e spostata con `/cd` in una sottocartella, la scrittura è passata); guarda le sole scritture fatte con gli strumenti Write, Edit e NotebookEdit: una scrittura da shell non la guarda |
 | l'avviso «questa kb è indietro» | sì, all'avvio di ogni sessione nuova e interattiva di Claude Code su una macchina che ha il plugin; nel cloud e in `claude -p` tace | un segno nella cartella dei dati del plugin, niente nella kb | è un hook del plugin, e propone soltanto: ad aggiornare è `kb:update`; `docs/updating.md`, «Come si viene a sapere che c'è da aggiornare» |
 | l'aggiornamento del plugin `kb@kb-kit` | no, finché non lo accendi | la copia installata del plugin | per una marketplace aggiunta da un repository, come questa, Claude Code lo tiene spento di default; senza, si aggiorna con `claude plugin update kb@kb-kit` |
@@ -198,20 +206,37 @@ due i profili, che `template-check` confronta byte per byte. Letto dal file:
   (`refs-audit`, `frontmatter-audit`, `index-audit`, `deixis-audit`, `rules-audit`) e `crypt-audit`,
   che guarda ogni commit dell'intervallo e rende rosso un file in chiaro sotto un pattern cifrato, uno il
   cui nome dice un livello che niente cifra, uno in chiaro in un'area dichiarata `kit-sensitive`, e un
-  `.secret.` sotto la chiave `confidential`, in un
-  job che si chiama «kit: controlli»; e `template-check`, in un job a parte, «kit: template-check
-  (consultivo)», che dice se il repo è indietro rispetto al kit e il cui rosso nessuno step apre da
-  solo come issue: lo apre chi mantiene l'istanza.
+  `.secret.` sotto la chiave `confidential`; `secret-audit`, che cerca le credenziali scritte in chiaro
+  (sotto); un passo che rende rosso un intervallo che mette in git un `.claude/settings.local.json`, cioè le
+  impostazioni di Claude Code di una persona; e `template-check`, che dice se il repo è indietro rispetto al kit ed esce come avviso, mai
+  come rosso. Tutto in un job solo, che si chiama «kit: controlli», perché GitHub fattura ogni job
+  arrotondato al minuto.
 - **Che cosa non esegue**: niente che stia nella PR. Gli strumenti vengono da un clone del kit, i
   file della PR sono un checkout che si legge come dato, e Python gira con `-I`.
 - **Un audit che esce 3** («non ho guardato niente») è un avviso, salvo che lo stesso audit, sulla
   base dell'intervallo, guardasse: lì il 3 lo produce la PR (un file di regole tolto, svuotato o
   commentato), ed è rosso. Per `privacy-precheck.sh` anche il 3 è rosso.
-- **Se il job che clona il kit fallisce**, i controlli escono rossi invece di risultare saltati:
-  per GitHub un check richiesto saltato vale come superato.
+- **Come cerca le credenziali**: `secret-audit` legge i file che la PR, o il push, porta, compresi quelli
+  che un suo commit dopo toglie, e li passa a [betterleaks](https://github.com/betterleaks/betterleaks), un
+  programma esterno che il passo scarica a ogni giro in una versione fissata, e che esegue solo se
+  l'impronta è quella scritta nel workflow. Stampa file, riga e regola, **mai il valore**, salvo una parola qualunque
+  dopo `password:` che stia anche nel nome di un altro file segnalato. Un valore nuovo è rosso; uno che
+  `main` aveva già quando la PR si è staccata è un avviso, e così una riga come `password: …`. Un file di regole, un commento
+  sulla riga o un `.gitattributes` che stanno nella PR non lo spengono. Le credenziali che trova non
+  le prova in rete.
+- **Un falso allarme** si dichiara in `.github/secret-audit-allow`, su `main`, con una PR a parte che unisce un
+  maintainer: vale per quel valore e per nessun altro (`docs/troubleshooting.md`, «`secret-audit: uscita 1`»).
+- **Se il programma non si scarica, non ha l'impronta attesa o non parte**, il controllo **non** diventa rosso: esce un
+  avviso che dice che in quel giro i segreti non li ha cercati nessuno. Dipende dalla rete e non dalla PR, e
+  un rosso fermerebbe tutte le PR dell'org finché la rete non torna. Se invece parte e non arriva in fondo è rosso,
+  perché quello lo può provocare un file, della PR o già su `main`.
 - **Da dove prende il kit**: di default dal repository di distribuzione, che è pubblico, senza
-  nessuna credenziale. Chi tiene un kit altrove lo dichiara con le variabili del repository
-  `KB_KIT_REPO` e `KB_KIT_REF`, e con il segreto `KB_KIT_TOKEN` se quel repository è privato.
+  nessuna credenziale, nello stesso job. Chi tiene un kit altrove lo dichiara con le variabili del repository
+  `KB_KIT_REPO` e `KB_KIT_REF`, e con il segreto `KB_KIT_TOKEN` se quel repository è privato. Allora i job
+  sono due: il kit lo clona «kit: clone degli strumenti», il solo che ha il segreto e che i file della PR
+  non li vede. Senza `KB_KIT_REPO` quel job compare come saltato, non costa niente, e il segreto, se c'è, non si usa.
+- **Se il kit non si clona**, «kit: controlli» esce rosso invece di risultare saltato: per GitHub un check
+  richiesto saltato vale come superato.
 
 **Che cosa non fa, e contro chi non vale**:
 
@@ -226,8 +251,9 @@ due i profili, che `template-check` confronta byte per byte. Letto dal file:
   che dice come riparare `main`, non un rosso; e il controllo guarda i file, non le regole: un
   `.gitattributes` indebolito lo unisce una persona. Che cosa fare davanti a un rosso:
   `docs/troubleshooting.md`, «`crypt-audit: uscita 1`».
-- **Non riconosce un documento riservato fuori da un'area dichiarata e con un nome qualunque**, e senza chiave
-  non sa dire con quale chiave è cifrato un file: quello lo prova `crypt-audit --index` da un clone sbloccato.
+- **Non riconosce un documento riservato fuori da un'area dichiarata e con un nome qualunque**, nemmeno se è un file che era
+  cifrato e a cui è stato tolto il livello: quello di norma lo ferma il commit, su un clone sbloccato con gli hook attivi (`docs/encryption.md`, «Togliere il livello a un file», dice quando no). E senza chiave
+  non sa dire con quale chiave è cifrato un file: lo prova `crypt-audit --index` da un clone sbloccato.
 - **Non nasconde i nomi dei file che segnala.** Finiscono nel log del run, che legge chi legge il
   repository, cioè chi quei nomi li vede già nella PR e nella storia: per questo si stampano, e senza il
   nome il rosso non si saprebbe correggere. Il contenuto non si stampa mai. Se è il nome stesso a dire
@@ -237,13 +263,54 @@ due i profili, che `template-check` confronta byte per byte. Letto dal file:
   indirizzo o un IP. Sono nella classe protetta, che unisce una persona: come regola dove la
   impone solo il `CLAUDE.md`, e con GitHub Team o su un repository pubblico solo se `CODEOWNERS` la assegna a chi mantiene
   l'istanza, e contro chi non ne è maintainer.
-- **Non riconosce una password, un token o una chiave API** scritti in un file in chiaro: dei segreti cerca solo l'intestazione di
-  una chiave privata (sopra, «Quali segreti riconosce»).
+- **Non impedisce a una credenziale di arrivare sul forge: la trova dopo**, e non le trova tutte (sopra, «Quali segreti
+  riconosce»). Vale contro la distrazione, non contro chi la vuole nascondere: basta spezzarla in due righe. Un file cifrato con
+  git-crypt non lo legge, perché sul forge sono byte cifrati: una credenziale lì dentro è al suo posto. Un file in Git LFS nemmeno.
+  L'ultima riga di `secret-audit` conta gli uni e gli altri.
 - **Non legge la denylist per-clone**, che sul forge non c'è.
 - **Non ferma niente su un repository privato del piano gratuito**, perché lì branch protection e
   ruleset non ci sono.
 - **Una run che fallisce per l'infrastruttura** del forge si rilancia a mano, e nessuno strumento lo
   ricorda: finché non si rilancia, quell'intervallo non l'ha guardato nessuno.
+
+## Quanto costano i controlli sul forge
+
+Su un repository **pubblico** niente: i runner standard di GitHub lì sono gratuiti. Su uno **privato** o interno
+GitHub fattura ogni job arrotondato al minuto, e un minuto di Linux costa 0,006 dollari
+([prezzi dei runner](https://docs.github.com/en/billing/reference/actions-runner-pricing), letti il 2026-12-31).
+
+| che cosa | minuti | dollari |
+|---|---|---|
+| un giro dei controlli | 1 | 0,006 |
+| una modifica: una PR, unita senza altre spinte (un giro sulla PR, uno dopo il merge) | 2 | 0,012 |
+| ogni altra spinta sulla PR, ogni cambio di titolo o di descrizione, ogni rilancio | 1 | 0,006 |
+| lo stesso giro quando `KB_KIT_REPO` nomina un altro repository, che ha due job | 2 | 0,012 |
+
+I piani includono una quota mensile in dollari ([quote](https://docs.github.com/en/billing/concepts/product-billing/github-actions),
+lette lo stesso giorno): 12 per un'organizzazione sul piano gratuito, cioè circa mille modifiche al mese se Actions non fa altro; 18 con GitHub Team.
+
+**Un repo può passare il minuto**, e allora ogni giro ne costa due. Su un'istanza vera di 138 file, 3 MB, il solo `privacy-precheck.sh`
+ha preso da 46 a 81 secondi, e quel repo stava già a cavallo del minuto. La ricerca delle credenziali aggiunge di solito due o tre
+secondi, fra scaricare il programma e cercare: in un job che dura già 57 secondi sono quelli che fanno scattare il minuto in più.
+
+I numeri della tabella vengono dai tempi dei singoli passi, misurati sui giri di sei repository veri quando i job erano tre e un giro costava
+tre minuti; il job unico non è ancora stato misurato sul forge. **Sul tuo repo si misura così**, sugli ultimi venti giri: una riga
+per giro, coi minuti arrotondati e i secondi di ogni job. Un job che non è mai partito, perché saltato o annullato prima, non conta.
+
+```sh
+R=<owner>/<repo>
+gh api "repos/$R/actions/workflows/kit-checks.yml/runs?per_page=20" --jq '.workflow_runs[] | "\(.id) \(.event)"' |
+while read -r id evento; do
+  gh api "repos/$R/actions/runs/$id/jobs?filter=all" --jq '[.jobs[]
+    | select((.steps | length) > 0 and .completed_at != null)
+    | {n: .name, s: ((.completed_at | fromdate) - (.started_at | fromdate))}]
+    | "\(map([(.s / 60 | ceil), 1] | max) | add // 0) min   '"$evento"'   \(map("\(.n) \(.s) s") | join(", "))"' < /dev/null
+done
+```
+
+**Perché non costa ancora meno.** Un filtro sui percorsi farebbe saltare il workflow, e un controllo obbligatorio saltato così resta in attesa e
+blocca il merge. Non girare dopo il merge toglierebbe il solo controllo su una spinta diretta. E un giro sul cambio di
+titolo non si può saltare dentro il workflow: un job saltato vale come superato, e coprirebbe un rosso di prima.
 
 ## Che cosa consigliamo
 

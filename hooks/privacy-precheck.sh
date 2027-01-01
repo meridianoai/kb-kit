@@ -27,6 +27,9 @@ set +e -uo pipefail
 # them down to its hooks, and under them a pathspec of this file can name no file at all - a
 # question git answers «nothing», with success. So they do not reach the git of this file.
 unset GIT_LITERAL_PATHSPECS GIT_GLOB_PATHSPECS GIT_NOGLOB_PATHSPECS GIT_ICASE_PATHSPECS
+# The `grep` of macOS still adds to its arguments what this one says: a colour asked for there
+# would end up in the text the detectors read a second time.
+unset GREP_OPTIONS
 # No argument means `staged`. An argument this file does not know, an empty one, or a second
 # one, is refused below, once the functions exist: read as `staged`, a misspelt `tree` - or a
 # variable that was meant to say `tree` and is empty - would run a different check from the
@@ -1499,8 +1502,32 @@ show_places() {
   fi
   printf '%s\n' "$1" | places "$at_read" "$want" || echo "    (the places could not be listed)"
 }
+# <regex>: the lines of `scan` a detector matches, in `found`, as `grep -n` prints them. It
+# fails if none does, and refuses if it could not look. The text is not an argument because
+# every copy `bash` makes of a few megabytes costs about as much as the `grep` that reads them.
+#
+# `-a` and the C locale: a line is matched as bytes, whatever else it carries. The detector
+# patterns are ASCII, so on text nothing changes.
+#
+# The status is read, not discarded: 1 is «no line matched», and anything above it is a
+# `grep` that did not run, which must not read as a clean text. So is a `grep` that says it
+# matched and prints nothing.
+look() {
+  local grc
+  found="$(printf '%s\n' "$scan" | LC_ALL=C grep -a -nEi "$1")"
+  grc=$?
+  if [ "$grc" -gt 1 ] || { [ "$grc" -eq 0 ] && [ -z "$found" ]; }; then not_looked; fi
+  # what was found counts whatever the status says: a line that is there is never a clean text
+  [ -n "$found" ]
+}
+not_looked() {
+  echo "!!! privacy-precheck: looking for '$name' in the text to scan did not succeed, so"
+  echo "    this detector would have reported clean without having looked. Refusing: this is"
+  echo "    not a leak. Check that 'grep' and 'awk' run here."
+  exit 3
+}
 det() {
-  local name="$1" re="$2" allow="${3:-}" verdict="${4:-block}" scan hits one pass grc
+  local name="$1" re="$2" allow="${3:-}" verdict="${4:-block}" scan hits one pass found first
   # The exemption is of the TOKEN, not of the LINE. The filter used to drop every line that
   # matched the allow, so an allowed address next to a foreign one saved them both, and the
   # main case needs NO declaration at all: `git@` is a COMMITTED allow, so a line saying
@@ -1517,7 +1544,7 @@ det() {
   # refuse, and the test that proves it exists anyway.
   # Both neutralising stages are checked on TWO things, and the second is the one that is
   # easy to leave out: the command must have SUCCEEDED, and the result must not be empty.
-  # `$text` is not empty (checked above) and neither stage removes lines, so an empty result
+  # What they read is not empty (checked above) and neither removes lines, so an empty result
   # means the stage did not run - but a stage that dies halfway prints part of the text and
   # exits non-zero, and on emptiness alone that reads as success while the detector looks at a
   # TRUNCATED input. Same species as #39, from the partial side. `pipefail` is on, so the
@@ -1530,8 +1557,21 @@ det() {
   # an empty input must not reach the stages below, which take an empty result for a stage
   # that did not run.
   [ -n "$text" ] || return 0
+  # The detector looks at the whole text FIRST, and the stages below read only the lines it
+  # matched: read whole, a few megabytes went through them twice, one character at a time, and
+  # a single `allow:` made this guard almost three times slower (#1397). No leak is lost that
+  # way, and the reason is the SPACE: every stage only puts a space where it neutralised, and the
+  # pattern of a detector that has an allow neither matches a space nor asks what is around its
+  # match, so what matches after a stage is a piece of the line that matched before it too. A
+  # detector whose pattern admits a space, or has an anchor, must not be given an allow.
   scan="$text"
+  look "$re" || return 0
+  hits="$found"
   if [ -n "$allow" ]; then
+    first="$found"
+    if ! scan="$(printf '%s\n' "$first" | LC_ALL=C awk '{ print substr($0, index($0, ":") + 1) }')" || [ -z "$scan" ]; then
+      not_looked
+    fi
     # `$allow` is a LIST, one regex per line, and each one is a substitution of its own,
     # applied in sequence. Joining them with `|` into a single pass is what the shape before
     # this one did, and it stopped working the moment the allows got ANCHORED (#64): an anchor
@@ -1586,33 +1626,26 @@ EOF
         exit 3
       fi
     fi
-  fi
-  # `-a` and the C locale: a line is matched as bytes, whatever else it carries. The detector
-  # patterns are ASCII, so on text nothing changes.
-  #
-  # The status is read, not discarded: 1 is «no line matched», and anything above it is a
-  # `grep` that did not run, which must not read as a clean text. So is a `grep` that says it
-  # matched and prints nothing.
-  hits="$(printf '%s\n' "$scan" | LC_ALL=C grep -a -nEi "$re")"
-  grc=$?
-  if [ "$grc" -gt 1 ] || { [ "$grc" -eq 0 ] && [ -z "$hits" ]; }; then
-    echo "!!! privacy-precheck: looking for '$name' in the text to scan did not succeed, so"
-    echo "    this detector would have reported clean without having looked. Refusing: this is"
-    echo "    not a leak. Check that 'grep' runs here."
-    exit 3
-  fi
-  if [ -n "$hits" ]; then
-    if [ "$verdict" = "block" ]; then
-      echo "!!! leak: $name"; show_places "$hits"; rc=1
-    else
-      # Regime 2 is «not at commit», not «never»: the on-demand pass over the content is
-      # exactly where a personal-data finding is information instead of noise, so the audit
-      # keeps looking and REPORTS. It does not fail, because there is nothing to stop - and
-      # because an audit that refused here would refuse on the content the tier exists to
-      # hold, which is the cost this whole regime removes.
-      echo "report: $name (tier: private - reported, not blocking)"
-      show_places "$hits"; reported=1
+    look "$re" || return 0
+    # The numbers are now positions among the lines of `first`: each goes back to its own.
+    if ! hits="$(printf '%s\n' "$found" | LC_ALL=C awk '
+        { c = index($0, ":") }
+        NR == FNR { n[FNR] = substr($0, 1, c - 1); next }
+        { print n[substr($0, 1, c - 1)] substr($0, c) }' <(printf '%s\n' "$first") -)" \
+       || [ -z "$hits" ]; then
+      not_looked
     fi
+  fi
+  if [ "$verdict" = "block" ]; then
+    echo "!!! leak: $name"; show_places "$hits"; rc=1
+  else
+    # Regime 2 is «not at commit», not «never»: the on-demand pass over the content is
+    # exactly where a personal-data finding is information instead of noise, so the audit
+    # keeps looking and REPORTS. It does not fail, because there is nothing to stop - and
+    # because an audit that refused here would refuse on the content the tier exists to
+    # hold, which is the cost this whole regime removes.
+    echo "report: $name (tier: private - reported, not blocking)"
+    show_places "$hits"; reported=1
   fi
 }
 
@@ -1632,7 +1665,7 @@ if [ "$tier" = "private" ]; then
   if [ "$mode" = "tree" ]; then pd="report"; else pd="off"; fi
 fi
 if [ "$pd" != "off" ]; then
-  plain="$text"; join "$text" "$crypttext"; text="$joined"
+  if [ -n "$crypttext" ]; then plain="$text"; join "$text" "$crypttext"; text="$joined"; fi
   # THE COMMITTED ALLOWS ARE ANCHORED, each one on the boundary that competes with it, and
   # the anchor is what tells a token from a piece of a longer one. Without it the match was by
   # SUBSTRING, and since #50 the exemption is of the TOKEN: a wrong boundary does not merely
@@ -1736,12 +1769,12 @@ if [ "$pd" != "off" ]; then
   det "email"     '[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}' '(^|[^A-Za-z0-9._%+@-])git@
 @(example\.(com|org|net)|domain\.tld|github\.com|gitlab\.com|bitbucket\.org)\.*([^A-Za-z0-9._%+@-]|$)' "$pd"
   det "ipv4"      '([0-9]{1,3}\.){3}[0-9]{1,3}' '(^|[^0-9.])(127\.0\.0\.1|0\.0\.0\.0|192\.0\.2\.|198\.51\.100\.|203\.0\.113\.)' "$pd"
-  text="$plain"
+  [ -z "$crypttext" ] || text="$plain"
 fi
 # `private-key` is the one detector that also reads the runs of the binary files, and
 # what the commit or the tree carries under `.github/`; and the one that does not read the
 # text of a file the repo holds encrypted.
-join "$text" "$keytext"; text="$joined"
+if [ -n "$keytext" ]; then join "$text" "$keytext"; text="$joined"; fi
 det "private-key" 'BEGIN ([A-Z ]+)?PRIVATE KEY'
 
 if [ "$rc" -eq 0 ]; then

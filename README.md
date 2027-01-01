@@ -27,8 +27,8 @@ viaggiano fin qui, e da questo repository non c'è modo di dedurne l'esistenza.
   ospita un'istanza su un server, e con che ritmo si rifà la manutenzione.
 - `docs/adoption.md`, `docs/gate.md`, `docs/onboarding-owner.md` — come adottare il kit su un
   albero che esisteva prima, come funziona il review gate, come si fa onboarding lato owner.
-- `ontology/ontology.md` — tipi di nota, relazioni tipizzate, allineamento schema.org/SKOS/FOAF,
-  file riservati.
+- `ontology/ontology.md` — tipi di nota, link fra pagine, relazioni tipizzate, allineamento
+  schema.org/SKOS/FOAF, file riservati.
 - `templates/org-annex/` — scheletro del company-brain per org: umbrella-handbook + function-repo
   (overlay, harness, skill, git-crypt). Guida di istanziazione nel suo README.
 - `templates/personal-tier/` — scheletro dell'harness di un tier mono-audience. Guida nel suo

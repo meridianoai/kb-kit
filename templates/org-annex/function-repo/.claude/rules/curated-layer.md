@@ -106,3 +106,22 @@ niente. Le classi sono tre:
 I tre vincoli sono un elenco chiuso. Un registro che cresce diventa gusto, e una regola di
 gusto si smette di applicare senza che nessuno lo dichiari.
 <!-- /kit:normativo -->
+
+## I link fra pagine
+
+Un link fra pagine è un link Markdown relativo al file: comincia con `./` o `../`, mai con `/` (in
+`index.md` il `./` si può omettere). Sta nella frase che nomina l'altra pagina, una volta per sezione, mai
+in un titolo né in un blocco di codice, e solo verso un file che esiste. Se il testo non ne parla va in
+fondo alla pagina, in una sezione `## See also`, col motivo accanto; non in un campo `related` del
+frontmatter. Il testo è il titolo della pagina a cui porta, se nella frase un altro non si legge meglio;
+di una pagina cifrata, in un file in chiaro, è il nome del file, perché il titolo uscirebbe dalla cifratura.
+
+```markdown
+- [Registro delle dipendenze](./dependencies.md): dove si annota la licenza di ciascuna.
+```
+
+Una relazione tipizzata del frontmatter (`worksFor`, `knows`, `client`, `broader`) ha come valore il solo
+link, fra virgolette; `sources` resta un elenco di percorsi. I wikilink già scritti restano validi.
+
+Questa parte non è un blocco `kit:normativo`, perché ogni repo la può adattare: il nome della sezione si
+cambia qui. Vincola chi scrive, e nessun controllo lo guarda.

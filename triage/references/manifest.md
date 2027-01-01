@@ -21,7 +21,7 @@ Dove sta lo decide l'istanza. La convenzione è la root dell'umbrella, accanto a
         "releases/": "una cartella per versione, congelata quando la release chiude",
         "strategy/": "documenti evergreen, si aggiornano invece di congelarsi"
       },
-      "agent_writable": ["_raw/", "index.md", "log/", "log.md", "people/", "orgs/", "concepts/"],
+      "agent_writable": ["_raw/", "index.md", "log/", "people/", "orgs/", "concepts/"],
       "audio": {
         "egress": false,
         "harness": "<nome dell'harness che trascrive>",

@@ -298,9 +298,18 @@ una classe di rilievi, non la lettura.
    **Il merito di un file tier human resta tuo per intero**: tutti gli altri criteri gli si
    applicano come a qualunque altro file del diff, `FAIL` compresi. Quello che cambia è che lì
    un `FAIL` cita **cosa c'è scritto nel file**, non **dove sta il file**.
-5. **Wikilink**: i [[link]] introdotti devono risolvere a pagine del repo (overlay
-   o in creazione nel diff). Mai wikilink cross-repo (i riferimenti esterni sono
-   testo `repo + path`). Link rotti = finding; cross-repo = FAIL.
+5. **Link fra pagine**: un [[wikilink]] introdotto deve risolvere a una pagina del repo (overlay
+   o in creazione nel diff), e un link Markdown relativo a un file del repo. Mai un link a una
+   pagina di un altro repo (i riferimenti esterni sono testo `repo + path`); un URL non è un link
+   fra pagine. Link rotti = finding; cross-repo = FAIL. I link Markdown li misura già `refs-audit`:
+   restano tuoi i [[wikilink]], un link scritto in HTML, uno a cavallo di una riga che comincia per
+   `<`, e una definizione `[id]: percorso` il cui percorso non finisce con una barra o con
+   un'estensione (lettere e cifre, almeno una lettera). `refs-audit` non è un parser di Markdown
+   intero: un link rotto scritto in una forma insolita, se lo vedi, segnalalo lo stesso.
+
+   **La forma non è un rilievo**, né `[FAIL]` né `[WARN]`, nemmeno dove una regola del repo ne
+   prescrive una: un wikilink che risolve, un campo `related`, o una sezione di rimandi con un altro
+   titolo si leggono come prima, e convertirli è una scelta del repo.
 6. **Journal**: se il diff contiene un ingest, il journal deve avere la voce
    `## [YYYY-MM-DD] ingest | <titolo>` con riga finale `coverage: <sha>`. **C'è un ingest se il
    diff porta una voce `ingest`.** Se non la porta, manca solo quando una fonte entra nell'overlay
@@ -406,7 +415,7 @@ una classe di rilievi, non la lettura.
 ## Quello che il repo in review non possiede
 
 Due popolazioni, disgiunte: **file interi** che il kit spedisce byte per byte, e **intervalli
-di righe** dentro un blocco normativo. La classe e l'azione sono le stesse; a cambiare e' come
+di righe** dentro un blocco normativo, o di un documento derivato dal template. La classe e l'azione sono le stesse; a cambiare e' come
 il gate le riconosce, e un diff puo' portarne una senza l'altra.
 
 ### I file: le copie verbatim del kit
@@ -441,11 +450,12 @@ repo, e per un hook e' quella che conta, perche' git salta in silenzio un hook n
 Nelle altre cartelle quel bit non conta, perche' quei file li esegue un altro programma, e il gate
 non lo confronta; un link al posto del file si', ed e' una modifica di questo repo.
 
-### Gli intervalli: le righe dentro un blocco `kit:normativo`
+### Gli intervalli: le righe dentro un blocco `kit:normativo`, o uguali al template
 
 Il gate ti passa anche la sezione **BLOCCHI DEL KIT**: intervalli `<file>:<prima>-<ultima>`,
 numerati come vedi il file aprendolo. Sono le righe che nell'albero del branch cadono fra un
-marcatore `kit:normativo` di apertura e la sua chiusura, marcatori compresi.
+marcatore `kit:normativo` di apertura e la sua chiusura, marcatori compresi; e, nei documenti
+derivati, quelle di cui parla il paragrafo «I documenti derivati dal template» qui sotto.
 
 Quel testo il repo in review lo **porta** e non lo possiede: e' testo del kit, e il marcatore
 e' la dichiarazione con cui quel file lo dice. Correggerlo qui non lo corregge per nessun'altra
@@ -455,8 +465,23 @@ intervalli**, vale parola per parola la regola della sezione «I file: le copie 
 kit»: si scrivono `[UPSTREAM]`, non entrano nel verdetto, l'azione e' aprire una issue sul
 tracker del kit, e **continua a cercarli**.
 
-**Un limite di questa sezione, e va saputo prima di fidarsene.** Gli intervalli vengono dai
-marcatori COSI' COME SONO, con la stessa lettura che ne fa lo strumento di confronto col
+**I documenti derivati dal template** sono i markdown che il kit consegna interi e che il repo
+rigenera dal template invece di correggere. La sezione li elenca a parte, e di ciascuno da' le righe
+uguali alla revisione del template che il documento dichiara in fondo, e poi le altre, che sono di
+questo repo: un confronto fatto dal gate, non un marcatore. Vale la stessa regola, per quelle righe
+sole. Il resto del documento, fuori dai blocchi marcati, e' di questo repo: le righe che ha riempito,
+aggiunto o cambiato, e i punti dove ha tolto righe del template.
+Quindi, **prima di scrivere `[FAIL]` su uno di questi documenti, cerca nell'elenco il numero della
+riga sbagliata, e di quelle che contraddice**:
+
+- stanno **tutte** negli intervalli: e' `[UPSTREAM]`, per quanto grave sia. Due righe del kit che si
+  contraddicono fra loro sono un difetto del kit;
+- la **causa** sta fuori, in una riga di questo repo o in una che ha tolto: e' `[FAIL]`, anche se la
+  riga che citi sta nell'elenco. Un comando del kit che una riga aggiunta qui contraddice non e' un
+  difetto del kit.
+
+**Un limite di questa sezione, e va saputo prima di fidarsene.** Gli intervalli dei blocchi vengono
+dai marcatori COSI' COME SONO, con la stessa lettura che ne fa lo strumento di confronto col
 template: un marcatore **citato** come esempio - dentro un blocco di codice, in una guida che
 spiega la convenzione - e' indistinguibile da uno vero, quindi le righe fra due marcatori citati
 compaiono qui come se fossero del kit. Se un intervallo cade dentro un esempio, il testo e' di
@@ -464,7 +489,8 @@ questo repo e il rilievo resta `[FAIL]`: dillo, invece di declassarlo.
 
 Dove quella sezione dice di non sapere, non leggerla come «nessuno»: di un file coi marcatori
 **sbilanciati**, che l'albero **non ha reso** o che e' **cifrato** non si conosce nessun intervallo,
-quindi non sai quali righe siano del kit e i rilievi restano `[FAIL]`.
+quindi non sai quali righe siano del kit e i rilievi restano `[FAIL]`. Di un documento derivato
+valgono comunque gli intervalli del confronto, se ci sono; se e' **NON confrontato**, i soli blocchi.
 
 Fuori da quegli intervalli non cambia niente, **anche dentro lo stesso file**: un `CLAUDE.md`
 che porta un blocco normativo e' per il resto testo di questo repo, e un rilievo su una riga

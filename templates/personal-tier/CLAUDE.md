@@ -30,7 +30,12 @@ aggiunge il livello e nient'altro (`referto.pdf` diventa `referto.confidential.p
 d'arrivo dice già ciò che si cifra (una diagnosi, un importo), si sostituisce con uno che dice la
 categoria: il nome di un file cifrato si legge in chiaro, e quello d'arrivo, se serve, si annota in un
 file cifrato allo stesso livello. In una cartella cifrata per intero il livello non si aggiunge: il
-file è già cifrato, e il nome può spostarlo sotto un'altra chiave. Il posto di default è `_raw/` alla radice del tier. Un
+file è già cifrato, e il nome può spostarlo sotto un'altra chiave; fanno eccezione i file
+di `credentials/`, che gli script cercano per nome, `.secret.` compreso: se quella cartella ha una
+chiave sua, diversa da `confidential` (e da `confidential-2` e così via, dopo una revoca), nel
+`.gitattributes` la sua riga va sotto quelle dei livelli. Con la chiave di default o con `confidential` va
+sopra, come dice il commento di quel file.
+Il posto di default è `_raw/` alla radice del tier. Un
 originale che appartiene a una sottocartella di lavoro o a un'area con un regime di cifratura suo
 sta invece dentro di lei, in un suo `_raw/`, e la ragione è la cifratura: la decide il path, quindi
 un originale di un'area cifrata per intero depositato nel `_raw/` alla radice entra con il regime di
@@ -54,10 +59,11 @@ l'intenzione di chi scrive. Prima di scrivere un materiale sensibile si chiede a
 
     git check-attr filter -- <path>
 
-`unspecified` vuol dire in chiaro. `git-crypt`, o `git-crypt-<nome>` per una chiave con un nome, vuol
-dire che il path sta sotto un pattern cifrato, ed è cifrato davvero solo se valgono insieme due condizioni. La prima: il tier ha acceso
+Un file è cifrato davvero solo se valgono insieme tre condizioni. La prima: il `.gitattributes` porta
+una riga che prende quel path. Lo dice il comando qui sopra: `git-crypt`, o `git-crypt-<nome>` per una
+chiave con un nome, vuol dire di sì; ogni altra risposta vuol dire in chiaro. La seconda: il tier ha acceso
 git-crypt, e lo ha acceso se `git ls-files .git-crypt` risponde qualcosa, o se lo dice chi l'ha
-impostato (un tier cifrato con la sola chiave simmetrica quella cartella non ce l'ha). La seconda:
+impostato (un tier cifrato con la sola chiave simmetrica quella cartella non ce l'ha). La terza:
 il clone su cui scrivi è sbloccato, cioè ha la chiave e il filtro: la chiave, se
 `ls "$(git rev-parse --git-dir)/git-crypt/keys/"` elenca `default`, o il `<nome>` per una chiave con un
 nome (chi ha una chiave sola non scrive i file dell'altra); il filtro, se `git config --get
@@ -65,9 +71,9 @@ filter.git-crypt.clean`, o `filter.git-crypt-<nome>.clean`, risponde qualcosa. I
 c'è anche in un clone che non cifra. Se ne manca una, quel file entra in
 chiaro, salvo che i controlli del kit, dove sono attivi, lo rifiutino al commit.
 
-**In un tier che ha acceso git-crypt, da un clone sbloccato**, un file si mette sotto cifratura dal
-nome, senza toccare `.gitattributes`. Il nome conserva l'estensione vera (`contratto.secret.pdf` è
-coperto, `contratto.secret` no) e dice uno di due livelli:
+**Dove valgono tutte e tre**, un file nuovo si mette sotto cifratura dal nome; la prima si chiede per il
+path che il file avrà (`git check-attr filter -- health/referto.confidential.pdf`). Il nome conserva l'estensione
+vera (`contratto.secret.pdf` è coperto, `contratto.secret` no) e dice uno di due livelli:
 
 - **`.secret.`**, e il file `secrets.md` di un'area: la cerchia più stretta, chi ha la chiave di
   default del tier, di norma solo chi possiede la kb. Una credenziale sta qui, mai nell'altro;
@@ -75,13 +81,11 @@ coperto, `contratto.secret` no) e dice uno di due livelli:
   nome `confidential`. Finché quella chiave non esiste, il file sta sotto la chiave di default come
   un `.secret.`; da quando esiste, va data anche a chi ha già la default.
 
-**In un tier che non ha acceso git-crypt, o da un clone non sbloccato,** nessuno di questi nomi cifra
-niente: fanno solo corrispondere un pattern, e un materiale che la soglia vuole cifrato non entra
-finché le due condizioni non valgono. `.gitattributes` non si modifica senza la conferma di chi
-possiede la kb.
+**Dove ne manca una, il nome non cifra niente**, e un materiale che la soglia vuole cifrato non entra.
+`.gitattributes` non si modifica senza la conferma di chi possiede la kb.
 
 **Un valore discreto non si scrive in un file in chiaro.** Una credenziale, un numero di serie, un
-token, un identificativo che non deve uscire va, in un tier cifrato e da un clone sbloccato, nel
+token, un identificativo che non deve uscire va, dove valgono le tre condizioni, nel
 `secrets.md` dell'area (altrimenti non entra nel repo), e il testo in chiaro lo richiama con un
 segnaposto `<SECRET:entità.attributo>`, per esempio `<SECRET:router.password-admin>`. Il segnaposto
 non porta il nome dell'area: lo risolve il `secrets.md` più vicino. Anche in un testo citato alla
@@ -130,8 +134,8 @@ consapevolmente come parte del tier.
 Il triage decide se un materiale entra in chiaro o sotto un pattern cifrato contro la soglia che
 questo tier dichiara qui sotto, non contro una soglia universale: quale materiale debba stare
 cifrato dipende da chi legge il tier, e lo sa chi lo dichiara. La soglia sta in questo file perché
-il tier si consegna anche da solo, senza la radice della kb. Finché il tier non ha acceso git-crypt,
-o da un clone non sbloccato, ciò che la soglia vuole cifrato non entra nel repo.
+il tier si consegna anche da solo, senza la radice della kb. Dove non valgono le tre condizioni di «La
+cifratura la decide il path», ciò che la soglia vuole cifrato non entra nel repo.
 <!-- /kit:normativo -->
 
 La soglia di questo tier (adattala quando istanzi; se la cambi, cambia questa lista e non il
@@ -160,7 +164,8 @@ una parte è riservata.
 contratto) ha una scheda in chiaro che dice quale file riservato esiste, a che livello, che cosa
 contiene per categoria e quando serve, mai il contenuto. Anche il nome di un file cifrato si legge in
 chiaro: dice la categoria (`visita-specialistica.confidential.pdf`), mai il fatto. Chi ha bisogno di un
-dato riservato che non può aprire lo chiede, non lo stima.
+dato riservato che non può aprire lo chiede, non lo stima. Se la soglia qui sopra vieta quel nome nelle
+pagine in chiaro, vale la soglia: la scheda dice la categoria, e il nome resta nel file cifrato.
 
 <!-- kit:normativo -->
 ## Come si nomina ciò che nasce
@@ -238,6 +243,25 @@ markdown, `.txt`, `.rst` e i file col livello nel nome: un CSV o un database in 
 fonte entra nel repo solo con un'eccezione
 dichiarata in quel `.gitignore` (per esempio `!*.csv`), altrimenti resta sul nodo.
 <!-- /kit:normativo -->
+
+## I link fra pagine
+
+Un link fra pagine è un link Markdown relativo al file: comincia con `./` o `../`, mai con `/` (in
+`index.md` il `./` si può omettere). Sta nella frase che nomina l'altra pagina, una volta per sezione, mai
+in un titolo né in un blocco di codice, e solo verso un file che esiste. Se il testo non ne parla va in
+fondo alla pagina, in una sezione `## See also`, col motivo accanto; non in un campo `related` del
+frontmatter. Il testo è il titolo della pagina a cui porta, se nella frase un altro non si legge meglio;
+di una pagina cifrata, in un file in chiaro, è il nome del file, perché il titolo uscirebbe dalla cifratura.
+
+```markdown
+- [Registro delle dipendenze](./dependencies.md): dove si annota la licenza di ciascuna.
+```
+
+Una relazione tipizzata del frontmatter (`worksFor`, `knows`, `client`, `broader`) ha come valore il solo
+link, fra virgolette; `sources` resta un elenco di percorsi. I wikilink già scritti restano validi.
+
+Questa parte non è un blocco `kit:normativo`, perché ogni repo la può adattare: il nome della sezione si
+cambia qui. Vincola chi scrive, e nessun controllo lo guarda.
 
 ## Le regole d'ingresso di questo tier
 

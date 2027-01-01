@@ -41,7 +41,7 @@
 # prefisso, e `VOCE MORTA` se l'indice ne nomina una che non c'è. Quando un overlay ripaga lo dice
 # la guida del kit.
 #
-# Qui `concepts/` arriva attivo mentre in `.frontmatter-rules` la riga gemella arriva
+# Nel template `concepts/` qui è attivo mentre in `.frontmatter-rules` la riga gemella è
 # commentata, ed è voluto: nei due strumenti lo stesso stato — la cartella non c'è ancora —
 # produce esiti diversi, `VUOTO` qui e `INUTILE` là. La spiegazione per esteso sta accanto a
 # quella riga, in `.frontmatter-rules`.

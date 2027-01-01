@@ -114,7 +114,9 @@ e il file che cita dicono cose diverse ha ragione il file.
 | Chiederti se un documento curato porta un deittico che ha bisogno del momento in cui è stato scritto | `scripts/deixis-audit` | l'intestazione dello script, e il `.deixis-rules` del repo audito |
 | Chiederti se i tre file di regole di un repo dichiarano la stessa pagina su tutti gli assi che la riguardano | `scripts/rules-audit` | l'intestazione dello script |
 | Chiederti se un file riservato è finito in chiaro in qualche commit, per esempio scritto dal sito o dall'API: sotto un pattern cifrato, col livello nel nome e nessun pattern, o in un'area che il repo dichiara sensibile | `scripts/crypt-audit`, che il workflow dei controlli sul forge lancia su ogni PR e dopo ogni push su `main` | l'intestazione dello script |
-| Chiederti se in un'area che il repo dichiara sensibile c'è un documento senza il livello nel nome, e in tutto il repo se c'è un nome che dice un livello e che niente cifra, un file cifrato con la chiave sbagliata, un `.gitattributes` cifrato, o un file cifrato, col livello nel nome, che nessuna pagina sembra nominare (un indizio, non una prova) | `scripts/crypt-audit <repo> --index`; tutti tranne gli ultimi due li rifiuta anche il pre-commit, sui file del commit, e quello con la chiave sbagliata solo dove il clone ha la chiave | `docs/encryption.md`, «Dichiarare un'area sensibile» |
+| Chiederti se in qualche commit è finita in chiaro una credenziale: un token, una chiave API, una chiave privata, una password dentro un indirizzo | `scripts/secret-audit`, che il workflow dei controlli sul forge lancia su ogni PR e dopo ogni push su `main`; a mano vuole il programma betterleaks, nella versione che il workflow nomina | `docs/hosting.md`, «Quali segreti riconosce», e l'intestazione dello script |
+| Rendere pubblico un documento che era cifrato | `git mv`, e una riga `kit-declassified` nel `.gitattributes` | `docs/encryption.md`, «Togliere il livello a un file» |
+| Chiederti se in un'area che il repo dichiara sensibile c'è un documento senza il livello nel nome, e in tutto il repo se c'è un nome che dice un livello e che niente cifra, un file cifrato con la chiave sbagliata, un testo che era cifrato e sta per entrare in chiaro, un `.gitattributes` cifrato, o un file cifrato, col livello nel nome, che nessuna pagina sembra nominare (un indizio, non una prova) | `scripts/crypt-audit <repo> --index`; tutti tranne gli ultimi due li rifiuta anche il pre-commit, sui file del commit, e quello con la chiave sbagliata solo dove il clone ha la chiave | `docs/encryption.md`, «Dichiarare un'area sensibile» |
 | Dover dare a una persona o a un agente i soli file `.confidential.`, provarlo, o toglierlo | la skill `kb:access`, e `scripts/crypt-access` | `access/README.md` per partire, e `docs/encryption.md`, «Dare, provare e togliere la chiave `confidential`» |
 | Dover portare a `main` una modifica chiesta nella chat di claude.ai, su un'istanza nel profilo semplice | la skill di contributo `kb:contribute`, che la chat carica dal plugin | `contribute/README.md` per partire, e il `CLAUDE.md` del repo in cui si scrive |
 | Dover aprire un function repo in più su un'istanza che esiste | la skill `kb:setup`, e `scripts/setup-instance --add-function` | `templates/org-annex/README.md`, sezione «Un function repo in più, su un'istanza che esiste» |
@@ -159,7 +161,8 @@ skill di istanziazione; `triage/README.md` e
 `curation/references/plan.md` per la skill di cura; `ingestion/README.md` e
 `ingestion/references/pipeline-contract.md` per il motore del grafo;
 `ingestion/references/integration-openclaw.md` per il cablaggio dentro un host che ha già un agente
-residente, in inglese; `ontology/ontology.md` per i tipi di nota, le relazioni e i file riservati;
+residente, in inglese; `ontology/ontology.md` per i tipi di nota, i link fra pagine, le relazioni e i file
+riservati;
 `templates/org-annex/README.md`, `templates/personal-tier/README.md` e
 `templates/personal-umbrella/README.md` per istanziare.
 

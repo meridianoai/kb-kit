@@ -75,6 +75,7 @@ if KIT_MERGE_HEADS="$uniti" "$pre"; then
 fi
 echo "    L'unione si e' fermata qui: il commit non e' nato, e i file uniti sono in staging." >&2
 echo "    Annulla con 'git merge --abort', qualunque rimedio dicano le righe sopra, se cio' che la ferma e':" >&2
+echo "    (se le righe sopra danno un 'git restore' da fare prima dell'abort, viene prima: senza, l'abort si ferma)" >&2
 echo "    - un segreto, un termine della denylist o un file riservato in chiaro: sta gia' nei commit del ramo che unisci, ed" >&2
 echo "      entrerebbe nella storia anche corretto qui, o tolto da un altro commit del ramo. Rifai il ramo senza quel" >&2
 echo "      contenuto; se e' gia' stato spinto, un segreto si cambia anche presso il servizio che lo usa;" >&2

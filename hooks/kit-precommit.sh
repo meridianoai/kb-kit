@@ -15,9 +15,9 @@ kit_main() {
 # spedisce i controlli sotto un nome proprio; chi ha un `pre-commit` suo lo invoca da li'
 # invece di farsi sovrascrivere.
 #
-# Tre controlli indipendenti, con rimedi diversi: il lock del review gate, il rifiuto di un
+# Quattro controlli indipendenti, con rimedi diversi: il lock del review gate, il rifiuto di un
 # file dichiarato cifrato il cui blob staged e' in chiaro (#570) o il cui nome, area o chiave non
-# tornano (#1308), e il privacy guard.
+# tornano (#1308), il rifiuto delle impostazioni personali di Claude Code (#929), e il privacy guard.
 # Uscita: 0 si puo' committare, 1 no.
 # Gli esiti qui li legge il file, e un `grep` che non trova niente esce 1: con errexit acceso
 # finiva li', e il commit era rifiutato sotto la riga `clean` o senza una riga. Ad accenderlo e'
@@ -222,7 +222,7 @@ fi
 # livello nel nome entrava in chiaro col commit a 0. `scripts/crypt-audit --index` fa le stesse
 # domande a tutto l'indice, e la suite confronta le due risposte.
 #   - un nome che dice un livello (`x.secret.md`, `x.confidential.pdf`, `secrets.md`) o ci somiglia
-#     (`x.SECRET.md`, `x.secret`, `x.secret (1).md`, `x-secret.md`, `secrets.yaml`, una cartella
+#     (`x.SECRET.md`, `x.secret`, `x.secret (1).md`, `x.secret1.md`, `x-secret.md`, `secrets.yaml`, una cartella
 #     `x.secret/`), in chiaro e sotto nessun pattern: rifiutato. Chi lo vuole in chiaro lo dichiara con
 #     `/<path> -filter`. Non riconosce un errore di battitura, ne' la parola in un altro punto del nome
 #     (`secret-contratto.pdf`, una cartella `secret/`);
@@ -236,6 +236,24 @@ fi
 #     `filter.<nome>.clean`, che puo' essere configurato anche dove la chiave manca (#1310).
 # Un blob vuoto non ha niente da proteggere, e uno con l'intestazione non e' in chiaro: i primi due
 # non li contano. I link simbolici non entrano in questi quattro.
+#
+# IL LIVELLO TOLTO (#1399). `a.secret.md` rinominato `a.md` entrava in chiaro: per i controlli qui sopra e' un file
+# qualunque. Si rifiuta un file in chiaro, fuori da ogni pattern, in tre casi:
+#   - ha lo stesso testo di un file cifrato che la storia di questo clone conosce, con qualunque nome: la rinomina, la
+#     copia, la cancellazione in un commit e l'aggiunta in quello dopo;
+#   - nell'ultimo commit lo stesso path era cifrato: `git mv` senza `git add` porta il blob cifrato sotto il nome nuovo, e
+#     la prima modifica lo rimetteva in chiaro;
+#   - e' un file nuovo, e il suo nome e' quello di un cifrato che questo commit toglie, nella stessa cartella e senza il livello: vale
+#     anche col testo cambiato, perche' chi rinomina una pagina di solito ne aggiorna la data.
+# Il testo si confronta senza aprire quasi niente: un blob cifrato e' lungo 22 byte piu' del suo testo, quindi si aprono i
+# soli cifrati di quella misura, e di cio' che esce si guarda l'id. Dove la misura non torna con nessuno la risposta e' un no
+# anche senza chiave; dove torna e il blob non si apre (clone bloccato, chiave che manca, storia che non si legge) lo
+# strumento dice NON HO GUARDATO e lascia passare, perche' da li' non si sa.
+# Declassare apposta e' legittimo, e si dichiara: `/<path> kit-declassified=<id del blob>` nel `.gitattributes`. Vale per quel
+# file e per quel testo, non spegne nessun altro controllo, e chi rilegge la PR la vede. Il messaggio stampa la riga pronta.
+# Non si ferma un testo che `main`, il ramo remoto del proprio o l'ultimo commit hanno gia' in chiaro nei loro file.
+# CONTRO CHI vale: contro la distrazione, da un clone sbloccato con gli hook attivi. NON vede un testo ricopiato e modificato
+# sotto un altro nome, in un'altra cartella o in un file che c'era gia', ne' uno a cui git ha cambiato gli a capo all'ingresso (un CRLF, se il nome resta diverso).
 #
 # CONTRO CHI vale: presidia la CONVENZIONE DICHIARATA, cioe' i file che un pattern prende, i nomi
 # che dicono un livello e le aree dichiarate sensibili. Un segreto incollato dentro un altro file
@@ -335,9 +353,26 @@ done < "$crypt_tmpd/raw"
 crypt_attributi() { GIT_ATTR_NOSYSTEM=1 git -c core.attributesFile=/dev/null check-attr --cached --stdin -z "$@"; }
 # I commit che questo merge unisce, uno per riga: `MERGE_HEAD` come nome sarebbe solo il primo. In un merge senza conflitti
 # git scrive quel file dopo aver lanciato `hooks/pre-merge-commit`, che li passa in KIT_MERGE_HEADS (#580).
+# A meta' di un rebase c'e' anche MERGE_HEAD se si rifa' un'unione (`--rebase-merges`): li' `git merge --abort` esce 0, butta
+# via l'unione e lascia il rebase aperto (misurato)
+crypt_in_rebase() { [ -d "$(git rev-parse --git-path rebase-merge)" ] || [ -d "$(git rev-parse --git-path rebase-apply)" ]; }
 crypt_teste() {
   local f; f="$(git rev-parse --git-path MERGE_HEAD)"
   if [ -f "$f" ]; then cat "$f"; elif [ -n "${KIT_MERGE_HEADS:-}" ]; then printf '%s\n' "$KIT_MERGE_HEADS"; fi
+}
+# Che cosa butta l'abort di cio' che e' a meta', con le parole di `hooks/prepare-commit-msg` (#1414). Le modifiche non in staging le butta
+# il solo rebase; i commit gia' fatti, anche a mano, li toglie anche un cherry-pick o un revert di piu' commit (misurato). $1 e' il rientro.
+crypt_abort_butta() {
+  if crypt_in_rebase; then
+    echo "$1L'abort butta i conflitti gia' risolti e i commit fatti in questo rebase, tutte le modifiche non"
+    echo "$1committate ai file tracciati, e i file nuovi gia' in staging: prima copia fuori dal repo cio' che ti serve."
+  elif [ -n "$(crypt_teste)" ]; then
+    echo "$1L'abort butta i conflitti gia' risolti, le altre modifiche in staging e i file nuovi gia' in staging:"
+    echo "$1prima copia fuori dal repo cio' che ti serve."
+  else
+    echo "$1L'abort butta i conflitti gia' risolti e i commit gia' fatti in questa operazione, le altre"
+    echo "$1modifiche in staging e i file nuovi gia' in staging: prima copia fuori dal repo cio' che ti serve."
+  fi
 }
 # Vero se un ramo che questo merge unisce porta gia' $1 identico: il testo sta gia' nella storia. Vale per il solo merge: un
 # cherry-pick, un revert, un rebase o uno squash il link lo scrivono in un commit nuovo. Il path e' letterale, o `:z.md` non
@@ -453,9 +488,160 @@ crypt_ref_breve() {  # il nome che si puo' dare a `git checkout`: `tags/v1`, e n
     *) printf '%s' "$1" ;;
   esac
 }
+# Da un elenco di id, uno per riga, quelli dei blob con l'intestazione. Un processo solo per tutti: `resta` conta i byte, cosi'
+# una riga di contenuto non si legge mai come una risposta di git
+crypt_con_intestazione() {
+  git cat-file --batch | LC_ALL=C tr '\000' '\001' | LC_ALL=C awk '
+    resta <= 0 { if ($2 == "missing") next; id = $1; resta = $3 + 1; prima = 1; next }
+    { if (prima && substr($0, 1, 10) == "\001GITCRYPT\001") print id; prima = 0; resta -= length($0) + 1 }'
+}
+crypt_e_cifrato() { [ -n "$(printf '%s\n' "$1" | crypt_con_intestazione)" ]; }
+# La riga del `.gitattributes` che dichiara il path $1, con l'attributo $2: fra virgolette se serve
+crypt_riga() {
+  local p="$1"
+  case "$p" in
+    *[[:space:]\"\\\[*?]*)
+      p="$(printf '%s.' "$p" | LC_ALL=C sed -e 's/[\\]/&&&&/g' -e 's/"/\\"/g' -e 's/[[*?]/\\\\&/g' -e "s/$(printf '\t')/\\\\t/g" \
+           | LC_ALL=C awk 'NR > 1 { printf "\\n" } { printf "%s", $0 }')"
+      printf '"/%s" %s' "${p%.}" "$2" ;;
+    *) printf '/%s %s' "$p" "$2" ;;
+  esac
+}
+# «Il livello tolto» (#1399): vedi l'intestazione. Riempie `crypt_passa`, `crypt_passa_righe` e `crypt_ignoti`
+crypt_livello_tolto() {
+  local d="$crypt_tmpd" meta p m1 m2 s1 s2 st v1 v2 n i id nome misura k aperto chiavi parziale="" a_capo="
+"
+  # chi non cifra niente, e non lo faceva nell'ultimo commit, non ha niente da portare fuori
+  [ -d "$(git rev-parse --git-dir)/git-crypt" ] || git grep -q --cached 'filter=git-crypt' -- ':(top,glob)**/.gitattributes' \
+    || git grep -q 'filter=git-crypt' HEAD -- ':(top,glob)**/.gitattributes' 2> /dev/null || return 0
+  # un clone parziale puo' non avere i file che un'unione porta fuori dal suo sparse-checkout: `--stat` li prende tutti insieme.
+  # Quelli della storia no, li chiederebbe al remoto uno alla volta: da qui in poi non si scarica niente
+  if [ -n "$(git config --get-regexp '^remote[.].*[.]promisor$')" ]; then
+    parziale=1
+    git diff --cached --stat --no-renames --no-ext-diff --no-textconv > /dev/null || crypt_non_guardato "git diff --cached --stat"
+  fi
+  local GIT_ALLOW_PROTOCOL=none; export GIT_ALLOW_PROTOCOL
+  git diff --cached --raw -z --no-renames --no-abbrev > "$d/lt-diff" || crypt_non_guardato "git diff --cached --raw --no-renames"
+  chiavi="$(git rev-parse --git-dir)/git-crypt/keys"
+  : > "$d/lt-paths"; : > "$d/lt-id"; : > "$d/lt-tolti"; : > "$d/lt-tolti-id"; : > "$d/lt-colpi"; : > "$d/lt-ignoti"
+  while IFS= read -r -d '' meta && IFS= read -r -d '' p; do
+    IFS=' ' read -r m1 m2 s1 s2 st <<< "${meta#:}"
+    case "$m1" in 100*) ;; *) s1=0 ;; esac                           # era un link o un submodule: come se non ci fosse
+    case "$st $m1" in "D 100"*) printf '%s\0' "$p" >> "$d/lt-tolti"; printf '%s\n' "$s1" >> "$d/lt-tolti-id" ;; esac
+    case "$m2" in 100644|100755) ;; *) continue ;; esac
+    case "${p##*/}" in .gitattributes|.gitignore|.gitkeep) continue ;; esac
+    printf '%s\0' "$p" >> "$d/lt-paths"; printf '%s %s\n' "$s2" "$s1" >> "$d/lt-id"
+  done < "$d/lt-diff"
+  [ -s "$d/lt-paths" ] || return 0
+  crypt_attributi filter kit-declassified < "$d/lt-paths" > "$d/lt-attr" || crypt_non_guardato "git check-attr --cached"
+  # i candidati: `<numero> <id> <id nell'ultimo commit>`. Il numero e' la posizione del path in `lt-paths`
+  : > "$d/lt-cand"; n=0
+  while IFS= read -r -d '' p && IFS= read -r -d '' v1 && IFS= read -r -d '' v1 \
+        && IFS= read -r -d '' p && IFS= read -r -d '' v2 && IFS= read -r -d '' v2 && read -r s2 s1 <&3; do
+    n=$((n + 1))
+    case "$v1" in git-crypt|git-crypt-*) continue ;; esac          # sotto un pattern: lo guarda il primo controllo
+    [ "$v2" != "$s2" ] || continue                                  # dichiarato, con questo testo
+    case "$crypt_nomi$a_capo" in *"$a_capo    - $p$a_capo"*) continue ;; esac
+    printf '%s %s %s\n' "$n" "$s2" "$s1" >> "$d/lt-cand"
+  done < "$d/lt-attr" 3< "$d/lt-id"
+  [ -s "$d/lt-cand" ] || return 0
+  LC_ALL=C tr '\n\000' '\001\n' < "$d/lt-paths" > "$d/lt-righe" || crypt_non_guardato "tr"     # un path per riga, con un a capo scritto \001
+  # lo stesso path, cifrato nell'ultimo commit
+  awk 'NF == 3 { if ($3 !~ /^0*$/) print $3; next } { print }' "$d/lt-cand" "$d/lt-tolti-id" | sort -u | crypt_con_intestazione > "$d/lt-prima" \
+    || crypt_non_guardato "git cat-file --batch"
+  awk 'NR == FNR { c[$1]; next } $3 in c { print $1, "nell'"'"'ultimo commit questo file era cifrato" }' \
+    "$d/lt-prima" "$d/lt-cand" >> "$d/lt-colpi" || crypt_non_guardato "awk"
+  # il nome di un cifrato che il commit toglie, senza il livello, su un file che l'ultimo commit non ha: la scheda in chiaro
+  # accanto alla parte riservata c'era gia', e aggiornarla mentre la parte se ne va non porta fuori niente. Un cifrato che
+  # l'indice ha ancora, con un altro nome, non e' uscito
+  if [ -s "$d/lt-tolti" ]; then
+    git ls-files -s | LC_ALL=C cut -d ' ' -f 2 > "$d/lt-indice" || crypt_non_guardato "git ls-files -s"
+    LC_ALL=C tr '\n\000' '\001\n' < "$d/lt-tolti" > "$d/lt-tolti-righe" || crypt_non_guardato "tr"
+    LC_ALL=C awk 'FILENAME == ARGV[1] { c[$1]; next }
+      FILENAME == ARGV[2] { delete c[$1]; next }
+      FILENAME == ARGV[3] { if ($3 ~ /^0*$/) nuovo[$1]; next }
+      FILENAME == ARGV[4] { if (FNR in nuovo) num[$0] = FNR; next }
+      FILENAME == ARGV[5] { id[FNR] = $1; next }
+      !(id[FNR] in c) { next }
+      { n = split($0, pezzi, "/"); nome = pezzi[n]; cartella = substr($0, 1, length($0) - length(nome))
+        gsub(/[.]secret[.]/, ".", nome); gsub(/[.]confidential[.]/, ".", nome); senza = cartella nome
+        if (senza == $0 || !(senza in num)) next
+        gsub(/[\001\002]/, " ")
+        print num[senza] " il nome e'"'"' quello di " $0 ", che questo commit toglie, senza il livello" }' \
+      "$d/lt-prima" "$d/lt-indice" "$d/lt-cand" "$d/lt-righe" "$d/lt-tolti-id" "$d/lt-tolti-righe" >> "$d/lt-colpi" || crypt_non_guardato "awk"
+  fi
+  # lo stesso testo di un cifrato della storia: prima la misura, poi la chiave
+  cut -d ' ' -f 2 "$d/lt-cand" | git cat-file --batch-check='%(objectsize)' | paste -d ' ' "$d/lt-cand" - > "$d/lt-misure" \
+    || crypt_non_guardato "git cat-file --batch-check"
+  if [ -n "$parziale" ]; then
+    echo "error: questo clone e' parziale, e la storia non ce l'ha intera" > "$d/lt-err"; false
+  else git rev-list --objects --exclude=refs/stash --all $(crypt_teste) 2> "$d/lt-err" \
+       | git cat-file --batch-check='%(objecttype) %(objectsize) %(objectname) %(rest)' 2>> "$d/lt-err" > "$d/lt-storia"
+  fi
+  if [ $? = 0 ]; then
+    LC_ALL=C awk 'NR == FNR { if ($4 > 0) m[$4 + 22]; next } $1 == "blob" && $2 in m' "$d/lt-misure" "$d/lt-storia" > "$d/lt-pari" \
+      || crypt_non_guardato "awk"
+    cut -d ' ' -f 3 "$d/lt-pari" | crypt_con_intestazione > "$d/lt-cifrati" || crypt_non_guardato "git cat-file --batch"
+    LC_ALL=C awk 'NR == FNR { c[$1]; next } $3 in c' "$d/lt-cifrati" "$d/lt-pari" > "$d/lt-da-aprire" || crypt_non_guardato "awk"
+    while IFS=' ' read -r st misura id nome; do
+      aperto=""
+      for k in "$chiavi"/*; do
+        [ -f "$k" ] && command -v git-crypt > /dev/null 2>&1 || continue
+        k="${k##*/}"; [ "$k" != default ] || k=""
+        if v1="$(git cat-file blob "$id" | git-crypt smudge ${k:+"--key-name=$k"} 2> /dev/null | git hash-object --stdin)"; then
+          aperto=1; break
+        fi
+      done
+      if [ -n "$aperto" ]; then
+        awk -v h="$v1" '$2 == h { print $1 }' "$d/lt-cand" > "$d/lt-uguali" || crypt_non_guardato "awk"
+        while read -r i; do
+          printf '%s ha lo stesso testo di %s, che nella storia e'"'"' cifrato\n' "$i" "$(printf '%s' "$nome" | LC_ALL=C tr '\002' ' ')"
+        done < "$d/lt-uguali" >> "$d/lt-colpi"
+      else
+        awk -v m="$((misura - 22))" '$4 == m { print $1 }' "$d/lt-misure" >> "$d/lt-ignoti" || crypt_non_guardato "awk"
+      fi
+    done < "$d/lt-da-aprire"
+    # un clone con `--depth` la storia di prima non ce l'ha, e `rev-list` non lo dice
+    [ "$(git rev-parse --is-shallow-repository)" != true ] || { echo "error: questo clone ha la storia tagliata" > "$d/lt-err"; false; }
+  else false; fi || {
+    head -n 1 "$d/lt-err" >&2
+    awk '$4 > 0 { print $1 }' "$d/lt-misure" >> "$d/lt-ignoti" || crypt_non_guardato "awk"
+  }
+  [ -s "$d/lt-colpi" ] || [ -s "$d/lt-ignoti" ] || return 0
+  # cio' che questo ramo, `main` o il ramo remoto del proprio hanno gia' in chiaro nei loro file non lo porta questo commit
+  : > "$d/lt-chiari"
+  for v1 in HEAD '@{upstream}' refs/remotes/origin/main refs/remotes/origin/HEAD refs/heads/main; do
+    case "$v1" in @*) v1="$(git rev-parse --symbolic-full-name "$v1" 2> /dev/null)"; case "$v1" in refs/remotes/*) ;; *) continue ;; esac ;; esac
+    git rev-parse -q --verify "$v1^{commit}" > /dev/null || continue
+    # un clone parziale senza i tree (`--filter=tree:0`) i file di un ramo non li sa elencare: quel ramo non assolve nessuno
+    git ls-tree -r "$v1" > "$d/lt-albero" 2> "$d/lt-err" || { [ -z "$parziale" ] || continue; cat "$d/lt-err" >&2; crypt_non_guardato "git ls-tree"; }
+    LC_ALL=C cut -f 1 "$d/lt-albero" | cut -d ' ' -f 3 >> "$d/lt-chiari"        # se si rompe assolve meno file, non di piu'
+  done
+  # per ogni file preso: il suo numero, `<id>` e la ragione (l'ultima scritta: lo stesso testo vince sul nome), separati da \002.
+  # Il path si riprende da `lt-paths`, dove e' intero: `lt-righe` confonde un a capo con un \001
+  LC_ALL=C awk -v s="$(printf '\002')" 'FILENAME == ARGV[1] { pari[$1]; next }
+    FILENAME == ARGV[2] { i = $1; sub(/^[0-9]+ /, ""); r[i] = $0; next }
+    FILENAME == ARGV[3] { id[$1] = $2; next }
+    (FNR in id) && ((FNR in r) || (FNR in pari)) { print FNR s id[FNR] s r[FNR] }' \
+    "$d/lt-ignoti" "$d/lt-colpi" "$d/lt-cand" "$d/lt-righe" > "$d/lt-esito" || crypt_non_guardato "awk"
+  n=0
+  while IFS="$(printf '\002')" read -r i id v1; do
+    while [ "$n" -lt "$i" ]; do IFS= read -r -d '' p <&3; n=$((n + 1)); done
+    ! grep -q "^$id\$" "$d/lt-chiari" || continue
+    [ "$(git cat-file -s "$id")" != 0 ] && ! crypt_e_cifrato "$id" || continue
+    if [ -n "$v1" ]; then
+      crypt_passa="$crypt_passa$a_capo    - $p: $v1"
+      crypt_passa_righe="$crypt_passa_righe$a_capo        $(crypt_riga "$p" "kit-declassified=$id")"
+    else crypt_ignoti="$crypt_ignoti$a_capo    - $p"; fi
+  done < "$d/lt-esito" 3< "$d/lt-paths"
+}
 crypt_chiaro=""        # i file dichiarati cifrati il cui blob staged e' in chiaro, uno per riga
 crypt_accendi=""       # i filtri (uno per riga, senza doppioni) dei file nello stato (a)
 crypt_rinormalizza=0   # quanti nello stato (b)
+crypt_restore=""       # gli stessi, come argomenti di `git restore` (#1400)
+crypt_passa=""         # i file che portano in chiaro cio' che era cifrato, uno per riga (#1399)
+crypt_passa_righe=""   # per ciascuno, la riga che lo dichiara
+crypt_ignoti=""        # quelli di cui da qui non si sa
 crypt_sblocca=0        # quanti nello stato (c)
 crypt_da_ramo=0        # 1 se una di quelle chiavi e' versionata su un altro ramo, e non qui
 crypt_altrove=0        # 1 se a dire che cifra gia' e' un altro ramo, con la chiave o con un file cifrato
@@ -550,6 +736,9 @@ if [ -s "$crypt_tmpd/paths" ]; then
     [ -n "$crypt_pattern" ] || crypt_pattern="(riga non ricostruita: non e' una riga semplice 'pattern filter=$crypt_val' del .gitattributes alla radice)"
     if [ "$crypt_cifra" = 1 ]; then
       crypt_rinormalizza=$((crypt_rinormalizza + 1))
+      # un `sed` che si rompe lascerebbe ':(top,literal)' da solo, che e' tutto il repo
+      crypt_hit="$(printf '%s.' "$crypt_path" | sed "s/'/'\\\\''/g")" && [ -n "${crypt_hit%.}" ] || crypt_non_guardato "sed"
+      crypt_restore="$crypt_restore ':(top,literal)${crypt_hit%.}'"
       crypt_chiaro="$crypt_chiaro
     - $crypt_path, preso dal pattern $crypt_pattern: il filtro '$crypt_val' e' configurato, ma il blob staged e' in chiaro"
       continue
@@ -610,8 +799,9 @@ $crypt_val" ;;
   crypt_s='[sS][eE][cC][rR][eE][tT]'
   crypt_c='[cC][oO][nN][fF][iI][dD][eE][nN][tT][iI][aA][lL]'
   # Dopo un punto basta il livello, qualunque segno lo segua: `x.secret (1).md` e' la copia di un browser.
-  crypt_re_nome="[.]($crypt_s[sS]?|$crypt_c)([^a-zA-Z0-9]|\$)|(^|[ _-])($crypt_s[sS]?|$crypt_c)(-[0-9]+)?([.]|\$)"
-  crypt_re_dir="[.]($crypt_s[sS]?|$crypt_c)([^a-zA-Z0-9/][^/]*)?/"
+  # Anche una cifra attaccata: chi numera i riservati scrive `x.secret1.md`, che nessun pattern prende (#1401).
+  crypt_re_nome="[.]($crypt_s[sS]?|$crypt_c)([^a-zA-Z]|\$)|(^|[ _-])($crypt_s[sS]?|$crypt_c)(-?[0-9]+)?([.]|\$)"
+  crypt_re_dir="[.]($crypt_s[sS]?|$crypt_c)([^a-zA-Z/][^/]*)?/"
   crypt_dice_livello() {   # $1 = path: vero se il nome, o una sua cartella, dice un livello o ci somiglia
     local LC_ALL=C
     [[ "${1##*/}" =~ $crypt_re_nome ]] || [[ "$1" =~ $crypt_re_dir ]]
@@ -647,6 +837,9 @@ $crypt_val" ;;
     else crypt_area="$crypt_area
     - $crypt_path"; fi
   done < "$crypt_tmpd/attrs-nomi"
+  crypt_livello_tolto
+  # col disco pieno i suoi elenchi escono corti, e un elenco corto si legge come «niente da guardare»
+  printf 'x\n' 2> /dev/null > "$crypt_tmpd/lt-fine" && [ -s "$crypt_tmpd/lt-fine" ] || crypt_non_guardato "la scrittura degli elenchi di lavoro"
 fi
 rm -rf "$crypt_tmpd"
 crypt_prima_su_main() {   # il controllo sul forge legge le regole anche dalla base: una PR non assolve il proprio file (#1313)
@@ -669,7 +862,8 @@ if [ -n "$crypt_nomi" ]; then
   echo "    pattern git-crypt del .gitattributes lo cifra: entrerebbe IN CHIARO nella storia."
   printf '%s\n' "${crypt_nomi#$'\n'}"
   echo "    Se e' riservato, il livello si scrive '.secret.' o '.confidential.', in minuscolo, nel"
-  echo "    nome del file e prima dell'estensione vera ('contratto.secret.pdf'), e il .gitattributes"
+  echo "    nome del file e prima dell'estensione vera ('contratto.secret.pdf'; un numero sta prima del"
+  echo "    livello, 'contratto1.secret.pdf'), e il .gitattributes"
   echo "    deve avere la riga che lo cifra: quella che il template del kit porta. Rinominalo con"
   echo "    'git mv', poi 'git add --renormalize -- <file>'. Se non e' riservato, cambiagli nome, o"
   echo "    dichiaralo in chiaro con una riga '/<path> -filter' in fondo al .gitattributes della radice, nello"
@@ -713,11 +907,40 @@ if [ -n "$crypt_altra" ]; then
   echo "    giusto: e' il clone che deve prendere la chiave nuova, come dice chi l'ha ruotata, e fino ad"
   echo "    allora da qui non si committano file cifrati."
 fi
+if [ -n "$crypt_passa" ]; then
+  echo "!!! kit-precommit: questo file entrerebbe IN CHIARO, e ha il testo, il posto o il nome di uno cifrato."
+  printf '%s\n' "${crypt_passa#$'\n'}"
+  echo "    Se e' ancora riservato, rimettigli il livello nel nome: 'git mv -- <file> <nome>.secret.<estensione>'"
+  echo "    (o '.confidential.'), poi 'git add --renormalize -- <il file col nome nuovo>'. Se il file riservato"
+  echo "    c'e' ancora e questo e' una copia, togli la copia: 'git restore --staged -- <file>', e cancellala dal"
+  echo "    disco. Se la copia sta dentro un file che c'era gia', togli quel testo e aggiungilo di nuovo."
+  echo "    Se non e' piu' riservato, lo dice chi risponde del documento, non un agente da solo: la riga qui"
+  echo "    sotto va in fondo al .gitattributes della radice, com'e', e poi 'git add :/.gitattributes', nello"
+  echo "    stesso commit. Vale per questo file con questo testo, e chi rilegge la PR la vede."
+  printf '%s\n' "${crypt_passa_righe#$'\n'}"
+  echo "    Se i testi sono uguali per caso la riga e' la stessa. Si toglie quando il file e' arrivato su main."
+  if ! crypt_in_rebase && [ -n "$(crypt_teste)" ]; then
+    echo "    Ma qui c'e' un merge: se il testo in chiaro sta gia' nei commit del ramo che unisci, rimettere il livello"
+    # con un file anche sotto un pattern i due comandi per annullare si stampano in fondo, e l'abort da solo si ferma (#1403)
+    if [ "$crypt_rinormalizza" -gt 0 ]; then
+      echo "    qui non lo toglie da li'. Annulla coi due comandi in fondo a questo messaggio, e rifai il ramo senza."
+    else
+      echo "    qui non lo toglie da li'. Annulla con 'git merge --abort', e rifai il ramo senza."
+      crypt_abort_butta "    "
+    fi
+  fi
+fi
+if [ -n "$crypt_ignoti" ]; then
+  echo "avviso: kit-precommit: NON HO GUARDATO se questi file hanno lo stesso testo di un file cifrato. La"
+  echo "    misura e' quella di uno che da qui non si apre, o qui la storia non c'e' tutta: puo' essere un caso."
+  printf '%s\n' "${crypt_ignoti#$'\n'}"
+  echo "    Se il testo viene da un file riservato entrerebbe IN CHIARO: non spingere il commit, e chiedi a chi ha la chiave."
+fi
 if [ -n "$crypt_nomi$crypt_area" ]; then
   echo "    Se un file qui sopra era gia' in un commit, le sue versioni di prima restano in chiaro nella"
   echo "    storia anche dopo la correzione: una credenziale che stava li' si cambia."
 fi
-if [ -n "$crypt_nomi$crypt_area$crypt_largo$crypt_altra" ]; then
+if [ -n "$crypt_nomi$crypt_area$crypt_largo$crypt_altra$crypt_passa" ]; then
   echo "    'git commit --no-verify' non e' un'uscita: quello che entra cosi' resta nella storia."
   [ -n "$crypt_link$crypt_alterati$crypt_chiaro" ] || exit 1
 fi
@@ -752,8 +975,23 @@ if [ -n "$crypt_alterati" ]; then
   echo "    Metti da parte fuori dal repo cio' che hai aggiunto, poi:"
   if [ "$crypt_in_corso" = 1 ]; then
     echo "    - qui c'e' un merge, un cherry-pick, un revert o un rebase a meta': annullalo con"
-    echo "      'git merge --abort' (o lo stesso '--abort' dell'altro comando) e rifallo senza"
-    echo "      modificare quel file. NON riportare il file a HEAD: butteresti la versione che"
+    # con un file anche in chiaro sotto un pattern di cui qui c'e' la chiave l'abort da solo si ferma, e i due comandi stanno
+    # in fondo. Si ferma anche se il file sul disco non e' quello in staging, e con git 2.43 dopo `--renormalize` (#1410, misurato)
+    if crypt_in_rebase; then
+      echo "      'git rebase --abort' e rifallo senza modificare quel file."
+    else
+      if [ "$crypt_rinormalizza" -gt 0 ]; then
+        echo "      i due comandi in fondo a questo messaggio e rifallo senza modificare quel file."
+      else
+        echo "      'git merge --abort' (o lo stesso '--abort' dell'altro comando) e rifallo senza"
+        echo "      modificare quel file."
+      fi
+      echo "      Se l'abort si ferma con 'not uptodate', copia fuori dal repo il file che nomina, lancia,"
+      echo "      dalla radice, 'git restore --staged --worktree -- <il file che nomina>', che butta le"
+      echo "      modifiche a quel file, e ripetilo."
+    fi
+    crypt_abort_butta "      "
+    echo "      NON riportare il file a HEAD al posto dell'abort: butteresti la versione che"
     echo "      l'operazione sta portando."
   else
     echo "    - riporta il file com'era: 'git restore --staged --worktree --source=HEAD -- <file>'"
@@ -848,7 +1086,91 @@ if [ -n "$crypt_chiaro" ]; then
     echo "    Con il filtro configurato un blob in chiaro e' stato messo in index senza passare dal"
     echo "    filtro (staging fatto prima del pattern o del filtro, oppure un rename):"
     echo "    'git add --renormalize -- <file>' lo rifa' cifrato."
+    # git-crypt ricifra il file sul disco, git lo vede diverso dall'indice e l'abort non parte (128, `not uptodate`), anche dopo
+    # `--renormalize`. `rebase --abort` invece riscrive tutto, e non ne ha bisogno (#1400, misurato)
+    crypt_gesto=""
+    if crypt_in_rebase; then :
+    elif [ -n "$(crypt_teste)" ]; then crypt_gesto=merge
+    elif [ -f "$(git rev-parse --git-path CHERRY_PICK_HEAD)" ]; then crypt_gesto=cherry-pick
+    elif [ -f "$(git rev-parse --git-path REVERT_HEAD)" ]; then crypt_gesto=revert; fi
+    if [ -n "$crypt_gesto" ]; then
+      [ "$crypt_gesto" != merge ] || {
+        echo "    Ma qui c'e' un merge: se il testo in chiaro sta gia' nei commit del ramo che unisci, ricifrarlo qui"
+        echo "    non lo toglie da li'. Annulla, e rifai il ramo senza."
+      }
+      echo "    Per annullare, 'git $crypt_gesto --abort' da solo si fermerebbe con 'not uptodate': prima si riportano"
+      echo "    all'ultimo commit i file in chiaro qui sopra, e nessun altro. Uno che l'ultimo commit non ha si cancella,"
+      echo "    come farebbe l'abort: se ci hai scritto tu, prima copialo fuori dal repo."
+      crypt_abort_butta "    "
+      echo "    I due comandi:"
+      echo "        git restore --staged --worktree --$crypt_restore"
+      echo "        git $crypt_gesto --abort"
+    fi
   fi
+  exit 1
+fi
+
+# LE IMPOSTAZIONI PERSONALI DI CLAUDE CODE (#929). `.claude/settings.local.json` e' di una persona, su un clone solo, e i
+# `.gitignore` del kit lo ignorano. Se un commit lo mette in git, l'aggiornamento degli altri cloni lo scrive sopra il loro,
+# perche' git sovrascrive un file ignorato senza dirlo, e il contenuto perso non sta in nessun commit.
+# Blocca e non avvisa: la forma basta, perche' un caso in cui quel file e' contenuto di un repo
+# non c'e' (cio' che vale per tutti sta in `.claude/settings.json`), e il danno, su un altro clone, non si ripara.
+#
+# Ferma chi lo AGGIUNGE, e spostare la cartella che lo contiene e' aggiungerlo altrove. Toglierlo passa sempre, e un repo che
+# lo versiona ancora si usa come prima: l'ultimo commit ce l'ha gia'. Due casi in piu':
+#   - in un'unione, un lato l'ha tolto dopo il punto in cui i due si sono staccati, e il risultato ce l'ha ancora: fermato. E'
+#     il conflitto modify/delete chiuso con `git add`, e vale in tutti e due i versi;
+#   - in un'unione, il ramo che entra l'ha preso da `main`, che lo versiona gia': passa. Un ramo nato prima deve potersi
+#     aggiornare, e toglierlo nell'unione lo cancellerebbe a tutti al ritorno su `main`.
+# CONTRO CHI vale: contro la distrazione, sui commit che lanciano `pre-commit` (sopra, per il controllo sui cifrati, c'e'
+# l'elenco di quelli che non lo lanciano). Chi scrive dalla chat o senza hook lo vede «kit: controlli», su una PR o su `main`.
+# Quando il file lo porta git, da un ramo, arriva tardi per chi unisce: sul disco c'e' gia' quello del ramo, e lo si dice.
+pers_ha() { git rev-parse -q --verify "$1:$2" > /dev/null 2>&1; }   # chiede se c'e', senza leggerne il contenuto
+pers_teste="$(crypt_teste)"
+pers_main=refs/remotes/origin/main
+git rev-parse -q --verify "$pers_main" > /dev/null || pers_main=refs/remotes/origin/HEAD
+git rev-parse -q --verify "$pers_main" > /dev/null 2>&1 || pers_main=refs/heads/main
+pers_base() {   # $1 e $2 = due rami, $3 = il path: vero se c'era dove i due si sono staccati
+  local b
+  for b in $(git merge-base --all "$1" "$2" 2>/dev/null); do ! pers_ha "$b" "$3" || return 0; done
+  return 1
+}
+pers_entra() {   # $1 = un path dell'indice: vero se questo commit lo mette in git
+  local t
+  for t in $pers_teste; do
+    if pers_ha HEAD "$1" && pers_ha "$t" "$1"; then continue; fi
+    ! pers_base HEAD "$t" "$1" || return 0
+  done
+  ! pers_ha HEAD "$1" || return 1
+  pers_ha "$pers_main" "$1" || return 0
+  for t in $pers_teste; do
+    if pers_ha "$t" "$1" && pers_base "$pers_main" "$t" "$1"; then return 1; fi
+  done
+  return 0
+}
+# senza la variabile: `git --literal-pathspecs commit` la passa all'hook, e il pattern non troverebbe niente senza un errore
+pers_file() { env -u GIT_LITERAL_PATHSPECS git ls-files -z -- ':(top,glob)**/.claude/settings.local.json'; }
+pers_elenco=""; pers_comando=""
+pers_file > /dev/null || {
+  echo "!!! kit-precommit: 'git ls-files' e' fallito, quindi il controllo sulle impostazioni personali di Claude Code NON ha"
+  echo "    guardato questo commit, che e' rifiutato per questo. L'errore di git e' qui sopra."
+  exit 1
+}
+while IFS= read -r -d '' pers_p; do
+  pers_entra "$pers_p" || continue
+  pers_elenco="$pers_elenco
+    - $pers_p"
+  pers_comando="$pers_comando $(printf '%q' "$pers_p")"
+done < <(pers_file)
+if [ -n "$pers_elenco" ]; then
+  echo "!!! kit-precommit: questo commit mette in git le impostazioni personali di Claude Code.$pers_elenco"
+  echo "    Sono di una persona, su un clone solo. Con quel file in git, un aggiornamento riscrive quello di chi ne ha uno"
+  echo "    suo, senza un avviso e senza lasciarne una copia. Il commit e' rifiutato per questo."
+  echo "    Toglilo dal commit, dalla radice del repo, e poi ricommitta:"
+  echo "        git rm -f --cached --$pers_comando"
+  echo "    Il file resta sul tuo disco com'e' adesso: '--cached' lo toglie solo da git."
+  echo "    Ma guardalo, se l'ha portato git da un altro ramo: se prima ne avevi uno tuo, ci ha gia' scritto sopra."
+  echo "    Cio' che vale per tutti sta in .claude/settings.json, che si versiona."
   exit 1
 fi
 

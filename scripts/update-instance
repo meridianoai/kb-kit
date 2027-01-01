@@ -83,9 +83,14 @@ Per ogni path della base, del kit e dell'istanza (i file che git versiona, link 
   si dice (esce 1): la differenza la porta chi ha la chiave. Per un function repo che cifra `log.md` `template-check`
   esce 1 per la sola riga `manca la riga 'log.md merge=union'`, che la variante a overlay cifrato toglie: lo strumento la riconosce,
   lo dice, e non la conta fra le cose da rileggere;
+- un file del kit che l'istanza tiene come link (un `CLAUDE.md` che porta a `AGENTS.md`): non si fonde, e la nota dice in
+  quale file sta il testo, a cui la differenza si porta a mano (#1407);
 - ogni altro caso (un file tolto dall'istanza che il kit spedisce ancora, un file dell'istanza con lo stesso nome di
   uno nuovo del kit, una cartella sua dove il kit vuole un link, un link cambiato da tutti e due) si dice, e il file
   resta com'e'.
+
+Un repo il cui `.gitattributes` non cifra un nome che per i testi del kit dice un file cifrato (`*.confidential.*`) esce nel
+piano con un'`ATTENZIONE`, da decidere prima di unire: i testi `--apply` li scrive, quel file al piu' lo propone (#1404).
 
 Un file che non si potrebbe scrivere (`ostacolo`: una cartella o un file ignorato al suo posto, un link nel percorso, una
 cartella senza il permesso) esce gia' nel piano, e finche' ce n'e' uno `--apply` si ferma prima di scrivere (#1305).
@@ -834,6 +839,41 @@ def nella_copia(rel, tname, skill, i):
     return "community-profile.md" if comunita and rel == "company-profile.md" else rel
 
 
+def dove_porta(i, path):
+    """Il file versionato dell'istanza a cui il link `path` arriva, seguendo i link nell'albero `i`; None se non e' un file
+    che questo repo versiona (fuori dal repo, una cartella, un file che manca, un giro di link)."""
+    qui, resto, passi = [], path.split("/"), 0
+    while resto:   # un pezzo alla volta, come il sistema: `..` dopo un link risale dalla cartella a cui il link porta
+        x = resto.pop(0)
+        if x in ("", "."):
+            continue
+        if x == "..":
+            if not any(p.startswith("/".join(qui) + "/") for p in i if qui):
+                return None   # sopra la radice del repo, o da una cartella che non c'e'
+            qui.pop()
+            continue
+        fin_qui = "/".join(qui + [x])
+        if i.get(fin_qui, ("",))[0] != "120000":
+            qui.append(x)
+            continue
+        verso, passi = os.fsdecode(i[fin_qui][1]), passi + 1
+        if verso.startswith("/") or passi > 40:   # 40 e' il tetto di Linux ai link di un path: oltre e' un giro
+            return None
+        resto = verso.split("/") + resto
+    return "/".join(qui) if "/".join(qui) in i else None
+
+
+def link_al_posto_di_un_file(i, path, cambiato):
+    """La nota di un file del kit che l'istanza tiene come link (#1407): dove sta il testo, e come gli si porta la
+    differenza. «Link cambiato dall'istanza e dal kit» non lo diceva, e si leggeva come un link da sistemare."""
+    testo_in = dove_porta(i, path)
+    return "nell'istanza e' un link e nel kit un file: non lo fondo. " + (
+        "Il vostro testo sta in %s: %s li' a mano, con la ricetta del passo 3 di docs/updating.md, dove `<copia>` e' quel"
+        " file" % (una_riga(testo_in), cambiato) if testo_in else
+        "Fra i file che questo repo versiona non trovo quello a cui porta: dove sta il vostro testo lo sa chi aggiorna."
+        " %s a mano dove sta quel testo" % (cambiato[0].upper() + cambiato[1:]))
+
+
 def alberi_file_per_file(kit_k, n, radice, tname, profilo, ancora, commit_ancora, i):
     """(base, kit, note) per un repo che non si ricostruisce da un manifest: gli alberi {path nell'istanza: (modo, byte)}
     del template alla base e al commit `n` del kit, da dare a `piano_del_repo`, e le `nota` che questa strada aggiunge."""
@@ -878,9 +918,11 @@ def alberi_file_per_file(kit_k, n, radice, tname, profilo, ancora, commit_ancora
                 if modo != i[path][0]:
                     # la base e' il kit, quindi il piano non lo nomina: senza questa riga un `CLAUDE.md` che
                     # l'istanza tiene come link restava indietro, e lo diceva solo template-check dopo `--apply`
-                    note.append(("nota", path, None, "nell'istanza e' %s e nel kit %s: non lo fondo, e se il kit l'ha"
-                                 " cambiato la differenza la porta chi aggiorna (la dice template-check)"
-                                 % (("un link", "un file") if i[path][0] == "120000" else ("un file", "un link"))))
+                    note.append(("nota", path, None, link_al_posto_di_un_file(
+                        i, path, "se il kit l'ha cambiato qui non si sa, e template-check lo dice dei soli blocchi del kit:"
+                        " la differenza si guarda e si porta")
+                        if i[path][0] == "120000" else "nell'istanza e' un file e nel kit un link: non lo fondo, e la"
+                        " differenza la porta chi aggiorna (la dice template-check)"))
                 continue
             if i[path][1].startswith(CIFRATO):
                 if path in k:
@@ -1360,6 +1402,43 @@ def journal_scoperto(repo):
             and any(v != valori[0] for v in valori[1:]))
 
 
+# Tre estensioni per livello: un pattern scritto per una sola (`*.confidential.pdf`) non copre le altre, e l'ultima non la nomina
+# nessuno, quindi la prende solo il pattern di tutto il livello
+LIVELLI_CAMPIONE = {**{"x.%s.%s" % (liv, est): "*.%s.*" % liv for liv in ("confidential", "secret") for est in ("pdf", "md", "altro")},
+                    "secrets.md": "secrets.md"}
+
+
+def livelli_scoperti(repo):
+    """{pattern: il primo nome campione che non cifra} dei nomi che per i testi del kit dicono un file cifrato, e che il repo,
+    com'e' sul disco, non cifra alla radice: lo dice git (#1404). Una cartella che ne spegne uno col suo `.gitattributes` qui
+    non si vede. None se git non risponde: non e' «tutto coperto». I testi li scrive `--apply`, quel file si propone soltanto."""
+    r = git("-C", repo, "check-attr", "filter", "--", *LIVELLI_CAMPIONE, check=False)
+    valori = [x.rsplit(": ", 1)[-1] for x in testo(r).splitlines()]
+    if r.returncode or len(valori) != len(LIVELLI_CAMPIONE):
+        return None
+    out = {}
+    for (nome, pattern), v in zip(LIVELLI_CAMPIONE.items(), valori):
+        if not filtro_git_crypt(v):
+            out.setdefault(pattern, nome)
+    return out
+
+
+def avviso_sui_livelli(repo):
+    """La riga del piano sui livelli che il repo non cifra, o su git che non l'ha detto; None se li cifra tutti."""
+    scoperti = livelli_scoperti(repo)
+    if scoperti is None:
+        return ("ATTENZIONE: da decidere PRIMA di unire. Se il `.gitattributes` di questo repo cifra i nomi che per i testi del"
+                " kit dicono un file cifrato non lo so: `git check-attr filter -- %s` non ha risposto. Finche' non lo dice,"
+                " nessun file prende quei nomi." % " ".join(LIVELLI_CAMPIONE))
+    if not scoperti:
+        return None
+    return ("ATTENZIONE: da decidere PRIMA di unire. Il `.gitattributes` di questo repo non cifra %s (lo dice"
+            " `git check-attr filter -- %s`), e per i testi del kit quei nomi dicono un file cifrato: uno che nasce adesso"
+            " entra in chiaro, e lo ferma solo il controllo al commit, dove gli hook sono attivi. O la riga che manca entra"
+            " insieme al resto (se c'e' una proposta, guarda se la porta), o finche' manca nessun file prende quel nome."
+            % (", ".join("`%s`" % p for p in scoperti), " ".join(scoperti.values())))
+
+
 def riga_che_cifra(riga):
     """(pattern, filtro) di una riga di `.gitattributes` che assegna un filtro di git-crypt; None per ogni altra riga."""
     riga = riga.strip()
@@ -1543,7 +1622,10 @@ def piano_del_repo(nome, b, k, i, profilo, manifest, lavoro):
             continue
         elif vb is not None and vk is not None and vi is not None:
             if "120000" in (vb[0], vk[0], vi[0]):
-                azioni.append(("nota", path, None, "link cambiato dall'istanza e dal kit: lo decide chi aggiorna"))
+                azioni.append(("nota", path, None, link_al_posto_di_un_file(i, path, "il kit l'ha cambiato, e la differenza"
+                               " si porta") if (vi[0], vk[0]) != ("120000", "120000") and vi[0] == "120000" else
+                               "cambiato dall'istanza e dal kit, e almeno una delle versioni e' un link: non si fonde, e lo"
+                               " decide chi aggiorna"))
                 continue
             try:
                 dati, conflitti = fondi(lavoro, vi[1], vb[1], vk[1])
@@ -1581,8 +1663,8 @@ def piano_del_repo(nome, b, k, i, profilo, manifest, lavoro):
 
 def testo_vostro(b, i, path):
     """Le righe che l'istanza ha scritto in `path` (quelle che la base non ha): ADR 0018, Decisione 7, punto 3."""
-    if path not in b or path not in i:
-        return ""
+    if path not in b or path not in i or "120000" in (b[path][0], i[path][0]):
+        return ""   # di un link i byte sono il path a cui porta, e uscivano come testo dell'istanza (#1407)
     return solo_dell_istanza(b[path][1], i[path][1]).decode("utf-8", "replace")
 
 
@@ -1698,13 +1780,14 @@ def riga_del_journal(numero, cifrano=()):
     print(numero + " Il journal: le voci nuove vanno in `log/`, una per file, e `log.md` resta con quelle di prima: due PR")
     print("   aperte insieme non scrivono piu' lo stesso file per la voce di journal (per `index.md` si', se tutte e due")
     print("   lo toccano). Un manifest delle skill (`triage.json`) che dichiara `\"journal\": \"log.md\"` per un")
-    print("   function repo si porta a `\"log/\"`, e il suo `agent_writable`, se c'e', prende `log/`: o triage e")
-    print("   cura continuano a scrivere in `log.md`.")
+    print("   function repo si porta a `\"log/\"`, o triage e cura continuano a scrivere in `log.md`. Nel suo")
+    print("   `agent_writable`, se c'e', entra `log/` ed esce `log.md`, che non riceve piu' voci.")
     if cifrano:
-        print("   NON in un repo che cifra il journal (qui: %s): li' `agent_writable` non si tocca, perche' i file"
+        print("   NON in un repo che cifra il journal (qui: %s): li' in `agent_writable` `log/` non entra, perche' i"
               % ", ".join(cifrano))
-        print("   cifrati li scrive chi ha la chiave dal clone sbloccato, e `\"journal\": \"log/\"` arriva solo col commit")
-        print("   che porta nel `.gitattributes` la riga che cifra le voci, `log/*.md`: prima finirebbero in chiaro.")
+        print("   file cifrati li scrive chi ha la chiave dal clone sbloccato, e `\"journal\": \"log/\"` arriva solo col commit")
+        print("   che porta nel `.gitattributes` la riga che cifra le voci, `log/*.md`: prima finirebbero in chiaro. Fino a")
+        print("   quel commit le voci vanno in `log.md`, e l'elenco non cambia; poi `log.md`, se c'e', ne esce.")
 
 
 # il controllo che il ruleset rende obbligatorio, letto per nome sull'ultimo commit di `main` (#1246, punto 15)
@@ -1768,11 +1851,10 @@ def stampa_coda(manifest, repi, profilo, umbrella, senza_blocco=None, in_staging
     print("   corregge quel rosso.")
     for nome, _ in repi:
         print("   gh api 'repos/%s/%s/commits/main/check-runs?check_name=kit:%%20controlli' --jq '%s'" % (gh, nome, VERDE))
-    print("   Si legge il controllo per nome, non l'esito della run: la run esce rossa anche per il solo job")
-    print("   consultivo `kit: template-check`, che il ruleset non chiede. `success` sul commit di adesso: il ruleset")
-    print("   si applica. `null`: il controllo sta ancora girando, e si aspetta. Un'altra conclusione: prima si")
-    print("   corregge, con una PR, e si riguarda. Nessuna riga: il controllo su quel commit non ha ancora girato")
-    print("   (non vuol dire verde), e si aspetta.")
+    print("   Si legge il controllo per nome, che e' cio' che il ruleset chiede, e non l'esito della run. `success`")
+    print("   sul commit di adesso: il ruleset si applica. `null`: il controllo sta ancora girando, e si aspetta.")
+    print("   Un'altra conclusione: prima si corregge, con una PR, e si riguarda.")
+    print("   Nessuna riga: il controllo su quel commit non ha ancora girato (non vuol dire verde), e si aspetta.")
     for nome in in_staging:
         print("   %s: il CODEOWNERS col blocco della classe protetta e' nell'indice e non ancora in un commit: vale"
               % nome)
@@ -2236,6 +2318,12 @@ def main(argv):
                 if perche:
                     ostacoli.append("%s: %s %s" % (nome, una_riga(path), perche))
                     print("   ostacolo  %s - %s" % (una_riga(path), perche))
+            avviso = avviso_sui_livelli(radice)
+            if avviso:
+                # la nota di `mostra` dice che il file decide che cosa si cifra, non che senza quella riga il `CLAUDE.md`
+                # appena scritto promette una cifratura che non c'e'
+                da_rileggere += 1
+                print("   " + avviso)
             if tipo == "function-repo" and journal_scoperto(radice):
                 # la riga attesa di template-check non dice niente del journal: con o senza `log/*.md` il confronto
                 # esce uguale. Conta fra i punti: con un `.gitattributes` annidato il piano puo' non avere altro
@@ -2283,6 +2371,7 @@ def main(argv):
                     return 1
             if any(t == "mostra" for _, _, a in piani for t, _, _, _ in a):
                 print("\nI testi proposti per `.gitattributes` sono in %s: confrontali con la copia prima di scriverli."
+                      " Quella cartella resta li', perche' serve a te: quando l'hai letta, cancellala."
                       % una_riga(lavoro_mostra))
             else:
                 shutil.rmtree(lavoro_mostra)

@@ -98,15 +98,17 @@ cancella in silenzio ciò che qualcun altro ha unito nel frattempo. Per questo i
    un'altra qualcuno ha spinto sul tuo branch: ti fermi, e lo dici a chi ha chiesto. Un elenco vuoto subito dopo l'apertura non
    è un elenco di controlli finiti: rileggi. **Verde vuol dire `conclusion` uguale a `success`**, e
    nient'altro: `cancelled` vuol dire che è partito un giro nuovo, e rileggi; ogni altro esito non è
-   verde. Il verde che serve è quello di `kit: controlli` e di ogni altro controllo dell'istanza;
-   solo `kit: template-check (consultivo)` può essere rosso (vedi sotto). Se dopo qualche minuto
+   verde. Il verde che serve è quello di `kit: controlli` e di ogni altro controllo dell'istanza, con
+   due eccezioni, e solo queste: `kit: clone degli strumenti` può essere `skipped` (vuol dire che
+   l'istanza usa il kit pubblico, che `kit: controlli` clona da sé), e `kit: template-check (consultivo)`,
+   dove c'è, può essere rosso (vedi sotto). Se dopo qualche minuto
    non è finito, dillo a chi ha chiesto e lascia la PR aperta: senza un verde non si unisce.
 
    **Se la risposta è `403 Resource not accessible by integration`**, l'app del connettore non ha il permesso di leggere i
    controlli: lo decide chi possiede l'app, e nell'org non lo può aggiungere nessuno. A chi ha chiesto scrivi:
    «Apri `https://github.com/<owner>/<repo>/pull/<n>/checks`. Com'è `kit: controlli`: verde, rosso o ancora in corso? E quali
    altri controlli non sono verdi?», e aspetti. **Il verde è la risposta che dice `kit: controlli` verde e verdi tutti gli
-   altri, salvo `kit: template-check (consultivo)`.** Un «sì, vai», un «sembra tutto ok» o l'approvazione del diff non
+   altri, salvo `kit: template-check (consultivo)` rosso e `kit: clone degli strumenti` saltato.** Un «sì, vai», un «sembra tutto ok» o l'approvazione del diff non
    dicono che cosa ha visto: rifai la domanda. Vale per la testa che ha guardato: dopo un altro tuo `push_files`, o su una PR
    nuova, la domanda si rifà. Ogni altro errore (la
    rete, un 404, un 403 con un altro testo) non apre questa strada: riprovi, e se resta lo dici e lasci la PR aperta.
@@ -144,10 +146,19 @@ non sai correggere: ti fermi. **Se il rosso è di `crypt-audit` e nomina un file
 della tua modifica: il repo lo tratta come riservato, e dalla chat rientrerebbe in chiaro. Lasci la PR aperta senza unirla e dici a chi ha
 chiesto quale file è e che cosa dice la riga del log. `IN CHIARO` o `SENZA LIVELLO`: sul forge si legge già, e lo rifà chi ha un clone
 sbloccato, o, se riservato non è, lo dichiara chi mantiene il `.gitattributes`. `TROPPO APERTO`: sta sotto la chiave `confidential`, che si
-dà a più persone, e lo sistema chi ha un clone sbloccato. Il controllo `kit: template-check (consultivo)` non ferma il
+dà a più persone, e lo sistema chi ha un clone sbloccato. **Se nel log c'è una riga `SEGRETO`**, è di `secret-audit`, e dice file, riga
+e regola, mai il valore: è una credenziale, ed è già sul forge. Non la ricopi in chat e non unisci: dici a chi ha chiesto dov'è, e
+che va cambiata presso il servizio che l'ha data, perché toglierla dal file non basta. Un commit che la toglie sullo stesso branch non
+fa tornare il verde: la modifica si rifà senza, su un branch nuovo da `main`, con una PR nuova. Se è un falso allarme, la PR resta aperta: lo dichiara un
+maintainer. Il controllo `kit: template-check (consultivo)` c'è sulle
+istanze col workflow di prima; in quello di adesso è un passo di `kit: controlli`, che al massimo avvisa, e lì non hai niente da fare. Dove il controllo c'è non ferma il
 merge: un suo rosso dice che il repo è indietro rispetto al kit, e diventa una issue per chi
 mantiene l'istanza su questo stesso repository. Prima di aprirla con `issue_write` cerchi con
 `list_issues` se ce n'è già una aperta, e se c'è la lasci com'è.
+
+**Se `kit: controlli` è verde** vai avanti coi passi 6 e 7. Un verde può portare degli avvisi che dall'esito non si vedono: una
+riga che sembra una password, o la ricerca delle credenziali che in quel giro non si è potuta fare. Lo dici a chi ha chiesto,
+con l'indirizzo della PR: si leggono dalla pagina dei suoi controlli.
 
 ## Quando ti fermi
 

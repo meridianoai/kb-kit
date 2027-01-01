@@ -201,8 +201,10 @@ persona. Questa pagina resta la procedura che la skill esegue e cita:
    regolare e non un link, e il template alla versione installata lo spedisce come file (modo
    `100644` o `100755`). Un link, come `.agents/skills`, che il template spedisce come link alla
    cartella `.claude/skills`, non si fonde: `git merge-file` su un link a una cartella esce con un
-   errore, e su un link a un file scrive attraverso il link, nel file a cui punta. Quei path, e ogni
-   altro che non sia un file regolare, li confronta `template-check` al passo 2, e il gesto è quello
+   errore, e su un link a un file scrive attraverso il link, nel file a cui punta. Un `CLAUDE.md` che
+   tieni come link, per esempio ad `AGENTS.md`, si fonde lì: `<copia>` è il file a cui il link porta, e
+   `<path>` resta quello del `CLAUDE.md` nel template, che in un repo rigoroso è un altro (qui sotto).
+   Gli altri link, e ogni path che non sia un file regolare, li confronta `template-check` al passo 2, e il gesto è quello
    della riga che stampa. Lo stesso messaggio esce se la storia clonata non ha `N`: prima della prima
    fusione, `git -C "$K" cat-file -e "$N^{commit}"` deve uscire 0.
 
@@ -266,7 +268,7 @@ persona. Questa pagina resta la procedura che la skill esegue e cita:
    che l'istanza ha **all'inizio del giro**, letto da `main`: il passaggio dal rigoroso al semplice
    passa ancora dal gate, anche se sul branch `.kit-profile` dice già semplice. Vale anche per il
    branch: un'istanza rigorosa lavora sul branch personale `u/<username>` che ha già, portato a
-   `main` di adesso (`git switch u/<username>`, poi `git merge --ff-only refs/heads/main`), e non ne apre uno nuovo accanto; prima guarda che
+   `main` di adesso (`git switch --no-overwrite-ignore u/<username>`, poi `git merge --ff-only --no-overwrite-ignore refs/heads/main`; se uno dei due rifiuta e nomina un file, quello sta solo su questo disco: non si va avanti, e che cosa farne lo decide chi aggiorna), e non ne apre uno nuovo accanto; prima guarda che
    non porti commit che `main` non ha, dai due lati: dopo `git fetch`, `git log --oneline
    refs/heads/main..refs/remotes/origin/u/<username>` e, se il branch c'è anche in locale, `git log --oneline
    refs/heads/main..refs/heads/u/<username>` non stampano commit (un errore perché il branch da quel lato non c'è non è
@@ -408,7 +410,10 @@ Il comando risponde per il nome che gli si dà, non per ogni voce possibile: lo 
 della voce che si sta per committare.
 Se non c'è, lo strumento lo dice con una riga `ATTENZIONE` nel piano di quel repo: o la si scrive
 prima del commit, o in `log/` di quel repo non si scrive niente e il journal resta in `log.md`
-(il punto sul journal, più sotto). Un'istanza che non ha scritto niente di suo
+(il punto sul journal, più sotto). Un'altra `ATTENZIONE`, «da decidere PRIMA di unire», esce sulle due strade dove il
+`.gitattributes` di un repo non cifra un nome che per i testi del kit dice un file cifrato, come `*.confidential.*`, o dove git non sa dirlo: o la riga
+entra con lo stesso aggiornamento, o finché manca nessun file prende quel nome. Guarda pochi nomi campione, alla radice del repo: un
+`.gitattributes` dentro una cartella, che lì spegne il filtro, non lo vede. Un'istanza che non ha scritto niente di suo
 qui non arriva byte per byte allo stato di una nuova: le righe nuove del kit portano i segnaposto,
 che lo strumento elenca e che si sostituiscono a mano. Due limiti: senza un commit nominato dal repo
 un file che avevi tolto apposta torna come un file nuovo del kit, e il piano lo marca; e un function
@@ -495,7 +500,7 @@ sua riga `A=$(…)`, col commit del kit dell'allineamento di prima, perché da s
 
    ```sh
    git -C <repo> fetch --prune origin '+refs/heads/*:refs/remotes/origin/*'
-   git -C <repo> switch main && git -C <repo> merge --ff-only refs/remotes/origin/main
+   git -C <repo> switch --no-overwrite-ignore main && git -C <repo> merge --ff-only --no-overwrite-ignore refs/remotes/origin/main
    git -C <repo> merge-base --is-ancestor refs/remotes/origin/u/<username> refs/remotes/origin/main &&
      git -C <repo> push --force-with-lease=u/<username>:"$(git -C <repo> rev-parse refs/remotes/origin/u/<username>)" origin :u/<username>
    git -C <repo> merge-base --is-ancestor refs/heads/u/<username> refs/heads/main && git -C <repo> branch -d u/<username>
@@ -524,7 +529,7 @@ sua riga `A=$(…)`, col commit del kit dell'allineamento di prima, perché da s
    il controllo «kit: controlli» sull'ultimo commit del suo `main`**: lo rende obbligatorio, e
    applicato su un `main` rosso ferma da quel momento ogni PR che non corregge quel rosso. Si legge il controllo per nome
    (`gh api 'repos/<org>/<repo>/commits/main/check-runs?check_name=kit:%20controlli'`, col filtro che
-   lo strumento stampa), non l'esito della run, che esce rossa anche per il solo job consultivo; `null`
+   lo strumento stampa), che è ciò che il ruleset chiede, e non l'esito della run; `null`
    vuol dire che il controllo sta ancora girando, e una risposta vuota che non ha ancora girato: in
    nessuno dei due casi è verde, e si aspetta;
 5. per ogni repo si **misura** in quale dei due casi è, e si dice: **protetto** se è pubblico, o privato
@@ -544,14 +549,15 @@ sua riga `A=$(…)`, col commit del kit dell'allineamento di prima, perché da s
    sezione «La chat di claude.ai» di `templates/org-annex/README.md`. Dall'umbrella, dalla chat, non si scrive;
 8. il journal: le voci nuove vanno in `log/`, una per file, e `log.md` resta con quelle di prima,
    senza niente da spostare; un `triage.json` che dichiara `"journal": "log.md"` per un function repo
-   si porta a `"log/"`, e il suo `agent_writable`, se c'è, prende `log/`, o triage e cura continuano a
-   scrivere in `log.md`. Un function repo che cifra `log.md` (la variante a overlay cifrato)
-   aggiunge al suo `.gitattributes` la riga che cifra le voci, `log/*.md`, che lo strumento propone,
-   e da un clone sbloccato la regola in testa a `log.md`, che lo strumento non legge; finché la riga
-   non c'è, la voce di journal va in coda a `log.md`, che è cifrato. Le due cose si combinano repo
+   si porta a `"log/"`, o triage e cura continuano a scrivere in `log.md`; nel suo `agent_writable`, se
+   c'è, entra `log/` ed esce `log.md`, che non riceve più voci. Un function repo che cifra `log.md` (la
+   variante a overlay cifrato) aggiunge al suo `.gitattributes` la riga che cifra le voci, `log/*.md`,
+   che lo strumento propone, e da un clone sbloccato la regola in testa a `log.md`, che lo strumento non
+   legge; finché la riga non c'è, la voce di journal va in coda a `log.md`, che è cifrato. Le due cose si combinano repo
    per repo: un repo che non cifra passa subito a `log/`, in `triage.json` e in `agent_writable`; uno
-   che cifra passa a `"journal": "log/"` solo nel commit che porta quella riga, e il suo
-   `agent_writable` non si tocca, perché i file cifrati li scrive chi ha la chiave;
+   che cifra passa a `"journal": "log/"` solo nel commit che porta quella riga, e fino ad
+   allora il suo `agent_writable` non cambia; poi ne esce `log.md`, se c'è, e `log/` non ci entra, perché i
+   file cifrati li scrive chi ha la chiave;
 9. nei repo che cifrano, i file sotto un pattern cifrato restano scritti da chi ha la chiave, dal clone
    sbloccato. Una chiave nuova si concede con `git-crypt add-gpg-user -n`, poi branch e PR che unisce un
    maintainer, perché senza `-n` git-crypt fa un commit su `main` che il ruleset rifiuta; chi ha già

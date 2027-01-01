@@ -89,7 +89,7 @@ provenance-carrying links. Two convention PROFILES exist (ADR 0003 records
 the split and the planned convergence):
 
 - the VAULT profile (`ontology/ontology.md` here, read from the repository
-  root): Obsidian, wikilinks,
+  root): Obsidian, relative Markdown links,
   schema.org bare-name frontmatter, for human-curated vaults;
 - the EMBEDDING profile (rene-agent `conventions/LLM-WIKI.md` +
   `tools/llm-wiki.py`): non-recursive embedding index scopes, mandatory

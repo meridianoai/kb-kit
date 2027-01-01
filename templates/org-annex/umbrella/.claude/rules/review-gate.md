@@ -44,8 +44,8 @@ perché git salta in silenzio un hook non eseguibile. Sotto `.claude/hooks/` que
 Claude Code invoca quegli script con `python3`. Un link al posto dello script invece conta, lì e
 sotto `.github/workflows/`: è un file tuo, anche se porta gli stessi byte.
 
-**La stessa classe copre anche le righe dentro un blocco normativo**, che sono la seconda metà
-e non un caso raro: i marcatori delimitano testo che il kit ti spedisce e che tu porti
+**La stessa classe copre anche le righe dentro un blocco normativo**, che non sono un caso
+raro: i marcatori delimitano testo che il kit ti spedisce e che tu porti
 verbatim, quindi correggerlo qui non lo corregge per nessun'altra istanza e ti fa per giunta
 uscire `MANCA BLOCCO` al confronto col template. Il gate ricava quegli intervalli dai marcatori
 del file e li dichiara come `<file>:<prima>-<ultima>`; l'azione è la stessa, aprire una issue
@@ -56,12 +56,23 @@ editato *dentro* i marcatori, quel difetto è tuo e questa classe non se ne acco
 segnalarlo è lo strumento di confronto col template, che quella divergenza la vede ed è anche
 l'unico a dare il rimedio giusto, rimettere il testo del kit.
 
+**E copre le righe di `onboarding.md` e `clone-update.md` che porti uguali al template**, anche
+fuori dai blocchi: sono documenti che si rigenerano dal kit, non si correggono. Il gate confronta la
+tua copia con la revisione che dichiara in fondo (`Versione **<data>**`), quindi essere indietro non
+ti penalizza, e dà gli intervalli nella stessa forma. Fuori dai blocchi, le righe che hai
+riempito, aggiunto o cambiato restano tue, e così i punti dove hai tolto qualcosa: un `[FAIL]` lì si
+corregge. Nel dubbio una riga conta come tua, anche se il template ce l'ha uguale: se la causa non è
+né una tua riga né un tuo taglio, si segnala al kit lo stesso. Se nel kit la revisione è più nuova,
+prima di aprire una issue guarda se lì quella riga è già cambiata: allora basta rigenerare il
+documento. Quando il confronto non si può fare, il gate scrive
+`NON confrontati` e perché, e i rilievi fuori dai blocchi restano `[FAIL]`.
+
 **Fuori dagli intervalli non cambia niente, anche nello stesso file**: un `CLAUDE.md` che porta
 un blocco normativo è per il resto testo tuo, e un rilievo su una riga fuori dal blocco è un
 `[FAIL]` come ogni altro.
 
 **Dentro `_raw/**` il reviewer non giudica quello che il file dice**, e non è la stessa classe
-dei due `[UPSTREAM]` qui sopra: là il rilievo nasce e cambia marcatore, qui non deve nascere. Lo strato 0
+degli `[UPSTREAM]` qui sopra: là il rilievo nasce e cambia marcatore, qui non deve nascere. Lo strato 0
 riproduce e non afferma, quindi un originale che si contraddice da solo — un totale che non torna
 con la propria lista, una nota che smentisce la serie che accompagna — è un fatto sull'originale
 e non un difetto del tuo branch, e non esiste una correzione che lo chiuda, perché un originale

@@ -17,6 +17,7 @@
 .git/info/exclude                              # riferimento che il kit di sviluppo dichiara accettato: non e' un file di questo repository
 .git/modules/hooks                             # riferimento che il kit di sviluppo dichiara accettato: non e' un file di questo repository
 .github/CODEOWNERS                             # riferimento che il kit di sviluppo dichiara accettato: non e' un file di questo repository
+.github/secret-audit-allow                     # riferimento che il kit di sviluppo dichiara accettato: non e' un file di questo repository
 .github/workflows/                             # riferimento che il kit di sviluppo dichiara accettato: non e' un file di questo repository
 .local/privacy-denylist.txt                    # prerequisito per-clone del guard (gitignored): non e' mai un file tracciato
 _raw/CLAUDE.md                                 # riferimento che il kit di sviluppo dichiara accettato: non e' un file di questo repository
@@ -41,7 +42,6 @@ hooks/privacy-patterns.local                   # riferimento che il kit di svilu
 log/.gitkeep                                   # riferimento che il kit di sviluppo dichiara accettato: non e' un file di questo repository
 org-annex/umbrella/clone-update.md             # riferimento che il kit di sviluppo dichiara accettato: non e' un file di questo repository
 org-annex/umbrella/onboarding.md               # riferimento che il kit di sviluppo dichiara accettato: non e' un file di questo repository
-penfieldlabs/obsidian-wikilink-types           # riferimento che il kit di sviluppo dichiara accettato: non e' un file di questo repository
 scripts/dev/                                   # esiste nel kit di sviluppo, fuori dal perimetro distribuito
 scripts/tests/                                 # esiste nel kit di sviluppo, fuori dal perimetro distribuito
 skills/llm-wiki-setup                          # riferimento che il kit di sviluppo dichiara accettato: non e' un file di questo repository

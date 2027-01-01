@@ -204,7 +204,7 @@ E vale a una condizione, che il gate verifica: **il branch in review dev'essere 
 sta `HEAD`**, o almeno non differire nei file dello strumento. Se differiscono, il verdetto lo
 produce la versione di `HEAD` mentre il diff in review ne contiene un'altra, cioè la frase qui
 sopra lì è falsa e si ricade nel caso della provenienza dentro il kit. Il gate esce 2 e stampa
-il comando che lo rilancia dal branch in review, `git switch <branch> && scripts/review-gate
+il comando che lo rilancia dal branch in review, `git switch --no-overwrite-ignore <branch> && scripts/review-gate
 --branch <branch>` col nome quotato; se il branch lo tiene un altro worktree, dove `git switch`
 lo rifiuterebbe, dice di lanciare `scripts/review-gate --branch <branch>` dalla radice di quel
 worktree, con la sua copia dello strumento. Se la cartella di quel worktree non c'è più, il comando
@@ -578,15 +578,15 @@ chiama `refs/remotes/origin/<branch>` se quel ref la porta, altrimenti col suo s
 `refs/heads/<branch>`: ogni revisione per intero, perché con un tag dello stesso nome la forma
 corta fa fallire il push e fa prendere il tag a `log`, `fetch`, `rebase` e `reset`:
 
-- indietro: `git switch <branch> && git merge --ff-only refs/remotes/origin/<branch>`;
+- indietro: `git switch --no-overwrite-ignore <branch> && git merge --ff-only --no-overwrite-ignore refs/remotes/origin/<branch>`;
 - divergente, compresa la riscrittura propria non ancora spinta (un amend, un rebase su `main`):
   il gate la causa non la può sapere, quindi stampa il comando che mostra che cosa il remote ha in
   più (`git log --oneline refs/heads/<branch>..refs/remotes/origin/<branch>`) e tre rimedi, ciascuno con la
   sua condizione: versioni tue che il locale ha sostituito (`git push
   --force-with-lease=refs/heads/<branch>:<sha> origin refs/heads/<branch>:refs/heads/<branch>`,
   che sovrascrive solo se il remote ha ancora quello sha; per primo, perché l'amend è il caso
-  frequente), commit nuovi sul remote sopra i tuoi (`git switch <branch> && git rebase
-  refs/remotes/origin/<branch>`), branch spinto riscritto da altri di cui vuoi la versione (`git switch <branch>
+  frequente), commit nuovi sul remote sopra i tuoi (`git switch --no-overwrite-ignore <branch> && git rebase
+  refs/remotes/origin/<branch>`), branch spinto riscritto da altri di cui vuoi la versione (`git switch --no-overwrite-ignore <branch>
   && [ "$(git rev-parse HEAD)" = <sha> ] && git reset --keep refs/remotes/origin/<branch>`, che toglie dal branch i commit solo locali,
   e non lo sposta se intanto ne ha presi altri). Il push
   forzato non è mai il solo rimedio stampato: dopo un pull annullato o un merge altrui riscritto
@@ -797,7 +797,7 @@ già su `main` e che il lavoro è trovare che cosa va corretto. `<base>` è l'ul
 **Non scrive e non unisce.** `--range` con `--merge`, o con `--branch`, si rifiuta prima di guardare il repo. Il gate non fa `git fetch`, quindi
 `origin/main` resta dov'era e gli estremi vanno portati nel clone prima. Durante la review il working tree sta sulla testa, su HEAD staccato e col
 lock, come per un branch; alla fine, o se lo si interrompe con un segnale, torna dov'era. Fa eccezione un file cambiato da qualcuno in quel clone mentre la review gira: git può rifiutare il ritorno, e allora il clone resta su HEAD staccato, l'uscita non cambia e una riga `!!` lo dice. Resta solo qualche riga nel reflog di `HEAD`. Un `kill -9` invece lascia
-HEAD staccato e il lock: `git switch <il tuo branch>`, poi si toglie il lock col comando che il giro dopo stampa. Se la testa è vecchia e portava un file che oggi è ignorato e sta solo sul tuo disco, il gate si ferma invece di riscriverlo. L'unico ref che può creare è un
+HEAD staccato e il lock: `git switch --no-overwrite-ignore <il tuo branch>`, poi si toglie il lock col comando che il giro dopo stampa. Se la testa è vecchia e portava un file che oggi è ignorato e sta solo sul tuo disco, il gate si ferma invece di riscriverlo, come per un branch. L'unico ref che può creare è un
 `gate-rescue-*`, se qualcuno committa in quel clone mentre la review gira.
 
 ### Le uscite
@@ -873,10 +873,11 @@ review-gate --range '<merge>^1..<merge>' <repo> | grep '^reviewer (misurato):'
 
 ## `[UPSTREAM]`: i rilievi su ciò che il repo in review non possiede
 
-Due popolazioni, disgiunte, con la stessa classe e la stessa azione: i **file** che il kit
-spedisce byte per byte, e gli **intervalli di righe** dentro un blocco `kit:normativo`. A
-cambiare è come il gate le riconosce — un confronto di byte con l'albero del kit la prima, i
-marcatori del file la seconda — e un diff può portarne una senza l'altra.
+Tre popolazioni, con la stessa classe e la stessa azione: i **file** che il kit spedisce byte
+per byte, gli **intervalli di righe** dentro un blocco `kit:normativo`, e le **righe di un
+documento derivato** uguali al template. A cambiare è come il gate le riconosce — un confronto di
+byte con l'albero del kit la prima, i marcatori del file la seconda, un confronto riga per riga con
+la storia del template la terza — e un diff può portarne una senza le altre.
 
 ### I file: le copie verbatim del kit
 
@@ -994,7 +995,7 @@ la scelta di disegno che la `#445` lasciava aperta. Tre ragioni, in ordine di pe
 - **il marcatore è la dichiarazione**: non è un'inferenza del gate, è il file dell'istanza che
   dice «questo testo non è mio», ed è la stessa dichiarazione che `template-check` legge per
   pretenderlo verbatim;
-- **non serve il clone del kit**, quindi questa metà non eredita nessuno degli stati in cui il
+- **non serve il clone del kit**, quindi il riconoscimento dai marcatori non eredita nessuno degli stati in cui il
   confronto delle copie verbatim «non si può fare», né la mappatura file-istanza → file-template.
 
 **Contro chi vale la promessa**, perché non è piena contro tutti. Piena contro il caso per cui
@@ -1020,7 +1021,7 @@ marcatori li cita, e su quelli quello strumento non si pronuncia); un file **cif
 git-crypt, in cui un marcatore non si potrebbe vedere; e un path che il diff porta ma che **l'albero non rende**, che non è un file
 senza blocchi ma una lettura che non ha concluso. Un submodule ha un avviso suo.
 
-**Il marcatore citato è il limite dichiarato di questa metà.** Il parser legge i marcatori così
+**Il marcatore citato è il limite dichiarato di questo riconoscimento.** Il parser legge i marcatori così
 come sono, con la stessa lettura che ne fa `template-check`: un marcatore **citato** come esempio
 — dentro un blocco di codice, in una guida che spiega la convenzione — è indistinguibile da uno
 vero, quindi le righe fra due marcatori citati compaiono fra gli intervalli. Nei file che
@@ -1037,6 +1038,60 @@ non le segnalerebbe nessuno. Il declassamento resta una regola del prompt.
 
 Il razionale sta in ADR 0002, addendum «Il testo dentro un blocco `kit:normativo` è a monte» del
 2026-08-25 — quella data ne porta due, e il nome è ciò che li distingue.
+
+### I documenti derivati: le righe uguali al template
+
+Il kit consegna interi alcuni markdown che l'istanza rigenera invece di correggere, `onboarding.md` e
+`clone-update.md` nell'umbrella del profilo rigoroso. Fuori dai blocchi marcati una riga identica al
+template usciva `[FAIL]`, e l'istanza non aveva nessuna correzione da fare. Un marcatore attorno
+all'intero documento non si può mettere: dentro ci sono righe che l'istanza riempie.
+
+**L'appartenenza la dice il confronto.** `template-check --documenti-derivati` dice quali siano quei
+documenti: i markdown di un template che in fondo portano `Versione **<data>**`, gli stessi di cui
+confronta la versione. `template-check --righe-del-template <documento>` dice quali righe della copia
+vengono dal template. Il gate passa al reviewer quegli intervalli, che valgono come quelli dei blocchi,
+e accanto l'elenco delle altre righe, quelle dell'istanza: con i soli intervalli un reviewer ogni tanto
+dava per fuori una riga che c'era dentro.
+
+- **Il metro è la revisione che la copia dichiara in fondo**, cercata nella storia del clone del kit,
+  e non il testo di oggi: un'istanza indietro porta comunque testo del kit. Nemmeno una revisione
+  qualunque va bene: una riga che il kit ha già corretto, e che una fusione ha lasciato vecchia sotto
+  una versione nuova, è un difetto dell'istanza, che ha qualcosa da fare.
+- **Nel dubbio una riga è dell'istanza.** Un tratto vale se ha almeno tre righe di testo che nei due
+  file compaiono una volta sola, e comincia e finisce su una di quelle: una riga vuota o un comando
+  ripetuto si allineano anche in mezzo a testo altrui. Una riga con un segnaposto da riempire, come
+  `<org>`, resta dell'istanza anche se è identica al template. Dove l'istanza ha tolto righe, o le ha
+  sostituite con testo suo, restano sue anche quella prima e quella dopo. Riempire un segnaposto non è
+  sostituire, se attorno il testo del kit c'è ancora tutto: allora le righe accanto restano del kit.
+- **I blocchi marcati seguono la regola di sopra**, anche in questi documenti: una riga cambiata dentro i
+  marcatori esce `[UPSTREAM]`, e a segnalarla è `template-check`.
+
+**Contro chi vale.** Di chi è una riga lo dice il confronto, e sono gli intervalli che il gate stampa;
+il marcatore lo scrive il reviewer, che come per i blocchi può sbagliarlo. Se la causa è altrove nel
+documento non c'è nessun confronto che lo verifichi: una riga aggiunta che ne contraddice una del kit è
+un difetto dell'istanza, e che resti `[FAIL]` è una regola del prompt. **Nessuna** garanzia contro chi
+cambia la versione in fondo al documento per far combaciare un testo vecchio: il gate crede a quella
+riga, e sono le righe di un documento che il kit ha davvero spedito.
+
+**Restano `[FAIL]`** anche alcune righe il cui difetto è del kit: quelle in cui l'istanziazione ha
+riempito un segnaposto, col paragrafo che ha mandato a capo di nuovo; le righe accanto a una riga tolta
+o sostituita; le poche righe del kit rimaste isolate fra quelle dell'istanza, che non fanno un tratto;
+e un documento rinominato, che per nome non si trova più.
+
+**Quando il confronto non si può fare il gate lo dichiara con la causa**, e i rilievi fuori dai blocchi
+restano `[FAIL]`:
+
+- la copia non ha la riga della versione come la scrive il template, o ne dichiara una che la storia del
+  kit non ha, o ne nomina più di una: due, e non si sa quale sia quella del template;
+- il clone del kit è **troncato**, com'è quello che Claude Code tiene per un plugin, e allora manca solo a
+  un'istanza indietro: `git fetch --unshallow` nel clone del kit lo completa;
+- la copia del kit non è un clone git, o git si rifiuta di leggerlo perché è di un altro utente;
+- il documento è cifrato, o nell'albero non è un file regolare, o i suoi fine riga sono CRLF;
+- `python3` manca, o `template-check` non risponde.
+
+Nel kit stesso la classe non si applica, come per le altre due.
+
+Il razionale sta in ADR 0002, addendum del 2027-01-01.
 
 ## Quanto costa un diff: la politica a tre livelli
 
@@ -1145,13 +1200,17 @@ un manifest fuori dal clone con quella voce.
 ## Merge quando il gate non mergia da sé
 
 ```sh
-git checkout main
+git switch --no-overwrite-ignore main
 git merge --no-ff <branch> -m "merge <branch>: <cosa> (gate PASS <provider>, <n> giri su tetto <m>)"
 REVIEW_GATE_OK=1 git push
 ```
 
 `<provider>` è chi ha dato i `PASS` che chiudono, col `+` se sono due (`codex+claude`), e si copia dalla riga `== ESITO` di quei giri: ciò
 che si credeva di aver lanciato può non essere ciò che è girato.
+
+Se git rifiuta di aprire `main` e nomina un file che `git status` non mostra, sta solo sul tuo disco: spostalo fuori dal repo. Il `git merge`
+invece non si ferma: un file ignorato che sta dove il branch ne porta uno, o dove git sposta un file nuovo perché l'altro lato ne ha rinominato la
+cartella, si perde senza un avviso. Prima copialo fuori dal repo.
 
 Dove gli hook del kit sono attivi, quel `git merge` passa dai controlli del commit, a differenza di quello che il gate fa da
 sé. Se si ferma, `main` è rimasto com'era e il `git push` non porta niente: vale la voce «L'unione si e' fermata qui» di
@@ -1630,7 +1689,7 @@ branch e il push del branch riuscirebbe senza portarlo. Tre cose reggono la rego
   sha da salvare a mano. A ripristino fatto stampa il comando che li porta nel branch, dice da quale
   working tree lanciarlo (quello su cui il gate ha girato, un altro worktree che tiene il branch, o
   uno qualunque se nessuno lo tiene; se il worktree che lo tiene ha perso la cartella, prima lo
-  toglie), e lo sceglie da dove il branch è aperto: `git merge --ff-only gate-rescue-…` stando sul
+  toglie), e lo sceglie da dove il branch è aperto: `git merge --ff-only --no-overwrite-ignore gate-rescue-…` stando sul
   branch, o `git fetch . refs/heads/gate-rescue-…:refs/heads/<branch>` se non lo apre nessuno, quando sono avanti; `git
   reset --keep gate-rescue-…` con davanti la punta che il branch deve avere (o, se non lo apre nessuno, `git push .
   --force-with-lease=refs/heads/<branch>:<sha> …`) quando sostituiscono il commit rivisto, come un
@@ -1645,9 +1704,30 @@ branch e il push del branch riuscirebbe senza portarlo. Tre cose reggono la rego
   nel reflog. Dove git rifiuta il push locale anche a branch fermo (`receive.denyNonFastForwards`, che un repo creato con `git init --shared`
   ha acceso, o un hook), vale il secondo comando stampato, che apre il branch e lo sposta con lo stesso controllo.
 
+**Un file ignorato che sta solo sul disco ferma il gate, se il branch ne porta uno in quel posto.** Se il branch porta un file, o una cartella, in un posto dove
+qui c'è qualcosa che git ignora (un `.env`, una lista locale), passare al branch lo riscriverebbe e il ritorno lo
+cancellerebbe, e `git status` non lo mostra. Il gate si ferma con uscita 2 prima della review, anche se il contenuto è lo
+stesso: git nomina il file, e per andare avanti lo si sposta fuori dal repo. Non lo mette da parte lui, perché un giro
+ucciso a metà non lo rimetterebbe. Un file ignorato che il branch non porta non ferma la review. Dopo la review è lo stesso:
+se nel frattempo ne è nato uno dove il branch di partenza ne ha uno suo, il gate non lo riscrive, il working tree resta su
+HEAD staccato, e le righe `!!` dicono come si torna; con `--merge`, se uno sta dove `main` ne ha uno suo, `main` non si
+apre e il merge non si fa (uscita 2).
+
+**I comandi che il gate stampa hanno la stessa cura, dove git la permette.** `git switch` e `git merge --ff-only` portano `--no-overwrite-ignore`:
+se un file ignorato è di mezzo git si ferma e lo nomina, lo si sposta fuori dal repo e si rilancia il comando. Un `git rebase`, un `git cherry-pick`, un `git
+reset --keep` e un `git merge` che crea un commit lo riscrivono e basta, anche quando quell'opzione la accettano: lì il gate lo dice
+prima del comando, e il file va copiato fuori dal repo prima di lanciarli.
+
+**Con `--merge`, un file nuovo resta dove chi l'ha aggiunto l'ha messo.** Se `main` ha rinominato la cartella in cui il branch aggiunge un
+file, o il branch ha rinominato quella in cui lo ha aggiunto `main`, di suo git lo metterebbe nella cartella nuova, o si fermerebbe: in un posto che nessuno ha rivisto, e riscrivendo un file ignorato che
+stesse lì. Il gate unisce con `merge.directoryRenames=false`, qualunque valore abbia la tua configurazione: il file resta nella cartella col nome vecchio, che in `main`
+c'è ancora, o ricompare, e se va spostato lo si fa con un commit suo. Una modifica a un file che l'altro lato ha spostato lo segue come prima.
+Resta un caso raro in cui il merge del gate riscrive un file ignorato: un lato ha un file dove l'altro ha una cartella con lo stesso nome, e il file ignorato si chiama
+come quello più `~HEAD`.
+
 Fuori dall'elenco, perché non regge la regola ma dice quando il gate la lascia scoperta: se il
-ritorno non riesce a riaprire il branch di partenza (un altro worktree lo ha aperto nel frattempo)
-ricade su HEAD staccato, e lo dice con una riga `!! Questo working tree NON e' tornato su …`: lì
+ritorno non riesce a riaprire il branch di partenza (un altro worktree lo ha aperto nel frattempo, o
+riscriverebbe un file cambiato durante la review) il working tree resta su HEAD staccato, o su `main` se `--merge` lo aveva già aperto, e il gate lo dice con una riga `!! Questo working tree NON e' tornato su …`: lì
 non si committa finché non si apre un branch.
 
 Il blocco a monte non sostituisce il rescue e il rescue non rende superfluo il blocco. Gli

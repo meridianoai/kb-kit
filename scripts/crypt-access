@@ -85,6 +85,7 @@ Uscite: 0 fatto (per `check`, chiuso); 1 per il solo `check`, aperto; 2 non fatt
 """
 
 import base64
+import contextlib
 import os
 import re
 import secrets
@@ -116,9 +117,32 @@ def ambiente():
     return dict({k: v for k, v in os.environ.items() if k not in via}, LC_ALL="C", GIT_ATTR_NOSYSTEM="1")
 
 
-def esegui(args, dati=None, cwd=None, env=None, fd=()):
+def esegui(args, dati=None, cwd=None, env=None, fd=(), **altro):
     return subprocess.run(args, input=b"" if dati is None else dati, capture_output=True, cwd=cwd,
-                          env=env or ambiente(), pass_fds=fd)
+                          env=env or ambiente(), pass_fds=fd, **altro)
+
+
+SEGNALI = (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)
+
+
+@contextlib.contextmanager
+def segnali_rimandati():
+    """Un'interruzione che arriva qui dentro si sente all'uscita. Da' gli argomenti con cui il figlio, lui, la sente subito."""
+    prima = signal.pthread_sigmask(signal.SIG_BLOCK, SEGNALI)
+    try:
+        yield {"preexec_fn": lambda: signal.pthread_sigmask(signal.SIG_SETMASK, prima)}
+    finally:
+        signal.pthread_sigmask(signal.SIG_SETMASK, prima)
+
+
+def esegui_fino_in_fondo(args, dati=None, cwd=None):
+    """Per chi scrive nel repo: `subprocess.run` interrotto uccide il figlio, e un git ucciso lascia `.git/index.lock`; se
+    intanto il figlio stava partendo non uccide niente, e quello scrive mentre si rimette a posto. Chi legge soltanto si
+    lancia con `esegui`: un segnale a questo processo deve poterlo fermare anche se il figlio non risponde. Vale per un segnale a questo
+    processo solo: un Ctrl-C da terminale va anche al figlio, che puo' morire lasciando il lock (#1423)."""
+    env = ambiente()        # prima: il git che lancia erediterebbe i segnali bloccati
+    with segnali_rimandati() as figlio:
+        return esegui(args, dati, cwd, env, **figlio)
 
 
 def ultima(err):
@@ -145,11 +169,11 @@ class Repo:
         self.radice = os.fsdecode(r.stdout[:-1])
         self.gitdir = os.path.join(self.radice, os.fsdecode(self.git("rev-parse", "--git-dir")[:-1]))
 
-    def prova(self, *args, dati=None):
-        return esegui(["git", "-c", "core.attributesFile=/dev/null"] + list(args), dati, self.radice)
+    def prova(self, *args, dati=None, con=esegui):
+        return con(["git", "-c", "core.attributesFile=/dev/null"] + list(args), dati, self.radice)
 
-    def git(self, *args, dati=None):
-        r = self.prova(*args, dati=dati)
+    def git(self, *args, dati=None, con=esegui):
+        r = self.prova(*args, dati=dati, con=con)
         if r.returncode != 0:
             raise Errore("git %s e' uscito %d: %s" % (args[0], r.returncode, ultima(r.stderr)))
         return r.stdout
@@ -243,7 +267,7 @@ def pronto(repo, chiave):
     if not branch or branch in ("main", "master", origine[len("refs/remotes/origin/"):]):
         raise Errore("su %s non scrivo: chi legge questo repo lo decide una PR. Da `main` aggiornato, "
                      "`git switch -c u/<username>/<slug>`, e rilancia" % (branch or "un HEAD staccato"))
-    if repo.git("status", "--porcelain", "--untracked-files=no"):
+    if repo.git("status", "--porcelain", "--untracked-files=no", con=esegui_fino_in_fondo):     # puo' riscrivere l'indice
         raise Errore("il clone ha modifiche in corso: prima si committano o si scartano")
     # `ls-files -v`: `S` o una minuscola e' un file di cui `git status` tace, modifiche comprese
     if re.search(rb"(?:\A|\0)(?:S|[a-z]) ", repo.git("ls-files", "-v", "-z")):
@@ -276,7 +300,7 @@ def portachiavi(fpr):
 
 def registra(repo, chiave, fpr, altro=""):
     # mai `--trusted`: un fingerprint registrato non dice di chi e', e ce lo mette chiunque scriva nel repo
-    r = esegui(["git-crypt", "add-gpg-user", "-n", "-k", chiave, fpr], cwd=repo.radice)
+    r = esegui_fino_in_fondo(["git-crypt", "add-gpg-user", "-n", "-k", chiave, fpr], cwd=repo.radice)
     if r.returncode != 0 or fpr not in repo.registrati(chiave):
         raise Errore("git-crypt non registra %s: %s. Se la chiave e' scaduta, chi ce l'ha la rinnova e la rimanda, e la si "
                      "reimporta. Se non e' certificata, prima il riscontro del fingerprint con "
@@ -285,23 +309,25 @@ def registra(repo, chiave, fpr, altro=""):
 
 def committa(repo, titolo, corpo, *paths):
     """Il commit passa dagli hook. Cio' che un hook stampa puo' essere una riga di un file riservato: solo a video."""
-    a_video = sys.stderr.isatty()
-    p = subprocess.Popen(["git", "commit", "-q", "-m", titolo, "-m", corpo] + (["--"] + list(paths) if paths else []),
-                         cwd=repo.radice, env=ambiente(), stdin=subprocess.DEVNULL,
-                         stdout=sys.stderr if a_video else subprocess.DEVNULL, stderr=None if a_video else subprocess.DEVNULL)
+    a_video, env, p = sys.stderr.isatty(), ambiente(), None
     try:
+        # un segnale arrivato mentre `Popen` non aveva ancora risposto lasciava git senza padrone: il commit nasceva dopo
+        # che questo strumento aveva detto «interrotto» (#1398)
+        with segnali_rimandati() as figlio:
+            p = subprocess.Popen(["git", "commit", "-q", "-m", titolo, "-m", corpo] + (["--"] + list(paths) if paths else []),
+                                 cwd=repo.radice, env=env, stdin=subprocess.DEVNULL,
+                                 stdout=sys.stderr if a_video else subprocess.DEVNULL,
+                                 stderr=None if a_video else subprocess.DEVNULL, **figlio)
         uscita = p.wait()
     except BaseException:
-        p.terminate()       # non `kill`: git toglie il proprio index.lock solo se puo' chiudere
-        p.wait()
+        if p:
+            p.terminate()       # non `kill`: git toglie il proprio index.lock solo se puo' chiudere
+            p.wait()
         raise
     if uscita != 0:
         raise Errore("il commit non e' passato%s" % ("" if a_video else (
             ". Cio' che ha risposto non lo stampo, perche' puo' contenere una riga di un file riservato: rilancia da un "
             "terminale per vederlo")))
-
-
-SEGNALI = (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)
 
 
 def ignora_i_segnali():
@@ -471,30 +497,31 @@ def revoke(path, fingerprint):
     nuova = "confidential-%d" % n
     titolo = "crypt: chiave %s al posto di %s" % (nuova, chiave)
     with Ritorno(repo, ".git-crypt/keys/" + nuova, titolo, chiave, nuova):
-        r = esegui(["git-crypt", "init", "-k", nuova], cwd=repo.radice)
+        r = esegui_fino_in_fondo(["git-crypt", "init", "-k", nuova], cwd=repo.radice)
         if r.returncode != 0:
             raise Errore("git-crypt non crea la chiave %s: %s" % (nuova, ultima(r.stderr)))
         for f in restano:
             registra(repo, nuova, f, esce_anche(chiave, f))
         cambia_chiave(repo, chiave, nuova)
-        repo.git("add", "--", ".gitattributes")
+        repo.git("add", "--", ".gitattributes", con=esegui_fino_in_fondo)
         rimaste = repo.righe_rimaste(nuova)
         if rimaste or repo.sotto(chiave) or not set(aperti) <= set(repo.sotto(nuova)):
             raise Errore("un file, di adesso o di domani, resterebbe sotto la chiave %s o una di prima: la nomina una riga che "
                          "`revoke` non riscrive (%s). Prima quella riga va nel .gitattributes della radice, con la chiave %s"
                          % (chiave, stampabile(", ".join(sorted(set(rimaste)))) or "in un file di attributi", chiave))
         if aperti:
-            repo.git("update-index", "--force-remove", "-z", "--stdin", dati=b"\0".join(aperti) + b"\0")
+            repo.git("update-index", "--force-remove", "-z", "--stdin", dati=b"\0".join(aperti) + b"\0",
+                     con=esegui_fino_in_fondo)
             committa(repo, titolo + ", 1 di 2", "Toglie l'accesso a %s. I file tornano col commit dopo." % fpr)
             voci = []
             for p, (modo, chiaro) in aperti.items():
                 r = esegui(["git-crypt", "clean", "--key-name=" + nuova], chiaro, repo.radice)
                 if r.returncode != 0:
                     raise Errore("git-crypt non cifra %s: %s" % (stampabile(os.fsdecode(p)), ultima(r.stderr)))
-                sha = repo.git("hash-object", "-w", "--stdin", dati=r.stdout).decode().strip()
+                sha = repo.git("hash-object", "-w", "--stdin", dati=r.stdout, con=esegui_fino_in_fondo).decode().strip()
                 voci.append(("%s %s\t" % (modo, sha)).encode() + p)
-            repo.git("update-index", "-z", "--index-info", dati=b"\0".join(voci) + b"\0")
-            repo.prova("update-index", "-q", "--refresh")
+            repo.git("update-index", "-z", "--index-info", dati=b"\0".join(voci) + b"\0", con=esegui_fino_in_fondo)
+            repo.prova("update-index", "-q", "--refresh", con=esegui_fino_in_fondo)
             committa(repo, titolo + ", 2 di 2", "I file sotto la chiave nuova.")
         else:
             committa(repo, titolo, "Toglie l'accesso a %s." % fpr)

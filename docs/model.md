@@ -55,9 +55,10 @@ Il gesto con cui da un originale nasce un documento curato non è descritto qui:
 ## L'overlay linka e non duplica
 
 È il principio cardine, e la trappola che evita ha un nome: il wiki parallelo che diverge dalla
-verità curata. Le pagine dell'overlay **puntano** allo strato 0 e allo strato 1, via wikilink o
-via percorso, e non ne copiano mai il contenuto. C'è un vault solo, e quindi non c'è nessun
-problema di convergenza fra due sistemi.
+verità curata. Le pagine dell'overlay **puntano** allo strato 0 e allo strato 1 con un link Markdown
+relativo al file, e non ne copiano mai il contenuto. Come si scrive un link, e dove va nella pagina,
+lo dice `ontology/ontology.md`, sezione «Link fra pagine». C'è un vault solo, e quindi non c'è
+nessun problema di convergenza fra due sistemi.
 
 Da lì discende anche la **granularità**: si fanno pagine per concetti, per serie e formati
 ricorrenti, e per entità durevoli, con i loro aggregati. Mai una pagina per singolo record: i
@@ -66,8 +67,8 @@ record restano dove sono, e la pagina li linka.
 ## I repo sono i muri del grafo
 
 L'overlay è **per function repo**, e i riferimenti fra un repo e l'altro non sono link del grafo:
-sono **seam espliciti**, nella forma `repo + percorso`. Non esistono wikilink che attraversino due
-repo.
+sono **seam espliciti**, nella forma `repo + percorso`. Non esistono link fra pagine che
+attraversino due repo.
 
 Un **seam** è il punto in cui un riferimento esce dal repo e nessuno strumento lo segue, quindi
 lo segue una persona. Che il file ci sia lo controlla `scripts/refs-audit`, se il rimando è fra backtick
@@ -84,9 +85,9 @@ mente; quante case aprire, e con quale criterio si decide, lo dice `docs/organiz
 ## Che cosa vede una sessione
 
 Questa sezione descrive il profilo **vault**, che è quello che i template di questo kit
-istanziano: overlay alla radice del repo, `index.md` e `log.md` minuscoli, wikilink, cifratura
-per-repo, una skill di repo. È il profilo giusto quando il repo è letto da persone e da agenti a
-riga di comando. Il profilo alternativo, **embedding**, ha convenzioni diverse e lo governa il
+istanziano: overlay alla radice del repo, `index.md` e `log.md` minuscoli, link Markdown
+relativi, cifratura per-repo, una skill di repo. È il profilo giusto quando il repo è letto da
+persone e da agenti a riga di comando. Il profilo alternativo, **embedding**, ha convenzioni diverse e lo governa il
 template dell'agente che lo consuma: non è renderizzato da questo kit, e i due non si mescolano
 nello stesso repo.
 
@@ -212,4 +213,4 @@ audience, e quanti aprirne), `adr/0003-ingestion-engine-e-profili.md` (i due pro
 `adr/0009-layer-zero-placement.md` (il regime dello strato 0).
 
 Un documento del perché viaggia invece con questo repository e si legge: `ontology/ontology.md`,
-che porta i tipi di nota, le relazioni e i file riservati.
+che porta i tipi di nota, i link fra pagine, le relazioni e i file riservati.

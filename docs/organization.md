@@ -26,8 +26,8 @@ rende il repo l'unità di consegna: un function repo si può dare a qualcuno da 
 Dentro ciascuno stanno i **tre strati** — gli originali, il contenuto curato, l'overlay che linka
 i primi due — e chi li vuole per esteso li trova in `docs/model.md`, con chi scrive in ciascuno.
 Qui basta sapere che l'overlay è **per function repo**: i riferimenti che escono da un repo sono
-**seam espliciti**, nella forma `repo + percorso`, e non esistono wikilink che attraversino due
-repo. Il perché sta in `docs/model.md`, sezione «I repo sono i muri del grafo».
+**seam espliciti**, nella forma `repo + percorso`, e non esistono link fra pagine che
+attraversino due repo. Il perché sta in `docs/model.md`, sezione «I repo sono i muri del grafo».
 
 ## Perché i function repo sono cloni annidati e non submodule
 

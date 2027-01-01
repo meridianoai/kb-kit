@@ -65,11 +65,10 @@ razionali di design sono nella documentazione dell'org, **non distribuita qui**:
 - Layout tier-root: `index.md` (catalogo; **index-first**: leggilo prima di ogni query/ingest), entity/concept
   page in `people/`, `orgs/`, `concepts/` (create on demand) e il journal, una voce per file in `log/`: nome e
   ordine di lettura li dice la testa di `log.md`, che tiene le voci di prima (vocabolario degli `<op>` sotto).
-- **Domini di scrittura**: gli agenti scrivono liberamente `_raw/` (originali da ingerire,
-  creata on demand) e l'overlay (`index.md`, `log.md`, le voci di `log/`, `people/`, `orgs/`,
-  `concepts/`). Nello strato curato (domini dati, README, tools) scrivono per chi lo chiede, e
-  chi non ne è content owner **aggiunge**, un documento nuovo o righe nuove; ciò che cambia o
-  toglie righe che c'erano lo unisce il content owner.
+- **Domini di scrittura**: gli agenti scrivono liberamente `_raw/` (originali da ingerire, creata on demand) e
+  l'overlay (`index.md`, le voci di `log/`, `people/`, `orgs/`, `concepts/`). Nello strato curato (domini dati,
+  README, tools) scrivono per chi lo chiede, e chi non ne è content owner **aggiunge**, un documento nuovo o
+  righe nuove; ciò che cambia o toglie righe che c'erano lo unisce il content owner.
 - **Vocabolario degli `<op>` del journal** (elenco **estendibile**: chi conia un valore
   nuovo lo aggiunge qui, cosi' il prossimo lo trova invece di reinventarlo; un campo che
   ognuno riempie a intuito e' un campo libero travestito da strutturato):
@@ -86,9 +85,9 @@ razionali di design sono nella documentazione dell'org, **non distribuita qui**:
   | `decision` | si e' deciso, e la decisione vincola il seguito |
   | `comms` | comunicazione verso l'esterno del repo |
 
-- **L'overlay LINKA, non duplica**: le pagine puntano allo strato 0/1 via
-  wikilink/path; mai copiarne il contenuto.
-- **Confine del grafo = questo repo.** Mai wikilink cross-repo; i riferimenti ad
+- **L'overlay LINKA, non duplica**: le pagine puntano allo strato 0/1 con un link Markdown relativo, scritto
+  come dice «I link fra pagine» in `.claude/rules/curated-layer.md`; mai copiarne il contenuto.
+- **Confine del grafo = questo repo.** Mai un link a una pagina di un altro repo; i riferimenti ad
   altri function repo sono seam espliciti (`repo + path`), non link del grafo. Si scrivono fra backtick,
   senza spazi: la cartella del repo nell'umbrella, una barra, il percorso. È la forma che `refs-audit` controlla.
 - **Privacy dell'overlay**: l'overlay è in chiaro; nei domini dati si cifra il singolo file, dal livello nel nome,
@@ -178,8 +177,8 @@ esterno), non all'ingresso e non a ogni commit.
 **La soglia di questa org.** Quella qui sotto è il default del kit: adattala quando
 istanzi, e se la cambi cambia questa lista, non il blocco qui sopra.
 
-- si cifra **sempre**, come `.secret.`: credenziali, chiavi, token. **In una nota in chiaro nessun
-  controllo li riconosce**, salvo una chiave privata con l'intestazione: la regola la applica chi scrive;
+- si cifra **sempre**, come `.secret.`: credenziali, chiavi, token. **In una nota in chiaro il commit non
+  li ferma**, salvo una chiave privata, e il controllo sul forge li trova tardi e non tutti: la regola la applica chi scrive;
 - si cifra **caso per caso**, col livello di chi deve leggerlo: un documento davvero sensibile — NDA,
   M&A, lettera di licenziamento — che tenderà a vivere in un repo suo, scelto per audience;
 - si cifra **per cartella intera**: nessuna; è un'eccezione, e si scrive qui col motivo;
@@ -189,9 +188,10 @@ istanzi, e se la cambi cambia questa lista, non il blocco qui sopra.
 
 **Il default consigliato è cifrare il singolo file**, dal livello nel nome, e lasciare in chiaro il
 resto: chi lavora qui senza la chiave, persona o agente, vede il contesto e sa che cosa chiedere.
-`.secret.` lo apre chi ha la chiave di default; `.confidential.` chi riceve la chiave separata
-`confidential`, che da quando esiste va data anche a chi ha la default, e finché non esiste vale la
-default. L'estensione resta in fondo (`contratto.secret.pdf` è coperto, `contratto.secret` no). Dove la
+`.secret.` lo apre chi ha la chiave di default; `.confidential.` chi riceve la chiave separata `confidential`, che
+da quando esiste va data anche a chi ha la default, e finché non esiste vale la default. **Un nome cifra solo se il
+`.gitattributes` ha la sua riga**: se `git check-attr filter -- x.confidential.pdf` risponde `unspecified`, il file
+entra in chiaro. L'estensione resta in fondo (`contratto.secret.pdf` è coperto, `contratto.secret` no). Dove la
 cifratura non è accesa (di norma `git ls-files .git-crypt` è vuoto) il pre-commit rifiuta un file così, sui
 cloni con gli hook attivi. Il prezzo di questa scelta, e la scheda in chiaro che accompagna un file
 cifrato, stanno in fondo a `.claude/rules/intake.md`.

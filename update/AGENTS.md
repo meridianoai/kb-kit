@@ -248,8 +248,8 @@ porta avanti gli strumenti e non le skill, e niente lo segnala.
   si scrive, si chiede. Vale anche per i commit `Allineamento al kit (…)`, che possono essere di un collega che sta aggiornando
   adesso: solo se chi aggiorna conferma che sono del suo giro interrotto si passa a quel branch e si riprende da lì.
   Un errore (il branch non c'è da quel lato) non è «niente»: vale l'altro comando. Se nessuno dei due stampa commit, si passa a quel branch e lo si porta a `main` di adesso
-  (`git switch u/<github-username>`, poi `git merge --ff-only refs/heads/main`: lanciato restando su `main`,
-  il merge non sposta niente). Da solo il merge non dice se il branch porta commit non uniti: su un
+  (`git switch --no-overwrite-ignore u/<github-username>`, poi `git merge --ff-only --no-overwrite-ignore refs/heads/main`: lanciato restando su `main`,
+  il merge non sposta niente; se uno dei due rifiuta e nomina un file, quello sta solo su questo disco: non si va avanti, e che cosa farne lo decide chi aggiorna). Da solo il merge non dice se il branch porta commit non uniti: su un
   branch che è `main` più dei commit risponde «Already up to date» ed esce 0. In un'istanza che è semplice, o lo
   diventa, dopo il merge dell'aggiornamento quel branch si chiude col passo 8; in una che resta rigorosa resta.
 - **La storia del kit, che serve al passo 5.** Il clone della marketplace è superficiale
@@ -323,13 +323,15 @@ risponde `git-crypt`, o `git-crypt-<nome>` per una chiave con nome):
 
 - **un repo che non lo cifra passa subito**: la voce di journal di questo aggiornamento è già un
   file di `log/` (passo 7), e nel manifest delle skill, `triage.json`, dove l'istanza ne ha uno, la
-  voce di quel repo prende `"journal": "log/"` e, se ha `agent_writable`, anche `log/`;
+  voce di quel repo prende `"journal": "log/"`; nel suo `agent_writable`, se c'è, entra
+  `log/` ed esce `log.md`, che non riceve più voci;
 - **un repo che lo cifra passa solo insieme alla riga che cifra le voci**, `log/*.md`, nel suo
   `.gitattributes`: la propone il passo 5, e la scrive chi aggiorna dopo il suo sì. Se la riga entra
   nel commit di questo aggiornamento, la voce di journal va in `log/` e la voce di `triage.json`
-  prende `"journal": "log/"`; se non entra, la voce di journal va in coda a `log.md` e `triage.json`
-  resta com'è, perché un file di `log/` finirebbe sul remoto in chiaro. In tutti e due i casi il
-  suo `agent_writable` non si tocca: i file cifrati li scrive chi ha la chiave, dal clone sbloccato.
+  prende `"journal": "log/"`, e dal suo `agent_writable` esce `log.md`, se c'è; se non entra, la voce di
+  journal va in coda a `log.md` e `triage.json` resta com'è, perché un file di `log/` finirebbe sul
+  remoto in chiaro. In tutti e due i casi in `agent_writable` non entra `log/`: i file cifrati li scrive
+  chi ha la chiave, dal clone sbloccato.
 
 A chi aggiorna dici quante voci aveva ciascun elenco e quante chiedevano un gesto. **Ogni voce che
 chiede un gesto di una persona, di tutti e due gli elenchi e manuale o no, finisce nel rapporto del
@@ -371,11 +373,18 @@ Dopo, quello che stampa si tratta così:
 - `mostra`: `.gitattributes`, che lo strumento non scrive mai: il testo proposto sta nel file che
   nomina, e si scrive solo dopo averlo confrontato con la copia e avuto il sì di chi aggiorna. Una
   riga dell'istanza che cifra una cartella, e che il template non porta, la proposta la tiene e
-  la nota la nomina: toglierla è una decisione di chi possiede il repo;
+  la nota la nomina: toglierla è una decisione di chi possiede il repo. La cartella delle proposte
+  lo strumento la lascia: la cancelli quando non serve più;
+- **«ATTENZIONE: da decidere PRIMA di unire»**: il `.gitattributes` di quel repo non cifra un nome che
+  per i testi del kit dice un file cifrato, di solito `*.confidential.*`, o git non ha
+  saputo dirlo, e la riga lo dice. Lo porti a chi aggiorna prima del
+  commit, insieme alla proposta se c'è: o la riga entra nello stesso aggiornamento, o finché manca nessun file
+  prende quel nome. Guarda pochi nomi campione alla radice del repo, non dentro le cartelle che hanno un `.gitattributes` loro;
 - `ostacolo`: un file che lo strumento non potrebbe scrivere (un file o una cartella che git non versiona dove il
   kit vuole il suo, un link nel percorso, una cartella senza il permesso di scrittura). Finché ce n'è uno
   `--apply` si ferma prima di scrivere qualunque cosa: si toglie con chi aggiorna, e si rilancia il piano;
-- `nota`: un caso che lo strumento non decide (un link cambiato da tutti e due, un file tolto
+- `nota`: un caso che lo strumento non decide (un `CLAUDE.md` che l'istanza tiene come link, e la nota
+  dice in quale file sta il testo a cui portare la differenza; un link cambiato da tutti e due, un file tolto
   dall'istanza che il kit spedisce ancora, una cartella dell'istanza dove il kit vuole un link, come
   `.agents/skills`, un `CODEOWNERS` senza la classe protetta e senza i nomi
   di chi unisce, un file che git non fonde perché lo tratta come binario, un hook o un workflow
@@ -800,10 +809,14 @@ l'istanza, dopo i `PASS`, nella forma della sezione «Merge quando il gate non m
 `<clone>/docs/gate.md`, che è questa:
 
 ```sh
-git checkout main
+git switch --no-overwrite-ignore main
 git merge --no-ff <branch> -m "merge <branch>: <cosa> (gate PASS <provider>, <n> giri su tetto <m>)"
 REVIEW_GATE_OK=1 git push
 ```
+
+Se git rifiuta di aprire `main` e nomina un file che `git status` non mostra, sta solo su questo disco: si sposta fuori dal repo. Il
+`git merge` invece non si ferma: un file ignorato che sta dove il branch ne porta uno, o dove git sposta un file nuovo perché
+l'altro lato ne ha rinominato la cartella, si perde senza un avviso. Prima si copia fuori dal repo.
 
 `<provider>` è chi ha dato i `PASS`, `codex+claude` se sono due, e si copia dalla riga `== ESITO` di quei giri. La spinta di quel merge porta il bypass del guard su `main`, e nessun'altra. Un repo di una kb
 personale senza gate mergia su `main` com'è sua abitudine.
@@ -898,8 +911,7 @@ staging. Per ogni repo:
      --jq '.check_runs[] | "\(.conclusion) \(.head_sha[0:8])"'
    ```
 
-   Si legge **il controllo per nome**, non l'esito della run: la run esce rossa anche per il solo
-   job consultivo `kit: template-check`, che il ruleset non chiede. `success` sul commit di adesso:
+   Si legge **il controllo per nome**, che è ciò che il ruleset chiede, e non l'esito della run. `success` sul commit di adesso:
    il ruleset si applica. `null`: il controllo è in coda o sta girando, e si aspetta. Un'altra
    conclusione: si apre il log di quel job, il rilievo si corregge
    con una PR (un rilievo che c'era già prima dell'aggiornamento è di chi aggiorna, passo 6), e si

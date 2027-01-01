@@ -52,7 +52,10 @@ if "$pre"; then
 fi
 echo "    git rebase --continue si e' fermato qui: il commit non e' nato e il rebase e' ancora a meta'." >&2
 echo "    Fai cio' che dicono le righe sopra, rimetti in staging con 'git add' i file che correggi, e rilancia" >&2
-echo "    'git rebase --continue'; oppure torna a prima con 'git rebase --abort'. SOLO per un falso positivo confermato," >&2
-echo "    al posto di 'git commit --no-verify':  git -c core.hooksPath=/dev/null rebase --continue" >&2
+echo "    'git rebase --continue'; oppure torna a prima con 'git rebase --abort', che butta i conflitti gia'" >&2
+echo "    risolti e i commit fatti in questo rebase, tutte le modifiche non committate ai file tracciati, e i file nuovi" >&2
+echo "    gia' in staging: prima copia fuori dal repo cio' che ti serve." >&2
+echo "    SOLO per un falso positivo confermato, al posto di 'git commit --no-verify':" >&2
+echo "        git -c core.hooksPath=/dev/null rebase --continue" >&2
 exit 1
 }; kit_main "$@"
