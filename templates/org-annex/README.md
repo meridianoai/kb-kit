@@ -128,7 +128,7 @@ capo.
 
 ## Passi di istanziazione
 
-0. **Invoca la skill `kb:setup`**, che il kit spedisce accanto alle altre sei ed è
+0. **Invoca la skill `kb:setup`**, che il kit spedisce accanto alle altre sette ed è
    l'unica cosa installata nel momento in cui si istanzia: niente di quello che segue esiste
    ancora. La skill fa le domande (quanti repo, con quali nomi, con quale perimetro), scrive
    un manifest che leggi e confermi, e passa la parte meccanica a `scripts/setup-instance`,
@@ -862,7 +862,7 @@ quale marketplace.
     lo toglie. Il prezzo: lo riceve anche chi non lavora sulla kb, e compare nel Claude Code di chi entra con l'account dell'org.
     Chi lì ha già `kb` dal marketplace del kit ne tiene uno solo; come i due convivano non è misurato.
   - **Perché il plugin intero** e non la sola `contribute`: lo stesso plugin arriva anche in Claude Code, dove servono tutte. In chat
-    si usa solo `contribute`, che porta da sé triage e cura; le altre, dove compaiono, lì non girano.
+    si usano `contribute`, che porta da sé triage e cura, e `query`, che risponde a una domanda; le altre, dove compaiono, lì non girano.
   - **Perché senza `sha`**: così ogni sync prende l'ultimo rilascio del kit. Chi vuole leggere un rilascio prima di darlo a tutti
     aggiunge `sha` alla sorgente, e lo alza con una PR.
   - **A ogni rilascio del kit** l'Owner apre il catalogo in «Marketplaces» e preme **«Re-sync»** (o «Check for updates»). Da solo non
@@ -1023,6 +1023,8 @@ Se la riguarda, cerca il repo dal modo più economico:
 1. i repo dell'org il cui nome comincia per kb-: dopo il trattino il nome dice la funzione, e di solito dice dove va la cosa;
 2. solo se il nome non decide, la sezione «Repos» del README.md di kb-meta;
 3. poi la skill contribute, che legge da sé il repo di destinazione.
+
+Per rispondere a una domanda sull'azienda carica, se c'è, la skill query: legge i repo e cita le pagine.
 
 Per scrivere nella kb carica la skill contribute: decide lei, repo per repo, che cosa può andare su main dalla chat e quando fermarsi. Il gate a due modelli non gira nella chat: resta a Claude Code.
 

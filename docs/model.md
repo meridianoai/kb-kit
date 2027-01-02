@@ -200,22 +200,20 @@ dichiarazione, e non può sapere se il ritiro sia stato fatto davvero. `template
 righe al posto della riga del kit. `ingest-audit` del ritiro non sa niente: le pendenze che elenca lì
 non sono lavoro da fare.
 
-## L'interrogazione con provenienza non è costruita
+## Come si interroga: leggendo, e citando
 
-Questo kit **non porta** un motore che risponda a una domanda citando le note da cui la risposta
-viene. È una dichiarazione, non una descrizione: non c'è un indice di ricerca, non c'è una
-proiezione, non c'è un livello di recupero.
+A una domanda risponde la skill `kb:query`: legge `index.md`, poi cerca nel testo e nei nomi dei file
+di ogni repo, apre le pagine che le servono, e risponde citando la pagina e la frase, con lo stato di
+ciò che riporta. Se la kb non lo dice, lo scrive. Come si usa sta in `query/README.md`.
 
-Il motore di ingestion lo dice già di sé, ed è la parte del kit in cui qualcuno lo cercherebbe per
-prima: «Not a search index or a projection engine: how promoted edges become discoverable is your
-adapter» (`ingestion/README.md`), e il contratto ripete che l'adattatore di scoperta è dell'host
-(`ingestion/references/pipeline-contract.md`). Quelle due righe parlano della sola pipeline; questa
-dichiarazione è più larga e copre la capacità intera.
+**Non c'è un motore di ricerca**: nessun indice da tenere aggiornato, nessuna proiezione, nessun
+servizio a cui un programma possa chiedere. La pipeline di ingestion costruisce un registro di
+relazioni, che la skill non usa: come quelle relazioni diventino cercabili è di chi la ospita
+(`ingestion/README.md`).
 
-**Che cosa si fa al posto suo.** Si interroga **leggendo**, e il punto di partenza è `index.md`: è
-per questo che l'indice si legge per primo e che tenerlo allineato alle pagine non è un lavoro
-accessorio. Un overlay il cui indice è indietro è un archivio in cui la ricerca comincia dal posto
-sbagliato.
+**L'indice conta lo stesso.** Si legge per primo, e la ricerca nel testo trova anche le pagine che
+non nomina, ma solo se contengono le parole cercate. Un overlay il cui indice è indietro è un archivio
+in cui la ricerca comincia dal posto sbagliato.
 
 ## Dove sta il perché
 

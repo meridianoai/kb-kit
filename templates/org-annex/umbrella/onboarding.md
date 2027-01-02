@@ -851,8 +851,8 @@ detiene le chiavi, e finché non è fatto quel materiale non entra in quel repo.
     lettura di quel repository.
 
     **Le skill compaiono col prefisso del plugin**: `kb:triage`, `kb:curate`,
-    `kb:ingest`, `kb:setup`, `kb:update`, `kb:access`, e la settima, `kb:contribute`, che porta nella chat di
-    claude.ai le regole del profilo semplice e in questa istanza non serve. Si vedono nella **prossima sessione** che apri, o in
+    `kb:ingest`, `kb:setup`, `kb:update`, `kb:access`, `kb:query`, che risponde a una domanda citando le pagine, e
+    `kb:contribute`, che porta nella chat di claude.ai le regole del profilo semplice e in questa istanza non serve. Si vedono nella **prossima sessione** che apri, o in
     una già aperta dopo `/reload-plugins`: una sessione aperta prima non le vede. La verifica:
 
     ```sh
@@ -866,9 +866,9 @@ detiene le chiavi, e finché non è fatto quel materiale non entra in quel repo.
     **Se lavori con un altro agente** (Codex, per esempio), il plugin di Claude Code non ti
     serve: la strada è un clone del kit e un link per ogni skill che ti serve, nella forma del
     punto **b** del passo qui sotto, che collega la cartella `triage` del kit col nome
-    `kb-triage`. Le altre cinque skill engine stanno nelle cartelle `curation`, `ingestion`,
-    `setup`, `update` e `access`, e il nome del link è `kb-curate`, `kb-ingest`, `kb-setup`,
-    `kb-update` e `kb-access`; la settima skill del kit, `contribute`, serve alla chat e qui no. Codex le mostra
+    `kb-triage`. Le altre skill che servono qui stanno nelle cartelle `curation`, `ingestion`,
+    `setup`, `update`, `access` e `query`, e il nome del link è `kb-curate`, `kb-ingest`, `kb-setup`,
+    `kb-update`, `kb-access` e `kb-query`; l'ultima skill del kit, `contribute`, serve alla chat e qui no. Codex le mostra
     col prefisso `kb:` anche da lì se il clone porta il manifest del plugin, cioè se è un clone
     della sorgente del plugin; da un clone che non lo porta, col nome corto, `triage` e così via.
 12. **Il materiale in ingresso**, se questa istanza fa triage. Due cose che nessun `git pull`
@@ -1144,7 +1144,7 @@ cloni.
 ---
 Questo documento è la copia, dentro questo repo, del template
 `org-annex/umbrella/onboarding.md` del kit di architettura dell'org, che è documentazione
-interna e non viaggia con questi repo. Versione **2027-01-01.2**: la data è quella della
+interna e non viaggia con questi repo. Versione **2027-01-01.3**: la data è quella della
 revisione del template, il suffisso distingue più revisioni nello stesso giorno.
 
 Serve a chi mantiene la copia per sapere da dove viene; a te che leggi non chiede niente.

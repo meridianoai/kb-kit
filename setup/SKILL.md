@@ -5,8 +5,8 @@ description: >-
   personale, la radice e i suoi tier: costruiti in locale da un manifest che una persona ha letto
   e confermato, nel profilo d'uso semplice (il default) o rigoroso, i
   primi commit nell'ordine giusto, i sei strumenti del kit nello stato atteso al primo giro,
-  e il forge, dove serve, toccato solo dopo, un comando alla volta. È una delle sette skill del kit e la prima in
-  ordine d'uso: le altre sei presuppongono un'istanza che esiste già, e nel momento in cui si
+  e il forge, dove serve, toccato solo dopo, un comando alla volta. È una delle otto skill del kit e la prima in
+  ordine d'uso: le altre sette presuppongono un'istanza che esiste già, e nel momento in cui si
   istanzia l'unica cosa installata è questa. Non decide la partizione (la chiede), non accende
   la cifratura (è il secondo stadio), non invoca mai il forge da dentro uno script.
 when_to_use: Quando un'organizzazione nuova deve avere i suoi repo costruiti su questo kit; quando qualcuno dice «crea i repo per questa azienda», «per questa community» o «crea la mia kb personale»; quando si vuole una prova a secco dell'istanziazione prima di farla sul serio. Anche quando un'istanza che esiste apre un function repo in più. NON per aggiornare un'istanza che esiste già (quella è la skill di aggiornamento, `kb:update`, che esegue la procedura con template-check e il changelog), NON per accendere la cifratura su un repo (secondo stadio), NON per far entrare materiale (quella è la skill di triage).

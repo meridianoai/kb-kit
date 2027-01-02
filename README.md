@@ -50,7 +50,7 @@ viaggiano fin qui, e da questo repository non c'è modo di dedurne l'esistenza.
   partizione, un manifest che una persona legge e conferma, poi `scripts/setup-instance`
   costruisce umbrella e function repo in locale, committa nell'ordine giusto, esegue i sei
   strumenti e si ferma prima del forge, che si tocca un comando alla volta. È la prima delle
-  sette in ordine d'uso: le altre sei presuppongono un'istanza che esiste. Con `--add-function`
+  otto in ordine d'uso: le altre sette presuppongono un'istanza che esiste. Con `--add-function`
   lo stesso strumento aggiunge un function repo a un'istanza che esiste.
 - `update/` (skill `kb:update`) — l'aggiornamento di un'istanza che esiste, di org o tier
   personale, al kit che hai installato adesso: riconosce da quale versione viene, verifica che il
@@ -66,6 +66,9 @@ viaggiano fin qui, e da questo repository non c'è modo di dedurne l'esistenza.
   strumento per strumento, i casi in cui ci si ferma e ciò che dalla chat non si fa. Non esegue
   niente: porta in chat le regole che lì il `CLAUDE.md` del repository non porta da solo, e lo fa
   leggere.
+- `query/` (skill `kb:query`) — la lettura: risponde a una domanda su ciò che la kb contiene, da un
+  clone o dalla chat, citando la pagina e la frase da cui viene la risposta e dicendo se è deciso,
+  proposto, superato o senza uno stato dichiarato. Se la kb non lo dice, lo scrive. Non modifica niente.
 - `.kb-kit-source` — da quale commit del kit di sviluppo e con quale versione questo repository è
   stato generato, quali file spedisce in `hooks/`, e per ogni versione passata quali specie di repo hanno da allora file
   cambiati (le righe `outdated-release:`, che legge l'avviso d'avvio).
@@ -90,14 +93,11 @@ Serve a rispondere a una domanda sola: se un file che ti aspettavi qui non c'è,
 perché. La forma dell'esclusione dei test è la parte che inganna: `':!*/tests/*'` esclude,
 `':!**/tests/'` non esclude niente.
 
-**Una seconda specie di assenza, e non è di perimetro.** L'**interrogazione con provenienza** —
-fare una domanda a questa base di conoscenza e ottenere una risposta che cita le note da cui
-viene — questo kit non la costruisce: non c'è in nessun repository, non sta altrove. Quello che
-c'è è il substrato su cui si appoggerebbe: l'ontologia, il registro delle relazioni tipizzate e
-l'indice di ogni overlay, che si legge per primo. Il motore di ingestion lo dice già di sé per la
-propria parte — «Not a search index or a projection engine» — e questa riga estende la stessa
-dichiarazione a tutto il kit, perché è la domanda che si pone per prima chi ha appena riempito
-una kb.
+**Una seconda specie di assenza, e non è di perimetro.** Un **motore di ricerca** — un servizio che
+tiene le pagine indicizzate e risponde a un programma — questo kit non lo costruisce: non c'è in
+nessun repository, non sta altrove. A una domanda risponde la skill `kb:query`, che legge i repository e
+cita le pagine. Il motore di ingestion lo dice già di sé per la propria parte, «Not a search index
+or a projection engine».
 
 ## Da dove si comincia
 
@@ -126,8 +126,8 @@ claude plugin details  kb@kb-kit
 ```
 
 **Con che nome compaiono le skill.** Il plugin si chiama `kb`, e Claude Code ne prefissa le skill
-col nome del plugin: le sette skill compaiono come `kb:setup`, `kb:update`,
-`kb:triage`, `kb:curate`, `kb:ingest`, `kb:access` e `kb:contribute`, e in una sessione si invocano con `/kb:triage`
+col nome del plugin: le otto skill compaiono come `kb:setup`, `kb:update`,
+`kb:triage`, `kb:curate`, `kb:ingest`, `kb:access`, `kb:contribute` e `kb:query`, e in una sessione si invocano con `/kb:triage`
 e così via. Coi link del gesto per-utente del canale 2, sotto, su Claude Code
 si invocano col nome del link, `/kb-setup` e così via. `claude plugin details kb@kb-kit` le elenca
 senza prefisso, perché elenca il contenuto del plugin e non i nomi con cui una sessione le carica.
@@ -207,7 +207,7 @@ che la copia non è un clone git.
 ```sh
 git clone https://github.com/meridianoai/kb-kit.git
 # Codex e gli host dello standard aperto: nessun gesto, se si lavora dentro il clone.
-# Per averle disponibili ovunque, il gesto per-utente, con tutte e sette le skill:
+# Per averle disponibili ovunque, il gesto per-utente, con tutte e otto le skill:
 KIT=~/percorso/del/clone-kb-kit
 for r in ~/.claude/skills ~/.agents/skills; do
   mkdir -p "$r"
@@ -218,10 +218,11 @@ for r in ~/.claude/skills ~/.agents/skills; do
   ln -sfn "$KIT/skills/update" "$r/kb-update"
   ln -sfn "$KIT/skills/access" "$r/kb-access"
   ln -sfn "$KIT/skills/contribute" "$r/kb-contribute"
+  ln -sfn "$KIT/skills/query" "$r/kb-query"
 done
 # La verifica: che l'agente la TROVI, non che il link ci sia.
 for r in ~/.claude/skills ~/.agents/skills; do
-  for s in kb-ingest kb-triage kb-curate kb-setup kb-update kb-access kb-contribute; do
+  for s in kb-ingest kb-triage kb-curate kb-setup kb-update kb-access kb-contribute kb-query; do
     [ -r "$r/$s/SKILL.md" ] && echo "$r/$s: trovata" || echo "$r/$s: NON trovata"
   done
 done
@@ -231,8 +232,8 @@ Su un clone con `core.symlinks=false` (tipicamente Windows senza il permesso per
 i percorsi di scoperta di sopra si rompono: è un limite noto, non misurato oltre a questo.
 
 Un effetto che vale la pena sapere: **.claude-plugin/plugin.json** non è inerte per Codex, che lo
-legge e usa il suo `name` come spazio dei nomi — le sette skill compaiono come `kb:ingest`,
-`kb:triage`, `kb:curate`, `kb:setup`, `kb:update`, `kb:access` e `kb:contribute` da qualunque cwd, anche fuori dal clone, per il solo
+legge e usa il suo `name` come spazio dei nomi — le otto skill compaiono come `kb:ingest`,
+`kb:triage`, `kb:curate`, `kb:setup`, `kb:update`, `kb:access`, `kb:contribute` e `kb:query` da qualunque cwd, anche fuori dal clone, per il solo
 fatto che il clone esista e il gesto sopra sia stato fatto. Su Claude Code, che le carica come
 skill utente, si invocano col nome del link, `/kb-ingest` e così via; il menu che si apre digitando
 `/` le elenca invece senza `kb-`.

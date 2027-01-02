@@ -7,6 +7,7 @@ modify/delete  # tipo di conflitto di git, citato nel rientro dopo una rotazione
 nat/PREROUTING  # catena iptables citata nel changelog: non e' un path, e non esce da nessun perimetro
 origin/HEAD  # il ramo principale del remoto, come lo nomina git
 origin/main  # ref di git, il main del remoto, citato nella sequenza di rientro dopo una rotazione: non e' un path
+refs/heads/main  # ref di git che la skill di lettura nomina: non e' un path
 refs/post-merge-review/base  # ref di git in cui la ricetta di docs/hosting.md tiene l'ultimo commit riletto: non e' un path
 refs/remotes/origin/HEAD  # ref di git, il riferimento simbolico al branch di default del remoto, citato nel changelog per --branch HEAD: non e' un path
 refs/remotes/origin/main  # ref di git, citato nel changelog come esempio del ref che il rimedio di --branch HEAD toglieva: non e' un path

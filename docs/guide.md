@@ -25,7 +25,7 @@ installata, e se non sa che cosa il kit spedisce in `hooks/` esce 3 invece di da
 pulito. La sezione «Installazione» di quel README porta il dettaglio.
 
 **E una sui nomi delle skill.** La guida le nomina nella forma intera, `kb:setup`,
-`kb:update`, `kb:triage`, `kb:curate`, `kb:ingest`, `kb:access`, `kb:contribute`: dal plugin di Claude Code compaiono col
+`kb:update`, `kb:triage`, `kb:curate`, `kb:ingest`, `kb:access`, `kb:contribute`, `kb:query`: dal plugin di Claude Code compaiono col
 prefisso del plugin, e si invocano con quel nome. Coi link per-utente del canale 2, su Claude Code, si
 invocano col nome del link, `/kb-setup` e così via.
 
@@ -120,6 +120,7 @@ e il file che cita dicono cose diverse ha ragione il file.
 | Chiederti se in un'area che il repo dichiara sensibile c'è un documento senza il livello nel nome, e in tutto il repo se c'è un nome che dice un livello e che niente cifra, un file cifrato con la chiave sbagliata, un testo che era cifrato e sta per entrare in chiaro, un `.gitattributes` cifrato, o un file cifrato, col livello nel nome, che nessuna pagina sembra nominare (un indizio, non una prova) | `scripts/crypt-audit <repo> --index`; tutti tranne gli ultimi due li rifiuta anche il pre-commit, sui file del commit, e quello con la chiave sbagliata solo dove il clone ha la chiave | `docs/encryption.md`, «Dichiarare un'area sensibile» |
 | Dover dare a una persona o a un agente i soli file `.confidential.`, provarlo, o toglierlo | la skill `kb:access`, e `scripts/crypt-access` | `access/README.md` per partire, e `docs/encryption.md`, «Dare, provare e togliere la chiave `confidential`» |
 | Dover portare a `main` una modifica chiesta nella chat di claude.ai, su un'istanza nel profilo semplice | la skill di contributo `kb:contribute`, che la chat carica dal plugin | `contribute/README.md` per partire, e il `CLAUDE.md` del repo in cui si scrive |
+| Avere una domanda a cui la kb dovrebbe rispondere, e volere la risposta con le pagine da cui viene | la skill di lettura `kb:query`, da una sessione nell'umbrella o in un suo repo, o dalla chat | `query/README.md` |
 | Dover aprire un function repo in più su un'istanza che esiste | la skill `kb:setup`, e `scripts/setup-instance --add-function` | `templates/org-annex/README.md`, sezione «Un function repo in più, su un'istanza che esiste» |
 | Dover costruire da zero i repo di un'organizzazione | la skill di istanziazione `kb:setup`, e `scripts/setup-instance` | `templates/org-annex/README.md` per la specifica, `setup/README.md` per partire |
 | Dover costruire da zero una kb personale, la radice e i suoi tier | la skill `kb:setup` con `kind: personal`, e `scripts/setup-instance` | le guide di `templates/personal-umbrella/` e di `templates/personal-tier/` per la specifica, `setup/README.md` per partire |
@@ -177,9 +178,9 @@ italiano; gli identificatori (nomi di file, chiavi, flag) sono in inglese ovunqu
 Una cosa che qualcuno cercherà e non troverà. È un confine dichiarato, non un rimando rotto: dove
 la capacità manca, il kit non finge di averla.
 
-1. **L'interrogazione con provenienza**, cioè un motore che risponda a una domanda citando le note
-   da cui la risposta viene. `docs/model.md` lo dichiara nella sua ultima sezione e dice che cosa si
-   fa al posto suo.
+1. **Un indice di ricerca**, cioè un servizio che tenga le pagine indicizzate e risponda a un
+   programma. A una domanda risponde la skill `kb:query`, che legge i repo e cita le pagine;
+   `docs/model.md` dice come nella sua ultima sezione.
 
 ## Dove sta il perché
 

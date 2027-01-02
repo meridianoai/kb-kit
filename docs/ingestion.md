@@ -24,8 +24,8 @@ Un **registry append-only di archi tipizzati** fra le note, ciascuno con la prop
 Non è un indice di ricerca e non è una proiezione: come un arco promosso diventa cercabile è
 dell'host, e il kit lo dichiara di sé.
 
-E non è l'interrogazione con provenienza, che questo kit non porta: la dichiarazione sta in
-`docs/model.md`, ultima sezione.
+E non è ciò che risponde a una domanda: quella è la skill `kb:query`, che legge le pagine e non
+questo registry (`docs/model.md`, ultima sezione).
 
 ## Le tre tappe, e il runner che non è una quarta
 

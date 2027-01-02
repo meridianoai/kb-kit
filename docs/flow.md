@@ -218,6 +218,7 @@ watermark. Un triage che scrivesse `ingest` mentirebbe al conteggio di copertura
 | ingest | `kb:ingest` | skill engine, installata per-utente |
 | trasversale, dove un repo ha acceso il secondo livello di cifratura | `kb:access` | skill engine, installata per-utente |
 | scrittura dalla chat di claude.ai, nel profilo semplice | `kb:contribute` | nel plugin, accanto alle skill engine; non è una skill engine: non esegue niente, porta in chat il flusso e le fermate, e fa leggere il `CLAUDE.md` del repo |
+| lettura: una domanda sulla kb, da un clone o dalla chat | `kb:query` | nel plugin, accanto alle skill engine; non è una skill engine: legge e cita, e nella kb non scrive niente |
 | trasversale, sull'umbrella | `<org>-block`, la skill di blocco dell'org | dentro l'umbrella dell'istanza; da una sessione in un function repo non si invoca, se ne legge il file |
 | trasversale, su un function repo | `<org>-<function>-ops`, la skill di ops della funzione | dentro ogni function repo |
 | trasversale, su un tier personale | `<tier>-ops`, la skill di ops del tier | dentro il tier |
@@ -231,8 +232,8 @@ due nella sezione «Installazione»:
 
 - **il plugin di Claude Code** (sezione «Canale 1»): due comandi, senza clonare niente a mano, e le skill
   compaiono col prefisso del plugin, `kb:setup`, `kb:update`,
-  `kb:triage`, `kb:curate`, `kb:ingest` e `kb:access`, con accanto la skill di contributo, `kb:contribute`. È
-  la strada di chi usa la kb;
+  `kb:triage`, `kb:curate`, `kb:ingest` e `kb:access`, con accanto la skill di contributo, `kb:contribute`, e
+  quella di lettura, `kb:query`. È la strada di chi usa la kb;
 - **il clone diretto** (sezione «Canale 2»): un clone git di kb-kit e un link per-utente per
   ogni skill, che su Claude Code si invoca col nome del link, `/kb-setup` e così via. È la strada di chi usa Codex.
 

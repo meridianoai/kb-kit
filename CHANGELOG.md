@@ -14,6 +14,19 @@ come si verifica di essere arrivati.
 **Questo file parte dal primo rilascio di questo repository**, e non è una perdita: quello che è
 successo prima è già dentro i file che hai in mano. Le versioni sono quelle di `.kb-kit-source`,
 non le date di lavorazione del kit.
+## 2027-01-01 (trecentoquarantacinquesimo giro: la skill `kb:query` risponde a una domanda sulla kb citando le pagine da cui viene la risposta)
+### Una domanda alla kb, con la provenienza
+
+**ISTANZE.** Il plugin porta un'ottava skill, `kb:query`. A una domanda come «a che prezzo vendiamo?» risponde leggendo i repo della kb, e di ogni cosa dice la pagina, la frase, se è decisa, proposta, superata o senza uno stato dichiarato, e quale commit ha letto. Se la kb non lo dice lo scrive, e non aggiunge ciò che il modello sa già. Non scrive niente: una modifica passa a `kb:contribute`. Gira da Claude Code, meglio se la sessione è aperta nell'umbrella, e ha i gesti per la chat di claude.ai, dove però non è ancora stata provata.
+
+**Che cosa rifare.**
+
+1. **Aggiorna il plugin**: `claude plugin update kb@kb-kit`, poi `/reload-plugins` nelle sessioni aperte. Con un catalogo privato su claude.ai l'Owner preme «Re-sync».
+2. **Se usi i link per-utente** (canale 2), manca quello nuovo: `ln -sfn "$KIT/skills/query" ~/.claude/skills/kb-query`, e lo stesso in `~/.agents/skills`. Il gesto intero è nel README di kb-kit.
+3. **Se nella chat usi il testo per le istruzioni permanenti** della sezione «La chat di claude.ai» di `templates/org-annex/README.md`, ha una riga nuova, che per una domanda sull'azienda fa caricare questa skill: ricopialo.
+4. **Nel profilo rigoroso** fondi il passo 11 di `onboarding.md` dell'umbrella, che elenca le skill e i nomi dei link, e porta la versione nel footer a quella nuova.
+5. **Se la tua org ha già una skill sua per le domande**, le due possono accendersi sulla stessa richiesta: `query/README.md` dice come tenerne una sola.
+
 ## 2027-01-01 (trecentoquarantaquattresimo giro: un binario aggiunto da una PR a un repo che dichiara i suoi archivi è rosso sul forge, e `ingest-audit` segnala gli originali fuori posto)
 ### Un binario aggiunto da una PR è rosso sul forge
 

@@ -86,11 +86,11 @@ registry è il file append-only in cui gli archi promossi vivono, ed è la fonte
 **engine skill** — una skill multi-tenant, che opera su più istanze e vive fuori dai repo su cui
 lavora, ed esegue comandi e strumenti su un clone. Le sei del kit sono quella di istanziazione,
 quella di aggiornamento, quella di triage, quella di cura, quella di ingest e quella degli accessi. Il plugin ne porta
-una settima che vive fuori dai repo come loro ma non è una engine, quella di contributo
-(`kb:contribute`): non esegue niente, porta in una chat le regole con cui una modifica arriva a
-`main`, e per questo in chat è la sola che serve. *Dove vive nel kit*: `setup/README.md`,
-`update/README.md`, `triage/README.md`, `curation/README.md`, `ingestion/README.md`, `access/README.md`, e per quella di
-contributo `contribute/README.md`.
+altre due che vivono fuori dai repo come loro ma non sono engine, e sono le due che servono in
+chat: quella di contributo (`kb:contribute`), che ci porta le regole con cui una modifica arriva a
+`main`, e quella di lettura (`kb:query`), che risponde a una domanda citando le pagine. *Dove vive nel kit*: `setup/README.md`,
+`update/README.md`, `triage/README.md`, `curation/README.md`, `ingestion/README.md`, `access/README.md`, e per le
+altre due `contribute/README.md` e `query/README.md`.
 
 **fold** — la lettura del registry che riduce la storia di un arco al suo stato corrente: per ogni
 arco vince l'ultima operazione, il primo inserimento fissa la data di creazione e l'ultimo fissa la
