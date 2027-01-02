@@ -821,8 +821,11 @@ ruotato dalla radice di quel repo e col clone pulito:
   git fetch origin '+refs/heads/main:refs/remotes/origin/main' &&
   m=$(git rev-parse --verify refs/remotes/origin/main) &&
   d=$(git diff --no-renames --name-only --diff-filter=D HEAD..."$m" -- ':/.claude/settings.local.json') &&
+  s=$(git ls-files -o -- ':/.claude/settings.local.json') &&
   if [ -n "$d" ] && git cat-file -e HEAD:.claude/settings.local.json 2>/dev/null; then
     echo "FERMO: il merge toglierebbe .claude/settings.local.json"; false
+  elif [ -n "$s" ] && ! git diff --no-renames --quiet --diff-filter=d HEAD..."$m" -- ':/.claude/settings.local.json'; then
+    echo "merge NON fatto: scriverebbe sopra .claude/settings.local.json"; false
   else git merge "$m"; fi &&
   k=$(git diff --no-renames --name-only "$m" HEAD -- ':/.git-crypt/keys/default/') &&
   if [ -n "$k" ]; then
@@ -844,12 +847,13 @@ manca una `.gpg` che `main` ha, di solito per un conflitto risolto tenendo una c
 rispinto la toglierebbe a chi la rotazione aveva riaggiunto. Può essere anche una concessione buona,
 rifatta dopo il rientro da un altro clone e non ancora su `main`: una `.gpg` non dice con quale chiave
 è stata scritta, e la catena non le distingue. Si ferma con `FERMO` e le elenca, prima dell'`unlock`, e che cosa si fa lo dice «Un branch che porta una
-concessione», più sotto. Tutti e due i confronti nominano il path con `:/`, cioè dalla radice del
+concessione», più sotto. I confronti nominano il path con `:/`, cioè dalla radice del
 repo: senza, da una sottocartella non troverebbero niente, e la catena farebbe il merge che toglie
 il settings locale dal disco, o sbloccherebbe senza fermarsi. Il primo blocco `if` rifà, contro `main`, il controllo del passo 1 su
-`.claude/settings.local.json`, che guarda l'upstream del branch: come lì, si ferma solo se `main`
-toglie il file **e** il branch lo versiona ancora, perché un file già fuori dall'indice il merge non
-lo tocca. Controllo e merge usano lo
+`.claude/settings.local.json`, che guarda l'upstream del branch: come lì, si ferma se `main`
+toglie il file **e** il branch lo versiona ancora. Si ferma anche se il branch non lo versiona, tu ne hai
+una copia e `main` lo ha aggiunto o cambiato: il merge ci scriverebbe sopra senza dirlo, e
+`--no-overwrite-ignore` non basta, perché vale solo in un fast-forward. Controllo e merge usano lo
 stesso commit, fissato in `m` subito dopo il `fetch`: un `fetch` partito nel frattempo da un altro
 terminale sposterebbe il `main` del remoto fra i due. Il `fetch` nomina `main` perché un clone
 fatto con `--single-branch` su un altro branch non lo scaricherebbe, e un `main` rimasto a prima
@@ -905,18 +909,21 @@ mkdir -p .local &&
 Se stampa `FERMO`, non andare avanti: quella copia può essere l'unica che hai. Guardale tutte e due, poi
 dai un altro nome alla `.rientro` e rilancia.
 
-Lo switch lo nomina con `would be overwritten by checkout`. Il `lock`, anche quello della catena, rifiuta
+Lo switch lo nomina con `would be overwritten by checkout`, la catena con `merge NON fatto`. Se la catena
+rilanciata si ferma con `CONFLICT (modify/delete)` su quel file, il tuo branch l'aveva tolto: `git rm
+.claude/settings.local.json`, `git commit --no-edit`, e di nuovo la catena. Il `lock`, anche quello della catena, rifiuta
 con `Working directory not clean` se il branch su cui sei lo versiona e tu l'hai cambiato: lì, prima di
 rilanciare, serve anche `git restore --staged --worktree .claude/settings.local.json`, che butta ciò che ne
 avevi messo in staging: se è diverso dal file, prima guardalo con `git show :.claude/settings.local.json`.
-**Quando su quel branch hai finito**, che la catena si sia fermata o no, rimetti la tua al posto di quella
-che c'è:
+**Quando su quel branch hai finito**, cioè dopo l'ultimo comando che questo passo ti fa dare lì, compresi
+`git merge --abort` e `git reset --hard`, che se la rimetti prima possono portarla via, rimetti la tua al
+posto di quella che c'è:
 
 ```sh
 mkdir -p .claude && mv .local/settings.local.json.rientro .claude/settings.local.json
 ```
 
-Se quel branch il file lo versiona ancora, prima del tuo prossimo commit lo togli dall'indice, come dice il
+Se quel branch il file lo versiona, prima del tuo prossimo commit lo togli dall'indice, come dice il
 passo 8 di `onboarding.md`, «Se il file è già versionato»: altrimenti quel commit ci porta la tua copia.
 
 **Un branch che porta una concessione della chiave di default fatta prima della rotazione** non si
@@ -1423,7 +1430,7 @@ niente, sopra l'umbrella non c'è niente da escludere.
 ---
 Questo documento è la copia, dentro questo repo, del template
 `org-annex/umbrella/clone-update.md` del kit di architettura dell'org, che è documentazione
-interna e non viaggia con questi repo. Versione **2027-01-01**: la data è quella della revisione
+interna e non viaggia con questi repo. Versione **2027-01-02**: la data è quella della revisione
 del template, il suffisso distingue più revisioni nello stesso giorno.
 
 Serve a chi mantiene la copia per sapere da dove viene; a te che leggi non chiede niente.

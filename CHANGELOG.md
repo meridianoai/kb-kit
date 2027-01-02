@@ -14,6 +14,15 @@ come si verifica di essere arrivati.
 **Questo file parte dal primo rilascio di questo repository**, e non è una perdita: quello che è
 successo prima è già dentro i file che hai in mano. Le versioni sono quelle di `.kb-kit-source`,
 non le date di lavorazione del kit.
+## 2027-01-02 (trecentoquarantasettesimo giro: dopo una rotazione della chiave di default, la catena del rientro non scrive più sopra le tue impostazioni personali di Claude Code)
+### Il merge del rientro si ferma invece di riscrivere le tue impostazioni personali
+
+**ISTANZE.** Cambia il passo 7 di `clone-update.md` dell'umbrella. Chi rientra dopo una rotazione unisce `main` nel proprio branch. Se il branch non versiona `.claude/settings.local.json`, tu ne hai una copia e `main` nel frattempo lo ha aggiunto o cambiato, quel merge ci scriveva sopra senza dirlo, e la tua copia non stava da nessuna parte. Adesso la catena si ferma prima, con `merge NON fatto: scriverebbe sopra .claude/settings.local.json`, e il passo dice come mettere da parte la copia, finire il rientro e rimetterla. La si rimette per ultima: un `git merge --abort` o un `git reset --hard` dato dopo può portarla via, e adesso il testo lo dice.
+
+La catena guarda il file nella radice del repo, non uno in una sottocartella. Si ferma anche se la tua copia è uguale a quella di `main`.
+
+**Che cosa rifare**: fondi in `clone-update.md` dell'umbrella il passo 7, la catena e i paragrafi che ne parlano, e porta la versione nel footer a quella nuova. Chi non ha una rotazione in corso non deve fare altro.
+
 ## 2027-01-02 (trecentoquarantaseiesimo giro: `crypt-access` fermato da un Ctrl-C o da un `kill` semplice toglie ciò che ha scritto, o nomina ciò che ne resta e come si toglie)
 ### Un Ctrl-C a `crypt-access` non lascia più il clone a metà senza dirlo
 
