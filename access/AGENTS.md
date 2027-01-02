@@ -107,7 +107,7 @@ tutto gli si toglie l'accesso al repository.
 3. `crypt-access revoke . <fingerprint>`. Crea una chiave nuova (`confidential-2`, poi `-3`), la dà a
    chi resta e ricifra i file, in due commit (uno, se non ce n'è da ricifrare) che vanno sulla stessa PR. Se qualcosa non torna, il
    branch torna com'era e il messaggio dice perché; se non ci è riuscito, dice anche quello, e il
-   commit di partenza. Mentre gira, in quel clone non si lavora. Il push, la PR; nell'access matrix via la riga di
+   commit di partenza. Fermato con un altro segnale che Ctrl-C o un `kill` semplice, come `kill -9`, non rimette a posto niente. Mentre gira, in quel clone non si lavora. Il push, la PR; nell'access matrix via la riga di
    chi esce, e il nome nuovo della chiave nelle altre.
 4. A PR unita, chi resta fa `git pull` e `git-crypt unlock`; un agente che legge con `read` fa solo
    `git pull`. Fino ad allora chi resta non committa file `.confidential.`: dopo il

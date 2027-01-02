@@ -34,9 +34,11 @@ versione di prima con la chiave nuova, e un'istanza puo' averli ancora. Vanno su
 
 - PIENA contro chi esce, sui file che ricifra e su quelli cifrati dopo con la chiave nuova. Prima di dire che ha
   finito controlla ogni file: la chiave nuova lo apre, il contenuto e' lo stesso di prima, quella vecchia non lo apre
-  piu'. Se qualcosa non torna, o arriva un'interruzione, il branch torna al commit di partenza. Dopo un `kill -9` no. E
-  nemmeno se intanto qualcun altro ha committato o cambiato branch in quel clone, o se git non riesce a tornarci (un
-  `index.lock` di un altro processo): in questi due casi lo dice, e non tocca i commit altrui.
+  piu'. Se qualcosa non torna, o arriva un'interruzione, il branch torna al commit di partenza. Con un altro segnale, come
+  `kill -9` o SIGQUIT, no. E nemmeno se un hook riscrive il titolo dei commit, da cui riconosce i suoi, se intanto qualcun
+  altro ha committato o cambiato branch in quel clone, o se git non riesce a tornarci (un `index.lock`): in questi casi lo
+  dice, e non tocca i commit altrui. Di cio' che ha scritto, quello che trova ancora li' lo nomina, con come si toglie. Cio'
+  che ha cambiato un hook non lo cerca: lo dice `git status`.
   I file dell'albero non li tocca mai, tranne il `.gitattributes` della radice e `.git-crypt/`. Mentre gira, li' non si
   committa: un file messo in staging da altri entrerebbe nei suoi commit.
 - SOLO RILEVABILE contro un file cifrato con la chiave vecchia dopo la revoca: un branch di prima, o il clone di chi
@@ -51,6 +53,14 @@ versione di prima con la chiave nuova, e un'istanza puo' averli ancora. Vanno su
   Chi ha la chiave alla fine lo dice `list` su `main`.
 - NESSUNA su cio' che chi esce ha gia' potuto leggere, storia compresa: i valori che contano si cambiano. E nessuna
   contro chi resta, che la chiave nuova la puo' passare a chiunque.
+
+Un'interruzione (Ctrl-C, un `kill` semplice, il terminale chiuso) non ferma il comando che in quell'istante scrive nel repo:
+aspetta che finisca, e dopo trenta secondi lo uccide. Lo stesso limite ha ogni comando con cui poi rimette a posto. Il piu'
+lungo e' il git che rilegge i file appena ricifrati, circa 5 millesimi di secondo a file. Il commit invece si ferma, perche' un
+hook puo' durare, e lo strumento prova a fermare anche l'hook. Se cosi' muore un git che aveva preso un lock, quello resta: lo
+strumento non lo toglie, perche' non sa distinguerlo da quello di un altro git. Lo nomina.
+Se un processo lanciato da un hook resta vivo lo strumento non lo dice, ne' a lavoro riuscito ne' dopo il ritorno: puo'
+scrivere nel repo anche dopo il suo messaggio, come dopo un `git commit`.
 
 `list` e `revoke` conoscono chi e' registrato in `.git-crypt/`, dal nome del file, e un nome ce lo mette chiunque scriva
 nel repo. Per questo `revoke` da' la chiave nuova solo alle chiavi che il gpg di chi lancia ritiene valide, e stampa di chi
@@ -86,9 +96,12 @@ Uscite: 0 fatto (per `check`, chiuso); 1 per il solo `check`, aperto; 2 non fatt
 
 import base64
 import contextlib
+import errno
+import functools
 import os
 import re
 import secrets
+import select
 import shutil
 import signal
 import subprocess
@@ -110,39 +123,174 @@ def stampabile(testo):
     return "".join(c if c.isprintable() else "\\x%02x" % ord(c) for c in testo)
 
 
+@functools.lru_cache(maxsize=None)       # `cache` c'e' solo da python 3.9
+def variabili_di_git():
+    """Chiesta una volta sola, da `main`, quando un segnale ferma ancora tutto: dopo, un git che non risponde resterebbe li'."""
+    return frozenset(subprocess.run(["git", "rev-parse", "--local-env-vars"], capture_output=True, text=True).stdout.split())
+
+
 def ambiente():
-    """Senza le variabili con cui un hook punta git a un altro repo, e senza la passphrase, che non serve ai figli."""
-    r = subprocess.run(["git", "rev-parse", "--local-env-vars"], capture_output=True, text=True)
-    via = set(r.stdout.split()) | {PASSPHRASE, "GIT_LITERAL_PATHSPECS"}
-    return dict({k: v for k, v in os.environ.items() if k not in via}, LC_ALL="C", GIT_ATTR_NOSYSTEM="1")
+    """Senza le variabili con cui un hook punta git a un altro repo, e senza la passphrase, che non serve ai figli. Senza il
+    demone di `core.fsmonitor`: su macOS, nato qui, teneva fermo lo strumento per decine di secondi (#1423)."""
+    via = variabili_di_git() | {PASSPHRASE, "GIT_LITERAL_PATHSPECS"}
+    return dict({k: v for k, v in os.environ.items() if k not in via}, LC_ALL="C", GIT_ATTR_NOSYSTEM="1",
+                GIT_CONFIG_COUNT="1", GIT_CONFIG_KEY_0="core.fsmonitor", GIT_CONFIG_VALUE_0="false",
+                GIT_OPTIONAL_LOCKS="0")     # `git status` riscriverebbe l'indice: cosi' legge soltanto, e si puo' fermare
 
 
-def esegui(args, dati=None, cwd=None, env=None, fd=(), **altro):
-    return subprocess.run(args, input=b"" if dati is None else dati, capture_output=True, cwd=cwd,
-                          env=env or ambiente(), pass_fds=fd, **altro)
+def figlio(args, dati, cwd, env, fd, scadenza=None):
+    return subprocess.run(args, input=b"" if dati is None else dati, capture_output=True, cwd=cwd, env=env, pass_fds=fd,
+                          timeout=scadenza)
 
 
 SEGNALI = (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)
+PAZIENZA = 30       # secondi, dall'interruzione
+DI_PARTENZA = signal.pthread_sigmask(signal.SIG_BLOCK, ())      # la maschera con cui questo processo e' nato
 
 
 @contextlib.contextmanager
-def segnali_rimandati():
-    """Un'interruzione che arriva qui dentro si sente all'uscita. Da' gli argomenti con cui il figlio, lui, la sente subito."""
+def segnali_fermi():
+    """Un'interruzione che arriva qui dentro si sente all'uscita."""
     prima = signal.pthread_sigmask(signal.SIG_BLOCK, SEGNALI)
     try:
-        yield {"preexec_fn": lambda: signal.pthread_sigmask(signal.SIG_SETMASK, prima)}
+        yield
     finally:
         signal.pthread_sigmask(signal.SIG_SETMASK, prima)
 
 
-def esegui_fino_in_fondo(args, dati=None, cwd=None):
-    """Per chi scrive nel repo: `subprocess.run` interrotto uccide il figlio, e un git ucciso lascia `.git/index.lock`; se
-    intanto il figlio stava partendo non uccide niente, e quello scrive mentre si rimette a posto. Chi legge soltanto si
-    lancia con `esegui`: un segnale a questo processo deve poterlo fermare anche se il figlio non risponde. Vale per un segnale a questo
-    processo solo: un Ctrl-C da terminale va anche al figlio, che puo' morire lasciando il lock (#1423)."""
-    env = ambiente()        # prima: il git che lancia erediterebbe i segnali bloccati
-    with segnali_rimandati() as figlio:
-        return esegui(args, dati, cwd, env, **figlio)
+class Segnali:
+    """Chi qui dentro lascia qualcosa a meta' lo toglie. I segnali restano bloccati dall'ingresso alla fine del programma, e si
+    sentono solo in `in_ascolto`: un'interruzione diventa li' un'eccezione, una volta sola. In ogni altro istante aspetta, e se
+    intanto il lavoro finisce non se ne parla. Cosi' gli istanti in cui puo' arrivare si contano (#1423)."""
+    si_sente = sordo = False
+
+    def __enter__(self):
+        signal.pthread_sigmask(signal.SIG_BLOCK, SEGNALI)
+        for s in SEGNALI:
+            signal.signal(s, self.ferma)
+        Segnali.si_sente = True
+        return self
+
+    @staticmethod
+    def ferma(numero, _):
+        if not Segnali.si_sente:
+            return          # il secondo di due arrivati insieme: la sua eccezione cadrebbe mentre si rimette a posto
+        Segnali.si_sente, Segnali.sordo = False, True       # da qui nessuno puo' piu' interrompere: ogni comando ha una scadenza
+        signal.pthread_sigmask(signal.SIG_BLOCK, SEGNALI)
+        raise KeyboardInterrupt(numero)
+
+    def __exit__(self, *_):
+        Segnali.si_sente, Segnali.sordo = False, True
+        return False
+
+
+@contextlib.contextmanager
+def in_ascolto():
+    """Dentro `Segnali`, il solo punto in cui un'interruzione si sente. Fuori non cambia niente."""
+    if not Segnali.si_sente:
+        yield
+        return
+    try:
+        signal.pthread_sigmask(signal.SIG_SETMASK, DI_PARTENZA)
+        yield
+    finally:
+        signal.pthread_sigmask(signal.SIG_BLOCK, SEGNALI)
+    if not Segnali.si_sente:
+        raise KeyboardInterrupt         # arrivata dentro un `__del__`, dove python scarta l'eccezione e va avanti
+
+
+def esegui(args, dati=None, cwd=None, env=None, fd=()):
+    """Per chi legge soltanto: un segnale lo ferma subito, anche se non risponde. Dove non si sente piu', lo ferma la scadenza."""
+    env = env or ambiente()
+    with in_ascolto():
+        try:
+            return figlio(args, dati, cwd, env, fd, PAZIENZA if Segnali.sordo else None)
+        except subprocess.TimeoutExpired:
+            raise OSError(errno.ETIMEDOUT, "%s non risponde" % args[0]) from None
+
+
+def avvisa(testo):
+    """Un avviso non ferma cio' che viene dopo, nemmeno se non si riesce a stamparlo: il terminale puo' essersi chiuso."""
+    with contextlib.suppress(OSError):
+        print("crypt-access: ATTENZIONE, " + testo, file=sys.stderr)
+
+
+def esegui_fino_in_fondo(args, dati=None, cwd=None, env=None, scadenza=None):
+    """Per chi scrive: un git fermato mentre prende un lock lo lascia li', e un git-crypt fermato lascia vivo il git che ha
+    lanciato. Il figlio sta in un gruppo suo, quindi non lo ferma nemmeno un Ctrl-C, che da un terminale va a tutto il gruppo di
+    questo processo. Chi interrompe aspetta che abbia finito, ma non per sempre: gpg puo' aspettare un lock di un altro."""
+    env = env or ambiente()
+    scadenza = scadenza or (PAZIENZA if Segnali.sordo else None)
+    entro = scadenza and time.monotonic() + scadenza
+    # da un file e non da una pipe: dopo il primo `timeout` `communicate` non consegna piu' cio' che restava
+    with segnali_fermi(), tempfile.TemporaryFile() if dati else open(os.devnull, "rb") as stdin:
+        if dati:
+            stdin.write(dati)
+            stdin.seek(0)
+        p = subprocess.Popen(args, stdin=stdin, stdout=subprocess.PIPE, stderr=subprocess.PIPE, cwd=cwd, env=env,
+                             preexec_fn=os.setpgrp)
+        ucciso = False
+        while True:
+            try:
+                out, err = p.communicate(timeout=0.5)
+                break
+            except subprocess.TimeoutExpired as e:
+                out, err = e.output or b"", e.stderr or b""
+            if ucciso:              # chi si e' staccato dal gruppo tiene aperta la pipe, e puo' tenerla per ore
+                p.wait()
+                break
+            if not entro and signal.sigpending() & set(SEGNALI):
+                entro = time.monotonic() + PAZIENZA
+            if entro and time.monotonic() > entro:
+                ucciso = True       # tutto il gruppo: un gpg rimasto vivo scriverebbe dopo il ritorno
+                with contextlib.suppress(OSError):
+                    os.killpg(p.pid, signal.SIGKILL)
+        if p.returncode == -signal.SIGKILL:
+            with in_ascolto():      # chi l'ha interrotto legga «interrotto», e non l'errore di un comando ucciso da noi
+                pass
+    return subprocess.CompletedProcess(args, p.returncode, out, err)
+
+
+def uscita_di(args, **altro):
+    """Per chi rimette a posto: l'uscita, o None se il comando non e' partito o non rispondeva. Cio' che viene dopo si fa lo stesso,
+    anche se intanto e' arrivata un'interruzione: chi la deve sentire guarda `Segnali.si_sente`."""
+    try:
+        return esegui_fino_in_fondo(args, **altro).returncode
+    except (OSError, KeyboardInterrupt):
+        return None
+
+
+def processi():
+    """I processi vivi, ognuno con suo padre. Nessuno, se `ps` non risponde."""
+    try:
+        r = esegui(["ps", "-A", "-o", "pid=,ppid=,stat="])
+    except OSError:
+        return {}
+    righe = [riga.split() for riga in r.stdout.decode("ascii", "replace").splitlines()] if r.returncode == 0 else []
+    return {int(r[0]): int(r[1]) for r in righe if not r[2].startswith("Z")}
+
+
+def discendenti(pid):
+    """Chi e' nato da `pid`, a qualunque distanza: git fermato non ferma l'hook che ha lanciato."""
+    padri = processi()
+    trovati = [pid]
+    for padre in trovati:
+        trovati += [p for p in padri if padri[p] == padre]
+    return trovati[1:]
+
+
+def ferma_tutti(pid):
+    """Prima con le buone. Chi non si lascia fermare resta."""
+    for segnale in (signal.SIGTERM, signal.SIGKILL):
+        for p in pid:
+            with contextlib.suppress(OSError):      # finito, o di un altro utente
+                os.kill(p, segnale)
+        for _ in range(50):
+            vivi = processi() if pid else {}
+            pid = [p for p in pid if p in vivi]
+            if not pid:
+                return
+            time.sleep(0.1)
 
 
 def ultima(err):
@@ -267,7 +415,7 @@ def pronto(repo, chiave):
     if not branch or branch in ("main", "master", origine[len("refs/remotes/origin/"):]):
         raise Errore("su %s non scrivo: chi legge questo repo lo decide una PR. Da `main` aggiornato, "
                      "`git switch -c u/<username>/<slug>`, e rilancia" % (branch or "un HEAD staccato"))
-    if repo.git("status", "--porcelain", "--untracked-files=no", con=esegui_fino_in_fondo):     # puo' riscrivere l'indice
+    if repo.git("status", "--porcelain", "--untracked-files=no"):
         raise Errore("il clone ha modifiche in corso: prima si committano o si scartano")
     # `ls-files -v`: `S` o una minuscola e' un file di cui `git status` tace, modifiche comprese
     if re.search(rb"(?:\A|\0)(?:S|[a-z]) ", repo.git("ls-files", "-v", "-z")):
@@ -309,20 +457,37 @@ def registra(repo, chiave, fpr, altro=""):
 
 def committa(repo, titolo, corpo, *paths):
     """Il commit passa dagli hook. Cio' che un hook stampa puo' essere una riga di un file riservato: solo a video."""
-    a_video, env, p = sys.stderr.isatty(), ambiente(), None
+    a_video = sys.stderr.isatty()
+    with in_ascolto():      # uno arrivato prima si sente adesso, non mentre git parte e prende i suoi lock
+        pass
+    # I segnali si sentono solo da quando git ha un padrone: uno arrivato mentre `Popen` non aveva ancora risposto lasciava
+    # nascere il commit dopo che questo strumento aveva detto «interrotto» (#1398). Git invece li sente da subito, perche' un
+    # hook puo' durare: se e' fermato mentre prende un lock quello resta, e lo nomina `Ritorno`. Niente manutenzione dopo il
+    # commit: fermata, lascia un lock in `.git/objects` che spegne in silenzio quelle dopo.
+    # Chi nasce dal commit eredita `loro`, che si chiude quando l'ultimo ha finito, anche se git e' gia' morto.
+    finiti, loro = os.pipe()
+    p = subprocess.Popen(["git", "-c", "maintenance.auto=false", "commit", "-q", "-m", titolo, "-m", corpo] +
+                         (["--"] + list(paths) if paths else []), cwd=repo.radice, env=ambiente(), stdin=subprocess.DEVNULL,
+                         stdout=sys.stderr if a_video else subprocess.DEVNULL, stderr=None if a_video else subprocess.DEVNULL,
+                         preexec_fn=lambda: signal.pthread_sigmask(signal.SIG_SETMASK, DI_PARTENZA), pass_fds=(loro,))
+    os.close(loro)
     try:
-        # un segnale arrivato mentre `Popen` non aveva ancora risposto lasciava git senza padrone: il commit nasceva dopo
-        # che questo strumento aveva detto «interrotto» (#1398)
-        with segnali_rimandati() as figlio:
-            p = subprocess.Popen(["git", "commit", "-q", "-m", titolo, "-m", corpo] + (["--"] + list(paths) if paths else []),
-                                 cwd=repo.radice, env=env, stdin=subprocess.DEVNULL,
-                                 stdout=sys.stderr if a_video else subprocess.DEVNULL,
-                                 stderr=None if a_video else subprocess.DEVNULL, **figlio)
-        uscita = p.wait()
+        with in_ascolto():
+            uscita = p.wait()
     except BaseException:
-        if p:
-            p.terminate()       # non `kill`: git toglie il proprio index.lock solo se puo' chiudere
-            p.wait()
+        hook = []
+        try:
+            p.wait(0.2)         # il tempo di uscire dall'avvio, dove i lock li prende: dopo sta nell'hook, o ha finito
+        except subprocess.TimeoutExpired:
+            hook = discendenti(p.pid)
+            p.terminate()       # non `kill`: git toglie i propri lock solo se puo' chiudere
+            try:
+                p.wait(5)
+            except subprocess.TimeoutExpired:       # preso mentre installava il gestore dei segnali, git 2.43 gira a vuoto
+                p.kill()
+                p.wait()
+        ferma_tutti(hook)
+        select.select([finiti], [], [], 5)      # un hook che si sta fermando da solo ha il tempo di finire prima del ritorno
         raise
     if uscita != 0:
         raise Errore("il commit non e' passato%s" % ("" if a_video else (
@@ -330,47 +495,40 @@ def committa(repo, titolo, corpo, *paths):
             "terminale per vederlo")))
 
 
-def ignora_i_segnali():
-    for s in SEGNALI:
-        signal.signal(s, signal.SIG_IGN)
+def con_un_altra_chiave(testo, da, a):
+    """Il testo di un `.gitattributes` con `a` al posto di `da`, commenti esclusi."""
+    nome = re.compile(rb"(?<==)git-crypt-" + da.encode() + rb"(?=\s|\Z)")
+    return b"\n".join(r if r.lstrip().startswith(b"#") else nome.sub(b"git-crypt-" + a.encode(), r) for r in testo.split(b"\n"))
 
 
-class Segnali:
-    """Un'interruzione diventa un'eccezione, cosi' chi ha lasciato qualcosa a meta' lo toglie. Dopo si ignora: mentre lo si
-    toglie, e a lavoro finito, quando resta solo da dire com'e' andata."""
-
-    def __enter__(self):
-        def ferma(numero, _):
-            ignora_i_segnali()          # un secondo Ctrl-C arriverebbe mentre si rimette a posto
-            raise KeyboardInterrupt(numero)
-        for s in SEGNALI:
-            signal.signal(s, ferma)
-        return self
-
-    def __exit__(self, *_):
-        ignora_i_segnali()
-        return False
-
-
-def cambia_chiave(repo, da, a):
-    """Nel `.gitattributes` della radice, `a` al posto di `da`. Il file si sostituisce intero: a disco pieno resta quello di prima."""
+def cambia_chiave(repo, da, a, via, partenza=None):
+    """Nel `.gitattributes` della radice, `a` al posto di `da`. Il file si sostituisce intero: a disco pieno resta quello di
+    prima, e quello accanto entra in `via`, cio' che il ritorno toglie. Con `partenza`, se il file e' come lo ha scritto questo
+    giro torna quel testo: una riga che nominava gia' `da` resta sua."""
     file = os.path.join(repo.radice, ".gitattributes")
     with open(file, "rb") as fh:
         testo = fh.read()
-    nome = re.compile(rb"(?<==)git-crypt-" + da.encode() + rb"(?=\s|\Z)")
-    nuovo = b"\n".join(r if r.lstrip().startswith(b"#") else nome.sub(b"git-crypt-" + a.encode(), r) for r in testo.split(b"\n"))
+    nuovo = con_un_altra_chiave(testo, da, a)
+    if partenza is not None and testo in (partenza, con_un_altra_chiave(partenza, a, da)):
+        nuovo = partenza
     if nuovo == testo:
         return
-    accanto, mio = "%s.%s" % (file, secrets.token_hex(4)), False
+    accanto = "%s.%s" % (file, secrets.token_hex(4))
+    with open(accanto, "xb") as fh:
+        via.append(accanto)
+        fh.write(nuovo)
+    shutil.copymode(file, accanto)
+    os.replace(accanto, file)
+
+
+def puo_esserci(path):
     try:
-        with open(accanto, "xb") as fh:
-            mio = True
-            fh.write(nuovo)
-        shutil.copymode(file, accanto)
-        os.replace(accanto, file)
-    finally:
-        if mio and os.path.lexists(accanto):
-            os.unlink(accanto)
+        os.lstat(path)
+    except (FileNotFoundError, NotADirectoryError):
+        return False
+    except OSError:
+        pass
+    return True
 
 
 class Ritorno(Segnali):
@@ -379,9 +537,31 @@ class Ritorno(Segnali):
     intanto qualcuno lo ha cambiato. Mai `reset --hard`: porterebbe via cio' che nel frattempo qualcuno ha salvato."""
 
     def __init__(self, repo, creato, titolo, vecchia=None, nuova=None):
-        self.repo, self.creato, self.titolo = repo, os.path.join(repo.radice, creato), titolo
-        self.vecchia, self.nuova = vecchia, nuova
+        self.repo, self.titolo, self.vecchia, self.nuova = repo, titolo, vecchia, nuova
+        # cio' che nasce in questo giro: il secondo lo scrive git-crypt registrando una persona, se non c'e'
+        self.via = [os.path.join(repo.radice, p) for p in (creato, ".git-crypt/.gitattributes")
+                    if not os.path.lexists(os.path.join(repo.radice, p))] + ([repo.file_della_chiave(nuova)] if nuova else [])
+        self.partenza = None
+        if nuova:
+            with open(os.path.join(repo.radice, ".gitattributes"), "rb") as fh:
+                self.partenza = fh.read()
         self.prima, self.branch = self.dove()
+        comune = os.path.join(repo.radice, os.fsdecode(repo.git("rev-parse", "--git-common-dir")[:-1]))
+        self.cartelle = {os.path.realpath(repo.gitdir), os.path.realpath(comune)}
+        self.altrui = self.lock()
+
+    def lock(self):
+        """I lock di git, di chiunque siano. Non quelli di `objects`: li' una manutenzione altrui ne tiene uno a lungo."""
+        def rotta(errore):
+            if not isinstance(errore, FileNotFoundError):       # tolta intanto da un altro git
+                raise errore
+        trovati = set()
+        for base in self.cartelle:
+            for cartella, dentro, file in os.walk(base, onerror=rotta):
+                if cartella == base:
+                    dentro[:] = [d for d in dentro if d in ("refs", "reftable")]
+                trovati |= {os.path.join(cartella, f) for f in file if f.endswith(".lock")}
+        return trovati
 
     def dove(self):
         return (self.repo.git("rev-parse", "HEAD").decode().strip(),
@@ -389,40 +569,92 @@ class Ritorno(Segnali):
 
     def solo_miei(self):
         """Dal commit di partenza il branch ha solo commit di questo giro: uno altrui un `reset` lo toglierebbe."""
-        messaggi = self.repo.git("log", "-z", "--format=%B", self.prima + "..HEAD").decode("utf-8", "replace").split("\0")
+        messaggi = self.repo.git("log", "-z", "--no-show-signature", "--format=%B", self.prima + "..HEAD").decode("utf-8", "replace").split("\0")
         return self.dove()[1] == self.branch and all(m.startswith(self.titolo) for m in messaggi if m) \
             and self.repo.prova("merge-base", "--is-ancestor", self.prima, "HEAD").returncode == 0
+
+    def uscita(self, *args, con=esegui):
+        """L'uscita di git, o None se non e' nemmeno partito: il ritorno va avanti, e cio' che resta lo dice `rimasto`."""
+        try:
+            return self.repo.prova(*args, con=con).returncode
+        except OSError:
+            return None
+
+    def riporta(self):
+        """Il branch e l'indice al commit di partenza, e se ci sono. Non `git reset`: rilegge i file col filtro, e su molti dura."""
+        try:
+            testa = self.dove()[0]          # letta prima di guardare di chi sono i commit: uno nato dopo ferma `update-ref`
+            if testa != self.prima and self.solo_miei():
+                # per nome: `HEAD` potrebbe essere intanto un altro branch, fermo allo stesso commit
+                self.uscita("update-ref", "-m", "crypt-access: ritorno", self.branch, self.prima, testa,
+                            con=esegui_fino_in_fondo)
+            if self.dove() != (self.prima, self.branch):
+                return False
+        except (Errore, OSError):
+            return False
+        if self.uscita("diff", "--cached", "--quiet", self.prima) == 0:
+            return True
+        self.uscita("read-tree", "-i", "--reset", self.prima, con=esegui_fino_in_fondo)
+        return self.uscita("diff", "--cached", "--quiet", self.prima) == 0
 
     def __exit__(self, specie, errore, traccia):
         super().__exit__(specie, errore, traccia)
         if not specie:
             return False
-        try:
-            torna = self.solo_miei() and self.repo.prova("reset", "-q", "--mixed", self.prima).returncode == 0
-            if self.nuova:
-                cambia_chiave(self.repo, self.nuova, self.vecchia)
-        except (Errore, OSError):
-            torna = False
-        if os.path.isdir(self.creato):
-            shutil.rmtree(self.creato, ignore_errors=True)
-        elif os.path.lexists(self.creato):
-            os.unlink(self.creato)
+        torna = self.riporta()
         if self.nuova:
-            try:
-                os.unlink(self.repo.file_della_chiave(self.nuova))
-            except FileNotFoundError:
-                pass
-            for sezione in ("filter", "diff"):
-                self.repo.prova("config", "--remove-section", "%s.git-crypt-%s" % (sezione, self.nuova))
-        torna = torna and self.repo.prova("diff", "--cached", "--quiet", self.prima).returncode == 0
-        coda = ("niente e' cambiato, il branch e' al commit di prima" if torna else
-                "E IL BRANCH NON E' TORNATO COM'ERA: guarda `git status` e `git log`. Il commit di partenza e' %s, e "
-                "`git reset <commit>` ci torna senza toccare i file, ma toglie dal branch anche i commit che altri ci hanno fatto "
-                "intanto: prima guarda di chi sono. Se c'e' un `.git/index.lock` e nessun git sta girando, prima "
-                "si toglie. Una riga del .gitattributes che nomina una chiave che il clone non ha si corregge prima di "
-                "committare" % self.prima)
+            with contextlib.suppress(OSError):
+                cambia_chiave(self.repo, self.nuova, self.vecchia, self.via, self.partenza)
+        for p in self.via:
+            with contextlib.suppress(OSError):
+                shutil.rmtree(p) if os.path.isdir(p) else os.unlink(p)
+        for sezione in ("filter", "diff") if self.nuova else ():
+            self.uscita("config", "--local", "--remove-section", "%s.git-crypt-%s" % (sezione, self.nuova), con=esegui_fino_in_fondo)
+        resta = self.rimasto(torna)
+        # non «niente e' cambiato»: che cosa ha cambiato un hook, o chi intanto ci lavorava, qui non si sa
+        coda = ("di cio' che ho scritto non resta niente, e il branch e' al commit di prima. Se un hook ha cambiato dei file, li "
+                "elenca `git status`" if torna and not resta else
+                "il branch e' al commit di prima, ma NON TUTTO E' TORNATO COM'ERA" if torna else
+                "E IL BRANCH NON E' TORNATO COM'ERA: guarda `git status` e `git log`. Il commit di partenza e' %s: "
+                "con il branch `%s` aperto, `git reset <commit>` ci torna senza toccare i file, ma toglie dal branch anche i "
+                "commit che altri ci hanno fatto intanto: prima guarda di chi sono"
+                % (self.prima, stampabile(self.branch[len("refs/heads/"):])))
+        if resta:
+            coda += ". Resta, e si toglie in quest'ordine%s:\n- %s" % ("" if torna else ", prima del `git reset`", "\n- ".join(resta))
         perche = errore if specie is Errore else errore.strerror if isinstance(errore, OSError) else "interrotto"
         raise Errore("%s; %s" % (perche, coda)) from None
+
+    def rimasto(self, torna):
+        """Cio' che il ritorno non ha tolto, chiesto al clone e non all'uscita dei comandi: ognuno con come si toglie. Cio' che non
+        si riesce a guardare non e' pulito: si dice."""
+        try:
+            for _ in range(10):
+                lock = self.lock() - (self.altrui if torna else set())
+                if not lock:
+                    break
+                time.sleep(0.1)         # puo' essere di un altro git, che sta finendo
+            resta = []
+        except OSError as e:
+            lock, resta = (), ["forse un lock di git: non riesco a guardare in `%s` (%s)" % (stampabile(str(e.filename)), e.strerror)]
+        resta += ["`%s`, un lock di git: si cancella quando nessun git sta girando in questo clone" % stampabile(p) for p in sorted(lock)]
+        if self.nuova:
+            for sezione in ("filter", "diff"):
+                nome = "%s.git-crypt-%s" % (sezione, self.nuova)
+                if self.uscita("config", "--local", "--get-regexp", "^%s\\." % re.escape(nome)) != 1:
+                    resta.append("nella configurazione di git, il filtro di una chiave che non c'e' piu': "
+                                 "`git config --local --remove-section %s`" % nome)
+            try:
+                with open(os.path.join(self.repo.radice, ".gitattributes"), "rb") as fh:
+                    testo = fh.read()
+                forse = ""
+            except FileNotFoundError:
+                testo = forse = None            # tolto da qualcuno: lo dice `git status`
+            except OSError as e:
+                testo, forse = None, "forse, perche' non riesco a leggerlo (%s), " % e.strerror
+            if forse or testo and testo != self.partenza and con_un_altra_chiave(testo, self.nuova, self.vecchia) != testo:
+                resta.append("nel `.gitattributes`, %sil nome di una chiave che non c'e' piu': dove dice `git-crypt-%s` si rimette "
+                             "`git-crypt-%s`, prima di committare" % (forse, self.nuova, self.vecchia))
+        return resta + ["`%s`: si cancella" % stampabile(p) for p in self.via if puo_esserci(p)]
 
 
 def grant(path, fingerprint):
@@ -463,11 +695,14 @@ def revoke(path, fingerprint):
     restano = [f for f in prima if f != fpr]
     if not restano:
         raise Errore("non resterebbe nessuno: prima si da' la chiave a chi deve tenerla")
-    mancano = [f for f in restano if not portachiavi(f)]
+    nomi = {f: portachiavi(f) for f in restano}
+    mancano = [f for f in restano if not nomi[f]]
     if mancano:
         raise Errore("nel tuo portachiavi manca la chiave pubblica di chi resta: %s. Senza, perderebbe l'accesso: "
                      "`gpg --import <file>`%s" % (", ".join(mancano), esce_anche(chiave, "<fingerprint>")))
     pronto(repo, chiave)
+    # letto adesso, come i nomi: a revoca fatta un comando che non risponde farebbe uscire come fallito cio' che e' riuscito
+    apre_i_secret = fpr in repo.registrati("default")
 
     aperti, sotto = {}, repo.sotto(chiave)
     for p, (modo, sha) in sorted(repo.indice().items()):
@@ -496,13 +731,13 @@ def revoke(path, fingerprint):
         n += 1
     nuova = "confidential-%d" % n
     titolo = "crypt: chiave %s al posto di %s" % (nuova, chiave)
-    with Ritorno(repo, ".git-crypt/keys/" + nuova, titolo, chiave, nuova):
+    with Ritorno(repo, ".git-crypt/keys/" + nuova, titolo, chiave, nuova) as ritorno:
         r = esegui_fino_in_fondo(["git-crypt", "init", "-k", nuova], cwd=repo.radice)
         if r.returncode != 0:
             raise Errore("git-crypt non crea la chiave %s: %s" % (nuova, ultima(r.stderr)))
         for f in restano:
             registra(repo, nuova, f, esce_anche(chiave, f))
-        cambia_chiave(repo, chiave, nuova)
+        cambia_chiave(repo, chiave, nuova, ritorno.via)
         repo.git("add", "--", ".gitattributes", con=esegui_fino_in_fondo)
         rimaste = repo.righe_rimaste(nuova)
         if rimaste or repo.sotto(chiave) or not set(aperti) <= set(repo.sotto(nuova)):
@@ -533,8 +768,8 @@ def revoke(path, fingerprint):
           "resta rifa' `git pull` e `git-crypt unlock`, e fino ad allora non committa file .confidential. Chi ha una "
           "chiave esportata riceve quella nuova.\nHanno la chiave nuova:" % (fpr, nuova, len(aperti)))
     for f in restano:
-        print("%s  %s" % (f, portachiavi(f)[1]))
-    if fpr in repo.registrati("default"):
+        print("%s  %s" % (f, nomi[f][1]))
+    if apre_i_secret:
         print("ATTENZIONE: %s e' registrato anche sulla chiave di default, e i .secret. li apre ancora: quella si "
               "ruota come dice docs/encryption.md, «Revocare»." % fpr)
 
@@ -622,7 +857,6 @@ def crea_identita(slug, nome, email):
                  "uid: %s\nfingerprint: %s\npassphrase: %s\nsubkey: %s\n\n%s\n%s" % (
                      slug, uid, fpr, passphrase, base64.b64encode(gpg("--export-secret-subkeys", fpr)).decode(),
                      pubblica.decode(), gpg("--armor", "--export-secret-keys", fpr).decode()))
-        ignora_i_segnali()          # un file dell'identita' scritto a meta' occuperebbe lo slug
         mio = False
         try:
             with os.fdopen(os.open(dove, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w", encoding="utf-8") as fh:
@@ -633,19 +867,22 @@ def crea_identita(slug, nome, email):
                 os.unlink(dove)
             raise
     finally:
-        ignora_i_segnali()
         for _ in range(50 if casa else 0):         # un gpg-agent che sta ancora partendo ci riscrive, e li' dentro c'e' una chiave privata
-            esegui(["gpgconf", "--kill", "all"], env=env)
+            uscita_di(["gpgconf", "--kill", "all"], env=env, scadenza=10)
             shutil.rmtree(casa, ignore_errors=True)
             if not os.path.lexists(casa):
                 break
             time.sleep(0.1)
         if casa and os.path.lexists(casa):
-            print("crypt-access: ATTENZIONE, resta %s, con una chiave privata: si cancella a mano" % casa, file=sys.stderr)
-    r = esegui(["gpg", "--batch", "--quiet", "--import"], pubblica)
-    print("fingerprint: %s\nfile: %s" % (fpr, dove))
-    if r.returncode != 0:
-        raise Errore("l'identita' c'e', ma la chiave pubblica non e' entrata nel tuo portachiavi: %s" % ultima(r.stderr))
+            avvisa("resta %s, con una chiave privata: si cancella a mano" % casa)
+    print("fingerprint: %s\nfile: %s" % (fpr, dove), flush=True)
+    try:
+        r = esegui_fino_in_fondo(["gpg", "--batch", "--quiet", "--import"], pubblica)
+        perche = ultima(r.stderr) if r.returncode != 0 else None
+    except KeyboardInterrupt:       # gpg non finiva, e l'abbiamo ucciso: «interrotto» farebbe credere che l'identita' non c'e'
+        perche = "interrotto"
+    if perche:
+        raise Errore("l'identita' c'e', ma la chiave pubblica non e' entrata nel tuo portachiavi: %s" % perche)
     print("Il file porta la chiave principale e la passphrase: una copia va nel gestore di password, aprendolo in un terminale "
           "tuo.\nPoi, in un terminale: gpg --lsign-key %s" % fpr)
 
@@ -677,11 +914,16 @@ def chiave_del_repo(repo, chiave):
         if re.fullmatch(r"\.git-crypt/keys/%s/[0-9]+/(%s)\.gpg" % (re.escape(chiave), "|".join(miei)), os.fsdecode(path)):
             dati = repo.blob(sha)
             if passphrase:
-                r = con_pipe(passphrase.encode() + b"\n", lambda fd: esegui(
-                    ["gpg", "--batch", "--quiet", "--pinentry-mode", "loopback", "--passphrase-fd", str(fd), "--decrypt"],
-                    dati, fd=(fd,)))
-                # gpg-agent la terrebbe in memoria: per qualche minuto chi gira con lo stesso utente aprirebbe senza darla
-                esegui(["gpgconf", "--reload", "gpg-agent"])
+                try:
+                    r = con_pipe(passphrase.encode() + b"\n", lambda fd: esegui(
+                        ["gpg", "--batch", "--quiet", "--pinentry-mode", "loopback", "--passphrase-fd", str(fd), "--decrypt"],
+                        dati, fd=(fd,)))
+                finally:
+                    # gpg-agent la terrebbe in memoria: per qualche minuto chi gira con lo stesso utente aprirebbe senza darla
+                    if uscita_di(["gpgconf", "--reload", "gpg-agent"], scadenza=5) != 0:
+                        avvisa("gpg-agent puo' tenere in memoria la passphrase: `gpgconf --kill gpg-agent`")
+                if not Segnali.si_sente:
+                    raise KeyboardInterrupt         # arrivata mentre la si toglieva
             else:
                 r = esegui(["gpg", "--quiet", "--decrypt"], dati)
             if r.returncode == 0:
@@ -691,6 +933,14 @@ def chiave_del_repo(repo, chiave):
 
 
 def read(path, file):
+    with Segnali():         # un SIGTERM passerebbe accanto al `finally` che toglie la passphrase da gpg-agent
+        chiaro = leggi(path, file)
+        with in_ascolto():  # chi legge puo' non svuotare la pipe
+            sys.stdout.buffer.write(chiaro)
+            sys.stdout.buffer.flush()
+
+
+def leggi(path, file):
     repo, voluto = Repo(path), os.fsencode(os.path.normpath(file))
     modo, sha = repo.indice().get(voluto, ("", ""))
     if modo not in ("100644", "100755"):
@@ -710,8 +960,7 @@ def read(path, file):
         ["git-crypt", "smudge", "--key-file=/dev/fd/%d" % fd], dati, repo.radice, fd=(fd,))) if dati else None
     if chiaro and chiaro.returncode != 0:
         raise Errore("%s non si apre con la chiave %s: %s" % (stampabile(file), m[1], ultima(chiaro.stderr)))
-    sys.stdout.buffer.write(chiaro.stdout if chiaro else b"")
-    sys.stdout.buffer.flush()
+    return chiaro.stdout if chiaro else b""
 
 
 def check(path):
@@ -813,11 +1062,13 @@ def main(argv):
         for programma in ("git", "gpg", "git-crypt"):
             if not shutil.which(programma):
                 raise Errore("manca %s" % programma)
+        variabili_di_git()
         return comando(*argv[1:]) or 0
     except Errore as e:
         print("crypt-access: %s" % e, file=sys.stderr)
         return 2
     except KeyboardInterrupt:
+        os.dup2(os.open(os.devnull, os.O_WRONLY), 1)        # cio' che resta da scrivere: uscendo python aspetterebbe chi non legge
         print("crypt-access: interrotto", file=sys.stderr)
         return 2
     except OSError as e:

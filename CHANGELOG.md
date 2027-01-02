@@ -14,6 +14,35 @@ come si verifica di essere arrivati.
 **Questo file parte dal primo rilascio di questo repository**, e non è una perdita: quello che è
 successo prima è già dentro i file che hai in mano. Le versioni sono quelle di `.kb-kit-source`,
 non le date di lavorazione del kit.
+## 2027-01-02 (trecentoquarantaseiesimo giro: `crypt-access` fermato da un Ctrl-C o da un `kill` semplice toglie ciò che ha scritto, o nomina ciò che ne resta e come si toglie)
+### Un Ctrl-C a `crypt-access` non lascia più il clone a metà senza dirlo
+
+**ISTANZE (manuale).** Cambiano `scripts/crypt-access` e una frase della skill `kb:access`, e non c'è nessun file da copiare. Chi fermava un `grant` o un `revoke` nell'istante sbagliato poteva trovarsi il clone a metà, e leggere «niente e' cambiato»: un filtro in `.git/config` per una chiave che non c'è più, un file `.gitattributes.<otto caratteri>`, un `.lock` di git.
+
+- **Un'interruzione non salta più il ritorno.** Arrivata mentre lo strumento rimette a posto, non lo ferma; arrivata a lavoro finito, non fa dire «interrotto» di un lavoro riuscito.
+- **Un Ctrl-C non ferma più il git che sta scrivendo**: prima poteva lasciare un `.git/index.lock`. Lo strumento aspetta che finisca, di norma un istante. Il più lungo rilegge i file appena ricifrati: circa 5 millesimi di secondo a file, quindi 10 secondi su 2.000. Se dopo trenta secondi non ha finito, lo uccide: può restare un lock, e lo nomina. Lo stesso limite ha ogni comando con cui poi rimette a posto.
+- **Il commit si ferma ancora**, perché un controllo può durare, e adesso lo strumento prova a fermare anche il controllo: prima, con un `kill` al solo `crypt-access`, continuava da solo. Se così muore un git che stava prendendo un lock, quel lock resta: lo strumento non può sapere se è di un altro git, e non lo toglie. Se un processo lanciato da un hook resta vivo lo strumento non lo dice, né a lavoro riuscito né dopo aver rimesso a posto: può scrivere nel repo anche dopo il suo messaggio, come dopo un `git commit`.
+- **Ciò che resta si legge.** Il messaggio non dice più «niente e' cambiato», ma che di ciò che lo strumento ha scritto non resta niente, e solo dopo aver guardato il branch, l'indice e i lock di indice, branch e configurazione, e per un `revoke` anche i filtri, la chiave nuova e `.gitattributes`. Altrimenti esce un elenco, con il comando o il gesto per ogni voce, nell'ordine in cui si fanno. Ciò che ha cambiato un controllo del commit non lo cerca: lo dice `git status`.
+- **`crypt-access read` interrotto toglie la passphrase dell'agente da `gpg-agent`**: prima, se l'interruzione cadeva fra l'apertura della chiave e la pulizia, restava lì, e chi girava con lo stesso utente apriva senza darla finché non scadeva. Se `gpgconf`, che la toglie, non parte, lo strumento lo dice. Resta un caso raro, visto una volta su circa 5.000, in cui `gpg-agent` la rimette un istante dopo. E `identity`, se `gpgconf` non parte, cancella lo stesso la cartella temporanea con la chiave privata, che prima restava lì.
+
+Un altro segnale, come `kill -9` o SIGQUIT, ferma lo strumento senza ritorno, come prima. E se un controllo riscrive il titolo dei commit, da cui `crypt-access` riconosce i suoi, il branch non torna da solo: il messaggio lo dice, con il comando.
+
+**Che cosa rifare**: niente, salvo che tu abbia interrotto così un `grant` o un `revoke`. In quel caso, in quel clone, guarda che non sia rimasto niente:
+
+```sh
+git log --oneline --branches --grep 'crypt: '
+git status --short --untracked-files=normal
+find "$(git rev-parse --git-common-dir)/" -name '*.lock'
+git config --local --get-regexp 'git-crypt-confidential'
+find "$(git rev-parse --git-common-dir)/" -path '*git-crypt/keys/*'
+```
+
+Nell'ordine: un commit «1 di 2» senza il suo «2 di 2»; un `.gitattributes.<otto caratteri>`, che si cancella; i lock, che si cancellano se nessun git sta girando; i filtri; le chiavi del clone e di tutti i suoi worktree.
+
+Un «1 di 2» da solo, oppure modifiche a `.gitattributes`, a `.git-crypt/` o a file cifrati che non hai fatto tu, sono un `grant` o un `revoke` a metà. Quel branch non si spinge: metti da parte il lavoro tuo, clona di nuovo il repo e rilancialo da lì.
+
+Se invece non c'è niente di questo, un filtro il cui nome non compare fra le chiavi dell'ultimo comando si toglie con `git config --local --remove-section filter.git-crypt-<nome>`, e lo stesso con `diff.git-crypt-<nome>`. Se la chiave c'è, anche solo in un altro worktree, non si tocca: senza il filtro, lì un file nuovo entrerebbe in chiaro.
+
 ## 2027-01-01 (trecentoquarantacinquesimo giro: la skill `kb:query` risponde a una domanda sulla kb citando le pagine da cui viene la risposta)
 ### Una domanda alla kb, con la provenienza
 
